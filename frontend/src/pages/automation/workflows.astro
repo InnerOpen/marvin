@@ -316,6 +316,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
   import { getArg, hintedInputs, optionsHint, setArg } from "@/lib/integrationOptions";
   import { optionPicker } from "@/lib/integrationOptionPicker";
   import { fetchApi } from "@/lib/api/client";
+  import { METRIC_UNITS } from "@/lib/metricText";
   import { type CaptionResult, captionRequest, captionResultsHtml } from "@/lib/captionCheck";
   import { type Choice, conditionValueText, conditionValueToSave, describeConditions, type EarlierStep, fieldGroups, type FieldGroup, needsValue, valueChoices } from "@/lib/conditions";
   import { ANSWER_KINDS, type AnswerField, fieldsFromSchema, SEE_LABELS, schemaFromFields } from "@/lib/customStep";
@@ -1541,8 +1542,8 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
             <input class="input a-mt-variant" value="${esc(a.variant ?? "")}" placeholder="a" /></label>
           <label class="tf"><span>Subject <span class="muted">(optional: an entry slug, a campaign)</span></span>
             <input class="input a-mt-subject" value="${esc(a.subject ?? "")}" placeholder="\${entry.slug}" /></label>
-          <label class="tf a-mt-unit-wrap"><span>Unit <span class="muted">(optional: cents shows as money)</span></span>
-            <input class="input a-mt-unit" value="${esc(a.unit ?? "")}" placeholder="cents" maxlength="16" spellcheck="false" /></label>
+          <label class="tf a-mt-unit-wrap"><span>Unit <span class="muted">(optional: cents, dollars, percent, seconds, bytes… are shown formatted; any other text follows the number)</span></span>
+            <input class="input a-mt-unit" list="metric-units" value="${esc(a.unit ?? "")}" placeholder="cents" maxlength="16" spellcheck="false" /></label>
         </div>
         <div class="a-mt-read inline">
           <label class="tf"><span>From window</span>
@@ -3018,6 +3019,13 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       runRow.click();
       runRow.scrollIntoView({ block: "center" });
     });
+  }
+  // The units Marvin shows formatted, offered as suggestions in every Record a metric step's Unit box (any other text is fine).
+  if (!document.getElementById("metric-units")) {
+    const list = document.createElement("datalist");
+    list.id = "metric-units";
+    list.innerHTML = METRIC_UNITS.map((u) => `<option value="${u}"></option>`).join("");
+    document.body.appendChild(list);
   }
 </script>
 

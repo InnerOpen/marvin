@@ -906,8 +906,9 @@ class AutomationResultAction(_StepBase):
 
 class MetricAction(_StepBase):
     """Records a number as an observation (never a conclusion). `metric` (slug), `value`, optional `variant` / `subject`
-    labels, `unit` (what the number counts, up to 16 characters: `cents` shows as money on the dashboard; left out, a row
-    keeps its unit), `window` day | week | month (the run's own, in the workspace zone; `at` = another date) or 2026-10-18 /
+    labels, `unit` (what the number counts, up to 16 characters: `cents`, `dollars`, `percent`, `ratio`, `seconds`, `minutes`,
+    `hours`, `bytes`, `count` show formatted; left out, a row keeps its unit),
+    `window` day | week | month (the run's own, in the workspace zone; `at` = another date) or 2026-10-18 /
     2026-W42 / 2026-10. One per metric+variant+subject+window. `op` record (the default) REPLACES it (a total you
     already have; a rerun can't double-count); `op` add raises it by `value` (default 1, negative counts down) — counting
     things as they happen — once per event delivery, so the same event handled twice adds once. A dry run writes
