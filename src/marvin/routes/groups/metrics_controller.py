@@ -6,6 +6,8 @@ a workflow's `metric` step writes (services/metrics.py) — and what it lists ar
 Retention: observations are a deliberate record, kept until removed here (a workspace holds at most 50,000).
 """
 
+from datetime import datetime
+
 from fastapi import APIRouter, HTTPException, Query, Response, status
 from pydantic import UUID4
 
@@ -15,6 +17,7 @@ from marvin.routes._base import BaseUserController, controller
 from marvin.routes._base.checks import require_workspace_admin, require_workspace_role
 from marvin.schemas.group.metrics import MetricObservationList, MetricObservationRead, MetricSummary
 from marvin.services import metrics
+from marvin.services.automation.waits import workspace_zone
 
 router = APIRouter(prefix="/groups/metrics")
 
@@ -25,7 +28,9 @@ class MetricsController(BaseUserController):
     def list_metrics(self):
         """Each metric name with how many observations it has and the first and last window. EDITOR and above."""
         require_workspace_role(self.user, self.group_id, WorkspaceRole.EDITOR)
-        return [MetricSummary(**m) for m in metrics.metric_names(self.session, self.group_id)]
+        # "The last 30 days" counts from today in the workspace's own time zone, like the windows themselves.
+        today = datetime.now(workspace_zone(self.session, self.group_id)).date()
+        return [MetricSummary(**m) for m in metrics.metric_names(self.session, self.group_id, today=today)]
 
     @router.get("/observations", response_model=MetricObservationList, summary="List metric observations")
     def list_observations(
@@ -74,6 +79,7 @@ class MetricsController(BaseUserController):
                 granularity=r.granularity,
                 window_start=r.window_start,
                 value=r.value,
+                unit=r.unit,
                 workflow_name=names.get(r.automation_id, (None, None))[0],
                 workflow_slug=names.get(r.automation_id, (None, None))[1],
                 updated_at=r.update_at,

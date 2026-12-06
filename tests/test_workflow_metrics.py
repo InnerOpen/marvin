@@ -744,3 +744,47 @@ def test_another_workspaces_observations_are_invisible_and_cant_be_removed(ws):
         ws.session.query(MetricObservationModel).filter_by(group_id=other.id).delete()
         ws.session.delete(other)
         ws.session.commit()
+
+
+def test_a_recording_names_the_unit_and_a_later_one_without_a_unit_keeps_it(ws):
+    out = _step(ws, metric="takings", value=1161, subject="pay-1", unit="cents")
+    assert out["unit"] == "cents"
+    _step(ws, metric="takings", value=1161, subject="pay-1")  # no unit named: leave it
+    (row,) = _rows(ws)
+    assert row.unit == "cents"
+    # Naming the unit on an existing row is a change even when the number is the same (a backfill of old rows).
+    _step(ws, metric="clicks", value=3, subject="x")
+    changed = _step(ws, metric="clicks", value=3, subject="x", unit="count")
+    assert changed["recorded"] and changed["changed"] is True
+    assert {r.metric: r.unit for r in _rows(ws)} == {"takings": "cents", "clicks": "count"}
+
+
+def test_a_unit_that_is_too_long_fails_the_step(ws):
+    with pytest.raises(AutomationActionError, match="unit"):
+        _step(ws, metric="clicks", value=1, unit="x" * 17)
+
+
+def test_the_summary_adds_up_each_metric_all_time_and_over_the_last_thirty_days(ws):
+    today = date(2026, 12, 6)
+    for subject, value, window in [("a", 1000, "2026-12-01"), ("b", 2500, "2026-11-20"), ("c", 400, "2026-09-01")]:
+        _step(ws, metric="takings", value=value, subject=subject, unit="cents", window=window)
+    _step(ws, metric="visits", value=7, window="2026-12-05")
+    summary = {m["metric"]: m for m in metrics.metric_names(ws.session, ws.gid, today=today)}
+    takings = summary["takings"]
+    assert (takings["count"], takings["total"], takings["unit"]) == (3, 3900.0, "cents")
+    # Windows that started on or after 2026-11-06 are "recent": the first two, not the one from September.
+    assert (takings["recent_count"], takings["recent_total"]) == (2, 3500.0)
+    assert (summary["visits"]["total"], summary["visits"]["unit"], summary["visits"]["recent_count"]) == (7.0, "", 1)
+
+
+def test_an_amount_reads_as_money_for_cents_and_as_a_suffix_for_any_other_unit():
+    assert metrics.amount_text(3541303, "cents") == "$35,413.03"
+    assert metrics.amount_text(12, "kg") == "12 kg"
+    assert metrics.amount_text(12.5) == "12.5"
+
+
+def test_a_metric_that_names_two_units_is_flagged_instead_of_added_up_under_one(ws):
+    _step(ws, metric="weights", value=5, subject="a", unit="kg")
+    _step(ws, metric="weights", value=9, subject="b", unit="lb")
+    (summary,) = [m for m in metrics.metric_names(ws.session, ws.gid, today=date(2026, 12, 6)) if m["metric"] == "weights"]
+    assert summary["mixed_units"] is True and summary["unit"] == ""

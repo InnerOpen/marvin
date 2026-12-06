@@ -1,7 +1,9 @@
 """`metric` step — record a metric observation, add to a count, or read observations back (services/metrics.py).
 
 **record** (the default `op`): `metric` (a slug), `value` (a number; usually a template — `${input.clicks}`, an earlier step's
-output), optional `variant` and `subject` (labels: "a" / "b", an entry's slug, a campaign), and the `window` the number
+output), optional `variant` and `subject` (labels: "a" / "b", an entry's slug, a campaign), an optional `unit` (what the number counts, up to
+16 characters: `cents` shows as money on the dashboard, any other text follows the number; left out, a row keeps the unit it
+has), and the `window` the number
 belongs to — `day`, `week` or `month` (the one the run falls in, read in the workspace's time zone; `at` points at another
 date, e.g. `${entry.published_at}`) or an explicit `2026-10-18` / `2026-W42` / `2026-10`. One observation per metric,
 variant, subject and window: recording again **replaces** the value, so a run repeated for the same window doesn't
@@ -50,6 +52,13 @@ def _label(action: dict, context: dict, key: str) -> str:
     return metrics.clean_label(interpolate(action.get(key), context) if action.get(key) is not None else "", key)
 
 
+def _unit(action: dict, context: dict) -> str | None:
+    """None when the step names no unit; a unit that resolves to nothing clears it."""
+    if action.get("unit") is None:
+        return None
+    return metrics.clean_unit(interpolate(action.get("unit"), context))
+
+
 def _where(session, group_id, action: dict, context: dict):
     """The variant, subject and window a record or an add means."""
     from ..waits import workspace_zone
@@ -72,17 +81,29 @@ def _no_number_yet(raw) -> bool:
 def _record(session, group_id, metric: str, action: dict, context: dict, step: dict, dry_run: bool) -> dict:
     raw = interpolate(action.get("value"), context)
     variant, subject, window = _where(session, group_id, action, context)
+    unit = _unit(action, context)
     if dry_run and _no_number_yet(raw):
         return {"dry_run": True, "would": "record", "metric": metric, "variant": variant, "subject": subject, "window": window.label, "value": None}
     value = metrics.clean_value(raw)
     row = metrics.existing(session, group_id, metric=metric, variant=variant, subject=subject, window=window)
     previous = row.value if row is not None else None
     out = {"metric": metric, "variant": variant, "subject": subject, "window": window.label, "granularity": window.granularity, "value": value}
+    if unit is not None:
+        out["unit"] = unit
     if dry_run:
-        would = "create" if row is None else ("leave" if previous == value else "change")
+        unchanged = previous == value and (unit is None or unit == row.unit)
+        would = "create" if row is None else ("leave" if unchanged else "change")
         return {"dry_run": True, "would": would, **out, "previous_value": previous}
     _, previous, changed = metrics.record(
-        session, group_id, metric=metric, value=value, variant=variant, subject=subject, window=window, automation_id=_workflow_id(session, step)
+        session,
+        group_id,
+        metric=metric,
+        value=value,
+        variant=variant,
+        subject=subject,
+        window=window,
+        automation_id=_workflow_id(session, step),
+        unit=unit,
     )
     return {"recorded": True, "created": previous is None, "changed": changed, **out, "previous_value": previous}
 
@@ -92,7 +113,10 @@ def _add(session, group_id, metric: str, action: dict, context: dict, step: dict
     given = action.get("value") not in (None, "")
     raw = interpolate(action.get("value"), context) if given else None
     variant, subject, window = _where(session, group_id, action, context)
+    unit = _unit(action, context)
     out = {"metric": metric, "variant": variant, "subject": subject, "window": window.label, "granularity": window.granularity}
+    if unit is not None:
+        out["unit"] = unit
     if dry_run and given and _no_number_yet(raw):
         return {"dry_run": True, "would": "add", **out, "added": None, "previous_value": None, "value": None}
     amount = metrics.clean_value(raw) if given else 1.0
@@ -120,6 +144,7 @@ def _add(session, group_id, metric: str, action: dict, context: dict, step: dict
         window=window,
         key=key,
         automation_id=_workflow_id(session, step),
+        unit=unit,
     )
     if not result.counted:
         return {

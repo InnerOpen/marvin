@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, update
+from sqlalchemy import case, distinct, func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -35,6 +35,8 @@ from marvin.db.models.groups.metric_observations import MetricObservationModel
 GRANULARITIES = ("day", "week", "month")
 METRIC = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 MAX_LABEL = 100  # a variant or a subject
+MAX_UNIT = 16  # "cents", "kg", "%": short, so a panel can print it after the number
+MONEY_UNITS = {"cents": 100}  # a unit shown as dollars and cents, with the divisor from its value
 MAX_PER_WORKSPACE = 50_000  # rows; a workspace past it records no new windows (an existing one can still change)
 _DAY = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _WEEK = re.compile(r"^(\d{4})-W(\d{2})$")
@@ -132,6 +134,16 @@ def clean_label(value, what: str) -> str:
     return text
 
 
+def clean_unit(value) -> str | None:
+    """None when the step names no unit (a recording then leaves the row's unit as it is); "" clears it."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if len(text) > MAX_UNIT or any(ord(c) < 32 for c in text):
+        raise MetricError(f"unit is longer than {MAX_UNIT} characters, or has a control character")
+    return text
+
+
 def clean_value(value) -> float:
     if isinstance(value, bool):
         raise MetricError("value is a number, not true / false")
@@ -159,15 +171,29 @@ def existing(session: Session, group_id, *, metric: str, variant: str, subject: 
 
 
 def record(
-    session: Session, group_id, *, metric: str, value: float, variant: str, subject: str, window: Window, automation_id=None, _retry: bool = False
+    session: Session,
+    group_id,
+    *,
+    metric: str,
+    value: float,
+    variant: str,
+    subject: str,
+    window: Window,
+    automation_id=None,
+    unit: str | None = None,
+    _retry: bool = False,
 ) -> tuple[MetricObservationModel, float | None, bool]:
-    """Write the observation. Returns (row, the value it replaced — None when it is new, whether anything changed)."""
+    """Write the observation. Returns (row, the value it replaced — None when it is new, whether anything changed).
+    `unit` None leaves the row's unit as it is; a unit that differs from the row's is a change even when the value is not."""
     row = existing(session, group_id, metric=metric, variant=variant, subject=subject, window=window)
     if row is not None:
         previous = row.value
-        if previous == value:
+        unit_changes = unit is not None and unit != row.unit
+        if previous == value and not unit_changes:
             return row, previous, False
         row.value = value
+        if unit_changes:
+            row.unit = unit
         if automation_id is not None:
             row.automation_id = automation_id
         session.commit()
@@ -184,6 +210,7 @@ def record(
         granularity=window.granularity,
         window_start=window.start,
         value=value,
+        unit=unit or "",
         automation_id=automation_id,
     )
     session.add(row)
@@ -195,7 +222,16 @@ def record(
             raise
         # Two runs recording the same key at once: the other got there first, so this one is a change.
         return record(
-            session, group_id, metric=metric, value=value, variant=variant, subject=subject, window=window, automation_id=automation_id, _retry=True
+            session,
+            group_id,
+            metric=metric,
+            value=value,
+            variant=variant,
+            subject=subject,
+            window=window,
+            automation_id=automation_id,
+            unit=unit,
+            _retry=True,
         )
     return row, None, True
 
@@ -218,7 +254,9 @@ def contribution(session: Session, group_id, key: str) -> MetricContributionMode
     )
 
 
-def _bump(session: Session, group_id, metric: str, variant: str, subject: str, window: Window, amount: float, automation_id) -> tuple | None:
+def _bump(
+    session: Session, group_id, metric: str, variant: str, subject: str, window: Window, amount: float, automation_id, unit: str | None = None
+) -> tuple | None:
     """Add `amount` to the window's number with one UPDATE and return (its id, the new number), or None when the window
     has no row yet. The database does the arithmetic (`value = value + :amount`), so concurrent adds cannot lose one:
     reading the value into Python and writing it back (as a SELECT ... FOR UPDATE did, which SQLite ignores) can."""
@@ -226,6 +264,8 @@ def _bump(session: Session, group_id, metric: str, variant: str, subject: str, w
     values = {"value": M.value + amount}
     if automation_id is not None:
         values["automation_id"] = automation_id
+    if unit is not None:
+        values["unit"] = unit
     row = session.execute(
         update(M)
         .where(M.group_id == group_id, M.metric == metric, M.variant == variant, M.subject == subject, M.window_label == window.label)
@@ -239,7 +279,17 @@ def _bump(session: Session, group_id, metric: str, variant: str, subject: str, w
 
 
 def add(
-    session: Session, group_id, *, metric: str, amount: float, variant: str, subject: str, window: Window, key: str = "", automation_id=None
+    session: Session,
+    group_id,
+    *,
+    metric: str,
+    amount: float,
+    variant: str,
+    subject: str,
+    window: Window,
+    key: str = "",
+    automation_id=None,
+    unit: str | None = None,
 ) -> Added:
     """Raise the window's number by `amount`, once per `key` (the run's event, workflow and step; "" = every time).
 
@@ -260,7 +310,7 @@ def add(
                 total = row.value if row is not None else 0.0
                 session.rollback()  # nothing to keep, and on SQLite this ends the write transaction begin_write opened
                 return Added(total, total, False, False)
-        bumped = _bump(session, group_id, metric, variant, subject, window, amount, automation_id)
+        bumped = _bump(session, group_id, metric, variant, subject, window, amount, automation_id, unit)
         created = bumped is None
         if bumped is None:
             if session.query(func.count(MetricObservationModel.id)).filter(MetricObservationModel.group_id == group_id).scalar() >= MAX_PER_WORKSPACE:
@@ -275,6 +325,7 @@ def add(
                 granularity=window.granularity,
                 window_start=window.start,
                 value=amount,
+                unit=unit or "",
                 automation_id=automation_id,
             )
             try:
@@ -284,7 +335,7 @@ def add(
                 observation_id, total = row.id, amount
             except IntegrityError:  # another run made the window first: add onto what it wrote
                 created = False
-                observation_id, total = _bump(session, group_id, metric, variant, subject, window, amount, automation_id)  # type: ignore[misc]
+                observation_id, total = _bump(session, group_id, metric, variant, subject, window, amount, automation_id, unit)  # type: ignore[misc]
         else:
             observation_id, total = bumped
         previous = 0.0 if created else round(total - amount, 9)  # the number before this add (the UPDATE returned the one after)
@@ -339,21 +390,47 @@ def query(
     return rows, total
 
 
-def metric_names(session: Session, group_id) -> list[dict]:
-    """Each metric the workspace has recorded: its name, how many observations and the span of windows."""
+RECENT_DAYS = 30
+
+
+def metric_names(session: Session, group_id, *, today: date | None = None) -> list[dict]:
+    """Each metric the workspace has recorded: its name, how many observations, the span of windows, the values added up
+    (all of them, and those in windows that started in the last 30 days) and its unit. A metric whose observations name
+    more than one unit has `mixed_units` set and no unit: its values cannot be added up."""
+    M = MetricObservationModel
+    since = (today or datetime.now(UTC).date()) - timedelta(days=RECENT_DAYS)
+    recent = M.window_start >= since
     rows = (
         session.query(
-            MetricObservationModel.metric,
-            func.count(MetricObservationModel.id),
-            func.min(MetricObservationModel.window_start),
-            func.max(MetricObservationModel.window_start),
+            M.metric,
+            func.count(M.id),
+            func.min(M.window_start),
+            func.max(M.window_start),
+            func.coalesce(func.sum(M.value), 0.0),
+            func.coalesce(func.sum(case((recent, 1), else_=0)), 0),
+            func.coalesce(func.sum(case((recent, M.value), else_=0.0)), 0.0),
+            func.max(M.unit),
+            func.count(distinct(case((M.unit != "", M.unit), else_=None))),
         )
-        .filter(MetricObservationModel.group_id == group_id)
-        .group_by(MetricObservationModel.metric)
-        .order_by(MetricObservationModel.metric)
+        .filter(M.group_id == group_id)
+        .group_by(M.metric)
+        .order_by(M.metric)
         .all()
     )
-    return [{"metric": m, "count": n, "first_window": a, "last_window": b} for m, n, a, b in rows]
+    return [
+        {
+            "metric": m,
+            "count": n,
+            "first_window": a,
+            "last_window": b,
+            "total": float(total),
+            "recent_count": int(recent_n),
+            "recent_total": float(recent_total),
+            "unit": "" if kinds > 1 else (unit or ""),
+            "mixed_units": kinds > 1,
+        }
+        for m, n, a, b, total, recent_n, recent_total, unit, kinds in rows
+    ]
 
 
 def remove(session: Session, group_id, observation_id) -> bool:
@@ -372,6 +449,14 @@ def number_text(value: float) -> str:
     return f"{value:.10g}"
 
 
+def amount_text(value: float, unit: str = "") -> str:
+    """A number with its unit: 3541303 cents → "$35,413.03"; 12 kg → "12 kg"; no unit → "12"."""
+    divisor = MONEY_UNITS.get(unit)
+    if divisor:
+        return f"${value / divisor:,.2f}"
+    return f"{number_text(value)} {unit}".strip()
+
+
 def report_text(rows) -> str:
     """One line per observation, with the "observations, not conclusions" header a report always carries."""
     if not rows:
@@ -379,5 +464,5 @@ def report_text(rows) -> str:
     lines = ["Observations, not conclusions:"]
     for r in rows:
         who = " · ".join(p for p in (r.variant and f"variant {r.variant}", r.subject and r.subject) if p)
-        lines.append(f"- {r.window_label} {r.metric}{f' ({who})' if who else ''}: {number_text(r.value)}")
+        lines.append(f"- {r.window_label} {r.metric}{f' ({who})' if who else ''}: {amount_text(r.value, r.unit)}")
     return "\n".join(lines)

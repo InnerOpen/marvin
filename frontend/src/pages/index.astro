@@ -7,6 +7,8 @@ import { listEntryTypes } from "@/lib/api/entryTypes";
 import { listWizards } from "@/lib/api/wizards";
 import { getSiteClients } from "@/lib/api/platform";
 import { listResources } from "@/lib/api/resources";
+import { listMetrics, type MetricSummary } from "@/lib/api/metrics";
+import { amountText } from "@/lib/metricText";
 import { FULL_CONTENT_ACCESS, getContentAccess } from "@/lib/api/workspaces";
 import type { APIClientRead, CollectionRead, EntryRead, EntryTypeRead, ResourceRead } from "@/lib/api/types";
 import { requireAuth } from "@/lib/auth";
@@ -41,6 +43,7 @@ let stats: any = null;
 let dashboard: any = null;
 let guided: { slug: string; name: string; description: string; steps: number }[] = []; // the guided setups the workspace's packages bring
 let aiUsage: any = null; // this month and today against the workspace's AI limits
+let metricSummaries: MetricSummary[] = []; // each metric the workspace's workflows have recorded, added up (editors and above; empty otherwise)
 let error: string | null = null;
 
 if (!authToken) {
@@ -74,6 +77,7 @@ if (!authToken) {
     recentWork = recent.entries;
     lastPublishedEntry = lastPublished.entries[0];
     siteClients = clients ?? [];
+    metricSummaries = await listMetrics(authToken).catch(() => []);
     canSeeClients = clients !== null;
     entryTypes = listedTypes(entryTypes); // not the internal ones (the Social auto-reply rules): Quick Create and the empty-type nudges skip them
   } catch (e) {
@@ -382,6 +386,33 @@ function getStatusClass(status: string): string {
                   <li><a href={g.href} class="glance-item"><span>{g.label}</span><strong>{g.value}</strong></a></li>
                 ))}
               </ul>
+            </section>
+          )}
+
+          {metricSummaries.length > 0 && (
+            <section class="panel">
+              <div class="panel-head"><h3>Metrics</h3><a href="/automation/metrics" class="panel-link">All metrics →</a></div>
+              <table class="metric-tally">
+                <thead>
+                  <tr><th scope="col">Metric</th><th scope="col">Recorded</th><th scope="col">Total</th><th scope="col">Last 30 days</th></tr>
+                </thead>
+                <tbody>
+                  {metricSummaries.map((m) => (
+                    <tr>
+                      <th scope="row"><code>{m.metric}</code></th>
+                      <td>{m.count}</td>
+                      {m.mixedUnits ? (
+                        <td colspan="2" title="Its observations name different units, so they are not added up.">mixed units</td>
+                      ) : (
+                        <>
+                          <td>{amountText(m.total, m.unit)}</td>
+                          <td>{amountText(m.recentTotal, m.unit)} <span class="muted">({m.recentCount})</span></td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </section>
           )}
 
@@ -780,6 +811,12 @@ function getStatusClass(status: string): string {
   .activity-when { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
 
   /* At a glance: the workspace's counts as a compact list. */
+  .metric-tally { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .metric-tally th, .metric-tally td { padding: 6px 4px; text-align: right; border-top: 1px solid var(--border); }
+  .metric-tally thead th { border-top: 0; font-weight: 500; color: var(--muted-foreground); }
+  .metric-tally th:first-child, .metric-tally td:first-child { text-align: left; }
+  .metric-tally tbody th { font-weight: 400; }
+  .metric-tally .muted { color: var(--muted-foreground); }
   .glance-list {
     list-style: none;
     margin: 0;
