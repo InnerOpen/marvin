@@ -62,11 +62,11 @@ const data = JSON.stringify({ metrics, observations, canRemove }).replace(/</g, 
 
 <script>
   import { deleteObservation, listObservations, type MetricObservation } from "@/lib/api/metrics";
+  import { amountText } from "@/lib/metricText";
 
   const $ = (id: string): any => document.getElementById(id);
   const esc = (s: unknown) =>
     String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
-  const num = (v: number) => String(Number(v.toPrecision(10)));
 
   const init = JSON.parse($("mt-data").textContent || "{}");
   const canRemove: boolean = Boolean(init.canRemove);
@@ -96,7 +96,7 @@ const data = JSON.stringify({ metrics, observations, canRemove }).replace(/</g, 
           `<tr><th scope="row">${esc(w)}</th>${variants
             .map((v) => {
               const r = cell.get(`${w}\u0000${v}`);
-              return r ? `<td title="${esc(r.workflowName ? `Recorded by ${r.workflowName}` : "")}">${num(r.value)}</td>` : `<td class="none">—</td>`;
+              return r ? `<td title="${esc(r.workflowName ? `Recorded by ${r.workflowName}` : "")}">${amountText(r.value, r.unit)}</td>` : `<td class="none">—</td>`;
             })
             .join("")}</tr>`,
       )
@@ -124,7 +124,7 @@ const data = JSON.stringify({ metrics, observations, canRemove }).replace(/</g, 
       items
         .map(
           (r) =>
-            `<tr data-id="${esc(r.id)}"><td>${esc(r.window)}</td><td><code>${esc(r.metric)}</code></td><td>${esc(r.variant || "—")}</td><td>${esc(r.subject || "—")}</td><td>${num(r.value)}</td><td>${esc(r.workflowName || "—")}</td>${
+            `<tr data-id="${esc(r.id)}"><td>${esc(r.window)}</td><td><code>${esc(r.metric)}</code></td><td>${esc(r.variant || "—")}</td><td>${esc(r.subject || "—")}</td><td>${amountText(r.value, r.unit)}</td><td>${esc(r.workflowName || "—")}</td>${
               canRemove ? `<td><button class="button ghost sm danger" data-remove title="Remove this observation">Remove</button></td>` : ""
             }</tr>`,
         )

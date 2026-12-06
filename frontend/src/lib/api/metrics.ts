@@ -12,6 +12,15 @@ export interface MetricSummary {
   count: number;
   firstWindow: string;
   lastWindow: string;
+  /** The values added up; meaningful when the metric counts one thing in one unit. */
+  total: number;
+  /** Observations in windows that started in the last 30 days, and their values added up. */
+  recentCount: number;
+  recentTotal: number;
+  /** "" when the observations name none; `cents` reads as money. */
+  unit: string;
+  /** More than one unit among its observations: the totals mix them. */
+  mixedUnits: boolean;
 }
 
 export interface MetricObservation {
@@ -25,6 +34,7 @@ export interface MetricObservation {
   granularity: "day" | "week" | "month";
   windowStart: string;
   value: number;
+  unit: string;
   workflowName?: string | null;
   workflowSlug?: string | null;
   updatedAt?: string | null;

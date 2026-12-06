@@ -21,6 +21,8 @@ class MetricObservationRead(_MarvinModel):
     window_start: date
     """The window's first day (a week's Monday)."""
     value: float
+    unit: str = ""
+    """What the number counts (\"\" when the step named none); `cents` reads as money."""
     workflow_name: str | None = None
     """The workflow whose step recorded it; None once it is deleted."""
     workflow_slug: str | None = None
@@ -40,3 +42,12 @@ class MetricSummary(_MarvinModel):
     count: int
     first_window: date
     last_window: date
+    total: float = 0.0
+    """The observations' values added up. Meaningful when the metric counts one thing in one unit."""
+    recent_count: int = 0
+    """Observations in windows that started in the last 30 days."""
+    recent_total: float = 0.0
+    unit: str = ""
+    """The unit its observations name ("" when none do, or when they name several)."""
+    mixed_units: bool = False
+    """True when the observations name more than one unit: the totals above mix them and mean nothing."""
