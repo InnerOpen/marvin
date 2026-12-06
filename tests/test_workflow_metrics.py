@@ -788,3 +788,13 @@ def test_a_metric_that_names_two_units_is_flagged_instead_of_added_up_under_one(
     _step(ws, metric="weights", value=9, subject="b", unit="lb")
     (summary,) = [m for m in metrics.metric_names(ws.session, ws.gid, today=date(2026, 12, 6)) if m["metric"] == "weights"]
     assert summary["mixed_units"] is True and summary["unit"] == ""
+
+
+def test_the_metrics_page_lists_one_days_observations_in_the_order_they_arrived_newest_first(ws):
+    # Same day, same metric: the subject (a payment id, say) says nothing about order, the arrival does.
+    for subject in ["zz-first", "aa-second", "mm-third"]:
+        _step(ws, metric="takings", value=1, subject=subject, window="2026-12-06")
+        ws.session.query(MetricObservationModel).filter_by(subject=subject).update({"created_at": datetime.now(UTC).replace(tzinfo=None)})
+        ws.session.commit()
+    rows, _ = metrics.query(ws.session, ws.gid, metric="takings", by_arrival=True)
+    assert [r.subject for r in rows] == ["mm-third", "aa-second", "zz-first"]

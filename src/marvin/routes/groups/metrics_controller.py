@@ -45,7 +45,7 @@ class MetricsController(BaseUserController):
         limit: int = Query(200, ge=1, le=1000),
         offset: int = Query(0, ge=0),
     ):
-        """Observations, newest window first (then metric, variant, subject). Each is a number a workflow recorded for a
+        """Observations, newest window first, then the order they were recorded in (newest first). Each is a number a workflow recorded for a
         metric, variant and window — observations, not conclusions: nothing here compares variants or says what caused
         a number. 422 for a window that isn't a day, week or month. EDITOR and above."""
         require_workspace_role(self.user, self.group_id, WorkspaceRole.EDITOR)
@@ -60,6 +60,7 @@ class MetricsController(BaseUserController):
                 window_to=window_to,
                 limit=limit,
                 offset=offset,
+                by_arrival=True,
             )
         except metrics.MetricError as e:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e

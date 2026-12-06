@@ -359,8 +359,10 @@ def query(
     window_to: str | None = None,
     limit: int = 100,
     offset: int = 0,
+    by_arrival: bool = False,
 ):
-    """(rows, total): newest window first, then metric, variant, subject. `variant` / `subject` of "" means the ones with
+    """(rows, total): newest window first, then metric, variant, subject — or, with `by_arrival`, the order the rows were
+    recorded in (newest first) before those, which is what a list of payments or sales wants. `variant` / `subject` of "" means the ones with
     none; None means any. `window_from` / `window_to` are any window form (a day, week or month): a window counts when it
     starts on or after `window_from`'s start and on or before `window_to`'s start."""
     q = session.query(MetricObservationModel).filter(MetricObservationModel.group_id == group_id)
@@ -378,6 +380,7 @@ def query(
     rows = (
         q.order_by(
             MetricObservationModel.window_start.desc(),
+            *([MetricObservationModel.created_at.desc()] if by_arrival else []),
             MetricObservationModel.metric,
             MetricObservationModel.variant,
             MetricObservationModel.subject,
