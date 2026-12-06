@@ -1541,6 +1541,8 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
             <input class="input a-mt-variant" value="${esc(a.variant ?? "")}" placeholder="a" /></label>
           <label class="tf"><span>Subject <span class="muted">(optional: an entry slug, a campaign)</span></span>
             <input class="input a-mt-subject" value="${esc(a.subject ?? "")}" placeholder="\${entry.slug}" /></label>
+          <label class="tf a-mt-unit-wrap"><span>Unit <span class="muted">(optional: cents shows as money)</span></span>
+            <input class="input a-mt-unit" value="${esc(a.unit ?? "")}" placeholder="cents" maxlength="16" spellcheck="false" /></label>
         </div>
         <div class="a-mt-read inline">
           <label class="tf"><span>From window</span>
@@ -1566,6 +1568,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
         (wrap.querySelector(".a-mt-hint-add") as HTMLElement).hidden = !adding;
         (wrap.querySelector(".a-mt-record") as HTMLElement).hidden = read;
         (wrap.querySelector(".a-mt-read") as HTMLElement).hidden = !read;
+        (wrap.querySelector(".a-mt-unit-wrap") as HTMLElement).hidden = read;
         (wrap.querySelector(".a-mt-explicit-wrap") as HTMLElement).hidden = winSel.value !== "explicit";
         (wrap.querySelector(".a-mt-at-wrap") as HTMLElement).hidden = winSel.value === "explicit";
       };
@@ -1988,9 +1991,11 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       step.metric = metric;
       setOrDrop("variant", field(".a-mt-variant")?.value.trim());
       setOrDrop("subject", field(".a-mt-subject")?.value.trim());
+      setOrDrop("unit", field(".a-mt-unit")?.value.trim());
       for (const key of ["op", "value", "window", "at", "window_from", "window_to", "limit"]) delete step[key];
       if (reading) {
         step.op = "read";
+        delete step.unit; // a read has no number of its own to name a unit for
         setOrDrop("window_from", field(".a-mt-from")?.value.trim());
         setOrDrop("window_to", field(".a-mt-to")?.value.trim());
         const limit = Number(field(".a-mt-limit")?.value);
