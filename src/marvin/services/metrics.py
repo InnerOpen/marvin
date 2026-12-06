@@ -36,7 +36,9 @@ GRANULARITIES = ("day", "week", "month")
 METRIC = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 MAX_LABEL = 100  # a variant or a subject
 MAX_UNIT = 16  # "cents", "kg", "%": short, so a panel can print it after the number
-MONEY_UNITS = {"cents": 100}  # a unit shown as dollars and cents, with the divisor from its value
+# Units Marvin knows how to show (the frontend's lib/metricText.ts says the same, and its test uses the same examples). Any other
+# unit text simply follows the number.
+KNOWN_UNITS = ("cents", "dollars", "percent", "ratio", "seconds", "minutes", "hours", "bytes", "count")
 MAX_PER_WORKSPACE = 50_000  # rows; a workspace past it records no new windows (an existing one can still change)
 _DAY = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _WEEK = re.compile(r"^(\d{4})-W(\d{2})$")
@@ -452,11 +454,50 @@ def number_text(value: float) -> str:
     return f"{value:.10g}"
 
 
+_DURATION_SECONDS = {"seconds": 1, "minutes": 60, "hours": 3600}
+_SIZE_STEPS = ("B", "KB", "MB", "GB", "TB", "PB")
+
+
+def _half_up(x: float) -> int:
+    return math.floor(x + 0.5)  # what the frontend's Math.round does, so both read the same
+
+
+def duration_text(seconds: float) -> str:
+    """3725 → "1h 2m": the two largest parts that are not zero; under a second, the plain number of seconds."""
+    sign, size = ("-" if seconds < 0 else ""), abs(seconds)
+    if size < 1:
+        return f"{sign}{number_text(size)}s"
+    total = _half_up(size)
+    parts = [(total // 86400, "d"), (total % 86400 // 3600, "h"), (total % 3600 // 60, "m"), (total % 60, "s")]
+    return sign + " ".join(f"{n}{u}" for n, u in [p for p in parts if p[0]][:2])
+
+
+def size_text(value: float) -> str:
+    """1536000 → "1.5 MB" (1024 steps); under 1 KB, whole bytes."""
+    sign, size, step = ("-" if value < 0 else ""), abs(value), 0
+    while size >= 1024 and step < len(_SIZE_STEPS) - 1:
+        size /= 1024
+        step += 1
+    shown = number_text(size) if step == 0 else number_text(_half_up(size * 10) / 10)
+    return f"{sign}{shown} {_SIZE_STEPS[step]}"
+
+
 def amount_text(value: float, unit: str = "") -> str:
-    """A number with its unit: 3541303 cents → "$35,413.03"; 12 kg → "12 kg"; no unit → "12"."""
-    divisor = MONEY_UNITS.get(unit)
-    if divisor:
-        return f"${value / divisor:,.2f}"
+    """A number with its unit: 3541303 cents → "$35,413.03"; 1536000 bytes → "1.5 MB"; 12 kg → "12 kg"; no unit → "12"."""
+    if unit == "cents":
+        return f"${value / 100:,.2f}"
+    if unit == "dollars":
+        return f"${value:,.2f}"
+    if unit == "percent":
+        return f"{number_text(value)}%"
+    if unit == "ratio":
+        return f"{number_text(value * 100)}%"
+    if unit in _DURATION_SECONDS:
+        return duration_text(value * _DURATION_SECONDS[unit])
+    if unit == "bytes":
+        return size_text(value)
+    if unit == "count":
+        return f"{int(value):,}" if value == int(value) else number_text(value)
     return f"{number_text(value)} {unit}".strip()
 
 

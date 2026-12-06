@@ -2,7 +2,8 @@
 
 **record** (the default `op`): `metric` (a slug), `value` (a number; usually a template — `${input.clicks}`, an earlier step's
 output), optional `variant` and `subject` (labels: "a" / "b", an entry's slug, a campaign), an optional `unit` (what the number counts, up to
-16 characters: `cents` shows as money on the dashboard, any other text follows the number; left out, a row keeps the unit it
+16 characters: `cents`, `dollars`, `percent`, `ratio`, `seconds`, `minutes`, `hours`, `bytes` and `count` show formatted on the
+dashboard, any other text follows the number; left out, a row keeps the unit it
 has), and the `window` the number
 belongs to — `day`, `week` or `month` (the one the run falls in, read in the workspace's time zone; `at` points at another
 date, e.g. `${entry.published_at}`) or an explicit `2026-10-18` / `2026-W42` / `2026-10`. One observation per metric,

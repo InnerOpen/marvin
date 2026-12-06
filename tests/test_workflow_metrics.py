@@ -783,6 +783,30 @@ def test_an_amount_reads_as_money_for_cents_and_as_a_suffix_for_any_other_unit()
     assert metrics.amount_text(12.5) == "12.5"
 
 
+@pytest.mark.parametrize(
+    "value, unit, text",
+    [
+        (112.61, "dollars", "$112.61"),
+        (12.5, "percent", "12.5%"),
+        (0.125, "ratio", "12.5%"),
+        (3725, "seconds", "1h 2m"),
+        (45, "seconds", "45s"),
+        (90, "minutes", "1h 30m"),
+        (26, "hours", "1d 2h"),
+        (0.5, "seconds", "0.5s"),
+        (0, "seconds", "0s"),
+        (-90, "seconds", "-1m 30s"),
+        (1536000, "bytes", "1.5 MB"),
+        (512, "bytes", "512 B"),
+        (35413, "count", "35,413"),
+        (2.5, "count", "2.5"),
+    ],
+)
+def test_the_known_units_read_the_way_the_dashboard_shows_them(value, unit, text):
+    # The same cases are in frontend/src/lib/metricText.test.mjs: the two sides must agree.
+    assert metrics.amount_text(value, unit) == text
+
+
 def test_a_metric_that_names_two_units_is_flagged_instead_of_added_up_under_one(ws):
     _step(ws, metric="weights", value=5, subject="a", unit="kg")
     _step(ws, metric="weights", value=9, subject="b", unit="lb")
