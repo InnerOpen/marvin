@@ -475,7 +475,7 @@ function getStatusClass(status: string): string {
   .view-switch button[aria-pressed="true"] { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
   /* Simple: only the panels marked data-simple, in one column; the status dots and everything else go. */
   html[data-dashboard="simple"] .dashboard .panel:not([data-simple]) { display: none; }
-  html[data-dashboard="simple"] .dashboard .pulse > :not(.pulse-columns) { display: none; }
+  html[data-dashboard="simple"] .dashboard .pulse > :not(.pulse-columns, .briefing, .briefing-cols) { display: none; }
   html[data-dashboard="simple"] .dashboard .pulse-columns { grid-template-columns: minmax(0, 760px); }
 </style>
 
@@ -590,16 +590,11 @@ function getStatusClass(status: string): string {
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding: 12px 16px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    transition: all 0.2s;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
   }
 
-  .recent-work-item:hover {
-    border-color: var(--accent);
-  }
+  .recent-work-item:hover strong { text-decoration: underline; }
 
   .recent-work-content {
     display: grid;
