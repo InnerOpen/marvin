@@ -7,6 +7,7 @@
  * Styles: `.opt-picker` in styles/global.css.
  */
 
+import { iconSvg } from "./icons.ts";
 import { listInputOptions } from "./api/integrations";
 import { filterOptions, findOption, type InputOption } from "./integrationOptions";
 
@@ -37,7 +38,7 @@ export function optionPicker(o: OptionPickerOptions): HTMLElement {
     <div class="opt-row">
       <input type="search" class="input opt-search" placeholder="Search…" aria-label="Search the list" hidden />
       <select class="input opt-select" hidden></select>
-      <button type="button" class="opt-refresh" title="Reload the list" aria-label="Reload the list">↻</button>
+      <button type="button" class="opt-refresh" title="Reload the list" aria-label="Reload the list">${iconSvg("rotate-cw")}</button>
     </div>
     <input type="text" class="input opt-value" autocomplete="off" />
     <small class="opt-status hint"></small>`;

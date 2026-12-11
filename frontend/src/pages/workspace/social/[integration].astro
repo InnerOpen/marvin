@@ -73,7 +73,7 @@ const data = JSON.stringify({ slug, mode: network?.autoReply ?? "off" }).replace
       <>
         <header class="sp-head">
           <div class="sp-name">
-            <span class="int-mark nav-int-mark" data-emoji="💬"><img class="int-mark-img" src={logoUrl(network.provider)} alt="" height="32" decoding="async" /></span>
+            <span class="int-mark nav-int-mark" data-fallback-icon="message-circle"><img class="int-mark-img" src={logoUrl(network.provider)} alt="" height="32" decoding="async" /></span>
             <div>
               <strong>{network.name}</strong>
               <div class="si-muted si-small">{network.network}{network.new > 0 ? ` · ${network.new} new` : ""}</div>

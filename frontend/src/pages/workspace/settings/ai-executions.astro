@@ -5,6 +5,7 @@ import { getAuthToken } from "@/lib/api/client";
 import { canManageCurrentWorkspace } from "@/lib/api/workspaces";
 import { createSdkClient } from "@/lib/sdk";
 import { integrationCall, isUnitBilled } from "@/lib/aiUsage";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const authed = !!authToken;
@@ -107,7 +108,7 @@ function formatDuration(ms: number | null): string {
     <div class="alert alert-error"><strong>Error:</strong> {error}</div>
   ) : filteredExecutions.length === 0 ? (
     <div class="empty-state">
-      <div class="empty-icon">✨</div>
+      <div class="empty-icon"><Icon name="sparkles" /></div>
       <p class="empty-title">No AI executions yet</p>
       <p class="empty-desc">Runs appear here after AI operations execute from the editor, assets, or API</p>
       <a href="/workspace/settings/ai-workflow" class="button">AI Settings</a>

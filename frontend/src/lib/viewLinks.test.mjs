@@ -25,7 +25,7 @@ describe("sidebarViewLinks", () => {
         slug: "story-timeline",
         package: "screenplay-studio",
         label: "Timeline",
-        icon: "🎞",
+        icon: null,
         href: "/workspace/views/story-timeline",
       },
     ]);
@@ -36,7 +36,7 @@ describe("sidebarViewLinks", () => {
     assert.equal(own.icon, "🎬");
     const [blank] = sidebarViewLinks([view("story-timeline", { label: "  " })]);
     assert.equal(blank.label, "Timeline");
-    assert.equal(blank.icon, "🎞");
+    assert.equal(blank.icon, null);
     const [empty] = sidebarViewLinks([view("story-timeline", {})]);
     assert.equal(empty.label, "Timeline");
   });

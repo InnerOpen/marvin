@@ -9,6 +9,8 @@
  */
 
 /** The server refuses more (AIAgentRequest.attachments). */
+import type { IconName } from "../icons.ts";
+
 export const MAX_ATTACHMENTS = 4;
 
 /** What the file picker offers: images, and the documents `read_attachment` can read. */
@@ -90,8 +92,8 @@ export function attachmentIds(list: Attachment[]): string[] {
 }
 
 /** A chip's icon. */
-export function attachmentIcon(mimeType: string): string {
-  return mimeType.startsWith("image/") ? "🖼" : "📄";
+export function attachmentIcon(mimeType: string): IconName {
+  return mimeType.startsWith("image/") ? "image" : "file-text";
 }
 
 /** The attachments stored on a thread's user turn (`metaJson.attachments`), or none. */

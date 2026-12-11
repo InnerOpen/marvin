@@ -8,6 +8,7 @@ import { MAIN_AGENT } from "@/lib/marvin/cast";
 import { sourceAllowed } from "@/lib/marvin/gate";
 import { createSdkClient } from "@/lib/sdk";
 import { BUILTIN_TONES, pickerTones, type TonesState } from "@/lib/tones";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const authed = !!authToken;
@@ -131,8 +132,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         <div class="composer-actions">
           <div class="composer-left">
             <input id="file" type="file" multiple hidden />
-            <button id="attach-btn" class="button secondary small" type="button" title="Attach files (uploaded as assets the agent can open)">📎 Attach</button>
-            <button id="mic-btn" class="button secondary small" type="button" title="Speak instead of typing (browser speech recognition)" hidden>🎙 Speak</button>
+            <button id="attach-btn" class="button secondary small" type="button" title="Attach files (uploaded as assets the agent can open)"><Icon name="paperclip" /> Attach</button>
+            <button id="mic-btn" class="button secondary small" type="button" title="Speak instead of typing (browser speech recognition)" hidden><Icon name="mic" /> Speak</button>
             <span id="status" class="status"></span>
           </div>
           <button id="send-btn" class="button" type="button">Send</button>
@@ -158,6 +159,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
 </AppLayout>
 
 <script>
+    import { iconSvg } from "@/lib/icons";
   import {
     type Agent,
     type AgentRunResult,
@@ -463,8 +465,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
           ${match}
         </button>
         <span class="th-actions">
-          <button type="button" class="link-btn th-rename" title="Rename">✎</button>
-          <button type="button" class="link-btn th-delete" title="Delete">🗑</button>
+          <button type="button" class="link-btn th-rename" title="Rename" aria-label="Rename">${iconSvg("pencil")}</button>
+          <button type="button" class="link-btn th-delete" title="Delete" aria-label="Delete">${iconSvg("trash-2")}</button>
         </span>
       </div>`;
     }
@@ -642,9 +644,11 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         if (btn.dataset.armed !== "1") {
           btn.dataset.armed = "1";
           btn.textContent = "Sure?";
+          btn.setAttribute("aria-label", "Sure?");
           setTimeout(() => {
             btn.dataset.armed = "";
-            btn.textContent = "🗑";
+            btn.innerHTML = iconSvg("trash-2");
+            btn.setAttribute("aria-label", "Delete");
           }, 3000);
           return;
         }
@@ -669,7 +673,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     function renderAttachments() {
       const rows = attachments.map(
         (a) =>
-          `<span class="attachment" title="${esc(a.name)}">${attachmentIcon(a.mimeType)} ${esc(a.name)}` +
+          `<span class="attachment" title="${esc(a.name)}">${iconSvg(attachmentIcon(a.mimeType))} ${esc(a.name)}` +
           `<button class="link-btn" type="button" data-remove="${esc(a.id)}" aria-label="Remove ${esc(a.name)}">×</button></span>`,
       );
       attachmentsEl.innerHTML = rows.join("");
@@ -683,7 +687,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     }
     /** Names the files a turn carries for the first time (a thread's stored turns: the files it carried). */
     function attachedHtml(files: Attachment[]): string {
-      return files.length ? `<div class="turn-attach">📎 ${files.map((f) => esc(f.name)).join(", ")}</div>` : "";
+      return files.length ? `<div class="turn-attach">${iconSvg("paperclip")} ${files.map((f) => esc(f.name)).join(", ")}</div>` : "";
     }
     attachmentsEl.addEventListener("click", (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>("[data-remove]")?.dataset.remove;
@@ -740,7 +744,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         read: () => questionEl.value,
         write: (text) => (questionEl.value = text),
         onState: (listening) => {
-          micBtn.textContent = listening ? "■ Stop" : "🎙 Speak";
+          micBtn.innerHTML = listening ? `${iconSvg("square")} Stop` : `${iconSvg("mic")} Speak`;
           if (listening) setStatus("Listening…");
           else if (statusEl.textContent === "Listening…") setStatus(""); // not over a send's "Thinking…"
           if (!listening) questionEl.focus();

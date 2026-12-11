@@ -110,7 +110,8 @@ export interface SubmissionsNavChild {
   slug: string;
   href: string;
   label: string;
-  icon: string;
+  /** The form's own emoji; null leaves the icon to the sidebar. */
+  icon: string | null;
   /** The waiting-count badge text ("" for none, "99+" past 99). */
   badge: string;
   badgeLabel: string;
@@ -135,7 +136,7 @@ export function submissionsNav(summary: AudienceSummary | null | undefined): Sub
     label: "Submissions",
     href: SUBMISSIONS_PATH,
     ...badge(summary.submissions.new),
-    children: forms.map((f) => ({ slug: f.slug, href: submissionsPath(f.slug), label: f.name, icon: f.icon || "✉️", ...badge(f.new) })),
+    children: forms.map((f) => ({ slug: f.slug, href: submissionsPath(f.slug), label: f.name, icon: f.icon || null, ...badge(f.new) })),
   };
 }
 
@@ -205,7 +206,8 @@ export interface Row {
   who: string;
   text: string;
   form: string;
-  formIcon: string;
+  /** The form's own emoji; null leaves the icon to the page. */
+  formIcon: string | null;
   at: string;
   badge: Badge;
   /** New or suspicious: drawn bold with a dot. */
@@ -219,7 +221,7 @@ export function submissionRow(item: Submission): Row {
     who: whoOf(item),
     text: excerptOf(item),
     form: item.form?.name ?? "",
-    formIcon: item.form?.icon || "✉️",
+    formIcon: item.form?.icon || null,
     at: item.createdAt,
     badge: stateBadge(item.state, item.verdict?.reasons ?? []),
     unread: item.state === "new" || item.state === "suspicious",
@@ -452,7 +454,8 @@ export interface SubscriberRowView {
   /** The email shown beside a name (empty when who already is the email). */
   email: string;
   form: string;
-  formIcon: string;
+  /** The form's own emoji; null leaves the icon to the page. */
+  formIcon: string | null;
   at: string;
   badge: Badge;
   /** Pending or a problem: drawn bold with a dot, as a New submission is. */
@@ -472,7 +475,7 @@ export function subscriberRow(item: Subscriber): SubscriberRowView {
     who: name || email || (item.title ?? "").trim() || "Someone",
     email: name ? email : "",
     form: item.form?.name ?? "",
-    formIcon: item.form?.icon || "📬",
+    formIcon: item.form?.icon || null,
     at: item.signedUpAt,
     badge: subscriberBadge(item.status, item.reason, item.archivedInMarvin),
     unread: item.status === "pending" || item.status === "problem",

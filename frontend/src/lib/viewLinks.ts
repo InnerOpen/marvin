@@ -11,7 +11,8 @@ export interface SidebarViewLink {
   /** The slug of the package that brings the view: the sidebar group it goes in. */
   package: string;
   label: string;
-  icon: string;
+  /** The view's own emoji; null leaves the icon to the sidebar. */
+  icon: string | null;
   href: string;
 }
 
@@ -22,8 +23,6 @@ export interface ListedView {
   package: string;
   definition?: { sidebar?: SidebarSpec | null } | null;
 }
-
-const DEFAULT_ICON = "🎞";
 
 /** The views that ask for a sidebar link, as links: the label is the view's title unless the view names one. */
 export function sidebarViewLinks(views: ListedView[]): SidebarViewLink[] {
@@ -36,7 +35,7 @@ export function sidebarViewLinks(views: ListedView[]): SidebarViewLink[] {
       slug: v.slug,
       package: v.package,
       label: own.label?.trim() || v.name,
-      icon: own.icon?.trim() || DEFAULT_ICON,
+      icon: own.icon?.trim() || null,
       href: `/workspace/views/${encodeURIComponent(v.slug)}`,
     });
   }

@@ -12,6 +12,8 @@ import UpdateBanner from "@/components/UpdateBanner.astro";
 import LocalTimeScript from "@/components/LocalTimeScript.astro";
 import { getEnvironmentLabel, withEnvironmentPrefix } from "@/lib/environmentLabel";
 import { navHref, navNode, navTitle, navTrail } from "@/lib/navTree";
+import Icon from "@/components/Icon.astro";
+import type { IconName } from "@/lib/icons";
 
 interface Props {
   /** This page's node in lib/navTree.ts; the layout builds the breadcrumb trail from it. */
@@ -31,7 +33,7 @@ const environmentLabel = await getEnvironmentLabel();
 interface AdminNavItem {
   href: string;
   label: string;
-  icon: string;
+  icon: IconName;
   /** Other path prefixes that belong to this item, so its sub-pages keep it highlighted. */
   alsoMatches?: string[];
 }
@@ -46,7 +48,7 @@ interface AdminNavGroup {
 const OVERVIEW_PATH = navHref("admin");
 
 /** A sidebar row for a node in lib/navTree.ts: its link and label come from the map. */
-function item(id: string, icon: string, extra: Partial<AdminNavItem> = {}): AdminNavItem {
+function item(id: string, icon: IconName, extra: Partial<AdminNavItem> = {}): AdminNavItem {
   const node = navNode(id);
   return { href: node.href, label: node.label, icon, ...extra };
 }
@@ -55,47 +57,47 @@ function item(id: string, icon: string, extra: Partial<AdminNavItem> = {}): Admi
 const adminNavGroups: AdminNavGroup[] = [
   {
     label: null,
-    items: [item("admin", "⌂", { label: navTitle("admin") })],
+    items: [item("admin", "house", { label: navTitle("admin") })],
   },
   {
     label: "People & access",
     items: [
-      item("admin.users", "👥"),
+      item("admin.users", "users"),
       // A workspace's detail page still lives under its legacy /admin/groups/{id} path.
-      item("admin.workspaces", "◫", { alsoMatches: ["/admin/groups"] }),
-      item("admin.roles", "🔑"),
-      item("admin.connected-apps", "🔌"),
+      item("admin.workspaces", "building-2", { alsoMatches: ["/admin/groups"] }),
+      item("admin.roles", "key-round"),
+      item("admin.connected-apps", "app-window"),
     ],
   },
   {
     label: "Settings",
     items: [
-      item("admin.site-settings", "⚙"),
-      item("admin.email", "📧"),
-      item("admin.submission-protection", "🛡"),
-      item("admin.storage", "🗄"),
-      item("admin.ai-pricing", "💲"),
+      item("admin.site-settings", "settings"),
+      item("admin.email", "mail"),
+      item("admin.submission-protection", "shield-check"),
+      item("admin.storage", "hard-drive"),
+      item("admin.ai-pricing", "dollar-sign"),
     ],
   },
   {
     label: "Extensions",
-    items: [item("admin.plugins", "🧩"), item("admin.character-library", "🎭")],
+    items: [item("admin.plugins", "puzzle"), item("admin.character-library", "drama")],
   },
   {
     label: "Operations",
     items: [
-      item("admin.events", "🗂"),
-      item("admin.scheduled-tasks", "⏱"),
-      item("admin.backups", "💾"),
-      item("admin.backup-health", "🩺"),
-      item("admin.alerts", "🔔"),
-      item("admin.maintenance", "🔧"),
+      item("admin.events", "activity"),
+      item("admin.scheduled-tasks", "timer"),
+      item("admin.backups", "database-backup"),
+      item("admin.backup-health", "heart-pulse"),
+      item("admin.alerts", "bell"),
+      item("admin.maintenance", "wrench"),
     ],
   },
   {
     label: null,
     ariaLabel: "Leave admin",
-    items: [{ href: "/", label: "Back to workspace", icon: "◄" }],
+    items: [{ href: "/", label: "Back to workspace", icon: "arrow-left" }],
   },
 ];
 
@@ -138,7 +140,7 @@ function isActive(item: AdminNavItem, currentPath: string): boolean {
             <nav class="nav" aria-label={group.label ?? group.ariaLabel ?? "Primary"}>
               {group.items.map((item) => (
                 <a href={item.href} aria-current={isActive(item, path) ? "page" : undefined}>
-                  <span aria-hidden="true">{item.icon}</span>
+                  <span aria-hidden="true"><Icon name={item.icon} /></span>
                   <span>{item.label}</span>
                 </a>
               ))}

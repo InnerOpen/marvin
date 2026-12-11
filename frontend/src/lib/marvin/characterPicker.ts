@@ -14,6 +14,7 @@
  * `character-picked` (detail: the character).
  */
 
+import { iconSvg } from "../icons.ts";
 import { fetchApi } from "@/lib/api/client";
 import { CHARACTER_STATES, type CharacterState, fallbacksOf, imageFor } from "@/lib/marvin/character";
 
@@ -106,7 +107,7 @@ function showOwnArt(root: HTMLElement, idle: string | undefined): void {
     img.className = art.className;
     art.replaceWith(img);
   } else if (art.tagName === "IMG") {
-    const glyph = Object.assign(document.createElement("span"), { textContent: "⬆", className: art.className });
+    const glyph = Object.assign(document.createElement("span"), { innerHTML: iconSvg("upload"), className: art.className });
     glyph.setAttribute("aria-hidden", "true");
     art.replaceWith(glyph);
   }

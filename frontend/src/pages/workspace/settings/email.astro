@@ -525,7 +525,7 @@ function isSuperseded(template: any): boolean {
             const chip = makeChip(v.slug, v.description, '{{' + v.slug + '}}');
             chip.classList.add('var-chip-context');
             if (requiredVars.includes(v.slug)) {
-              chip.title = '⚠ Required: ' + (v.description || v.slug);
+              chip.title = 'Required: ' + (v.description || v.slug);
               const badge = document.createElement('span');
               badge.style.cssText = 'font-size:9px;font-weight:700;color:#c84b4b;margin-top:1px;';
               badge.textContent = 'Required';

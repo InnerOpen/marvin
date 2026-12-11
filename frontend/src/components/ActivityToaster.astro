@@ -1,4 +1,5 @@
 ---
+import Icon from "@/components/Icon.astro";
 // Live activity toasts (a speech bubble off the bell; newest on top): what Marvin just did in this workspace — workflows that ran or failed,
 // webhooks received, site rebuilds sent (with a "N changes" list of what each covers), content changed by someone else, a scheduled
 // publish that is waiting (the entry can't publish yet, or needs approval).
@@ -23,11 +24,11 @@ const { userId = null, askPage = true, platformFeed = false } = Astro.props;
 ---
 
 <button type="button" class="button secondary activity-bell" id="activity-bell" data-user-id={userId ?? ""} data-ask-page={askPage ? "1" : "0"} data-platform-feed={platformFeed ? "1" : "0"} aria-live="polite">
-  <span aria-hidden="true" data-icon>🔔</span><span class="sr-only" data-label>Activity: all</span>
+  <span aria-hidden="true" data-icon><Icon name="bell" /></span><span class="sr-only" data-label>Activity: all</span>
 </button>
 <div class="activity-stack" id="activity-stack" role="log" aria-live="polite" aria-label="Recent activity" data-empty>
   <section class="activity-group admin" data-group="admin" aria-label="Admin alerts" hidden>
-    <div class="activity-group-label"><span aria-hidden="true">🛡</span> Admin</div>
+    <div class="activity-group-label"><span aria-hidden="true"><Icon name="shield" /></span> Admin</div>
     <div class="activity-list" data-list="admin"></div>
   </section>
   <section class="activity-group" data-group="workspace" aria-label="Workspace activity" hidden>
@@ -37,6 +38,7 @@ const { userId = null, askPage = true, platformFeed = false } = Astro.props;
 </div>
 
 <script>
+  import { type IconName, iconSvg } from "@/lib/icons";
   import {
     adminLink,
     adminScope,
@@ -108,7 +110,7 @@ const { userId = null, askPage = true, platformFeed = false } = Astro.props;
   const MODE_KEY = "marvin.activity";
   const MODES: Mode[] = ["all", "failures", "off"];
   const MODE_LABEL: Record<Mode, string> = { all: "Activity: all", failures: "Activity: failures only", off: "Activity: off" };
-  const MODE_ICON: Record<Mode, string> = { all: "🔔", failures: "⚠️", off: "🔕" };
+  const MODE_ICON: Record<Mode, IconName> = { all: "bell", failures: "triangle-alert", off: "bell-off" };
 
   const entryHref = (e: FeedEvent) => (e.entityType === "entry" && e.entityId ? `/workspace/entries/${e.entityId}` : "/workspace/events");
   // The event's own subject (the workflow, the scheduled task) when it has a page, else the list page.
@@ -235,7 +237,7 @@ const { userId = null, askPage = true, platformFeed = false } = Astro.props;
   let mode = readMode();
 
   function renderBell() {
-    bell.querySelector("[data-icon]")!.textContent = MODE_ICON[mode];
+    bell.querySelector("[data-icon]")!.innerHTML = iconSvg(MODE_ICON[mode]);
     bell.querySelector("[data-label]")!.textContent = MODE_LABEL[mode];
     bell.title = `${MODE_LABEL[mode]} (click to change)`;
   }
@@ -392,7 +394,7 @@ const { userId = null, askPage = true, platformFeed = false } = Astro.props;
       badge.className = "activity-admin-badge";
       const shield = document.createElement("span");
       shield.setAttribute("aria-hidden", "true");
-      shield.textContent = "🛡";
+      shield.innerHTML = iconSvg("shield");
       badge.append(shield, " ADMIN");
       const sep = document.createElement("span");
       sep.className = "activity-sep";

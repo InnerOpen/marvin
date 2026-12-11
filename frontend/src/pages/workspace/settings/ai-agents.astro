@@ -7,6 +7,7 @@ import { getTones } from "@/lib/api/aiTones";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { createSdkClient } from "@/lib/sdk";
 import { BUILTIN_TONES, type Tone, toneOptions } from "@/lib/tones";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 
@@ -94,7 +95,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
         <div class="form-row icon-name">
           <div class="form-field">
             <label class="label" for="n-icon">Icon</label>
-            <input class="input" id="n-icon" name="icon" placeholder="🧵" maxlength="4" />
+            <input class="input" id="n-icon" name="icon" placeholder="Emoji" maxlength="4" />
           </div>
           <div class="form-field">
             <label class="label" for="n-name">Name</label>
@@ -189,7 +190,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
             <div class="agent-top">
               <div class="agent-id">
                 <div class="agent-name">
-                  <span class="agent-icon">{a.icon ?? "🤖"}</span>
+                  <span class="agent-icon">{a.icon ?? <Icon name="bot" />}</span>
                   <img class="agent-character" alt="" src={a.character?.states?.idle} hidden={!a.character?.states?.idle} />
                   <strong>{a.name}</strong> <code class="slug">{a.slug}</code>
                 </div>
@@ -244,7 +245,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
         <div class="agent builtin" data-slug={a.slug}>
           <div class="agent-top">
             <div class="agent-id">
-              <div class="agent-name"><span class="agent-icon">{a.icon ?? (a.slug === "ask" ? "🔎" : a.slug === "chat" ? "💬" : "🤖")}</span><strong>{a.name}</strong> <code class="slug">{a.slug}</code> <span class="tag">built-in</span></div>
+              <div class="agent-name"><span class="agent-icon">{a.icon ?? <Icon name={a.slug === "ask" ? "search" : a.slug === "chat" ? "message-circle" : "bot"} />}</span><strong>{a.name}</strong> <code class="slug">{a.slug}</code> <span class="tag">built-in</span></div>
               <div class="agent-desc">{a.description ?? ""}</div>
             </div>
           </div>
@@ -281,7 +282,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
         <div class="agent builtin external" data-slug={external.slug} data-main-name={mainName}>
           <div class="agent-top">
             <div class="agent-id">
-              <div class="agent-name"><span class="agent-icon">🔌</span><strong>{external.name}</strong></div>
+              <div class="agent-name"><span class="agent-icon"><Icon name="plug" /></span><strong>{external.name}</strong></div>
               <div class="agent-desc">{external.toolPolicyOverridden ? "Has its own permissions." : `Inherits ${mainName}'s permissions until changed.`}</div>
             </div>
           </div>

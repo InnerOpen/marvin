@@ -4,6 +4,7 @@
 // Capabilities live in @/lib/marvin/capabilities — adding a skill needs no change here.
 import { getAuthToken } from "@/lib/api/client";
 import { getCurrentWorkspace } from "@/lib/api/workspaces";
+import Icon from "@/components/Icon.astro";
 
 // The workspace this page was rendered for: the bubble keeps its threads and transcript per workspace.
 let workspaceId = "";
@@ -48,16 +49,17 @@ try {
     <form id="marvin-form" class="marvin-form">
       <input id="marvin-file" type="file" multiple hidden />
       <button id="marvin-attach" class="marvin-tool" type="button" aria-label="Attach files"
-        title="Attach files, or paste or drop them here" hidden>📎</button>
+        title="Attach files, or paste or drop them here" hidden><Icon name="paperclip" /></button>
       <textarea id="marvin-input" class="marvin-input" rows="1" autocomplete="off"
         placeholder="Ask Marvin…  (try /help)"></textarea>
-      <button id="marvin-mic" class="marvin-tool" type="button" aria-label="Speak" title="Speak" hidden>🎙</button>
-      <button id="marvin-send" type="submit" class="marvin-send" aria-label="Send">➤</button>
+      <button id="marvin-mic" class="marvin-tool" type="button" aria-label="Speak" title="Speak" hidden><Icon name="mic" /></button>
+      <button id="marvin-send" type="submit" class="marvin-send" aria-label="Send"><Icon name="send" /></button>
     </form>
   </div>
 </div>
 
 <script>
+  import { iconSvg } from '@/lib/icons';
   import { fetchApi } from '@/lib/api/client';
   import { batteryHtml, type MoodLines, type MoodState, moodVoice, restState } from '@/lib/marvin/mood';
   import { getMood } from '@/lib/api/aiBubble';
@@ -758,7 +760,7 @@ try {
     function renderAttachments() {
       const list = attached();
       const rows = list.map((a) =>
-        `<span class="mv-file" title="${esc(a.name)}">${attachmentIcon(a.mimeType)} <span class="mv-file-name">${esc(a.name)}</span>` +
+        `<span class="mv-file" title="${esc(a.name)}">${iconSvg(attachmentIcon(a.mimeType))} <span class="mv-file-name">${esc(a.name)}</span>` +
         `<button type="button" class="mv-file-x" data-remove="${esc(a.id)}" aria-label="Remove ${esc(a.name)}">×</button></span>`);
       if (uploading) rows.push(`<span class="mv-file uploading">Uploading ${uploading === 1 ? 'a file' : `${uploading} files`}…</span>`);
       chips.innerHTML = rows.join('');
@@ -846,7 +848,7 @@ try {
       read: () => input.value,
       write: (text) => { input.value = text; autosize(); },
       onState: (listening) => {
-        micBtn.textContent = listening ? '■' : '🎙';
+        micBtn.innerHTML = iconSvg(listening ? 'square' : 'mic');
         micBtn.classList.toggle('listening', listening);
         micBtn.title = listening ? 'Stop listening' : 'Speak';
         micBtn.setAttribute('aria-label', micBtn.title);
@@ -1010,7 +1012,7 @@ try {
       const fresh = list.filter((a) => !a.sent);
       if (!fresh.length) return '';
       saveAttachments(sessionStorage, ATTACH_KEY, getActiveAgent(), list.map((a) => ({ ...a, sent: true })));
-      return `<div class="mv-attach">📎 ${fresh.map((a) => esc(a.name)).join(', ')}</div>`;
+      return `<div class="mv-attach">${iconSvg('paperclip')} ${fresh.map((a) => esc(a.name)).join(', ')}</div>`;
     }
   }
 </script>

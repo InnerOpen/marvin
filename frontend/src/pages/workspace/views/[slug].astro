@@ -26,6 +26,7 @@ import { getContentAccess } from "@/lib/api/workspaces";
 import { type RefOption, refMatchOf } from "@/lib/refFields";
 import { refOptionsFor } from "@/lib/refFieldsApi";
 import { bandItemKeys, bandRunWords } from "@/lib/timelineBands";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const slug = Astro.params.slug ?? "";
@@ -508,7 +509,7 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
         {(itemRun || assigns.length > 0) && (
           <div class="tl-pickbar" data-pickbar data-item-input={itemRun?.item} data-noun={spec.spine.entry_type.replace(/-/g, " ")} data-locked={assigns.length ? JSON.stringify(locked) : undefined} role="status" aria-live="polite" hidden>
             <span data-pick-text></span>
-            {itemRun && <button type="button" class="button" data-pick-run data-run={JSON.stringify({ workflow: itemRun.workflow, inputs: itemRun.base })} data-run-label={itemRun.label}>▶ {itemRun.label} selected</button>}
+            {itemRun && <button type="button" class="button" data-pick-run data-run={JSON.stringify({ workflow: itemRun.workflow, inputs: itemRun.base })} data-run-label={itemRun.label}><Icon name="play" /> {itemRun.label} selected</button>}
             {assigns.map((a, i) => (
               <span class="tl-assign" data-assign={JSON.stringify({ field: a.field, title: a.title, options: a.options, match: a.match, ctx: a.ctx })}>
                 <button type="button" class="button secondary" data-assign-open aria-expanded="false" aria-controls={`tl-assign-${i}`}>Add to {a.title}…</button>
@@ -580,7 +581,7 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
                       if (runs)
                         return (
                           <div class="tl-band has-run" role="listitem" style={place}>
-                            <button type="button" class="tl-band-run" data-run={runs.run} data-run-label={runs.label} aria-label={runs.words} title={runs.words}>▶<span class="tl-band-run-word"> {itemRun!.label}</span></button>
+                            <button type="button" class="tl-band-run" data-run={runs.run} data-run-label={runs.label} aria-label={runs.words} title={runs.words}><Icon name="play" /><span class="tl-band-run-word"> {itemRun!.label}</span></button>
                             {b.id ? (
                               <a class="tl-band-name" href={open(b.id)} title={`${words}\nClick to open it`}><span>{b.title}</span></a>
                             ) : (
@@ -650,7 +651,7 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
                           data-run-label={`${itemRun.label} of ${spec.spine.entry_type.replace(/-/g, " ")} ${item.key}`}
                          
                           title={`Make a quick draft video of just this ${spec.spine.entry_type.replace(/-/g, " ")}: its picture, overlay, moves, sound and captions`}
-                        >▶ {itemRun.label}</button>
+                        ><Icon name="play" /> {itemRun.label}</button>
                       )}
                       {spec.spine.review && !item.card && canReview(item.status, spec.spine.review) && (
                         <span class="tl-review" role="group" aria-label={`Keep or redo ${item.title}`}>
@@ -746,7 +747,7 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
                   return (
                   <div class="tl-lane" data-lane={lane.id} role="list" aria-label={lane.title} style={lane.bed || laneRows.some((r) => r > 0) || clipRows.some((r) => r > 0) || bedRows.some((r) => r > 0) ? `height:${laneHeight}px` : undefined}>
                     <span class="tl-lane-name">
-                      {realTime && !lane.cover && !lane.marks && <button type="button" class="tl-mute" data-mute={lane.id} aria-pressed="false" title={`Mute ${lane.title.toLowerCase()}`} aria-label={`Mute ${lane.title}`}>🔊</button>}
+                      {realTime && !lane.cover && !lane.marks && <button type="button" class="tl-mute" data-mute={lane.id} aria-pressed="false" title={`Mute ${lane.title.toLowerCase()}`} aria-label={`Mute ${lane.title}`}><Icon name="volume-2" /></button>}
                       {lane.title}
                       {lane.estimate_from && track.items.some((i) => (i.lanes[lane.id] ?? []).some((p) => p.estimated && !p.unmeasured)) && <em>hatched: no take yet, length estimated</em>}
                       {lane.estimate_from && track.items.some((i) => (i.lanes[lane.id] ?? []).some((p) => p.unmeasured)) && <em>dashed edge: take attached, length not stored</em>}
@@ -951,11 +952,11 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
       )}
       <div class="tl-actions">
         <span class="tl-nav" role="group" aria-label={`Move through the ${entryNoun}`}>
-          <button type="button" class="button secondary" data-jump="start" aria-label="Back to the start" title="Back to the start (Home)" disabled={laid.items.length === 0}>|&lt;</button>
-          <button type="button" class="button secondary" data-jump="back" aria-label={`Previous ${spineNoun}`} title={`Previous ${spineNoun}: the start of this one first (←)`} disabled={laid.items.length === 0}>&lt;&lt;</button>
-          {realTime && <button type="button" class="button tl-play" data-play aria-pressed="false" disabled={laid.items.length === 0}>▶ Play</button>}
-          <button type="button" class="button secondary" data-jump="next" aria-label={`Next ${spineNoun}`} title={`Next ${spineNoun} (→)`} disabled={laid.items.length === 0}>&gt;&gt;</button>
-          <button type="button" class="button secondary" data-jump="end" aria-label="On to the end" title="On to the end (End)" disabled={laid.items.length === 0}>&gt;|</button>
+          <button type="button" class="button secondary" data-jump="start" aria-label="Back to the start" title="Back to the start (Home)" disabled={laid.items.length === 0}><Icon name="skip-back" /></button>
+          <button type="button" class="button secondary" data-jump="back" aria-label={`Previous ${spineNoun}`} title={`Previous ${spineNoun}: the start of this one first (←)`} disabled={laid.items.length === 0}><Icon name="rewind" /></button>
+          {realTime && <button type="button" class="button tl-play" data-play aria-pressed="false" disabled={laid.items.length === 0}><Icon name="play" /> Play</button>}
+          <button type="button" class="button secondary" data-jump="next" aria-label={`Next ${spineNoun}`} title={`Next ${spineNoun} (→)`} disabled={laid.items.length === 0}><Icon name="fast-forward" /></button>
+          <button type="button" class="button secondary" data-jump="end" aria-label="On to the end" title="On to the end (End)" disabled={laid.items.length === 0}><Icon name="skip-forward" /></button>
         </span>
         <span class="tl-clock" role="group" aria-label="Playhead position">
           <input
@@ -972,7 +973,7 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
           />
           <span class="tl-clock-beat" data-clock-beat title={`How far into the ${spec.spine.entry_type.replace(/-/g, " ")} the playhead is: the "at" a ${realTime ? "sound" : "piece"} placed in it needs`}></span>
         </span>
-        <button type="button" class="button secondary tl-fold" data-fold aria-expanded="true" aria-label={`Fold the controls down to ${realTime ? "Play and the clock" : "the clock"}`} title={`Fold the controls down to ${realTime ? "Play and the clock" : "the clock"}, to see more of the timeline`}>⌄</button>
+        <button type="button" class="button secondary tl-fold" data-fold aria-expanded="true" aria-label={`Fold the controls down to ${realTime ? "Play and the clock" : "the clock"}`} title={`Fold the controls down to ${realTime ? "Play and the clock" : "the clock"}, to see more of the timeline`}><Icon name="chevron-down" /></button>
         <span class="tl-zoom" role="group" aria-label="Zoom" title="How wide the timeline is: Fit is the page, 2× is two pages. Also + and −.">
           {ZOOM_LEVELS.map((z) => (
             <button type="button" data-zoom={z} aria-pressed={z === 1 ? "true" : "false"}>{z === 1 ? "Fit" : `${z}×`}</button>
@@ -998,6 +999,7 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
 </AppLayout>
 
 <script>
+  import { iconSvg } from "@/lib/icons";
   // The player: walks the cues (each a stretch of time, with a take to play or silence to wait), moves the playhead and lights the item and
   // piece under it. Nothing is stitched: a story plays from its takes as they are, and improves as takes land.
   interface Cue { item: string; piece: string | null; lane: string | null; start: number; seconds: number; audio: string | null }
@@ -1030,7 +1032,7 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
       root.querySelectorAll<HTMLButtonElement>("[data-mute]").forEach((b) => {
         const on = muted.has(b.dataset.mute || "");
         b.setAttribute("aria-pressed", on ? "true" : "false");
-        b.textContent = on ? "🔇" : "🔊";
+        b.innerHTML = iconSvg(on ? "volume-x" : "volume-2");
         b.closest(".tl-lane")?.classList.toggle("is-muted", on);
       });
       for (const [i, el] of live) el.volume = levelOf(overlays[i]);
@@ -1106,7 +1108,7 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
       root.classList.toggle("controls-folded", on);
       if (!foldButton) return;
       foldButton.setAttribute("aria-expanded", on ? "false" : "true");
-      foldButton.textContent = on ? "⌃" : "⌄";
+      foldButton.innerHTML = iconSvg(on ? "chevron-up" : "chevron-down");
       foldButton.setAttribute("aria-label", on ? "Show all the controls" : `Fold the controls down to ${foldsTo}`);
       foldButton.title = on ? "Show all the controls" : `Fold the controls down to ${foldsTo}, to see more of the timeline`;
     };
@@ -1270,7 +1272,7 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
       syncOverlays(at, false);
       cueIndex = -1;
       if (playBtn) {
-        playBtn.textContent = "▶ Play";
+        playBtn.innerHTML = `${iconSvg("play")} Play`;
         playBtn.setAttribute("aria-pressed", "false");
       }
     };
@@ -1312,7 +1314,7 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
       if (at >= total) at = 0;
       playing = true;
       if (playBtn) {
-        playBtn.textContent = "❚❚ Pause";
+        playBtn.innerHTML = `${iconSvg("pause")} Pause`;
         playBtn.setAttribute("aria-pressed", "true");
       }
       const i = cueAt(at);

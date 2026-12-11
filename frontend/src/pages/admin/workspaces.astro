@@ -2,6 +2,7 @@
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
+import Icon from "@/components/Icon.astro";
 
 const currentUser = await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 
@@ -43,7 +44,7 @@ try {
       </div>
     ) : groups.length === 0 ? (
       <div class="empty-state">
-        <div class="empty-icon">◫</div>
+        <div class="empty-icon"><Icon name="building-2" /></div>
         <p class="empty-title">No workspaces yet</p>
         <p class="empty-description">
           A new installation starts with none. Create the first one to start writing content, or invite people into one.

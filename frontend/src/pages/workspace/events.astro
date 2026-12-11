@@ -13,6 +13,7 @@ import {
 } from "@/lib/auditSettings";
 import { entityLink, entityTypeLabel } from "@/lib/eventEntity";
 import { isForbidden } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const authed = !!authToken;
@@ -186,7 +187,7 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
       </details>
       {events.length === 0 ? (
         <div class="empty-state">
-          <div class="empty-icon">🗂️</div>
+          <div class="empty-icon"><Icon name="activity" /></div>
           <p class="empty-title">No events yet</p>
           <p class="empty-desc">Workspace activity will appear here as it happens</p>
         </div>

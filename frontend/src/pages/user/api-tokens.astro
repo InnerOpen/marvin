@@ -6,6 +6,7 @@ import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { createSdkClient } from "@/lib/sdk";
 import type { WorkspaceWithMembership } from "@inneropen/marvin-sdk/platform";
 import { listWorkspaces } from "@/lib/api/workspaces";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
@@ -55,7 +56,7 @@ function relativeDate(date: string | null | undefined): string | null {
       <div class="alert alert-error"><strong>Error:</strong> {error}</div>
     ) : tokens.length === 0 ? (
       <div class="empty-state">
-        <div class="empty-icon">🔑</div>
+        <div class="empty-icon"><Icon name="key-round" /></div>
         <p class="empty-title">No API tokens</p>
         <p class="empty-description">Create a token to access Marvin from scripts</p>
         <a href="/user/api-tokens/new" class="button">Create Token</a>

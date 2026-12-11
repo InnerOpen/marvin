@@ -4,6 +4,7 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import type { WorkspaceWithMembership } from "@inneropen/marvin-sdk/platform";
 import { listWorkspaces } from "@/lib/api/workspaces";
 import { getAuthToken } from "@/lib/api/client";
+import Icon from "@/components/Icon.astro";
 
 // The workspaces this person belongs to, for pinning a token. Empty on failure: the token is then simply global.
 const workspaces = await listWorkspaces(getAuthToken(Astro.cookies), Astro.locals).catch(() => [] as WorkspaceWithMembership[]);
@@ -58,7 +59,7 @@ const workspaces = await listWorkspaces(getAuthToken(Astro.cookies), Astro.local
         </label>
 
         <div class="info-box">
-          <strong>⚠️ Important</strong>
+          <strong><Icon name="triangle-alert" /> Important</strong>
           <p>Your token will be shown only once after creation. Copy it immediately and store it securely.</p>
         </div>
       </div>

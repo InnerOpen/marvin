@@ -5,6 +5,7 @@ import { getPlatformSmtp, type PlatformSmtp } from "@/lib/api/admin/platformSmtp
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
 import { createSdkClient } from "@/lib/sdk";
+import Icon from "@/components/Icon.astro";
 
 // Require admin authentication
 const user = await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
@@ -309,11 +310,11 @@ try {
 
           <div class="template-mode-tabs">
             <button type="button" class="mode-tab active" data-mode="structured">
-              <span>📝 Structured Template</span>
+              <span><Icon name="file-text" /> Structured Template</span>
               <small>Use the default email layout</small>
             </button>
             <button type="button" class="mode-tab" data-mode="custom">
-              <span>💻 Custom HTML</span>
+              <span><Icon name="code" /> Custom HTML</span>
               <small>Full control over design</small>
             </button>
           </div>

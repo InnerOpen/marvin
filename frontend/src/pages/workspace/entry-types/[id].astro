@@ -12,6 +12,7 @@ import { ASPECTS, GRADES, SLIDERS, type GradeSetting } from "@/lib/picturePreset
 import { splitRecipe } from "@/lib/recipeForm";
 import { camelSettings } from "@/lib/submissionSettings";
 import { ADMINS_ONLY } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
 const { id } = Astro.params;
 const authToken = getAuthToken(Astro.cookies);
@@ -124,7 +125,7 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
       </div>
 
       {!canManage && <div class="alert alert-info" role="status">{ADMINS_ONLY}</div>}
-      {lockedReason && <div class="alert alert-info" role="status"><strong>🔒 Locked.</strong> {lockedReason}</div>}
+      {lockedReason && <div class="alert alert-info" role="status"><strong><Icon name="lock" /> Locked.</strong> {lockedReason}</div>}
 
       <section class="form-section">
         <form method="POST" action={`/api/entry-types/${id}/update`} class="form">
@@ -440,7 +441,7 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
 
           {isSystem && (
             <div class="notice">
-              <strong>⚠️ System Entry Type</strong>
+              <strong><Icon name="triangle-alert" /> System Entry Type</strong>
               <p>Name and slug cannot be changed for system entry types. Only visual properties can be updated.</p>
             </div>
           )}

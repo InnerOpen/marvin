@@ -17,6 +17,7 @@ import { listTags, type TagRead } from "@/lib/api/tags";
 import { FULL_CONTENT_ACCESS, getContentAccess } from "@/lib/api/workspaces";
 import { legacyConds, readConds, STATUSES, toSpec } from "@/lib/entryQuery";
 import { pastEndHref, readPage } from "@/lib/pagination";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 // Everyone reads; creating entries is AUTHOR+.
@@ -143,7 +144,7 @@ const trashedCount = trashCollection?.entryCount ?? 0;
         )
       ) : result.total === 0 && trashedCount === 0 ? (
         <div class="empty-state">
-          <div class="empty-icon">📝</div>
+          <div class="empty-icon"><Icon name="file-text" /></div>
           <h3>No entries yet</h3>
           <p>Entries are your content items like blog posts, products, pages, or any structured content.</p>
           {access.canAuthor && <a href="/workspace/entries/new" class="button">Create Your First Entry</a>}

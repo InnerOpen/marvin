@@ -104,6 +104,7 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
 </dialog>
 
 <script>
+  import { iconSvg } from "@/lib/icons";
   import * as api from "@/lib/api/audience";
   import {
     type AudienceSummary,
@@ -143,7 +144,7 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
   function rowHtml(item: Subscriber): string {
     const r = subscriberRow(item);
     return `<li><button type="button" class="si-row${r.unread ? " unread" : ""}" data-id="${esc(r.id)}" aria-haspopup="dialog">
-      <span class="si-mark" aria-hidden="true">${esc(r.formIcon)}</span>
+      <span class="si-mark" aria-hidden="true">${r.formIcon ? esc(r.formIcon) : iconSvg("mailbox")}</span>
       <span class="si-main">
         <span class="si-line"><strong class="si-author">${esc(r.who)}</strong>${r.email ? `<span class="si-kind au-form">${esc(r.email)}</span>` : ""}</span>
         <span class="si-text">${esc(r.reason || r.note || r.form)}</span>
@@ -231,7 +232,7 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
 
   function headHtml(item: Subscriber): string {
     const r = subscriberRow(item);
-    return `<div class="si-d-who"><span class="si-mark" aria-hidden="true">${esc(r.formIcon)}</span><div><strong>${esc(r.who)}</strong>
+    return `<div class="si-d-who"><span class="si-mark" aria-hidden="true">${r.formIcon ? esc(r.formIcon) : iconSvg("mailbox")}</span><div><strong>${esc(r.who)}</strong>
         <div class="si-muted si-small">${esc(r.form)} · signed up <time title="${esc(new Date(r.at).toLocaleString())}">${esc(timeAgo(r.at))}</time></div></div>
         <span class="si-badges">${badge(r.badge)}</span></div>
       ${r.reason ? `<p class="au-verdict warn" data-status-icon="warn"><strong>Why it needs a look:</strong> ${esc(r.reason)}</p>` : ""}

@@ -168,6 +168,7 @@ const here = `/share${isShareId(shareId) ? `?id=${shareId}` : ""}`;
 </style>
 
 <script>
+  import { iconSvg } from "@/lib/icons";
   import { createSdkClient } from "@/lib/sdk";
   import { isRetryable } from "@/lib/uploadQueue";
   import { queueUpload } from "@/lib/uploadQueueClient";
@@ -265,7 +266,7 @@ const here = `/share${isShareId(shareId) ? `?id=${shareId}` : ""}`;
       } else {
         const doc = document.createElement("div");
         doc.className = "share-doc";
-        doc.textContent = kind === "pdf" ? "📄" : "📎";
+        doc.innerHTML = iconSvg(kind === "pdf" ? "file-text" : "file");
         li.append(doc);
       }
       li.append(`${file.name} · ${Math.max(1, Math.round(file.size / 1024))} KB`);

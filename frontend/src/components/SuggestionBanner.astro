@@ -1,4 +1,5 @@
 ---
+import Icon from "@/components/Icon.astro";
 /**
  * Renders an entity's pending AI write-back suggestion (suggestion_json) as a current→proposed
  * diff with Apply / Reject buttons. Reusable across asset and resource editors (the entry editor
@@ -46,7 +47,7 @@ const op = suggestion?._meta?.operation as string | undefined;
 {fields.length > 0 && (
   <div class="suggestion-banner" data-api-base={apiBase} data-entity-id={entityId}>
     <div class="suggestion-head">
-      <span class="suggestion-title">✨ AI suggested changes</span>
+      <span class="suggestion-title"><Icon name="sparkles" /> AI suggested changes</span>
       {op && <span class="suggestion-op">from <code>{op}</code></span>}
     </div>
     <ul class="suggestion-list">

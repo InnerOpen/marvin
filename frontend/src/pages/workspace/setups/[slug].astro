@@ -45,6 +45,7 @@ import { fieldsFromForm } from "@/lib/approvalFields";
 import { type Row, type ScopedListPage, type WorkflowState, MAX_DECIDED_SHOWN, approvalCards, askedKeys, decideApproval, describeFailure, entryOfType, findAssets, findEntries, optionsOf, picksOf, runSelection, scopedListPage, typeBySlug, workflowState } from "@/lib/wizardApi";
 import { isScopedList } from "@/lib/wizardScopedList";
 import { lastPage, rangeText, readPage } from "@/lib/pagination";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const slug = Astro.params.slug ?? "";
@@ -752,7 +753,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                   ))}
                   {step.add !== false && (
                     <div class="row new">
-                      <div class="row-head">＋ {listRows.length ? "Add another" : "Add the first"} {typeName.toLowerCase()}</div>
+                      <div class="row-head"><Icon name="plus" /> {listRows.length ? "Add another" : "Add the first"} {typeName.toLowerCase()}</div>
                       <div class="cols">
                         <label class="col">
                           <span>Name <span class="req" title="Required">*</span></span>
@@ -853,7 +854,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                         <form method="post" class="gtrash" data-confirm={highlightOf(step, r.dataJson) ? `“${r.title}” is the one this plays. Move it to the Trash? What was already set from it stays until you choose another.` : `Move “${r.title}” to the Trash? You can bring it back from the Trash.`}>
                           <input type="hidden" name="action" value="trash" />
                           <input type="hidden" name="trash_id" value={r.id} />
-                          <button type="submit" title="Move to the Trash">🗑 Remove</button>
+                          <button type="submit" title="Move to the Trash"><Icon name="trash-2" /> Remove</button>
                         </form>
                       )}
                       </div>
@@ -885,7 +886,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                 <div class="gactions">
                   {step.add && (
                     <details class="gaction" open={step.add.open === true || undefined}>
-                      <summary class="button secondary">＋ {step.add.title ?? `Add ${typeName.toLowerCase()}`}</summary>
+                      <summary class="button secondary"><Icon name="plus" /> {step.add.title ?? `Add ${typeName.toLowerCase()}`}</summary>
                       <form method="post" id="add-form" class="form gform" data-file-box={step.add.file ? fileNoun(addAccept) : undefined} data-ways={step.add.file ? addWays : undefined}>
                         {/* With only paid buttons, the form's first button does nothing: Enter never sends a paid request. */}
                         {plainButtons.length === 0 && <button type="submit" disabled hidden tabindex="-1" aria-hidden="true">Nothing</button>}
@@ -938,7 +939,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                   )}
                   {step.upload && (
                     <details class="gaction">
-                      <summary class="button secondary">⬆ {galleryUploadLabel}</summary>
+                      <summary class="button secondary"><Icon name="upload" /> {galleryUploadLabel}</summary>
                       <form method="post" class="form gform" enctype="multipart/form-data" data-measure={step.upload.seconds ? "1" : undefined}>
                         <input type="hidden" name="action" value="upload" />
                         {step.upload.seconds && <input type="hidden" name="upload_seconds" value="" />}
@@ -951,7 +952,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                   )}
                   {step.generate && (
                     <details class="gaction" open={!!(notice || pendingCards.length || runNow)}>
-                      <summary class="button secondary">✦ {step.generate.button ?? "Generate"}</summary>
+                      <summary class="button secondary"><Icon name="sparkles" /> {step.generate.button ?? "Generate"}</summary>
                       <div class="form gform">
                         {flow.forbidden && <div class="alert alert-info">Only a workspace admin can start a workflow today.</div>}
                         {!flow.found && !flow.forbidden && <div class="alert alert-info">This workspace has no workflow “{step.generate.workflow}”.</div>}
@@ -1132,7 +1133,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
             </>
           )}
 
-          {againHref && !after && !more && <p class="open"><a class="button secondary" href={againHref}>↻ {def!.again!.label}</a></p>}
+          {againHref && !after && !more && <p class="open"><a class="button secondary" href={againHref}><Icon name="rotate-cw" /> {def!.again!.label}</a></p>}
           <div class="nav">
             {before ? <a class="button secondary" href={stepHref(slug, ctx, before.id)}>← Previous step</a> : <span />}
             {skipHref && <a class="muted" href={skipHref}>Skip without saving</a>}

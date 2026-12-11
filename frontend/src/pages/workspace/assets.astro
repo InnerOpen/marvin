@@ -19,6 +19,7 @@ import { decisionOf } from "@/lib/assetLineage";
 import { isVideoAsset, videoPosterOf } from "@/lib/videoAsset";
 import { pastEndHref, readPage } from "@/lib/pagination";
 import { createSdkClient } from "@/lib/sdk";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 // Everyone reads; uploading is AUTHOR+, editing and deleting assets EDITOR+.
@@ -138,7 +139,7 @@ const optionsOpen = rowValues.length > 0 || view.versions || Boolean(view.status
         </div>
       ) : total === 0 && trashedCount === 0 ? (
         <div class="empty-state">
-          <div class="empty-icon">🖼️</div>
+          <div class="empty-icon"><Icon name="image" /></div>
           <h3>No assets yet</h3>
           <p>Assets are images, videos, documents, and files that you can reference in your entries.</p>
           {access.canAuthor && <a href="/workspace/assets/new" class="button">Upload Your First Asset</a>}
@@ -159,7 +160,7 @@ const optionsOpen = rowValues.length > 0 || view.versions || Boolean(view.status
                 {total > rows.length && ` This does the ${rows.length} on this page of ${total}; once they're described, the next ones move up.`}
               </p>
               <button type="button" class="button" id="describe-all" data-ids={rows.map((a: any) => a.id).join(",")}>
-                ✨ Describe and save {rows.length === 1 ? "it" : total > rows.length ? `these ${rows.length} on this page` : `these ${rows.length}`} with AI
+                <Icon name="sparkles" /> Describe and save {rows.length === 1 ? "it" : total > rows.length ? `these ${rows.length} on this page` : `these ${rows.length}`} with AI
               </button>
               <p id="describe-status" class="describe-status" aria-live="polite"></p>
             </div>
@@ -194,7 +195,7 @@ const optionsOpen = rowValues.length > 0 || view.versions || Boolean(view.status
                     ) : asset.publicUrl && isVideoAsset(asset) ? (
                       <InlineVideo variant="fill" src={asset.publicUrl} label={asset.name} poster={videoPosterOf(asset, rows)} />
                     ) : (
-                      <span class="file-icon">📎</span>
+                      <span class="file-icon"><Icon name="file" /></span>
                     )}
                   </a>
                   <a class="card-name" href={inTrash ? `/workspace/assets/${asset.id}` : `/workspace/assets/${asset.id}/view`} title={asset.name}>{asset.name}</a>

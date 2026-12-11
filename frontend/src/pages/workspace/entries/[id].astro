@@ -44,6 +44,7 @@ import { createSdkClient } from "@/lib/sdk";
 import { askPageAllowed, bubbleAllowed } from "@/lib/marvin/gate";
 import { EDITORS_ONLY } from "@/lib/workspaceRole";
 import "@/styles/automationResults.css";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const { id } = Astro.params;
@@ -528,7 +529,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
         <div style="display:flex;gap:0.75rem;">
           {aiEditorEnabled && canEditThis && (aiBubbleOn || aiAskOn) && (
             <button type="button" id="ai-ask-btn" class="button secondary" title={`Ask ${aiAssistantName} about this entry`}
-              data-prompt={ASK_PROMPT} data-bubble={aiBubbleOn ? "1" : undefined} data-ask-href={aiBubbleOn ? undefined : askHref}>✨ Ask {aiAssistantName}</button>
+              data-prompt={ASK_PROMPT} data-bubble={aiBubbleOn ? "1" : undefined} data-ask-href={aiBubbleOn ? undefined : askHref}><Icon name="sparkles" /> Ask {aiAssistantName}</button>
           )}
           {canEditThis && (
             <button type="button" id="delete-entry-button" class="button secondary" title="Move this entry to the Trash. You can restore it from there." data-back={backHref !== ENTRIES_PATH ? backHref : undefined}>
@@ -570,7 +571,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       {suggestionFields.length > 0 && (
         <div class="suggestion-banner">
           <div class="suggestion-head">
-            <span class="suggestion-title">✨ AI suggested changes</span>
+            <span class="suggestion-title"><Icon name="sparkles" /> AI suggested changes</span>
             {suggestionOp && <span class="suggestion-op">from <code>{suggestionOp}</code></span>}
           </div>
           <ul class="suggestion-list">
@@ -645,7 +646,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             ) : (
               <details class="legacy-content-section">
                 <summary class="migration-notice">
-                  <strong>⚠️ Legacy Content Mode</strong>
+                  <strong><Icon name="triangle-alert" /> Legacy Content Mode</strong>
                   <span style="font-size:0.8rem;color:var(--muted);margin-left:0.5rem;">
                     No schema defined.
                     <a href={`/workspace/entry-types/${entry.entryTypeId}`}>Add a schema</a>
@@ -967,7 +968,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 <div class="attachment-card" data-collection-id={coll.id}>
                   <div class="attachment-header">
                     <div class="attachment-preview" style={`background-color: ${coll.color || '#a94d3f'}`}>
-                      <span class="attachment-icon" style="font-size:18px;">{coll.icon || '📁'}</span>
+                      <span class="attachment-icon" style="font-size:18px;">{coll.icon || <Icon name="folder" />}</span>
                     </div>
                     <div class="attachment-name">
                       <strong>{coll.name}</strong>
@@ -1002,10 +1003,10 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 </div>
                 <div class="picker-list">
                   {sortedCollections.filter((c) => !attachedCollectionIds.has(c.id)).map((collection) => (
-                    <div class="attachment-card add-collection-item" data-collection-id={collection.id} data-collection-name={collection.name} data-collection-slug={collection.slug} data-collection-icon={collection.icon || '📁'} data-collection-color={collection.color || '#a94d3f'}>
+                    <div class="attachment-card add-collection-item" data-collection-id={collection.id} data-collection-name={collection.name} data-collection-slug={collection.slug} data-collection-icon={collection.icon || <Icon name="folder" />} data-collection-color={collection.color || '#a94d3f'}>
                       <div class="attachment-header">
                         <div class="attachment-preview" style={`background-color: ${collection.color || '#a94d3f'}`}>
-                          <span class="attachment-icon" style="font-size:18px;">{collection.icon || '📁'}</span>
+                          <span class="attachment-icon" style="font-size:18px;">{collection.icon || <Icon name="folder" />}</span>
                         </div>
                         <div class="attachment-name">
                           <strong>{collection.name}</strong>
@@ -1032,7 +1033,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             {suggestedAssets.length > 0 && (
               <div id="suggested-assets" class="suggested-assets" data-entry-id={entry.id}>
                 <div class="suggested-assets-head">
-                  <span class="suggested-assets-title">✨ AI-generated · pending review</span>
+                  <span class="suggested-assets-title"><Icon name="sparkles" /> AI-generated · pending review</span>
                   <span class="suggested-assets-sub">Approve to keep &amp; publish, or reject to discard.</span>
                 </div>
                 {suggestedAssets.map((asset: any) => {
@@ -1044,7 +1045,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                           {asset.publicUrl && asset.mimeType?.startsWith('image/') ? (
                             <img src={asset.publicUrl} alt={asset.altText || asset.name} />
                           ) : (
-                            <span class="attachment-icon">🖼️</span>
+                            <span class="attachment-icon"><Icon name="image" /></span>
                           )}
                         </div>
                         <div class="attachment-name">
@@ -1074,7 +1075,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                       {asset.publicUrl && asset.mimeType?.startsWith('image/') ? (
                         <img src={asset.publicUrl} alt={asset.altText || asset.name} />
                       ) : (
-                        <span class="attachment-icon">📄</span>
+                        <span class="attachment-icon"><Icon name="file-text" /></span>
                       )}
                     </div>
                     <div class="attachment-name">
@@ -1129,7 +1130,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                           {asset.publicUrl && asset.mimeType?.startsWith('image/') ? (
                             <img src={asset.publicUrl} alt={asset.altText || asset.name} />
                           ) : (
-                            <span class="attachment-icon">📄</span>
+                            <span class="attachment-icon"><Icon name="file-text" /></span>
                           )}
                         </div>
                         <div class="attachment-name">
@@ -2259,6 +2260,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
 </style>
 
 <script>
+  import { iconSvg } from '@/lib/icons';
   import { rememberDisclosures } from '@/lib/disclosure';
   import { formatLocalDateTime, fromDatetimeLocalValue, hasPassed, toDatetimeLocalValue } from '@/lib/localDatetime';
   import { isForbidden } from '@/lib/workspaceRole';
@@ -2866,7 +2868,8 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       // style.backgroundColor only takes a color: anything else is dropped, never parsed as more CSS.
       const preview = el('div', { className: 'attachment-preview' });
       preview.style.backgroundColor = item.dataset.collectionColor || '#a94d3f';
-      const icon = el('span', { className: 'attachment-icon' }, item.dataset.collectionIcon || '📁');
+      const icon = el('span', { className: 'attachment-icon' }, item.dataset.collectionIcon || '');
+      if (!item.dataset.collectionIcon) icon.innerHTML = iconSvg('folder');
       icon.style.fontSize = '18px';
       preview.append(icon);
 
@@ -2905,7 +2908,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       preview.append(
         mime.startsWith('image/') && url
           ? el('img', { src: url, alt: alt || name })
-          : el('span', { className: 'attachment-icon' }, '📄'),
+          : el('span', { className: 'attachment-icon', innerHTML: iconSvg('file-text') }),
       );
 
       const card = attachmentCard({

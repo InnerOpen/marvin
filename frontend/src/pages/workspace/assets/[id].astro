@@ -18,6 +18,7 @@ import { listTags, type TagRead } from "@/lib/api/tags";
 import { FULL_CONTENT_ACCESS, getContentAccess } from "@/lib/api/workspaces";
 import { EDITORS_ONLY } from "@/lib/workspaceRole";
 import { createSdkClient } from "@/lib/sdk";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const { id } = Astro.params;
@@ -158,7 +159,7 @@ const showAiPanel = aiEnabled && isImage;
             {asset && isUnsearchableImage(asset as any) && (
               <p class="search-nudge">
                 <strong>Not searchable yet.</strong> Search and the assistants find a picture by its alt text or description, and this one
-                has neither. Type one below{canEdit && showAiPanel ? <>, or use <em>✨ Generate alt text</em> on the right (one AI call), then Save Changes</> : ""}.
+                has neither. Type one below{canEdit && showAiPanel ? <>, or use <em><Icon name="sparkles" /> Generate alt text</em> on the right (one AI call), then Save Changes</> : ""}.
               </p>
             )}
 
@@ -244,11 +245,11 @@ const showAiPanel = aiEnabled && isImage;
               <AssetTextPreview url={asset.publicUrl} compact />
             ) : asset.publicUrl ? (
               <div class="asset-preview file-preview">
-                <span class="file-icon">{
-                  asset.mimeType?.startsWith('video/') ? '🎬' :
-                  asset.mimeType?.startsWith('audio/') ? '🎵' :
-                  asset.mimeType?.includes('pdf') ? '📄' : '📎'
-                }</span>
+                <span class="file-icon"><Icon name={
+                  asset.mimeType?.startsWith('video/') ? 'film' :
+                  asset.mimeType?.startsWith('audio/') ? 'music' :
+                  asset.mimeType?.includes('pdf') ? 'file-text' : 'file'
+                } /></span>
                 <span class="file-label">{asset.originalFilename || asset.name}</span>
               </div>
             ) : null}
@@ -264,7 +265,7 @@ const showAiPanel = aiEnabled && isImage;
               <h3>AI Assist</h3>
               <p class="ai-help">Generate accessible alt text and a description for this image.</p>
               <button type="button" id="ai-alt-text-btn" class="button" style="width:100%;">
-                ✨ Generate alt text
+                <Icon name="sparkles" /> Generate alt text
               </button>
               <p id="ai-status" class="ai-status" style="display:none;"></p>
             </div>

@@ -103,6 +103,7 @@ const data = JSON.stringify({ summary: counts, list, filters }).replace(/</g, "\
     type ResultsSummary,
     stateTiles,
   } from "@/lib/automationResults";
+  import { iconSvg } from "@/lib/icons";
   import { installLogoFallback, markHtml } from "@/lib/integrationLogo";
   import { errorMessage, timeAgo } from "@/lib/socialInbox";
 
@@ -120,7 +121,7 @@ const data = JSON.stringify({ summary: counts, list, filters }).replace(/</g, "\
   const badge = (b: { label: string; tone: string; title?: string }) =>
     `<span class="si-badge ${esc(b.tone)}"${b.title ? ` title="${esc(b.title)}"` : ""}>${esc(b.label)}</span>`;
   // The connection's own mark when its provider ships a logo (the image falls back to a plug if it can't load).
-  const mark = (provider: string) => (provider ? markHtml({ slug: provider, icon: "🔌", hasLogo: true }) : `<span aria-hidden="true">🔌</span>`);
+  const mark = (provider: string) => (provider ? markHtml({ slug: provider, fallbackIcon: "plug", hasLogo: true }) : iconSvg("plug"));
 
   function rowHtml(item: ResultItem): string {
     const r = resultRow(item);

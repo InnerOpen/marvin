@@ -1,4 +1,5 @@
 ---
+import Icon from "@/components/Icon.astro";
 // Profile → "Install the app": the browser's own install prompt where it offers one (Chrome, Edge, Android),
 // Share → Add to Home Screen on iPhone and iPad, a pointer to the browser menu elsewhere — and nothing to do
 // once Marvin runs as the installed app. The prompt is caught early by components/Pwa.astro. The page
@@ -12,7 +13,7 @@
   </div>
   <div data-mode="ios" hidden>
     <p class="hint">
-      On iPhone or iPad: tap <strong>Share</strong> <span aria-hidden="true">(□↑)</span>, then <strong>Add to Home Screen</strong>.
+      On iPhone or iPad: tap <strong>Share</strong> <span aria-hidden="true">(<Icon name="share" />)</span>, then <strong>Add to Home Screen</strong>.
       Open Marvin from the Home Screen to get notifications (iOS 16.4 or later).
     </p>
   </div>

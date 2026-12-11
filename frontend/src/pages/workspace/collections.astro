@@ -4,6 +4,7 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { type CollectionRead, listCollections } from "@/lib/api/collections";
 import { FULL_CONTENT_ACCESS, getContentAccess } from "@/lib/api/workspaces";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 // Everyone reads; creating, reordering, editing and deleting collections is EDITOR+.
@@ -77,7 +78,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
 
       {sortedCollections.length === 0 ? (
         <div class="empty-state">
-          <div class="empty-icon">📚</div>
+          <div class="empty-icon"><Icon name="library" /></div>
           <h3>No collections yet</h3>
           <p>Collections are curated groupings of entries, like Featured Projects or Recent Articles.</p>
           {canEdit && <a href="/workspace/collections/new" class="button">Create Your First Collection</a>}
@@ -205,7 +206,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                           <span class="pill system-pill">System</span>
                         </td>
                         <td class="count-cell">{collection.entryCount ?? 0}</td>
-                        <td><span class="locked-note" title="System workflow collection, managed by Marvin">🔒 Locked</span></td>
+                        <td><span class="locked-note" title="System workflow collection, managed by Marvin"><Icon name="lock" /> Locked</span></td>
                       </tr>
                     ))}
                   </tbody>
@@ -253,7 +254,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                         <td class="count-cell">{collection.entryCount ?? 0}</td>
                         <td>
                           {collection.isSystem ? (
-                            <span class="locked-note" title="System workflow collection, managed by Marvin">🔒 Locked</span>
+                            <span class="locked-note" title="System workflow collection, managed by Marvin"><Icon name="lock" /> Locked</span>
                           ) : canEdit && (
                             <div class="actions">
                               <a href={`/workspace/collections/${collection.id}/edit`} class="button secondary small">Edit</a>
@@ -310,7 +311,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                         <td class="count-cell">{collection.entryCount ?? 0}</td>
                         <td>
                           {collection.isSystem ? (
-                            <span class="locked-note" title="System workflow collection, managed by Marvin">🔒 Locked</span>
+                            <span class="locked-note" title="System workflow collection, managed by Marvin"><Icon name="lock" /> Locked</span>
                           ) : canEdit && (
                             <div class="actions">
                               <a href={`/workspace/collections/${collection.id}/edit`} class="button secondary small">Edit</a>

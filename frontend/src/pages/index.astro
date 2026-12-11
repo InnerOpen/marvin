@@ -17,6 +17,7 @@ import DashboardPanels from "@/components/DashboardPanels.astro";
 import LocalTime from "@/components/LocalTime.astro";
 import { fetchApi } from "@/lib/api/client";
 import { entityHref, entityTypeLabel } from "@/lib/eventEntity";
+import Icon from "@/components/Icon.astro";
 
 // Require authentication
 await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
@@ -210,32 +211,32 @@ function getStatusClass(status: string): string {
                   access.canAuthor && quickCreate.shown.map((type) => (
                     <a href={`/workspace/entries/new?type=${type.id}`} class="quick-create-card">
                       <span class="quick-create-icon" style={type.color ? `color: ${type.color}` : undefined}>
-                        {type.icon || '▤'}
+                        {type.icon || <Icon name="file-text" />}
                       </span>
                       <span class="quick-create-label">{type.name}</span>
                     </a>
                   ))
                 ) : access.canManage && (
                   <a href="/workspace/entry-types" class="quick-create-card">
-                    <span class="quick-create-icon">◈</span>
+                    <span class="quick-create-icon"><Icon name="shapes" /></span>
                     <span class="quick-create-label">Create Entry Type</span>
                   </a>
                 )}
                 {access.canAuthor && quickCreate.more && (
                   <a href="/workspace/entries/new" class="quick-create-card">
-                    <span class="quick-create-icon" aria-hidden="true">…</span>
+                    <span class="quick-create-icon" aria-hidden="true"><Icon name="ellipsis" /></span>
                     <span class="quick-create-label">More…</span>
                   </a>
                 )}
                 {access.canEdit && (
                   <a href="/workspace/collections/new" class="quick-create-card">
-                    <span class="quick-create-icon">☰</span>
+                    <span class="quick-create-icon"><Icon name="library" /></span>
                     <span class="quick-create-label">New Collection</span>
                   </a>
                 )}
                 {guided.slice(0, 3).map((w) => (
                   <a href={`/workspace/setups/${encodeURIComponent(w.slug)}`} class="quick-create-card" title={w.description || undefined}>
-                    <span class="quick-create-icon" aria-hidden="true">🧭</span>
+                    <span class="quick-create-icon" aria-hidden="true"><Icon name="compass" /></span>
                     <span class="quick-create-label">{w.name}</span>
                   </a>
                 ))}
@@ -313,7 +314,7 @@ function getStatusClass(status: string): string {
             <div class="publishing-activity">
               {lastPublishedEntry ? (
                 <div class="activity-item">
-                  <div class="activity-icon">✓</div>
+                  <div class="activity-icon"><Icon name="circle-check" /></div>
                   <div class="activity-content">
                     <strong>Last Published</strong>
                     <a href={`/workspace/entries/${lastPublishedEntry.id}`}>{lastPublishedEntry.title}</a>
@@ -326,7 +327,7 @@ function getStatusClass(status: string): string {
 
               {!canSeeClients ? null : siteClients.length > 0 ? (
                 <div class="activity-item">
-                  <div class="activity-icon">⚡</div>
+                  <div class="activity-icon"><Icon name="app-window" /></div>
                   <div class="activity-content">
                     <strong>Site Clients</strong>
                     <span>{publishingStats.activeClients} of {publishingStats.totalClients} active</span>
@@ -335,7 +336,7 @@ function getStatusClass(status: string): string {
                 </div>
               ) : (
                 <div class="activity-item">
-                  <div class="activity-icon">⚡</div>
+                  <div class="activity-icon"><Icon name="app-window" /></div>
                   <div class="activity-content">
                     <strong>No Site Clients</strong>
                     <span>Create a client to publish externally</span>
@@ -425,7 +426,7 @@ function getStatusClass(status: string): string {
               <div class="attention-grid">
                 {needsAttention.staleDrafts > 0 && (
                   <a href="/workspace/entries?status=draft" class="attention-card">
-                    <div class="attention-icon">📝</div>
+                    <div class="attention-icon"><Icon name="file-text" /></div>
                     <div class="attention-content">
                       <strong>{needsAttention.staleDrafts} stale draft{needsAttention.staleDrafts === 1 ? '' : 's'}</strong>
                       <span>No updates in 7+ days</span>
@@ -434,7 +435,7 @@ function getStatusClass(status: string): string {
                 )}
                 {needsAttention.emptyEntryTypes.length > 0 && (
                   <a href="/workspace/entry-types" class="attention-card">
-                    <div class="attention-icon">◈</div>
+                    <div class="attention-icon"><Icon name="shapes" /></div>
                     <div class="attention-content">
                       <strong>{needsAttention.emptyEntryTypes.length} empty entry type{needsAttention.emptyEntryTypes.length === 1 ? '' : 's'}</strong>
                       <span>No entries yet</span>
@@ -443,7 +444,7 @@ function getStatusClass(status: string): string {
                 )}
                 {needsAttention.emptyCollections.length > 0 && (
                   <a href="/workspace/collections" class="attention-card">
-                    <div class="attention-icon">☰</div>
+                    <div class="attention-icon"><Icon name="library" /></div>
                     <div class="attention-content">
                       <strong>{needsAttention.emptyCollections.length} empty collection{needsAttention.emptyCollections.length === 1 ? '' : 's'}</strong>
                       <span>Needs entries</span>
@@ -452,7 +453,7 @@ function getStatusClass(status: string): string {
                 )}
                 {needsAttention.unusedClients.length > 0 && (
                   <a href="/publishing/clients" class="attention-card">
-                    <div class="attention-icon">⚡</div>
+                    <div class="attention-icon"><Icon name="app-window" /></div>
                     <div class="attention-content">
                       <strong>{needsAttention.unusedClients.length} unused client{needsAttention.unusedClients.length === 1 ? '' : 's'}</strong>
                       <span>Never accessed</span>

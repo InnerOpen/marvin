@@ -4,6 +4,7 @@ import AdminLayout from "@/layouts/AdminLayout.astro";
 import { listPlugins, type PluginKind, type PluginRead } from "@/lib/api/admin/plugins";
 import { getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
+import Icon from "@/components/Icon.astro";
 
 await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 const authToken = getAuthToken(Astro.cookies);
@@ -68,7 +69,7 @@ try {
 
     {!error && plugins.length === 0 ? (
       <div class="empty-state">
-        <div class="empty-icon">🧩</div>
+        <div class="empty-icon"><Icon name="puzzle" /></div>
         <p class="empty-title">No plugins installed</p>
         <p class="empty-description">Integration, storage and AI provider packages (such as <code>marvin-integration-slack</code>) appear here once installed.</p>
       </div>

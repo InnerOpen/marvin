@@ -7,6 +7,7 @@ import { listWorkspaceMembers, type WorkspaceMemberRead } from "@/lib/api/worksp
 import { getCurrentWorkspace } from "@/lib/api/workspaces";
 import { requireAuth } from "@/lib/auth";
 import { createSdkClient } from "@/lib/sdk";
+import Icon from "@/components/Icon.astro";
 
 const currentUser = await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 
@@ -91,7 +92,7 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
     </div>
   ) : members.length === 0 ? (
     <div class="empty-state">
-      <div class="empty-icon">👥</div>
+      <div class="empty-icon"><Icon name="users" /></div>
       <p class="empty-title">No members found</p>
       <p class="empty-description">Add members to collaborate on this workspace</p>
       {canManage && (
@@ -199,7 +200,7 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
         {inviteTokens.map((token) => (
           <div class="invitation-card">
             <div class="invitation-info">
-              <div class="invitation-icon">📧</div>
+              <div class="invitation-icon"><Icon name="mail" /></div>
               <div class="invitation-details">
                 <strong>Invitation Token</strong>
                 <span class="invitation-meta">

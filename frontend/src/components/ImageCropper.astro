@@ -1,4 +1,5 @@
 ---
+import Icon from "@/components/Icon.astro";
 // Image Cropper Component with draggable corners — mouse, finger or pen (pointer events), sized for phones too.
 ---
 
@@ -59,8 +60,8 @@
           <span data-adjust-value="saturation">100%</span>
         </div>
         <div class="control-group control-buttons">
-          <button type="button" class="button secondary" id="rotateLeft" title="Rotate a quarter turn left">↺ Rotate</button>
-          <button type="button" class="button secondary" id="rotateRight" title="Rotate a quarter turn right">↻ Rotate</button>
+          <button type="button" class="button secondary" id="rotateLeft" title="Rotate a quarter turn left"><Icon name="rotate-ccw" /> Rotate</button>
+          <button type="button" class="button secondary" id="rotateRight" title="Rotate a quarter turn right"><Icon name="rotate-cw" /> Rotate</button>
           <button type="button" class="button secondary" id="resetAdjust" title="Back to the picture as it came">Reset</button>
         </div>
       </div>

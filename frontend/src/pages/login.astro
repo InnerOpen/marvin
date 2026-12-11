@@ -9,6 +9,7 @@ import { isAuthenticated } from "@/lib/auth";
 import { withEnvironmentPrefix } from "@/lib/environmentLabel";
 import { LOGIN_INFO_DEFAULTS, type LoginInfo, parseLoginInfo, shouldAutoRedirectToOidc } from "@/lib/loginInfo";
 import { safeReturnPath } from "@/lib/session";
+import Icon from "@/components/Icon.astro";
 
 // Ensure this page is server-rendered (not prerendered)
 export const prerender = false;
@@ -72,7 +73,7 @@ if (shouldAutoRedirectToOidc(info, error)) {
 
         {error && (
           <div class="error-message">
-            <strong>⚠ Authentication failed</strong>
+            <strong><Icon name="triangle-alert" /> Authentication failed</strong>
             <p>{
               error === 'invalid' ? 'Invalid username or password'
               : error === 'throttled' ? `Too many sign-in attempts. Try again in ${throttleMinutes} minute${throttleMinutes === 1 ? '' : 's'}.`

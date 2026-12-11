@@ -16,6 +16,7 @@ import { listBlueprints } from "@/lib/api/blueprints";
 import { getWorkflowLibrary } from "@/lib/api/workflowLibrary";
 import { type Recipe, recipeHref } from "@/lib/workflowLibrary";
 import { isForbidden } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 // Library recipes that need a provider, listed on its card. Optional: started now, read below.
@@ -516,9 +517,9 @@ function statusMeta(status: string): { text: string; cls: string } {
                         data-integration={JSON.stringify({ id: it.id, name: it.name, config: it.config ?? {}, hasCredential: it.hasCredential, credentialSecret: (it as { credentialSecret?: string }).credentialSecret ?? null })}
                         title="Edit integration"
                         aria-label="Edit integration"
-                      >✎</button>
+                      ><Icon name="pencil" /></button>
                       <button type="button" class="button small secondary js-check" data-id={it.id} title="Try the connection now. The key and settings are checked against the service and the status above updates">Check connection</button>
-                      <button type="button" class="icon-btn-sm danger js-delete" data-id={it.id} data-name={it.name} title="Delete integration" aria-label="Delete integration">✕</button>
+                      <button type="button" class="icon-btn-sm danger js-delete" data-id={it.id} data-name={it.name} title="Delete integration" aria-label="Delete integration"><Icon name="trash-2" /></button>
                     </div>
                   </div>
                 </article>

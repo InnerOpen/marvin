@@ -155,7 +155,7 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
 
   // The logo is served under the plugin's slug: the integration's provider, else the network the item names (the same word).
   const providerOf = (integration: string, fallback: string) => summary?.integrations.find((n) => n.slug === integration)?.provider ?? fallback;
-  const mark = (item: InboxItem) => markHtml({ slug: providerOf(item.integration, item.network), icon: "💬", hasLogo: true });
+  const mark = (item: InboxItem) => markHtml({ slug: providerOf(item.integration, item.network), fallbackIcon: "message-circle", hasLogo: true });
 
   function badgesHtml(item: InboxItem): string {
     const replied = replyBadge(item.reply);

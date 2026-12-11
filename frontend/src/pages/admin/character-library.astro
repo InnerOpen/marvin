@@ -115,7 +115,7 @@ const nameOf = (p: Pack) => p.persona?.assistantName || p.name;
           <p class="hint">Who this character is. A workspace or agent that picks the pack becomes it: its name, Character, bubble lines, tone and icon are copied in for the owner to edit, and <em>Reset to {nameOf(p)}'s</em> copies them again. Saving here changes the pack, not the copies already made.</p>
           <div class="sheet-row">
             <label class="form-field"><span class="label">Assistant name</span><input class="input sheet-name" maxlength="120" value={p.persona?.assistantName ?? ""} placeholder={p.name} /></label>
-            <label class="form-field"><span class="label">Icon</span><input class="input sheet-icon" maxlength="16" value={p.persona?.icon ?? ""} placeholder="🤖" /></label>
+            <label class="form-field"><span class="label">Icon</span><input class="input sheet-icon" maxlength="16" value={p.persona?.icon ?? ""} placeholder="Emoji" /></label>
             <label class="form-field"><span class="label">Tone</span>
               <select class="input sheet-tone">
                 {TONES.map(([value, label]) => <option value={value} selected={(p.persona?.defaultRegister ?? "") === value}>{label}</option>)}
