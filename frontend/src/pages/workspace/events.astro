@@ -12,6 +12,7 @@ import {
   searchText,
 } from "@/lib/auditSettings";
 import { entityLink, entityTypeLabel } from "@/lib/eventEntity";
+import { withLinkedEvent } from "@/lib/linkedEvent";
 import { isForbidden } from "@/lib/workspaceRole";
 
 const authToken = getAuthToken(Astro.cookies);
@@ -19,6 +20,8 @@ const authed = !!authToken;
 
 let events: any[] = [];
 let error: string | null = null;
+let linkedAdded = false;
+let linkedMissing = false;
 
 if (authed) {
   try {
@@ -27,6 +30,14 @@ if (authed) {
     error = e instanceof Error ? e.message : String(e);
     console.error("[events] Failed to load:", error);
   }
+}
+
+// ?event=<id> opens that event. The list holds only the latest, so an older one is fetched on its own and added to it.
+if (authed && !error) {
+  const linked = await withLinkedEvent(events, Astro.url.searchParams.get("event"), (id) =>
+    fetchApi<any>(`/api/platform/events/${id}`, {}, authToken),
+  );
+  ({ events, added: linkedAdded, missing: linkedMissing } = linked);
 }
 
 // Audit coverage: admins get every type's setting (and can change it); everyone else the types left out.
@@ -79,6 +90,7 @@ const STATUS_ORDER = ["failed", "success", "removed", "info"];
 const STATUS_LABEL: Record<string, string> = { failed: "Failed", success: "Success", removed: "Removed", info: "Info" };
 
 // Distinct entity types present, for the filter chips.
+const recentCount = events.length - (linkedAdded ? 1 : 0);
 const entityTypes = Array.from(new Set(events.map((e) => fld(e, "entityType", "entity_type")).filter(Boolean))).sort();
 
 // Statuses actually present (fixed order), for the status filter chips.
@@ -295,7 +307,7 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
               </tbody>
             </table>
           </div>
-          <p class="count-note" id="count-note">{events.length} most recent event{events.length === 1 ? '' : 's'}</p>
+          <p class="count-note" id="count-note">{recentCount} most recent event{recentCount === 1 ? '' : 's'}{linkedAdded ? ', and the linked event' : linkedMissing ? ' (the linked event is not in this log)' : ''}</p>
         </>
       )}
     </>
@@ -474,7 +486,7 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
   });
 
   // Links in: #audit-coverage opens that section (an event page's "isn't recorded" note); ?event=<id> (an
-  // event page's Recent list) opens that event's row, when it's among the ones loaded here.
+  // event page's Recent list) opens that event's row: the page adds an event older than the latest ones to the list.
   if (location.hash === '#audit-coverage') {
     const coverage = document.getElementById('audit-coverage') as HTMLDetailsElement | null;
     if (coverage) {
@@ -490,8 +502,6 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
       row.classList.add('linked');
       btn.click();
       row.scrollIntoView({ block: 'center' });
-    } else if (countNote) {
-      countNote.textContent = `${countNote.textContent} — the linked event is older than these.`;
     }
   }
 </script>
