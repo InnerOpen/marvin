@@ -260,8 +260,10 @@ const ATTENTION = new Set(["inbox", "needs-review"]);
 // In the publish lifecycle's order — Published sits after Approved — then anything else a workspace has (Archive, Trash).
 const LIFECYCLE = ["inbox", "drafts", "needs-review", "approved", "published", "archive", "trash"];
 const rank = (slug: string) => (LIFECYCLE.includes(slug) ? LIFECYCLE.indexOf(slug) : LIFECYCLE.length);
-const folderRows = folders.map((c) => ({ slug: c.slug, href: `/workspace/collections/${c.id}`, label: c.name, icon: c.icon || null, fallback: "folder" as IconName, count: c.count, attention: ATTENTION.has(c.slug) }));
-if (!hasFolder("published")) folderRows.push({ slug: "published", href: "/workspace/entries?status=published", label: "Published", icon: null, fallback: "circle-check", count: 0, attention: false });
+// The system folders' icons come from the server as emoji; the sidebar draws them as line icons like the rest of the app.
+const SYSTEM_FOLDER_ICONS: Record<string, IconName> = { inbox: "inbox", drafts: "pencil", "needs-review": "eye", approved: "circle-check", published: "globe", archive: "archive", trash: "trash-2" };
+const folderRows = folders.map((c) => ({ slug: c.slug, href: `/workspace/collections/${c.id}`, label: c.name, icon: SYSTEM_FOLDER_ICONS[c.slug] ? null : c.icon || null, fallback: SYSTEM_FOLDER_ICONS[c.slug] ?? ("folder" as IconName), count: c.count, attention: ATTENTION.has(c.slug) }));
+if (!hasFolder("published")) folderRows.push({ slug: "published", href: "/workspace/entries?status=published", label: "Published", icon: null, fallback: "globe", count: 0, attention: false });
 if (!hasFolder("trash") && !hasFolder("trashed")) folderRows.push({ slug: "trash", href: "/workspace/entries?status=trashed", label: "Trash", icon: null, fallback: "trash-2", count: 0, attention: false });
 for (const row of folderRows) if ((row.slug === "trash" || row.slug === "trashed") && trashTotal !== null) row.count = trashTotal;
 const ENTRY_FOLDERS = folderRows.sort((a, b) => rank(a.slug) - rank(b.slug));
