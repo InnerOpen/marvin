@@ -328,9 +328,9 @@ export function toastGroup(feedPath: string): ToastGroup {
 
 /** Where an admin alert links to, and what the link says: the admin page for its subject. */
 export function adminLink(eventType: string): { href: string; text: string } {
-  if (eventType.startsWith("backup_")) return { href: "/admin/backup-health", text: "Open Backup health →" };
-  if (eventType.startsWith("storage_")) return { href: "/admin/storage", text: "Open Storage →" };
-  return { href: `/admin/events?type=${encodeURIComponent(eventType)}`, text: "Open Events →" };
+  if (eventType.startsWith("backup_")) return { href: "/admin/backup-health", text: "Open Backup health" };
+  if (eventType.startsWith("storage_")) return { href: "/admin/storage", text: "Open Storage" };
+  return { href: `/admin/events?type=${encodeURIComponent(eventType)}`, text: "Open Events" };
 }
 
 /** What an admin alert concerns: the whole installation, or the one workspace it names. */

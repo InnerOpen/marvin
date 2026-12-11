@@ -694,7 +694,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                 {leftOut.length > 0 && <p class="muted">{leftOut.map((f) => f.label).join(", ")} can be edited in the <a href={`/workspace/entries/${entry.id}`}>entry itself</a>.</p>}
                 <div class="actions"><button class="button" type="submit">{submitLabel}</button></div>
               </form>
-            ) : <div class="alert alert-info">Nothing is chosen for this step to work on yet. {chooser && <a href={stepHref(slug, ctx, chooser.id)}>Go to “{chooser.title}” →</a>}</div>
+            ) : <div class="alert alert-info">Nothing is chosen for this step to work on yet. {chooser && <a href={stepHref(slug, ctx, chooser.id)}>Go to “{chooser.title}”</a>}</div>
           )}
 
           {step.kind === "upload" && (
@@ -721,7 +721,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                   <button class="button" type="submit">Upload</button>
                 </div>
               </form>
-            ) : <div class="alert alert-info">Nothing is chosen for this step to work on yet. {chooser && <a href={stepHref(slug, ctx, chooser.id)}>Go to “{chooser.title}” →</a>}</div>
+            ) : <div class="alert alert-info">Nothing is chosen for this step to work on yet. {chooser && <a href={stepHref(slug, ctx, chooser.id)}>Go to “{chooser.title}”</a>}</div>
           )}
 
           {isScopedList(step) && (
@@ -995,7 +995,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                   )}
                 </div>
               )}
-              {after && <div class="actions"><a class="button" href={stepHref(slug, ctx, after.id)}>Continue →</a></div>}
+              {after && <div class="actions"><a class="button" href={stepHref(slug, ctx, after.id)}>Continue</a></div>}
             </div>
           )}
 
@@ -1005,7 +1005,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
               {!flow.found && !flow.forbidden && <div class="alert alert-info">This workspace has no workflow “{step.workflow}”. Install the package that brings it.</div>}
               {flow.found && flow.enabled && <p class="muted runs">Runs “{flow.name}”</p>}
               {lacking && flow.found && flow.enabled && (
-                <div class="alert alert-info">{lacking.text} {lacking.link && <a href={lacking.link.href}>{lacking.link.label} {lacking.link.out ? "↗" : "→"}</a>}</div>
+                <div class="alert alert-info">{lacking.text} {lacking.link && <a href={lacking.link.href}>{lacking.link.label}{lacking.link.out ? " ↗" : ""}</a>}</div>
               )}
               {flow.found && !flow.enabled && (
                 <div class="alert alert-info">“{flow.name}” is switched off. Turn it on under <a href="/automation/workflows">Automation → Workflows</a> (it runs with its author’s permissions), then come back.</div>
@@ -1085,7 +1085,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                       {running && runNow ? <span>{busyLabel(runNow)}{runNow.startedAt && <Fragment> (started <time data-local datetime={runNow.startedAt}>{String(runNow.startedAt).slice(11, 16)} UTC</time>)</Fragment>}</span> : picked ? runButton(step.button, picked.selection.count) : pendingCards.length > 0 || decidedCards.length > 0 || runNow ? `${runButton(step.button, null)} again` : runButton(step.button, null)}
                     </button>
                   )}
-                  {continues && <a class:list={["button", !(nothingToDo && !running) && runSays && runSays.tone !== "ok" && "secondary"]} href={stepHref(slug, ctx, after!.id)}>Continue →</a>}
+                  {continues && <a class:list={["button", !(nothingToDo && !running) && runSays && runSays.tone !== "ok" && "secondary"]} href={stepHref(slug, ctx, after!.id)}>Continue</a>}
                   {held && <span class="muted">Answer the question above before going on: editing the story meanwhile would void it.</span>}
                 </div>
               </form>
@@ -1109,13 +1109,13 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
               {checks.map((c) => (
                 <li class:list={[c.ok ? "ok" : "no"]}>
                   <span aria-hidden="true">{c.ok ? "✓" : "○"}</span> {c.label}<span class="muted"> ({c.count})</span>
-                  {!c.ok && c.step && <a class="fix" href={stepHref(slug, ctx, c.step.id)}>Go to “{c.step.title}” →</a>}
+                  {!c.ok && c.step && <a class="fix" href={stepHref(slug, ctx, c.step.id)}>Go to “{c.step.title}”</a>}
                 </li>
               ))}
             </ul>
             <p class="verdict">{allPass ? "Everything is in place." : "Some things are still missing: go back to the step that makes them."}</p>
             {opened && (
-              <p class="open"><a class="button" href={def.open!.view ? viewHref(def.open!.view, opened.slug) : `/workspace/entries/${opened.id}`}>{def.open!.label} →</a> <span class="muted">{opened.title}</span></p>
+              <p class="open"><a class="button" href={def.open!.view ? viewHref(def.open!.view, opened.slug) : `/workspace/entries/${opened.id}`}>{def.open!.label}</a> <span class="muted">{opened.title}</span></p>
             )}
             {made.length > 0 && (
               <div class="made">
@@ -1135,7 +1135,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
           {againHref && !after && !more && <p class="open"><a class="button secondary" href={againHref}>↻ {def!.again!.label}</a></p>}
           <div class="nav">
             {before ? <a class="button secondary" href={stepHref(slug, ctx, before.id)}>← Previous step</a> : <span />}
-            {skipHref && <a class="muted" href={skipHref}>Skip without saving →</a>}
+            {skipHref && <a class="muted" href={skipHref}>Skip without saving</a>}
           </div>
         </section>
       </>

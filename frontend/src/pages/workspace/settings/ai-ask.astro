@@ -365,7 +365,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
           const name = esc(r.name || agentName(r.agent));
           const reason = r.reason ? ` — ${esc(r.reason)}` : "";
           const cont = agents.some((a) => a.slug === r.agent)
-            ? ` · <button type="button" class="meta-link" data-continue-agent="${esc(r.agent)}" data-question="${esc(referralQuestion(r))}">Continue with ${name} →</button>`
+            ? ` · <button type="button" class="meta-link" data-continue-agent="${esc(r.agent)}" data-question="${esc(referralQuestion(r))}">Continue with ${name}</button>`
             : "";
           return `<span>Suggests asking ${name}</span>${reason}${cont}`;
         })

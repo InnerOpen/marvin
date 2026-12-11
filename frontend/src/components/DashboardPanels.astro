@@ -206,7 +206,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
       <section class="panel" data-simple>
         <div class="panel-head">
           <h3>Waiting on you</h3>
-          {approvalsWaiting > 0 && <a href="/automation/approvals" class="panel-link">Approvals →</a>}
+          {approvalsWaiting > 0 && <a href="/automation/approvals" class="panel-link">Approvals</a>}
         </div>
         {attentionTotal === 0 ? (
           <p class="empty">All clear — nothing waiting on you. 🎉</p>
@@ -405,7 +405,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
         <section class="panel">
           <div class="panel-head">
             <h3>Workflow runs</h3>
-            <a href="/automation/workflows" class="panel-link">Workflows →</a>
+            <a href="/automation/workflows" class="panel-link">Workflows</a>
           </div>
           {runsTotal === 0 ? (
             <p class="empty">No workflow runs in the last 14 days.</p>
@@ -433,7 +433,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
           <section class="panel">
             <div class="panel-head">
               <h3>AI usage</h3>
-              <a href="/workspace/settings/ai-workflow#usage-section" class="panel-link">Limits →</a>
+              <a href="/workspace/settings/ai-workflow#usage-section" class="panel-link">Limits</a>
             </div>
             <div class="usage-meter">
               <div class="usage-head"><span>This month</span><strong>{monthLimit != null ? `${usd(monthCost)} of ${usd(monthLimit)}` : `${usd(monthCost)} · no limit`}</strong></div>
@@ -456,7 +456,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
           <section class="panel">
             <div class="panel-head">
               <h3>Content by type</h3>
-              <a href="/workspace/entry-types" class="panel-link">Entry types →</a>
+              <a href="/workspace/entry-types" class="panel-link">Entry types</a>
             </div>
             <div class="table-scroll">
               <table class="bytype">

@@ -248,7 +248,7 @@ function getStatusClass(status: string): string {
           <section class="panel" data-simple>
             <div class="panel-head">
               <h3>Recent work</h3>
-              <a href="/workspace/entries" class="panel-link">All entries →</a>
+              <a href="/workspace/entries" class="panel-link">All entries</a>
             </div>
             {recentWork.length > 0 ? (
               <div class="recent-work-list">
@@ -288,7 +288,7 @@ function getStatusClass(status: string): string {
           <section class="panel">
             <div class="panel-head">
               <h3>Publishing</h3>
-              {canSeeClients && <a href="/publishing/clients" class="panel-link">Clients →</a>}
+              {canSeeClients && <a href="/publishing/clients" class="panel-link">Clients</a>}
             </div>
             <div class="publishing-stats">
               <div class="pub-stat">
@@ -330,7 +330,7 @@ function getStatusClass(status: string): string {
                   <div class="activity-content">
                     <strong>Site Clients</strong>
                     <span>{publishingStats.activeClients} of {publishingStats.totalClients} active</span>
-                    <a href="/publishing/clients" class="activity-link">Manage clients →</a>
+                    <a href="/publishing/clients" class="activity-link">Manage clients</a>
                   </div>
                 </div>
               ) : (
@@ -339,7 +339,7 @@ function getStatusClass(status: string): string {
                   <div class="activity-content">
                     <strong>No Site Clients</strong>
                     <span>Create a client to publish externally</span>
-                    <a href="/publishing/clients/new" class="activity-link">Create client →</a>
+                    <a href="/publishing/clients/new" class="activity-link">Create client</a>
                   </div>
                 </div>
               )}
@@ -349,7 +349,7 @@ function getStatusClass(status: string): string {
           <section class="panel">
             <div class="panel-head">
               <h3>Recent activity</h3>
-              <a href="/automation/events" class="panel-link">Event log →</a>
+              <a href="/automation/events" class="panel-link">Event log</a>
             </div>
             {recentActivity.length === 0 ? (
               <div class="empty-state-small"><p>No recent activity yet.</p></div>
@@ -391,7 +391,7 @@ function getStatusClass(status: string): string {
 
           {metricSummaries.length > 0 && (
             <section class="panel">
-              <div class="panel-head"><h3>Metrics</h3><a href="/automation/metrics" class="panel-link">All metrics →</a></div>
+              <div class="panel-head"><h3>Metrics</h3><a href="/automation/metrics" class="panel-link">All metrics</a></div>
               <table class="metric-tally">
                 <thead>
                   <tr><th scope="col">Metric</th><th scope="col">Recorded</th><th scope="col">Total</th><th scope="col">Last 30 days</th></tr>

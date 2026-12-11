@@ -248,7 +248,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
         <section class="panel">
           <div class="panel-head">
             <h3>Workspaces</h3>
-            <a href="/admin/workspaces" class="panel-link">Manage →</a>
+            <a href="/admin/workspaces" class="panel-link">Manage</a>
           </div>
           <div class="table-scroll">
             <table class="ws-table">
@@ -307,7 +307,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
         <section class="panel">
           <div class="panel-head">
             <h3>Recent sign-ins</h3>
-            <a href="/admin/users" class="panel-link">Users →</a>
+            <a href="/admin/users" class="panel-link">Users</a>
           </div>
           {overview.signIns.length === 0 ? (
             <p class="muted">No sign-ins recorded yet.</p>
@@ -327,7 +327,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
         <section class="panel">
           <div class="panel-head">
             <h3>Plugin updates</h3>
-            <a href="/admin/plugins" class="panel-link">Plugins →</a>
+            <a href="/admin/plugins" class="panel-link">Plugins</a>
           </div>
           {overview.pluginUpdates.length === 0 ? (
             <p class="muted">Every plugin installed from GitHub is on its newest release.</p>

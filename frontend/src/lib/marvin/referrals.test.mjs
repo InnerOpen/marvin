@@ -9,7 +9,7 @@ test("a referral becomes a button carrying the agent and the request, escaped", 
   const html = referralsHtml([{ agent: "marvin", name: "Elvira", question: 'Attach "denim" to <Built to Wear>', reason: "she can write" }]);
   assert.match(html, /data-mv-continue-agent="marvin"/);
   assert.match(html, /data-mv-question="Attach &quot;denim&quot; to &lt;Built to Wear&gt;"/);
-  assert.match(html, /Continue with Elvira →/);
+  assert.match(html, /Continue with Elvira/);
   assert.match(html, /she can write/);
 });
 

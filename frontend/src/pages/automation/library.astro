@@ -146,7 +146,7 @@ const libraryJson = JSON.stringify(library.recipes).replace(/</g, "\\u003c");
                                 <li>
                                   <strong>{part.name}</strong>
                                   {!part.required && <span class="optional"> (optional)</span>} — {part.purpose}{" "}
-                                  {page && <a href={page.href}>Set up on {page.label} →</a>}
+                                  {page && <a href={page.href}>Set up on {page.label}</a>}
                                 </li>
                               );
                             })}

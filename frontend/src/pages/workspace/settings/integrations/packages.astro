@@ -95,7 +95,7 @@ const holds = (p: PackageInfo) =>
                 </div>
                 {p.description && <p class="muted">{p.description}</p>}
                 <p class="holds">{holds(p)}</p>
-                {p.wizards?.length ? <p class="holds"><a href="/workspace/setups">Open its guided setups →</a></p> : null}
+                {p.wizards?.length ? <p class="holds"><a href="/workspace/setups">Open its guided setups</a></p> : null}
                 <fieldset class="place">
                   <legend>In the sidebar</legend>
                   {PLACES.map((o) => (

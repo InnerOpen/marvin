@@ -426,12 +426,12 @@ describe("admin alerts", () => {
   });
 
   test("each links to the admin page for its subject", () => {
-    assert.deepEqual(adminLink("backup_failed"), { href: "/admin/backup-health", text: "Open Backup health →" });
-    assert.deepEqual(adminLink("backup_completed"), { href: "/admin/backup-health", text: "Open Backup health →" });
-    assert.deepEqual(adminLink("storage_provider_changed"), { href: "/admin/storage", text: "Open Storage →" });
+    assert.deepEqual(adminLink("backup_failed"), { href: "/admin/backup-health", text: "Open Backup health" });
+    assert.deepEqual(adminLink("backup_completed"), { href: "/admin/backup-health", text: "Open Backup health" });
+    assert.deepEqual(adminLink("storage_provider_changed"), { href: "/admin/storage", text: "Open Storage" });
     assert.deepEqual(adminLink("workspace_created"), {
       href: "/admin/events?type=workspace_created",
-      text: "Open Events →",
+      text: "Open Events",
     });
     assert.equal(adminLink("odd type&x=1").href, "/admin/events?type=odd%20type%26x%3D1");
   });

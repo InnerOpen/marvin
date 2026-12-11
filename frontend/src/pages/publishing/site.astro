@@ -162,7 +162,7 @@ const noPattern = (siteLinks?.problems ?? [])
           {siteLinks.problems.filter((p) => p.kind !== "no_page_pattern").map((p) => (
             <div class="sl-callout" data-status-icon="warn">
               <span>{p.message}</span>
-              <a class="sl-fix" href={p.fix.path}>{p.fix.label} →</a>
+              <a class="sl-fix" href={p.fix.path}>{p.fix.label}</a>
             </div>
           ))}
           {noPattern.length > 0 && (
@@ -695,7 +695,7 @@ const noPattern = (siteLinks?.problems ?? [])
           const link = document.createElement('a');
           link.className = 'sl-fix';
           link.href = p.fix.path;
-          link.textContent = `${p.fix.label} →`;
+          link.textContent = `${p.fix.label}`;
           li.append(text, link);
           results.appendChild(li);
         }

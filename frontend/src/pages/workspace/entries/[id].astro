@@ -559,7 +559,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
           <strong>Waiting for approval.</strong>{" "}
           {waitingApprovals[0].message}
           {waitingApprovals.length > 1 && ` (and ${waitingApprovals.length - 1} more)`}{" "}
-          <a href="/automation/approvals">Review it →</a>
+          <a href="/automation/approvals">Review it</a>
         </div>
       )}
       {!canEditThis && !inTrash && <div class="alert alert-info" role="status">{EDITORS_ONLY}</div>}
@@ -601,7 +601,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
               <a class="button secondary is-disabled" role="link" aria-disabled="true" title={a.disabled}>{a.label} ↗</a>
             ) : (
               <a class:list={["button", { secondary: a.tone === "secondary" }]} href={a.href} {...(a.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
-                {a.label} {a.external ? "↗" : "→"}
+                {a.label} {a.external && "↗"}
               </a>
             ),
           )}
@@ -648,7 +648,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                   <strong>⚠️ Legacy Content Mode</strong>
                   <span style="font-size:0.8rem;color:var(--muted);margin-left:0.5rem;">
                     No schema defined.
-                    <a href={`/workspace/entry-types/${entry.entryTypeId}`}>Add a schema →</a>
+                    <a href={`/workspace/entry-types/${entry.entryTypeId}`}>Add a schema</a>
                   </span>
                 </summary>
 
