@@ -1488,7 +1488,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
 
   .rows { display: grid; gap: 12px; }
   .row { border: 0; border-radius: var(--radius); padding: 14px 16px; background: var(--bg); display: grid; gap: 12px; }
-  .row.new { border-left: 4px solid var(--color-primary); background: var(--panel-2); } /* the add form is a card of its own, not one more row */
+  .row.new { border: 1px solid var(--line); background: var(--panel-2); } /* the add form is a card of its own, not one more row */
   .row-head { font-weight: 600; }
   .cols { display: grid; grid-template-columns: 1fr; gap: 14px; max-width: 560px; } /* stacked, a field to a line: side by side they were squeezed to about 130px each */
   .col { display: grid; gap: 5px; font-size: 13px; color: var(--muted); }
@@ -1507,7 +1507,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
   .gacts { display: flex; flex-wrap: wrap; gap: 6px; }
   .gact { margin: 0; }
   /* A card's file box: one for the step, put under the card whose button was pressed; it takes the whole row of the cards' grid. */
-  .gfile-panel { grid-column: 1 / -1; display: grid; gap: 10px; margin: 0; padding: 14px 16px; border-left: 4px solid var(--color-primary); border-radius: var(--radius); background: var(--panel-2); }
+  .gfile-panel { grid-column: 1 / -1; display: grid; gap: 10px; margin: 0; padding: 14px 16px; border-radius: var(--radius); background: var(--panel-2); }
   .gfile-panel[hidden] { display: none; }
   .gfile-for { margin: 0; font-size: 14px; }
   .gneeds { margin: 0; font-size: 13px; }
@@ -1516,7 +1516,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
   .gtrash { display: flex; justify-content: flex-end; margin: 0; }
   .gtrash button { background: none; border: 0; padding: 2px 4px; color: var(--muted); font-size: 12px; cursor: pointer; }
   .gtrash button:hover { color: var(--color-error); text-decoration: underline; }
-  .showcard { border: 0; border-left: 4px solid var(--color-primary); border-radius: var(--radius); background: var(--panel-2); padding: 12px 14px; margin: 0 0 16px; display: grid; gap: 8px; }
+  .showcard { border: 0; border-radius: var(--radius); background: var(--panel-2); padding: 12px 14px; margin: 0 0 16px; display: grid; gap: 8px; }
   .showhead { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
   .showcard dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 14px; }
   .showcard dt { color: var(--muted); }

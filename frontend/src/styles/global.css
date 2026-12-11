@@ -1165,7 +1165,6 @@ code {
   margin: 0 0 1.25rem;
   padding: 1rem 1.25rem;
   border: 1px solid var(--accent, #a94d3f);
-  border-left-width: 3px;
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--accent, #a94d3f) 6%, var(--panel));
   display: grid;
@@ -1249,7 +1248,7 @@ code {
 .prompt-part > summary { cursor: pointer; }
 .prompt-part-hint { font-weight: 400; color: var(--muted); }
 .prompt-part-empty { margin: 0; font-size: 12px; font-style: italic; color: var(--muted); }
-.prompt-preview-rule { margin: 0; font-size: 12px; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--panel-2); }
+.prompt-preview-rule { margin: 0; font-size: 12px; padding: 8px 10px; border-radius: var(--radius); background: var(--panel-2); }
 .prompt-preview-note { margin: 0; font-size: 12px; color: var(--muted); }
 .prompt-preview-note.is-error { color: var(--color-error); }
 .prompt-preview-full summary { cursor: pointer; font-size: 12px; color: var(--muted); }
