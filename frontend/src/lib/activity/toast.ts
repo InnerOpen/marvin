@@ -137,7 +137,7 @@ const ALERT_TONES: Record<string, Tone> = { info: "info", warning: "warn", error
 export function refineKind<K extends { tone: Tone; label: string }>(e: ProgressEvent, kind: K): K {
   if (e.eventType === "workflow_alert" && e.level && ALERT_TONES[e.level]) return { ...kind, tone: ALERT_TONES[e.level] };
   if (e.eventType === "automation_failed" && e.handled)
-    return { ...kind, tone: "warn", label: "Workflow failed — handled" };
+    return { ...kind, tone: "warn", label: "Workflow failed (handled)" };
   // backup_failed also means a target went quiet: no successful run within its window.
   if (e.eventType === "backup_failed" && /: overdue$/.test(e.messageBody ?? ""))
     return { ...kind, label: "Backup overdue" };
@@ -233,7 +233,7 @@ export function toastView(e: ProgressEvent, kind: { tone: Tone; label: string },
     const quiet = e.quietSeconds;
     const maxWait = e.maxWaitSeconds;
     view.text =
-      quiet == null ? "Site rebuild queued" : `Site rebuild queued — building in about ${formatDuration(quiet)}`;
+      quiet == null ? "Site rebuild queued" : `Site rebuild queued, building in about ${formatDuration(quiet)}`;
     view.note =
       maxWait == null
         ? "More changes join this build"
@@ -249,7 +249,7 @@ export function toastView(e: ProgressEvent, kind: { tone: Tone; label: string },
   } else if (e.eventType === "webhook_triggered" && merged) {
     // With a list, its "N changes ▾" toggle carries the count; without one, the text does.
     const total = Math.max(e.requestCount ?? 0, e.changes?.length ?? 0);
-    view.text = e.changes?.length || !total ? "Site rebuild sent" : `Site rebuild sent — ${changesLabel(total)}`;
+    view.text = e.changes?.length || !total ? "Site rebuild sent" : `Site rebuild sent: ${changesLabel(total)}`;
   }
   return view;
 }
@@ -335,7 +335,7 @@ export function adminLink(eventType: string): { href: string; text: string } {
 
 /** What an admin alert concerns: the whole installation, or the one workspace it names. */
 export function adminScope(e: { workspaceId?: string | null }): string {
-  return e.workspaceId ? "Platform — one workspace" : "Platform — all workspaces";
+  return e.workspaceId ? "Platform: one workspace" : "Platform: all workspaces";
 }
 
 /**

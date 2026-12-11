@@ -49,7 +49,7 @@ export function resolveCached(input: string, mode: EmbedMode = "direct"): Promis
 /** A human message for a failed resolve call (429 gets its own). */
 export function resolveErrorMessage(e: unknown): string {
   if (e instanceof ApiRequestError && e.status === 429) {
-    return "Too many links checked in a short time — wait a minute and try again.";
+    return "Too many links checked in a short time. Wait a minute and try again.";
   }
   if (e instanceof ApiRequestError && e.status === 403) {
     return "You don't have permission to embed media in this workspace.";
@@ -149,6 +149,6 @@ export function describeEmbed(embed: PublishedEmbed): string {
       ? "plays inline"
       : embed.status === "link"
         ? "shown as a link (no player for this link)"
-        : "unavailable — shown as a link";
+        : "unavailable, shown as a link";
   return [embed.providerName, embed.title, status].filter(Boolean).join(" · ");
 }

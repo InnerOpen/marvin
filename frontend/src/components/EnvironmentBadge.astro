@@ -12,7 +12,7 @@ const tone = label ? environmentTone(label) : null;
 ---
 
 {label && (
-  <span class:list={["env-badge", `env-badge--${tone}`]} title={`${label} environment — not production`}>
+  <span class:list={["env-badge", `env-badge--${tone}`]} title={`${label} environment, not production`}>
     {label}
   </span>
 )}

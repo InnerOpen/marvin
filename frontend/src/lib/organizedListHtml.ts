@@ -83,7 +83,7 @@ export function menuHtml(actions: MenuAction[]): string {
 /** The On/Off switch. `label` names the item for screen readers. */
 export function switchHtml(options: { on: boolean; cls: string; label: string }): string {
   const state = options.on ? "on" : "off";
-  return `<button type="button" class="org-switch ${esc(options.cls)}" role="switch" aria-checked="${options.on}" aria-label="${esc(`${options.label}: ${state}`)}" title="${options.on ? "On — click to switch off" : "Off — click to switch on"}"><span class="org-switch-knob"></span></button>`;
+  return `<button type="button" class="org-switch ${esc(options.cls)}" role="switch" aria-checked="${options.on}" aria-label="${esc(`${options.label}: ${state}`)}" title="${options.on ? "On. Click to switch off" : "Off. Click to switch on"}"><span class="org-switch-knob"></span></button>`;
 }
 
 /** The confirmation for "Delete all of these": says what goes and lists every item by name. The view puts it in a

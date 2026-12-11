@@ -76,7 +76,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
   <div class="toolbar">
     <div>
       <h2>Workflows</h2>
-      <p>When something happens, run steps automatically — no code. AI steps are optional.</p>
+      <p>When something happens, run steps automatically, no code. AI steps are optional.</p>
     </div>
     <div class="toolbar-actions">
       <button id="wf-from-recipe" class="button secondary">Start from a recipe…</button>
@@ -89,7 +89,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
 
     {!aiActionsAvailable && (
       <div class="banner info">
-        AI actions aren’t available — <a href="/workspace/settings/ai-workflow">enable AI</a> (and allow the
+        AI actions aren’t available. <a href="/workspace/settings/ai-workflow">Enable AI</a> (and allow the
         <strong>Workflows</strong> invocation source) to add steps like “generate summary”. Event, task, and webhook steps work regardless.
       </div>
     )}
@@ -120,7 +120,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
         </div>
         <p class="hint" id="wf-manual-hint" hidden>Runs when you press <strong>Run</strong> on the workflow (or via the API). No event needed.</p>
         <div class="form-field" id="wf-inputs-field" hidden>
-          <span class="label">Ask when it runs <span class="muted">(optional — steps read them as <code>{"${input.<name>}"}</code>; an <em>entry</em> is the entry the run works on)</span></span>
+          <span class="label">Ask when it runs <span class="muted">(optional; steps read them as <code>{"${input.<name>}"}</code>; an <em>entry</em> is the entry the run works on)</span></span>
           <div id="wf-inputs" class="rows"></div>
           <button type="button" class="linkish" id="wf-add-input">+ Add input</button>
         </div>
@@ -160,7 +160,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
         </div>
 
         <div class="form-field target-block">
-          <label class="check"><input type="checkbox" id="wf-target-on" /> Run on a query <span class="muted">(instead of the triggering item) — runs the steps on each match</span></label>
+          <label class="check"><input type="checkbox" id="wf-target-on" /> Run on a query <span class="muted">(instead of the triggering item; runs the steps on each match)</span></label>
           <div id="wf-target-body" hidden>
             <div class="target-grid">
               <label class="tf"><span>Of</span>
@@ -170,7 +170,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
                   <option value="resource">Resources</option>
                 </select>
               </label>
-              <label class="tf" data-for="entry"><span>Entry type</span><input class="input" id="wf-t-type" placeholder="any — e.g. recipe" /></label>
+              <label class="tf" data-for="entry"><span>Entry type</span><input class="input" id="wf-t-type" placeholder="any, e.g. recipe" /></label>
               <label class="tf" data-for="entry"><span>Status</span>
                 <select class="input" id="wf-t-status">
                   <option value="">any</option>
@@ -187,11 +187,11 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
                   {["image", "svg", "document", "video", "audio", "archive", "other"].map((type) => <option value={type}>{type}</option>)}
                 </select>
               </label>
-              <label class="tf" data-for="asset"><span>MIME type</span><input class="input" id="wf-t-mime" placeholder="any — e.g. image/svg+xml" /></label>
-              <label class="tf" data-for="resource"><span>Resource type</span><input class="input" id="wf-t-resource-type" placeholder="any — e.g. supplier" /></label>
+              <label class="tf" data-for="asset"><span>MIME type</span><input class="input" id="wf-t-mime" placeholder="any, e.g. image/svg+xml" /></label>
+              <label class="tf" data-for="resource"><span>Resource type</span><input class="input" id="wf-t-resource-type" placeholder="any, e.g. supplier" /></label>
               <label class="tf"><span id="wf-t-text-label">Title contains</span><input class="input" id="wf-t-text" placeholder="any" /></label>
-              <label class="tf"><span>In collection</span><input class="input" id="wf-t-collection" placeholder="any — slug or name" /></label>
-              <label class="tf" data-for="asset resource"><span>Tagged</span><input class="input" id="wf-t-tags" placeholder="any — tags, comma-separated" /></label>
+              <label class="tf"><span>In collection</span><input class="input" id="wf-t-collection" placeholder="any (slug or name)" /></label>
+              <label class="tf" data-for="asset resource"><span>Tagged</span><input class="input" id="wf-t-tags" placeholder="any (tags, comma-separated)" /></label>
               <label class="tf" data-for="asset"><span>Versions</span>
                 <select class="input" id="wf-t-versions" title="Versions are the crops, sizes, conversions and grades a media step made from another image">
                   <option value="">originals only</option>
@@ -202,13 +202,13 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
               <label class="tf" data-for="asset resource"><span>Used by an entry</span>
                 <select class="input" id="wf-t-unattached">
                   <option value="">either</option>
-                  <option value="true">no — unattached</option>
-                  <option value="false">yes — attached</option>
+                  <option value="true">no (unattached)</option>
+                  <option value="false">yes (attached)</option>
                 </select>
               </label>
             </div>
             <div class="target-checks" data-for="asset resource">
-              <label class="check small"><input type="checkbox" id="wf-t-trashed" /> in the Trash <span class="muted">(only Trash items — a Restore target)</span></label>
+              <label class="check small"><input type="checkbox" id="wf-t-trashed" /> in the Trash <span class="muted">(only Trash items: a Restore target)</span></label>
             </div>
             <div class="target-checks" data-for="entry">
               <label class="check small">Images <select class="input tiny" id="wf-t-images"><option value="">any</option><option value="yes">has some</option><option value="no">has none</option></select></label>
@@ -220,7 +220,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
               <div id="wf-t-meta"></div>
             </div>
             <div class="tf target-meta" data-for="entry">
-              <span>Fields equal <span class="muted">(a field key of the entry type and the value it must equal — narrows the query before the 250-entry cap)</span></span>
+              <span>Fields equal <span class="muted">(a field key of the entry type and the value it must equal; narrows the query before the 250-entry cap)</span></span>
               <div id="wf-t-data"></div>
             </div>
             <div class="target-preview-row">
@@ -232,7 +232,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
         </div>
 
         <div class="form-field">
-          <label class="label">Only if <span class="muted">(all conditions must match — optional)</span></label>
+          <label class="label">Only if <span class="muted">(all conditions must match; optional)</span></label>
           <div id="wf-conditions" class="rows"></div>
           <p class="cond-summary" id="wf-cond-summary" hidden></p>
           <button type="button" class="linkish" id="wf-add-condition">+ Add condition</button>
@@ -251,7 +251,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
           <label class="label" for="wf-json">Workflow JSON</label>
           <textarea class="input mono" id="wf-json" rows="16" spellcheck="false"></textarea>
           <span class="hint">
-            The definition — <code>{`{"trigger": {…}, "conditions": […], "actions": […]}`}</code> — or a whole workflow:
+            The definition (<code>{`{"trigger": {…}, "conditions": […], "actions": […]}`}</code>) or a whole workflow:
             <code>{`{"name": "Archive old drafts", "definition": {…}}`}</code> (what <strong>Copy JSON</strong> on a
             workflow gives you). A pasted <code>name</code> fills the Name field; <code>enabled</code> is ignored, so a
             new workflow stays off until you tick Enabled.
@@ -537,7 +537,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       if (!issues.length) { banner.setAttribute("hidden", ""); banner.innerHTML = ""; return; }
       banner.innerHTML = `<strong>Heads up:</strong><ul>${
         issues.map((i: any) => `<li>${esc(i.message)}</li>`).join("")
-      }</ul><span class="warn-note">These are warnings — you can still save.</span>`;
+      }</ul><span class="warn-note">These are warnings. You can still save.</span>`;
       banner.removeAttribute("hidden");
     } catch {
       banner.setAttribute("hidden", "");  // never block the builder on the validator
@@ -555,9 +555,9 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
   const ATTACH_OPS = new Set(["attach_asset"]);
   const TARGET_MODE_HINTS: Record<string, string> = {
     default: "Acts on the triggering item (or each item a Run-on target matches).",
-    slug: "Point at one entry by slug — a literal or a template such as <code>$event.payload.entry_slug</code>.",
-    id: "Point at one entry by id — <code>${person.id}</code> for each item of a Repeat, or <code>${steps.&lt;id&gt;.output.entry_id}</code> for one this run created.",
-    query: "Find exactly one entry at run time. Same keys as Run-on: <code>entry_type</code>, <code>status</code>, <code>text</code>, <code>collection</code>, <code>metadata</code> — values may be <code>${event…}</code> / <code>${steps.&lt;id&gt;.output…}</code> templates.",
+    slug: "Point at one entry by slug: a literal or a template such as <code>$event.payload.entry_slug</code>.",
+    id: "Point at one entry by id: <code>${person.id}</code> for each item of a Repeat, or <code>${steps.&lt;id&gt;.output.entry_id}</code> for one this run created.",
+    query: "Find exactly one entry at run time. Same keys as Run-on: <code>entry_type</code>, <code>status</code>, <code>text</code>, <code>collection</code>, <code>metadata</code>. Values may be <code>${event…}</code> / <code>${steps.&lt;id&gt;.output…}</code> templates.",
   };
   // The action object each step row was opened with. Saving overlays the form's fields onto it, so
   // anything the form can't edit (id, input, config, body, a raw-url webhook…) survives a round trip.
@@ -1053,7 +1053,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
     const chips = keys
       .map((k) => { const ref = "${steps." + id + ".output." + k + "}"; return `<button type="button" class="ref-chip" data-ref="${esc(ref)}" title="Copy">${esc(ref)}</button>`; })
       .join(" ");
-    box.innerHTML = `Use its result: ${chips} <span class="muted">— click to copy. A later step's “Only run this step when…” offers it under <b>Earlier steps</b>.</span>`;
+    box.innerHTML = `Use its result: ${chips} <span class="muted">Click to copy. A later step's “Only run this step when…” offers it under <b>Earlier steps</b>.</span>`;
   }
 
   // ── Integration steps: the workspace's connections and their providers, loaded once on first use.
@@ -1100,7 +1100,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       <div class="a-int-pickers"></div>
       <textarea class="input mono a-int-args" rows="4" spellcheck="false" placeholder='{"slug": "\${event.entry.slug}"}'>${esc(a.args && Object.keys(a.args).length ? JSON.stringify(a.args, null, 2) : "")}</textarea>
       <span class="hint small">Runs one action of a workspace integration. To use its result in a later step, give this step an <b>id</b> (next to its kind), then read <code>\${steps.&lt;id&gt;.output…}</code>.</span>
-      <label class="tf"><span>Picture to edit <span class="muted">(actions that edit a picture, e.g. OpenAI Images edit: \${asset.id}, \${entry.image}, role:hero, or an earlier step's \${steps.&lt;id&gt;.output.asset.id} — the result is kept as a version of it)</span></span>
+      <label class="tf"><span>Picture to edit <span class="muted">(actions that edit a picture, e.g. OpenAI Images edit: \${asset.id}, \${entry.image}, role:hero, or an earlier step's \${steps.&lt;id&gt;.output.asset.id}; the result is kept as a version of it)</span></span>
         <input class="input a-int-source" placeholder="leave blank for actions that make a new picture" value="${esc(a.source ?? "")}" /></label>
       <label class="tf"><span>Attach as <span class="muted">(actions that make images: link each picture to the entry in this role, e.g. cover-variant)</span></span>
         <input class="input a-int-attach" placeholder="leave blank to only keep them in Assets" value="${esc(a.attach_as ?? "")}" /></label>
@@ -1201,7 +1201,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
         <label class="tf"><span>Template</span>
           <select class="input a-m-template">${Object.entries(RENDER_TEMPLATES).map(([slug, t]) => opt(slug, t.label, a.template ?? (a.html ? "" : "card"))).join("")}${opt("", "My own HTML…", a.html ? "" : "x")}</select></label>
         <span class="hint small a-m-template-about"></span>
-        <label class="tf a-m-html-wrap"><span>HTML and CSS <span class="muted">— use {{ fields.name }} for text and {{ images.name }} as an image URL; no scripts or outside links (they're blocked)</span></span>
+        <label class="tf a-m-html-wrap"><span>HTML and CSS <span class="muted">(use {{ fields.name }} for text and {{ images.name }} as an image URL; no scripts or outside links, they're blocked)</span></span>
           <textarea class="input mono a-m-html" rows="8" spellcheck="false" placeholder="<div style=&quot;font: 60px sans-serif&quot;>{{ fields.title }}</div>">${esc(a.html ?? "")}</textarea></label>
         <div class="tf"><span>Text <span class="muted">(templates allowed, e.g. \${entry.title})</span></span><div class="a-m-fields-wrap"></div></div>
         <div class="tf"><span>Pictures <span class="muted">(\${entry.image} for the entry's main picture, role:hero, an asset id or slug, or \${steps.&lt;id&gt;.output.asset.id})</span></span><div class="a-m-images-wrap"></div></div>
@@ -1209,34 +1209,34 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       <div class="tf a-m-source-wrap"><span>Which picture</span>
         <select class="input a-media-source">${(Object.entries(SOURCE_LABELS) as [SourceMode, string][]).map(([m, l]) => opt(m, l, src.mode)).join("")}</select>
         <input class="input a-media-source-value" value="${esc(src.value)}" /></div>
-      ${num("width", "Width (px)", "— at most; never scales up")}
-      ${num("height", "Height (px)", "— at most")}
+      ${num("width", "Width (px)", "(at most; never scales up)")}
+      ${num("height", "Height (px)", "(at most)")}
       <label class="tf a-m-field" data-field="fit"><span>Fit</span><select class="input a-m-fit">${opt("inside", "Keep the whole picture inside the box", a.fit ?? "inside")}${opt("cover", "Fill the box exactly (trims the edges)", a.fit)}</select></label>
       <label class="tf a-m-field" data-field="aspect"><span>Shape</span><input class="input a-m-aspect" list="wf-media-aspects" placeholder="1:1, 4:5, 16:9…" value="${esc(a.aspect ?? "")}" /></label>
       <datalist id="wf-media-aspects">${ASPECTS.map((x) => `<option value="${x}"></option>`).join("")}</datalist>
       <label class="tf a-m-field" data-field="focus"><span>Centre on</span><select class="input a-m-focus">${opt("center", "The middle", a.focus ?? "center")}${opt("subject", "The subject (asks the AI model; the middle without one)", a.focus)}</select></label>
       <label class="tf a-m-field" data-field="preset"><span>Preset</span><input class="input a-m-preset" list="wf-media-presets" placeholder="warm" value="${esc(a.preset ?? "")}" /></label>
       <datalist id="wf-media-presets">${GRADE_PRESETS.map((x) => `<option value="${x}"></option>`).join("")}</datalist>
-      <label class="tf a-m-field" data-field="format"><span>Format</span><select class="input a-m-format">${opt("", "Keep the picture's format (a printable template: PDF)", a.format ?? "")}${["jpeg", "png", "webp"].map((f) => opt(f, f.toUpperCase(), a.format)).join("")}${opt("pdf", "PDF — a render, printed", a.format)}</select></label>
+      <label class="tf a-m-field" data-field="format"><span>Format</span><select class="input a-m-format">${opt("", "Keep the picture's format (a printable template: PDF)", a.format ?? "")}${["jpeg", "png", "webp"].map((f) => opt(f, f.toUpperCase(), a.format)).join("")}${opt("pdf", "PDF (a render, printed)", a.format)}</select></label>
       ${num("quality", "Quality", "1–100, default 90 (JPEG and WebP)")}
       ${num("colors", "How many colours", "1–16, default 5")}
-      <label class="tf a-m-field" data-field="ocr"><span>Scanned pages and photos</span><select class="input a-m-ocr">${opt("auto", "Read them with the AI model (one call per page)", a.ocr ?? "auto")}${opt("never", "Skip them — the PDF's own text only (free)", a.ocr)}</select></label>
+      <label class="tf a-m-field" data-field="ocr"><span>Scanned pages and photos</span><select class="input a-m-ocr">${opt("auto", "Read them with the AI model (one call per page)", a.ocr ?? "auto")}${opt("never", "Skip them: the PDF's own text only (free)", a.ocr)}</select></label>
       ${num("page", "From page", "default 1")}
       ${num("count", "How many pages", "1–10, default 1")}
-      <label class="tf a-m-field" data-field="find"><span>Look for <span class="muted">(comma-separated: face, plate, text — blank for all)</span></span><input class="input a-m-find" value="${esc((a.find ?? []).join(", "))}" /></label>
+      <label class="tf a-m-field" data-field="find"><span>Look for <span class="muted">(comma-separated: face, plate, text; blank for all)</span></span><input class="input a-m-find" value="${esc((a.find ?? []).join(", "))}" /></label>
       <label class="tf a-m-field" data-field="text"><span>Watermark text <span class="muted">(templates allowed, e.g. © \${site.url})</span></span><input class="input a-m-text" value="${esc(a.text ?? "")}" placeholder="© Your name" /></label>
-      <label class="tf a-m-field" data-field="logo"><span>Logo <span class="muted">(optional: an asset id or slug — a transparent PNG works best)</span></span><input class="input a-m-logo" value="${esc(a.logo ?? "")}" /></label>
+      <label class="tf a-m-field" data-field="logo"><span>Logo <span class="muted">(optional: an asset id or slug; a transparent PNG works best)</span></span><input class="input a-m-logo" value="${esc(a.logo ?? "")}" /></label>
       <label class="tf a-m-field" data-field="position"><span>Where</span><select class="input a-m-position">${WATERMARK_POSITIONS.map(([v, l]) => opt(v, l, a.position ?? "bottom-right")).join("")}</select></label>
       ${num("opacity", "Opacity (%)", "1–100, default 60")}
       ${num("size", "Size (% of the picture's width)", "default 25")}
-      <label class="tf a-m-field" data-field="files"><span>Files <span class="muted">(a gather step's rows — entries bring their attached files — or assets: \${steps.&lt;id&gt;.output.rows})</span></span><input class="input a-m-files" value="${esc(typeof a.files === "string" ? a.files : "")}" /></label>
+      <label class="tf a-m-field" data-field="files"><span>Files <span class="muted">(a gather step's rows, where entries bring their attached files, or assets: \${steps.&lt;id&gt;.output.rows})</span></span><input class="input a-m-files" value="${esc(typeof a.files === "string" ? a.files : "")}" /></label>
       <label class="tf a-m-field" data-field="name"><span>Archive name <span class="muted">(templates allowed)</span></span><input class="input a-m-name" value="${esc(a.name ?? "")}" /></label>
       <label class="tf a-m-field" data-field="boxes"><span>What to blur <span class="muted">(blank: the AI model finds it; or an earlier step's \${steps.&lt;id&gt;.output.regions})</span></span><input class="input a-m-boxes" value="${esc(typeof a.boxes === "string" ? a.boxes : a.boxes ? JSON.stringify(a.boxes) : "")}" /></label>
-      <label class="tf a-m-attach-wrap"><span>Attach as <span class="muted">(link the new picture to the entry in this role, e.g. square — needs a run about an entry)</span></span>
+      <label class="tf a-m-attach-wrap"><span>Attach as <span class="muted">(link the new picture to the entry in this role, e.g. square; needs a run about an entry)</span></span>
         <input class="input a-m-attach" value="${esc(a.attach_as ?? "")}" /></label>
-      <label class="tf a-m-attach-wrap"><span>On entry <span class="muted">(optional: an entry id or slug, e.g. \${steps.draft.output.entry_id} for one this run created — blank: the run's entry)</span></span>
+      <label class="tf a-m-attach-wrap"><span>On entry <span class="muted">(optional: an entry id or slug, e.g. \${steps.draft.output.entry_id} for one this run created; blank: the run's entry)</span></span>
         <input class="input a-m-attach-to" value="${esc(a.attach_to ?? "")}" /></label>
-      <label class="tf a-m-tags-wrap"><span>Tag it <span class="muted">(comma-separated, e.g. web-sizes — find them in the library and smart collections)</span></span>
+      <label class="tf a-m-tags-wrap"><span>Tag it <span class="muted">(comma-separated, e.g. web-sizes; find them in the library and smart collections)</span></span>
         <input class="input a-m-tags" value="${esc((a.tags ?? []).join(", "))}" /></label>
       <span class="hint small a-m-hint"></span>`;
     const tplSel = wrap.querySelector(".a-m-template") as HTMLSelectElement;
@@ -1304,7 +1304,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       const ops = (OPTIONS.operations || []);
       if (!ops.length) {
         // Empty when AI is off OR the `automation` invocation source is disabled for this workspace.
-        wrap.innerHTML = `<p class="muted small">AI operations aren't available here — AI is off, or the
+        wrap.innerHTML = `<p class="muted small">AI operations aren't available here. AI is off, or the
           <strong>Workflows</strong> invocation source is turned off. Turn it on in
           <a href="/workspace/settings/ai-workflow">AI Settings</a>.</p>`;
         return wrap;
@@ -1317,12 +1317,12 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       const see = new Set<string>(a.see ?? ["item"]);
       wrap.innerHTML = `
         <select class="input a-op">${optList}</select>
-        <input class="input a-entity-slug" placeholder="Target entry by slug — e.g. $event.payload.entry_slug" value="${esc(a.entity_slug ?? "")}" />
+        <input class="input a-entity-slug" placeholder="Target entry by slug, e.g. $event.payload.entry_slug" value="${esc(a.entity_slug ?? "")}" />
         <span class="hint small">Which entry to run on. Leave blank to use the triggering entry; for a webhook, point at one by slug (e.g. <code>$event.payload.entry_slug</code>).</span>
         <div class="a-custom" ${isCustom ? "" : "hidden"}>
           <label class="tf"><span>Instructions for the AI <span class="muted">(templates such as \${entry.title} are filled in when it runs)</span></span>
             <textarea class="input a-prompt" rows="5" placeholder="e.g. Write one open question readers of \${entry.title} could discuss.">${esc(a.prompt ?? "")}</textarea></label>
-          <div class="tf"><span>Answer fields <span class="muted">(what the AI must return — later steps read them as \${steps.&lt;step id&gt;.output.&lt;name&gt;}; give this step an id)</span></span>
+          <div class="tf"><span>Answer fields <span class="muted">(what the AI must return; later steps read them as \${steps.&lt;step id&gt;.output.&lt;name&gt;}; give this step an id)</span></span>
             <div class="a-answer-fields"></div>
             <textarea class="input mono a-schema" rows="6" spellcheck="false" ${answerFields ? "hidden" : ""}>${answerFields ? "" : esc(JSON.stringify(a.output_schema ?? {}, null, 2))}</textarea>
           </div>
@@ -1366,14 +1366,14 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
           <span class="hint small">Later steps read the new entry as <code>\${steps.&lt;step id&gt;.output.entry_id}</code>; to publish it, add a Publish step with that as its target. The same event handled twice makes it once.</span>
         </div>
         <div class="a-meta-wrap tf" ${METADATA_OPS.has(a.op) ? "" : "hidden"}><span>Metadata to set <span class="muted">(merged into the entry's metadata)</span></span></div>
-        <div class="a-data-wrap tf" ${DATA_OPS.has(a.op) ? "" : "hidden"}><span>Fields to set <span class="muted">(field keys of the entry type and their new values — validated; checkbox and number values may be typed as text)</span></span></div>
+        <div class="a-data-wrap tf" ${DATA_OPS.has(a.op) ? "" : "hidden"}><span>Fields to set <span class="muted">(field keys of the entry type and their new values, validated; checkbox and number values may be typed as text)</span></span></div>
         <label class="a-collection-wrap tf" ${COLLECTION_OPS.has(a.op) ? "" : "hidden"}><span>Collection</span>
-          <input class="input a-collection" placeholder="slug or name — e.g. featured" value="${esc(a.collection_slug ?? "")}" /></label>
-        <label class="a-reason-wrap tf" ${REVIEW_OPS.has(a.op) ? "" : "hidden"}><span>Reason <span class="muted">(optional — shown with the entry in the review queue)</span></span>
+          <input class="input a-collection" placeholder="slug or name, e.g. featured" value="${esc(a.collection_slug ?? "")}" /></label>
+        <label class="a-reason-wrap tf" ${REVIEW_OPS.has(a.op) ? "" : "hidden"}><span>Reason <span class="muted">(optional; shown with the entry in the review queue)</span></span>
           <input class="input a-reason" placeholder="e.g. Refused: \${error.message}" value="${esc(a.reason ?? "")}" /></label>
-        <label class="a-asset-wrap tf" ${ATTACH_OPS.has(a.op) ? "" : "hidden"}><span>Picture <span class="muted">(the asset's id or slug — a template to a step's picture works)</span></span>
+        <label class="a-asset-wrap tf" ${ATTACH_OPS.has(a.op) ? "" : "hidden"}><span>Picture <span class="muted">(the asset's id or slug; a template to a step's picture works)</span></span>
           <input class="input a-asset" placeholder="e.g. \${steps.cover.output.images.0.asset.id}" value="${esc(a.asset ?? "")}" /></label>
-        <label class="a-role-wrap tf" ${ATTACH_OPS.has(a.op) ? "" : "hidden"}><span>Role <span class="muted">(optional — hero, cover…)</span></span>
+        <label class="a-role-wrap tf" ${ATTACH_OPS.has(a.op) ? "" : "hidden"}><span>Role <span class="muted">(optional: hero, cover…)</span></span>
           <input class="input a-role" placeholder="e.g. cover-variant" value="${esc(a.role ?? "")}" /></label>
         <div class="a-target-wrap tf" ${CREATE_OPS.has(a.op) ? "hidden" : ""}><span>Target entry</span>
           <select class="input a-target-mode">
@@ -1446,23 +1446,23 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       wrap.innerHTML = `
         <label class="tf"><span>Gather</span>
           <select class="input a-c-entity">${[["entry", "Entries"], ["asset", "Assets"], ["resource", "Resources"]].map(([v, l]) => `<option value="${v}" ${ent === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-        <label class="tf"><span>Matching <span class="muted">(a query like a target's — dates may be relative, e.g. {"status": "published", "published_after": "-7d"})</span></span>
+        <label class="tf"><span>Matching <span class="muted">(a query like a target's; dates may be relative, e.g. {"status": "published", "published_after": "-7d"})</span></span>
           <textarea class="input mono a-c-query" rows="4" spellcheck="false" placeholder='{"entry_type": "article", "status": "published", "published_after": "-7d"}'>${esc(a.query && Object.keys(a.query).length ? JSON.stringify(a.query, null, 2) : "")}</textarea></label>
         <label class="tf"><span>Also include <span class="muted">(extra fields per item, comma-separated, e.g. data.body)</span></span>
           <input class="input a-c-fields" value="${esc((a.fields ?? []).join(", "))}" /></label>
         <label class="tf"><span>At most</span><input class="input a-c-limit" type="number" min="1" max="250" value="${esc(a.limit ?? 25)}" /></label>
-        <span class="hint small">Later steps read <code>\${steps.&lt;step id&gt;.output.text}</code> (a ready list for an AI prompt), <code>.rows</code> (each item — a render's pictures can take it whole) and <code>.count</code>. Give this step an id.</span>`;
+        <span class="hint small">Later steps read <code>\${steps.&lt;step id&gt;.output.text}</code> (a ready list for an AI prompt), <code>.rows</code> (each item; a render's pictures can take it whole) and <code>.count</code>. Give this step an id.</span>`;
     } else if (kind === "fetch") {
       wrap.innerHTML = `
         <label class="tf"><span>Read this address <span class="muted">(templates allowed, e.g. \${resource.url})</span></span>
           <input class="input a-f-url" value="${esc(a.url ?? "")}" placeholder="https://… or \${resource.url}" /></label>
         <label class="tf"><span>Read</span>
           <select class="input a-f-method">${[["GET", "The page (status, title, text)"], ["HEAD", "Only whether it answers"]].map(([v, l]) => `<option value="${v}" ${(a.method ?? "GET") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-        <label class="tf"><span>Look for <span class="muted">(words on the page, any case, comma-separated — e.g. sold out; later steps read <code>.found</code>)</span></span>
+        <label class="tf"><span>Look for <span class="muted">(words on the page, any case, comma-separated, e.g. sold out; later steps read <code>.found</code>)</span></span>
           <input class="input a-f-find" value="${esc([a.find ?? []].flat().join(", "))}" placeholder="sold out, discontinued" /></label>
-        <label class="tf"><span>— or check the links in <span class="muted">(a text, e.g. \${entry.data.body}; fill this or the address, not both)</span></span>
+        <label class="tf"><span>Or check the links in <span class="muted">(a text, e.g. \${entry.data.body}; fill this or the address, not both)</span></span>
           <input class="input a-f-links" value="${esc(a.links ?? "")}" placeholder="\${entry.data.body}" /></label>
-        <span class="hint small">Public addresses only. A missing page is output, not a failed step: later steps read <code>\${steps.&lt;step id&gt;.output.ok}</code>, <code>.status</code> and <code>.text</code> — or, for links, <code>.broken_count</code> and <code>.text</code> (the broken ones). A dry run doesn't fetch. Give this step an id.</span>`;
+        <span class="hint small">Public addresses only. A missing page is output, not a failed step: later steps read <code>\${steps.&lt;step id&gt;.output.ok}</code>, <code>.status</code> and <code>.text</code>; for links, <code>.broken_count</code> and <code>.text</code> (the broken ones). A dry run doesn't fetch. Give this step an id.</span>`;
     } else if (kind === "request") {
       const asJson = (v: unknown) => (v == null || (typeof v === "object" && !Object.keys(v as object).length) ? "" : JSON.stringify(v, null, 2));
       const bodyText = typeof a.body === "string" ? a.body : asJson(a.body);
@@ -1471,7 +1471,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
           <input class="input a-rq-url" value="${esc(a.url ?? "")}" placeholder="https://api.example.com/v1/items" /></label>
         <label class="tf"><span>Method</span>
           <select class="input a-rq-method">${["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"].map((m) => `<option ${(a.method ?? "GET") === m ? "selected" : ""}>${m}</option>`).join("")}</select></label>
-        <label class="tf"><span>Query <span class="muted">(JSON, added to the address — e.g. {"q": "\${entry.title}"})</span></span>
+        <label class="tf"><span>Query <span class="muted">(JSON, added to the address, e.g. {"q": "\${entry.title}"})</span></span>
           <textarea class="input mono a-rq-query" rows="2" spellcheck="false">${esc(asJson(a.query))}</textarea></label>
         <label class="tf"><span>Headers <span class="muted">(JSON; a key goes in a workspace secret: {"X-Api-Key": "{{MY_KEY}}"})</span></span>
           <textarea class="input mono a-rq-headers" rows="2" spellcheck="false">${esc(asJson(a.headers))}</textarea></label>
@@ -1491,11 +1491,11 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       const docText = typeof a.document === "string" ? a.document : a.document == null ? "" : JSON.stringify(a.document);
       const schemaText = typeof a.schema === "string" ? a.schema : a.schema == null ? "" : JSON.stringify(a.schema, null, 2);
       wrap.innerHTML = `
-        <label class="tf"><span>Check this document <span class="muted">(usually an earlier step's JSON — e.g. \${steps.page.output.json} — or any template)</span></span>
+        <label class="tf"><span>Check this document <span class="muted">(usually an earlier step's JSON, e.g. \${steps.page.output.json}, or any template)</span></span>
           <input class="input a-sc-document" value="${esc(docText)}" placeholder="\${steps.page.output.json}" /></label>
         <label class="tf"><span>Against this JSON Schema</span>
           <textarea class="input mono a-sc-schema" rows="7" spellcheck="false" placeholder='{"type": "object", "required": ["name", "url"], "properties": {"name": {"type": "string"}}}'>${esc(schemaText)}</textarea></label>
-        <label class="tf"><span>— or take the schema from a resource <span class="muted">(its id or slug; the schema sits in its metadata under <code>schema</code>)</span></span>
+        <label class="tf"><span>Or take the schema from a resource <span class="muted">(its id or slug; the schema sits in its metadata under <code>schema</code>)</span></span>
           <input class="input a-sc-resource" value="${esc(a.schema_resource ?? "")}" /></label>
         <label class="tf"><span>Report at most <span class="muted">(problems; up to 50)</span></span>
           <input class="input a-sc-max" type="number" min="1" max="50" value="${esc(a.max_errors ?? 20)}" /></label>
@@ -1503,19 +1503,19 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
         <span class="hint small">A document that doesn't fit is output, not a failed step: later steps read <code>\${steps.&lt;step id&gt;.output.valid}</code>, <code>.errors</code> (path and message) and <code>.text</code>. A malformed schema is refused as you write it. Give this step an id.</span>`;
     } else if (kind === "email") {
       wrap.innerHTML = `
-        <label class="tf"><span>To <span class="muted">(a member of this workspace — their id or email, e.g. \${member.id} or \${member.email}; anyone else fails the step)</span></span>
+        <label class="tf"><span>To <span class="muted">(a member of this workspace: their id or email, e.g. \${member.id} or \${member.email}; anyone else fails the step)</span></span>
           <input class="input a-e-to" value="${esc(a.to ?? "")}" placeholder="\${member.id}" /></label>
         <label class="tf"><span>Subject <span class="muted">(templates allowed)</span></span>
           <input class="input a-e-subject" value="${esc(a.subject ?? "")}" placeholder="Welcome to the team" /></label>
-        <label class="tf"><span>Message <span class="muted">(markdown; templates allowed — it goes in the workspace's email layout)</span></span>
+        <label class="tf"><span>Message <span class="muted">(markdown; templates allowed; it goes in the workspace's email layout)</span></span>
           <textarea class="input a-e-body" rows="6" spellcheck="false" placeholder="Hi \${member.name},&#10;&#10;You joined as **\${member.role}**.">${esc(a.body ?? "")}</textarea></label>
         <label class="tf"><span>Title in the email <span class="muted">(default: the subject)</span></span>
           <input class="input a-e-heading" value="${esc(a.heading ?? "")}" /></label>
         <label class="tf"><span>Button text <span class="muted">(optional)</span></span>
           <input class="input a-e-button-text" value="${esc(a.button_text ?? "")}" placeholder="Open the workspace" /></label>
-        <label class="tf"><span>Button link <span class="muted">(https://… — \${site.url} is the site, \${site.app_url} the admin app)</span></span>
+        <label class="tf"><span>Button link <span class="muted">(https://…; \${site.url} is the site, \${site.app_url} the admin app)</span></span>
           <input class="input a-e-button-link" value="${esc(a.button_link ?? "")}" placeholder="\${site.app_url}" /></label>
-        <label class="tf"><span>Send each person this once, ever <span class="muted">(optional — a name for what it is, e.g. welcome:\${member.id}; left empty it is once per event)</span></span>
+        <label class="tf"><span>Send each person this once, ever <span class="muted">(optional; a name for what it is, e.g. welcome:\${member.id}; left empty it is once per event)</span></span>
           <input class="input a-e-once" value="${esc(a.once_per ?? "")}" placeholder="welcome:\${member.id}" /></label>
         <span class="hint small">Needs an SMTP profile (Settings → Email). The same event handled twice sends nothing more; a dry run shows the email and sends nothing. Give a role its own link with “Only run this step when…” on <code>member.role</code>. Later steps read <code>\${steps.&lt;step id&gt;.output.sent}</code>.</span>`;
     } else if (kind === "metric") {
@@ -1534,7 +1534,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
             <select class="input a-mt-window">${[["day", "The day of the run"], ["week", "The week of the run (Monday to Sunday)"], ["month", "The month of the run"], ["explicit", "A window I name…"]].map(([v, l]) => `<option value="${v}" ${windowKind === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
           <label class="tf a-mt-explicit-wrap"><span>The window <span class="muted">(2026-10-18, 2026-W42 or 2026-10; may be a template)</span></span>
             <input class="input a-mt-explicit" value="${esc(windowKind === "explicit" ? windowSpec : "")}" placeholder="2026-W42" spellcheck="false" /></label>
-          <label class="tf a-mt-at-wrap"><span>Count the date as <span class="muted">(optional: a date to take the window from instead of the run's time — e.g. \${entry.published_at})</span></span>
+          <label class="tf a-mt-at-wrap"><span>Count the date as <span class="muted">(optional: a date to take the window from instead of the run's time, e.g. \${entry.published_at})</span></span>
             <input class="input a-mt-at" value="${esc(a.at ?? "")}" placeholder="\${entry.published_at}" /></label>
         </div>
         <div class="inline">
@@ -1554,7 +1554,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
             <input class="input a-mt-limit" type="number" min="1" max="250" value="${esc(String(a.limit ?? 50))}" /></label>
         </div>
         <span class="hint small a-mt-hint-record">Record is for a total you already have (clicks so far, followers today): recording again <strong>replaces</strong> the number, so a rerun doesn't double-count.</span>
-        <span class="hint small a-mt-hint-add">Add is for counting things as they happen (one per signup): it raises the window's number by the value, <strong>once for each event</strong> — the same event handled twice adds once, a different event adds again. A run with no event behind it (a manual run) adds every time.</span>
+        <span class="hint small a-mt-hint-add">Add is for counting things as they happen (one per signup): it raises the window's number by the value, <strong>once for each event</strong>. The same event handled twice adds once, a different event adds again. A run with no event behind it (a manual run) adds every time.</span>
         <span class="hint small">These are observations, not conclusions: nothing here compares variants or says what caused a number. One number is kept per metric, variant, subject and window. A dry run writes nothing. The <strong>Metrics</strong> page (Settings → Automation) lists them. Give this step an id to read <code>\${steps.&lt;step id&gt;.output.text}</code> from a read.</span>`;
       const opSel = wrap.querySelector(".a-mt-op") as HTMLSelectElement;
       const winSel = wrap.querySelector(".a-mt-window") as HTMLSelectElement;
@@ -1562,8 +1562,8 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
         const read = opSel.value === "read";
         const adding = opSel.value === "add";
         (wrap.querySelector(".a-mt-value-label") as HTMLElement).innerHTML = adding
-          ? `How much to add <span class="muted">(optional — 1 if left empty; a number, negative to count down, or a template)</span>`
-          : `Value <span class="muted">(a number, or a template — e.g. \${input.clicks})</span>`;
+          ? `How much to add <span class="muted">(optional; 1 if left empty; a number, negative to count down, or a template)</span>`
+          : `Value <span class="muted">(a number, or a template, e.g. \${input.clicks})</span>`;
         (wrap.querySelector(".a-mt-value") as HTMLInputElement).placeholder = adding ? "1" : "\${input.clicks}";
         (wrap.querySelector(".a-mt-hint-record") as HTMLElement).hidden = adding || read;
         (wrap.querySelector(".a-mt-hint-add") as HTMLElement).hidden = !adding;
@@ -1578,7 +1578,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       syncMetric();
     } else if (kind === "automation_result") {
       wrap.innerHTML = `
-        <label class="tf"><span>Status <span class="muted">(what the other side reports, in its own words: success, error, waiting… the connection turns them into Marvin's — in flight, succeeded, failed)</span></span>
+        <label class="tf"><span>Status <span class="muted">(what the other side reports, in its own words: success, error, waiting… the connection turns them into Marvin's: in flight, succeeded, failed)</span></span>
           <input class="input a-ar-status" value="${esc(a.status ?? "")}" placeholder="\${event.payload.status}" spellcheck="false" /></label>
         <label class="tf"><span>Connection <span class="muted">(optional: its slug; narrows the match and tells Marvin whose words the status is in)</span></span>
           <input class="input a-ar-integration" list="wf-integrations" value="${esc(a.integration ?? "")}" placeholder="connection slug" /></label>
@@ -1599,12 +1599,12 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       wrap.innerHTML = `
         <label class="tf"><span>What to do</span>
           <select class="input a-sn-op"><option value="capture" ${restoring ? "" : "selected"}>Save a version of the entry</option><option value="restore" ${restoring ? "selected" : ""}>Put a saved version back</option></select></label>
-        <label class="tf"><span>Name <span class="muted a-sn-label-note">(optional: what this version is — “before the rewrite”)</span></span>
+        <label class="tf"><span>Name <span class="muted a-sn-label-note">(optional: what this version is, e.g. “before the rewrite”)</span></span>
           <input class="input a-sn-label" value="${esc(a.label ?? "")}" placeholder="before the rewrite" maxlength="100" /></label>
         <div class="a-sn-restore">
           <label class="tf"><span>Which version <span class="muted">(an earlier step's \${steps.save.output.snapshot_id}; empty = the entry's latest, or the latest with that name)</span></span>
             <input class="input a-sn-snapshot" value="${esc(a.snapshot ?? "")}" placeholder="\${steps.save.output.snapshot_id}" spellcheck="false" /></label>
-          <div class="a-sn-parts">${[["content", "Title, summary, description, fields and metadata"], ["collections", "Collections"], ["assets", "Attached pictures and files"], ["status", "Status (publishing or unpublishing — only if you tick it)"]]
+          <div class="a-sn-parts">${[["content", "Title, summary, description, fields and metadata"], ["collections", "Collections"], ["assets", "Attached pictures and files"], ["status", "Status (publishing or unpublishing, only if you tick it)"]]
             .map(([v, l]) => `<label class="check"><input type="checkbox" class="a-sn-part" value="${v}" ${parts.includes(v) ? "checked" : ""} /> ${l}</label>`).join("")}</div>
         </div>
         <span class="hint small">Saving an unchanged entry reuses its latest version; an entry keeps its latest 20. Restoring runs like an edit: the usual events go out, and a dry run shows what would change without writing. Tags and linked resources aren't saved. Give the saving step an id to read <code>\${steps.&lt;step id&gt;.output.snapshot_id}</code> later.</span>`;
@@ -1622,7 +1622,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
         <label class="tf a-w-for-wrap"><span>How long <span class="muted">(30m, 12h, 3d, 2w)</span></span>
           <input class="input a-w-for" value="${esc(a.for ?? "")}" placeholder="3d" /></label>
         <div class="a-w-until-wrap">
-          <label class="tf"><span>Until <span class="muted">(a date, or a date and time — e.g. \${entry.data.event_date})</span></span>
+          <label class="tf"><span>Until <span class="muted">(a date, or a date and time, e.g. \${entry.data.event_date})</span></span>
             <input class="input a-w-until" value="${esc(a.until ?? "")}" placeholder="\${entry.data.event_date}" /></label>
           <label class="tf"><span>Moved by <span class="muted">(optional: -7d is a week before, +1d a day after)</span></span>
             <input class="input a-w-offset" value="${esc(a.offset ?? "")}" placeholder="-7d" /></label>
@@ -1640,7 +1640,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
     } else if (kind === "repeat") {
       const each = typeof a.for_each === "string" ? a.for_each : a.for_each ? JSON.stringify(a.for_each) : "";
       wrap.innerHTML = `
-        <label class="tf"><span>For each <span class="muted">(a list — usually a Gather items step's rows, e.g. \${steps.people.output.rows}; or comma-separated text)</span></span>
+        <label class="tf"><span>For each <span class="muted">(a list, usually a Gather items step's rows, e.g. \${steps.people.output.rows}; or comma-separated text)</span></span>
           <input class="input a-r-each" value="${esc(each)}" placeholder="\${steps.people.output.rows}" spellcheck="false" /></label>
         <div class="inline">
           <label class="tf"><span>Call each one <span class="muted">(then \${person.title}…)</span></span>
@@ -1652,7 +1652,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
         </div>
         <div class="a-r-steps rows"></div>
         <button type="button" class="linkish a-r-add">+ Add a step to repeat</button>
-        <span class="hint small">These steps run once for each item, in order (up to 5). Each item is <code>\${<i>name</i>.…}</code> and its place <code>\${each.number}</code> of <code>\${each.count}</code>; a step reads an earlier one here for the same item as <code>\${steps.&lt;id&gt;.output…}</code>. No wait, approval or repeat inside — put an approval before this step.</span>`;
+        <span class="hint small">These steps run once for each item, in order (up to 5). Each item is <code>\${<i>name</i>.…}</code> and its place <code>\${each.number}</code> of <code>\${each.count}</code>; a step reads an earlier one here for the same item as <code>\${steps.&lt;id&gt;.output…}</code>. No wait, approval or repeat inside. Put an approval before this step.</span>`;
       const box = wrap.querySelector(".a-r-steps") as HTMLElement;
       for (const step of (Array.isArray(a.steps) && a.steps.length ? a.steps : [{}])) box.appendChild(actionRow(step, true));
       const add = wrap.querySelector(".a-r-add") as HTMLButtonElement;
@@ -1670,7 +1670,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
         </div>
         <div class="a-p-branches rows"></div>
         <button type="button" class="linkish a-p-add">+ Add a branch</button>
-        <span class="hint small">Branches run one after another, in the order written, each on its own: a branch reads what ran before this step but not another branch. Read a result later as <code>\${steps.&lt;id&gt;.output.branches.&lt;name&gt;.output…}</code>. A check that should block must fail its step (e.g. Check against a schema with “Fail the step if it doesn't fit”). “Carry on and report” never fails the step: use “Only run this step when…” on <code>steps.&lt;id&gt;.output.failed</code>. No wait, approval or repeat inside a branch — put it before or after.</span>`;
+        <span class="hint small">Branches run one after another, in the order written, each on its own: a branch reads what ran before this step but not another branch. Read a result later as <code>\${steps.&lt;id&gt;.output.branches.&lt;name&gt;.output…}</code>. A check that should block must fail its step (e.g. Check against a schema with “Fail the step if it doesn't fit”). “Carry on and report” never fails the step: use “Only run this step when…” on <code>steps.&lt;id&gt;.output.failed</code>. No wait, approval or repeat inside a branch. Put it before or after.</span>`;
       const box = wrap.querySelector(".a-p-branches") as HTMLElement;
       const add = wrap.querySelector(".a-p-add") as HTMLButtonElement;
       const syncBranches = () => { add.hidden = box.querySelectorAll(":scope > .a-p-branch").length >= MAX_BRANCHES; };
@@ -1683,7 +1683,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       const playbooks = offeredPlaybooks(OPTIONS.playbooks);
       const chosen = new Set<string>(Array.isArray(a.playbooks) ? a.playbooks : []);
       if (!agents.length) {
-        wrap.innerHTML = `<p class="muted small">No agents to run yet — <a href="/workspace/settings/ai-agents">add one</a> first.</p>`;
+        wrap.innerHTML = `<p class="muted small">No agents to run yet. <a href="/workspace/settings/ai-agents">Add one</a> first.</p>`;
         return wrap;
       }
       const agentOpts = [...(a.agent && !agents.some((x) => x.slug === a.agent) ? [`<option value="${esc(a.agent)}" selected>${esc(a.agent)} (not found)</option>`] : []),
@@ -1696,7 +1696,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
         <label class="tf"><span>Agent</span>
           <select class="input a-ag-agent">${agentOpts}</select></label>
         <span class="hint small a-ag-about"></span>
-        <label class="tf"><span>Job <span class="muted">(what to do — templates allowed, e.g. Draft a post for \${entry.title}. Tell it to write the text itself and save it with create_draft, not compose_entry)</span></span>
+        <label class="tf"><span>Job <span class="muted">(what to do; templates allowed, e.g. Draft a post for \${entry.title}. Tell it to write the text itself and save it with create_draft, not compose_entry)</span></span>
           <textarea class="input a-ag-message" rows="4" placeholder="e.g. Draft a Bluesky post and a Mastodon post for \${entry.title} (\${entry.url}). Write the text yourself and save each with create_draft.">${esc(a.message ?? "")}</textarea></label>
         <div class="tf"><span>Playbooks <span class="muted">(optional: up to ${AGENT_MAX_PLAYBOOKS} loaded in full for this run, on top of the agent's own)</span></span>
           <div class="a-ag-pbs">${pbRows}</div></div>
@@ -1717,17 +1717,17 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       lock();
     } else if (kind === "approval") {
       wrap.innerHTML = `
-        <label class="tf"><span>Ask <span class="muted">(what the approvers decide — templates allowed, e.g. Publish “\${entry.title}”?)</span></span>
+        <label class="tf"><span>Ask <span class="muted">(what the approvers decide; templates allowed, e.g. Publish “\${entry.title}”?)</span></span>
           <input class="input a-message" value="${esc(a.message ?? "")}" placeholder="e.g. Feature \${entry.title} on the home page?" /></label>
         <label class="tf"><span>Who may decide</span>
           <select class="input a-approvers" data-set="${a.approvers != null ? "1" : ""}">${[["editor", "Editors and above"], ["admin", "Admins and above"]].map(([v, l]) => `<option value="${v}" ${(a.approvers ?? "editor") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-        <label class="tf"><span>Expires after (hours) <span class="muted">— then the run goes on as expired</span></span>
+        <label class="tf"><span>Expires after (hours) <span class="muted">(then the run goes on as expired)</span></span>
           <input class="input a-expires" type="number" min="1" max="720" value="${a.expires_in_hours ?? ""}" placeholder="the workspace default" /></label>
-        <label class="tf"><span>Choices <span class="muted">(optional: 2–8 to pick one of, comma-separated — or a template to a list, e.g. \${steps.ideas.output.titles})</span></span>
+        <label class="tf"><span>Choices <span class="muted">(optional: 2–8 to pick one of, comma-separated, or a template to a list, e.g. \${steps.ideas.output.titles})</span></span>
           <input class="input a-choices" value="${esc(Array.isArray(a.choices) ? a.choices.join(", ") : (a.choices ?? ""))}" placeholder="e.g. Dawn, Dusk, Night" /></label>
-        <label class="tf"><span>Picture <span class="muted">(optional: shown with the question — a template to a picture URL, e.g. \${steps.cover.output.images.0.asset.url} or \${entry.image})</span></span>
+        <label class="tf"><span>Picture <span class="muted">(optional: shown with the question; a template to a picture URL, e.g. \${steps.cover.output.images.0.asset.url} or \${entry.image})</span></span>
           <input class="input a-image" value="${esc(a.image ?? "")}" placeholder="e.g. \${steps.cover.output.images.0.asset.url}" /></label>
-        <span class="hint small">The run waits here; they're told (push, and Automation → Approvals). It goes on from the next step once one decides, with <code>\${steps.&lt;step id&gt;.output.decision}</code>: approved, denied, expired or stale (the entry changed after it was asked) — use “Only run this step when…” on the steps after it. With choices, approving picks one: <code>.choice</code> (the label) and <code>.choice_index</code> (from 0). Boxes the approver may change before approving (the prompt a paid step sends) are the step's <code>fields</code> in its JSON: <code>.fields.&lt;name&gt;</code> is the text approved. Give this step an id.</span>`;
+        <span class="hint small">The run waits here; they're told (push, and Automation → Approvals). It goes on from the next step once one decides, with <code>\${steps.&lt;step id&gt;.output.decision}</code>: approved, denied, expired or stale (the entry changed after it was asked). Use “Only run this step when…” on the steps after it. With choices, approving picks one: <code>.choice</code> (the label) and <code>.choice_index</code> (from 0). Boxes the approver may change before approving (the prompt a paid step sends) are the step's <code>fields</code> in its JSON: <code>.fields.&lt;name&gt;</code> is the text approved. Give this step an id.</span>`;
     } else if (kind === "alert") {
       wrap.innerHTML = `
         <label class="tf"><span>Title <span class="muted">(templates and Variables allowed, e.g. New order for \${entry.title})</span></span>
@@ -1736,12 +1736,12 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
           <select class="input a-al-level">${[["info", "Info"], ["warning", "Warning"], ["error", "Error"]].map(([v, l]) => `<option value="${v}" ${(a.level ?? "info") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label class="tf"><span>Message <span class="muted">(optional)</span></span>
           <textarea class="input a-al-message" rows="3" maxlength="1500" placeholder="e.g. Stock is down to \${entry.data.stock}. Restock from {{SUPPLIER_URL}}.">${esc(a.message ?? "")}</textarea></label>
-        <label class="tf"><span>Details <span class="muted">(optional: the longer part, shown when the alert is expanded — text, or a template to a list or an object, e.g. \${steps.check.output.rows})</span></span>
+        <label class="tf"><span>Details <span class="muted">(optional: the longer part, shown when the alert is expanded; text, or a template to a list or an object, e.g. \${steps.check.output.rows})</span></span>
           <textarea class="input a-al-details" rows="4" maxlength="10000" placeholder="e.g. Ordered this week: \${steps.orders.output.count}">${esc(typeof a.details === "string" ? a.details : a.details == null ? "" : JSON.stringify(a.details))}</textarea></label>
         <label class="tf"><span>Link <span class="muted">(optional: a page in the admin, e.g. /automation/approvals, or a web address; default this workflow's runs)</span></span>
           <input class="input a-al-link" value="${esc(a.link ?? "")}" placeholder="/automation/workflows" /></label>
         <div class="a-idem">
-          <label class="tf"><span>Send once <span class="muted">(optional: a key, e.g. low-stock-\${entry.id} — the same key again within the window sends nothing)</span></span>
+          <label class="tf"><span>Send once <span class="muted">(optional: a key, e.g. low-stock-\${entry.id}; the same key again within the window sends nothing)</span></span>
             <input class="input a-idem-key" placeholder="leave blank to send every time" value="${esc(a.idempotency_key ?? "")}" /></label>
           <label class="tf"><span>For how many hours <span class="muted">(1–720, default 24)</span></span>
             <input class="input a-idem-hours" type="number" min="1" max="720" placeholder="24" value="${esc(a.idempotency_window_hours ?? "")}" /></label>
@@ -1758,14 +1758,14 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
         const bodyKeys = Object.keys(a.body || {});
         const body = bodyKeys.length ? ` · body {${bodyKeys.join(", ")}}` : "";
         wrap.innerHTML = `<div class="step-ro"><code>Raw URL · ${esc(method)} ${esc(a.url)}${esc(auth)}${esc(body)}</code>
-          <span class="hint small">This step has settings the guided builder can't edit — it's saved as-is.
+          <span class="hint small">This step has settings the guided builder can't edit. It's saved as-is.
             <button type="button" class="linkish a-edit-json">Edit as JSON</button></span></div>`;
         wrap.querySelector(".a-edit-json")!.addEventListener("click", () => setJsonMode(true));
         return wrap;
       }
       const whs = OPTIONS.webhooks || [];
       if (!whs.length) {
-        wrap.innerHTML = `<p class="muted small">No webhooks configured yet — <a href="/automation/webhooks">add one</a> first.</p>`;
+        wrap.innerHTML = `<p class="muted small">No webhooks configured yet. <a href="/automation/webhooks">Add one</a> first.</p>`;
         return wrap;
       }
       const opts = whs.map((w: any) => `<option value="${esc(w.id)}" ${a.webhook_id === w.id ? "selected" : ""}>${esc(w.name)} · ${esc(w.method)}</option>`).join("");
@@ -2158,7 +2158,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       setOrDrop("on_branch_failure", field(".a-p-onerr")?.value === "continue" ? "continue" : null);
       step.branches = [...r.querySelectorAll(".a-p-branch")].map((b, n) => {
         const name = (b.querySelector(".a-p-name") as HTMLInputElement).value.trim();
-        if (!/^[a-z][a-z0-9_]{0,30}$/.test(name)) throw new Error(`Step ${i + 1}, branch ${n + 1}: give it a name in lower case — letters, digits and _, e.g. images.`);
+        if (!/^[a-z][a-z0-9_]{0,30}$/.test(name)) throw new Error(`Step ${i + 1}, branch ${n + 1}: give it a name in lower case (letters, digits and _), e.g. images.`);
         const steps = readSteps(b.querySelector(".a-p-steps")!);
         if (!steps.length) throw new Error(`Step ${i + 1}, branch “${name}”: add a step to it.`);
         return { name, steps };
@@ -2293,7 +2293,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       const entity = targetEntity();
       const noun = (n: number) => `${n} ${n === 1 ? entity : plural[entity] ?? `${entity}s`}`;
       status.textContent = "";
-      const cappedNote = res.capped ? ` <span class="muted">(capped — only the first are shown/run)</span>` : "";
+      const cappedNote = res.capped ? ` <span class="muted">(capped: only the first are shown/run)</span>` : "";
       const chips = matches.length
         ? matches.map((m: any) => `<span class="chip">${esc(m.title || m.name || m.slug || m.id)}</span>`).join("")
         : `<span class="muted">Nothing passes the conditions.</span>`;
@@ -2431,7 +2431,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
             "Switch anyway? (Cancel keeps the JSON as it is.)",
         );
         if (!drop) {
-          showError("Stayed in JSON — the guided builder can't show these parts of it:", lost);
+          showError("Stayed in JSON. The guided builder can't show these parts of it:", lost);
           return;
         }
       }
@@ -2476,7 +2476,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
     if (filled.length || parsed.ignored.length) {
       showJsonNote([
         filled.length ? `Took ${filled.join(" and ")} from the JSON.` : "",
-        parsed.ignored.includes("enabled") ? "Ignored “enabled” — tick Enabled below to turn the workflow on." : "",
+        parsed.ignored.includes("enabled") ? "Ignored “enabled”. Tick Enabled below to turn the workflow on." : "",
         ignored.length ? `Ignored: ${ignored.join(", ")}.` : "",
       ].filter(Boolean).join(" "));
     }
@@ -2730,7 +2730,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
   function sampleOption(s: any): string {
     const when = s.occurred_at ? ` · ${new Date(s.occurred_at).toLocaleString()}` : "";
     const built = s.synthesized ? " (built from entry)" : "";
-    const fails = s.conditions_pass === false ? " — conditions fail" : "";
+    const fails = s.conditions_pass === false ? " (conditions fail)" : "";
     return `<option value="${esc(sampleKey(s))}">${esc(s.label)}${esc(when)}${built}${fails}</option>`;
   }
   function conditionCheck(n: any): string {
@@ -2749,7 +2749,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
   }
   function gatesBlock(res: any, eventType: string | null, wf: any): string {
     if (res.sample === null) {
-      return `<div class="dry-gates"><span class="hint">No recent ${esc(prettyEvent(eventType || "event"))} to test with — entry and event values resolve empty below.</span></div>`;
+      return `<div class="dry-gates"><span class="hint">No recent ${esc(prettyEvent(eventType || "event"))} to test with. Entry and event values resolve empty below.</span></div>`;
     }
     const trig = res.trigger_matched
       ? `<div class="cond-check"><span class="status-success">✓</span><span>Trigger fires on ${esc(prettyEvent(res.sample.event_type))}</span></div>`
@@ -2765,7 +2765,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
   }
   function planBlock(res: any): string {
     const plan: any[] = res.plan ?? [];
-    const head = `<div class="hint">Dry run — nothing executed. ${res.ran} target(s), ${plan.length} step(s)${res.ok ? "" : " · would fail"}.</div>`;
+    const head = `<div class="hint">Dry run: nothing executed. ${res.ran} target(s), ${plan.length} step(s)${res.ok ? "" : " · would fail"}.</div>`;
     const warnings = (res.warnings || []).map((w: string) => `<div class="hint run-err">${esc(w)}</div>`).join("");
     return head + warnings + (plan.length ? plan.map(planStepRow).join("") : `<span class="hint">No steps would run (target/conditions matched nothing).</span>`);
   }
@@ -2854,7 +2854,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
           // Started, not awaited: a run over many entries outlasts a request. The activity toast says when it's done.
           await startAutomation(id, inputs);
           btn.textContent = "Started ✓";
-          btn.title = "Running in the background — the activity toast and Runs show how it goes.";
+          btn.title = "Running in the background. The activity toast and Runs show how it goes.";
           setTimeout(() => { btn.disabled = false; btn.textContent = orig; }, 4000);
         } catch (err: any) {
           alert(err?.message || "Run failed.");
@@ -2926,7 +2926,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
     for (const f of fields) {
       const o = document.createElement("option");
       o.value = f.field;
-      o.label = f.description ? `${f.label} — ${f.description}` : f.label;
+      o.label = f.description ? `${f.label}: ${f.description}` : f.label;
       dl.appendChild(o);
     }
   }
@@ -2964,7 +2964,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
     const note = $("wf-recipe-note");
     note.className = `banner ${issues.length ? "warn" : "info"}`;
     note.innerHTML = `From the recipe <strong>${esc(recipe.title)}</strong>. Read the trigger and each step, change what you like,
-      then Save — it saves switched off, and a dry run shows what it would act on before you enable it.${
+      then Save. It saves switched off, and a dry run shows what it would act on before you enable it.${
         issues.length ? `<ul>${issues.map((i) => `<li>${esc(i.message)}</li>`).join("")}</ul>` : ""
       }`;
     note.removeAttribute("hidden");

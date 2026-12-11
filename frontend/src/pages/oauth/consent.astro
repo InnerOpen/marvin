@@ -100,7 +100,7 @@ const who = user.fullName || user.username;
             <select name="workspace" required>
               {view.workspaces.map((w) => (
                 <option value={w.id} disabled={!w.mcpAllowed} selected={w.id === first?.id}>
-                  {w.name}{w.mcpAllowed ? "" : " — AI from external MCP hosts is off here"}
+                  {w.name}{w.mcpAllowed ? "" : " (AI from external MCP hosts is off here)"}
                 </option>
               ))}
             </select>

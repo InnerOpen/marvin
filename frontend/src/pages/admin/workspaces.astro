@@ -34,7 +34,7 @@ try {
     {deletedName && (
       <div class="alert alert-ok" role="status" data-testid="workspace-deleted">
         Workspace <strong>{deletedName}</strong> was deleted.
-        {keptDays && <> Its stored files are kept for {keptDays} days, then purged — see <a href="/admin/storage#deleted-workspaces">Admin → Storage</a>.</>}
+        {keptDays && <> Its stored files are kept for {keptDays} days, then purged. See <a href="/admin/storage#deleted-workspaces">Admin → Storage</a>.</>}
       </div>
     )}
     {error ? (

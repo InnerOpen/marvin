@@ -513,7 +513,7 @@ try {
       ),
       formGroup(
         'full-width',
-        ['AI Guidance ', labelHint('— shown only to AI when authoring this field')],
+        ['AI Guidance ', labelHint('(shown only to AI when authoring this field)')],
         textarea(
           'field-ai-hint',
           field.aiHint || '',
@@ -536,11 +536,11 @@ try {
       body.append(
         formGroup(
           'full-width',
-          ['Refers to (entry type) ', labelHint('— the field holds the slug of an entry of this type, picked from a list')],
+          ['Refers to (entry type) ', labelHint('(the field holds the slug of an entry of this type, picked from a list)')],
           el(
             'select',
             { className: 'field-ref' },
-            new Option('— nothing (plain text) —', '', !field.ref, !field.ref),
+            new Option('Nothing (plain text)', '', !field.ref, !field.ref),
             ...refTypes.map(t => new Option(`${t.name} (${t.slug})`, t.slug, t.slug === field.ref, t.slug === field.ref)),
             // A ref to a type this workspace does not have (yet) stays as it is rather than being cleared by the next edit.
             ...(field.ref && !known ? [new Option(`${field.ref} (not found)`, field.ref, true, true)] : []),
@@ -554,7 +554,7 @@ try {
           'full-width',
           checkbox('field-auto-embed', field.autoEmbed !== false),
           'Auto-embed media links ',
-          labelHint('— a YouTube, Vimeo, Spotify… link on its own line shows as a player'),
+          labelHint('(a YouTube, Vimeo, Spotify… link on its own line shows as a player)'),
         ),
       );
     }
@@ -562,7 +562,7 @@ try {
       body.append(
         formGroup(
           'full-width',
-          ['Format ', labelHint('— what the text is, so the field can show it')],
+          ['Format ', labelHint('(what the text is, so the field can show it)')],
           el(
             'select',
             { className: 'field-format' },
@@ -593,12 +593,12 @@ try {
         formGroup('', 'Max Value', inputEl('field-max', field.max ?? '', 'Optional', { type: 'number', step: 'any' })),
         formGroup(
           '',
-          ['Step ', labelHint('— how much the arrows and the slider move it by, e.g. 0.1')],
+          ['Step ', labelHint('(how much the arrows and the slider move it by, e.g. 0.1)')],
           inputEl('field-step', field.step ?? '', 'Optional', { type: 'number', step: 'any', min: 0 }),
         ),
         formGroup(
           '',
-          ['Slider ', labelHint('— a drag slider beside the number box and its arrows')],
+          ['Slider ', labelHint('(a drag slider beside the number box and its arrows)')],
           el(
             'select',
             { className: 'field-slider' },
@@ -612,12 +612,12 @@ try {
     body.append(
       formGroup(
         'full-width',
-        ['Group ', labelHint('— optional: fields with the same group name sit together in one collapsible section of the form')],
+        ['Group ', labelHint('(optional: fields with the same group name sit together in one collapsible section of the form)')],
         inputEl('field-group-name', field.group || '', 'e.g. Made by Marvin'),
       ),
       formGroup(
         'full-width',
-        ['Use one or the other with ', labelHint('— optional: keys of fields this one takes turns with (a script written here, or the same script as a file); while one holds something the form shows the other closed, and a save that fills both is refused')],
+        ['Use one or the other with ', labelHint('(optional: keys of fields this one takes turns with, such as a script written here or the same script as a file; while one holds something the form shows the other closed, and a save that fills both is refused)')],
         inputEl('field-exclusive', (field.exclusive_with || []).join(', '), 'e.g. fountain_file'),
       ),
     );
@@ -627,7 +627,7 @@ try {
           'full-width',
           checkbox('field-preview', field.preview === 'text'),
           'The file is text: show it under the field ',
-          labelHint('— read-only, with line numbers (a script), whatever its file type says'),
+          labelHint('(read-only, with line numbers (a script), whatever its file type says)'),
         ),
       );
     }
@@ -636,7 +636,7 @@ try {
       body.append(
         formGroup(
           'full-width',
-          ['Accepts (file types) ', labelHint('— the picker lists only these; empty takes any file')],
+          ['Accepts (file types) ', labelHint('(the picker lists only these; empty takes any file)')],
           inputEl('field-accept', field.accept || '', 'e.g. application/pdf, audio/*, .html'),
           formHelp('Like a file input: a type (application/pdf), a family (image/*, audio/*) or an ending (.html). Separate several with commas. Presets: ' + acceptPresets.filter(p => p.accept).map(p => `${p.label} = ${p.accept}`).join('; ') + '.'),
         ),
@@ -647,7 +647,7 @@ try {
       body.append(
         formGroup(
           'full-width',
-          ['Attach as role ', labelHint(`— the ${noun} chosen here is attached to the entry with this role`)],
+          ['Attach as role ', labelHint(`(the ${noun} chosen here is attached to the entry with this role)`)],
           inputEl('field-role', field.role || '', `Defaults to the key (${field.key || 'e.g. hero'})`),
           formHelp(noun === 'asset' ? 'The site reads images by role: "hero" for the main image, "gallery", "thumbnail"…' : 'A role lets a template pick these resources apart from others attached by hand.'),
         ),

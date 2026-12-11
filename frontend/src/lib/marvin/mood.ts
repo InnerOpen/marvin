@@ -60,5 +60,5 @@ export function moodText(state: MoodState | null | undefined, name: string): str
   if (!state) return `${name} isn't keeping a Social Battery in this workspace. An admin can switch it on under AI settings → Persona.`;
   const feel = state.band === "low" ? "running low" : state.band === "high" ? "doing well" : "about even";
   const number = state.level == null ? `${name} keeps the number to itself` : `${state.level} of 100`;
-  return `Social Battery: ${number} — ${feel}. It's a game: how ${name} feels about you changes its greetings and asides, never the help. Thanks and patience charge it; rudeness aimed at ${name} drains it. Reset it any time with /mood reset.`;
+  return `Social Battery: ${number}, ${feel}. It's a game: how ${name} feels about you changes its greetings and asides, never the help. Thanks and patience charge it; rudeness aimed at ${name} drains it. Reset it any time with /mood reset.`;
 }

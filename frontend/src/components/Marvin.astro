@@ -44,11 +44,11 @@ try {
     </div>
     <div id="marvin-log" class="marvin-log"></div>
     <div id="marvin-attachments" class="marvin-attachments" hidden></div>
-    <p id="marvin-offline" class="marvin-offline" hidden>You're offline — your draft is kept for when you're back.</p>
+    <p id="marvin-offline" class="marvin-offline" hidden>You're offline. Your draft is kept for when you're back.</p>
     <form id="marvin-form" class="marvin-form">
       <input id="marvin-file" type="file" multiple hidden />
       <button id="marvin-attach" class="marvin-tool" type="button" aria-label="Attach files"
-        title="Attach files — or paste or drop them here" hidden>📎</button>
+        title="Attach files, or paste or drop them here" hidden>📎</button>
       <textarea id="marvin-input" class="marvin-input" rows="1" autocomplete="off"
         placeholder="Ask Marvin…  (try /help)"></textarea>
       <button id="marvin-mic" class="marvin-tool" type="button" aria-label="Speak" title="Speak" hidden>🎙</button>
@@ -450,7 +450,7 @@ try {
     contextClear.addEventListener('click', () => {
       setContextSuppressed(true);
       contextBar.setAttribute('hidden', '');
-      addMsg('marvin', "Fine — I'll ignore this page and answer about the whole workspace.", false);
+      addMsg('marvin', "Fine, I'll ignore this page and answer about the whole workspace.", false);
     });
 
     renderContext();
@@ -775,10 +775,10 @@ try {
 
     async function attachFiles(files: File[]) {
       if (!canAttach || !files.length) return;
-      if (!navigator.onLine) { addMsg('marvin', esc("You're offline — attach it when you're back."), false); return; }
+      if (!navigator.onLine) { addMsg('marvin', esc("You're offline. Attach it when you're back."), false); return; }
       const agent = getActiveAgent();
       const room = roomFor(attached()) - uploading;
-      if (files.length > room) addMsg('marvin', esc(`${MAX_ATTACHMENTS} files at most per conversation — remove one to attach another.`), false);
+      if (files.length > room) addMsg('marvin', esc(`${MAX_ATTACHMENTS} files at most per conversation. Remove one to attach another.`), false);
       const batch = files.slice(0, Math.max(0, room));
       uploading += batch.length;
       renderAttachments();
@@ -794,7 +794,7 @@ try {
           saveAttachments(sessionStorage, ATTACH_KEY, agent, withAttachment(loadAttachments(sessionStorage, ATTACH_KEY, agent), item));
         } catch (err: any) {
           const denied = err?.statusCode === 403 || /\b403\b|forbidden|role or higher/i.test(String(err?.message));
-          addMsg('marvin', esc(denied ? "You can't upload files in this workspace — that takes the Author role or higher."
+          addMsg('marvin', esc(denied ? "You can't upload files in this workspace. That takes the Author role or higher."
             : `Couldn't attach ${file.name}: ${err?.message || 'the upload failed'}`), false);
         } finally {
           uploading -= 1;
@@ -978,7 +978,7 @@ try {
 
       if (help) { addMsg('marvin', helpHtml()); return; }
       if (!cap) {
-        addMsg('marvin', "I don't know that command. Try <code>/help</code> — not that it'll lift the mood.");
+        addMsg('marvin', "I don't know that command. Try <code>/help</code>, not that it'll lift the mood.");
         return;
       }
       if (!arg && !cap.noArg) { addMsg('marvin', "You'll have to give me something to work with."); return; }

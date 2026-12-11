@@ -36,7 +36,7 @@ interface Persona {
 }
 // A character's tone is a built-in one: custom tones belong to one workspace.
 const TONES = [
-  ["", "Not set — the workspace's own"],
+  ["", "Not set (the workspace's own)"],
   ["auto", "Auto"],
   ["professional", "Professional"],
   ["playful", "Playful"],
@@ -80,7 +80,7 @@ const nameOf = (p: Pack) => p.persona?.assistantName || p.name;
   <div class="page-container">
     <form id="pack-form" class="settings-section">
       <h3>Add a pack</h3>
-      <p>A .zip or GIF, WebP or PNG files named for the states — waving.gif, running.gif and so on. Files named otherwise are kept to assign by hand. Or one character sheet — a ChatGPT pet sheet, or 16 poses on one flat colour — and every animation is built from it. Or a complete pack — the .zip a pack's <strong>Download pack</strong> gives you — and everything fills in: its animations, its states and its character sheet.</p>
+      <p>A .zip or GIF, WebP or PNG files named for the states: waving.gif, running.gif and so on. Files named otherwise are kept to assign by hand. Or one character sheet (a ChatGPT pet sheet, or 16 poses on one flat colour) and every animation is built from it. Or a complete pack (the .zip a pack's <strong>Download pack</strong> gives you) and everything fills in: its animations, its states and its character sheet.</p>
       <div class="pack-new">
         <input class="input" name="name" placeholder="Name (defaults to the .zip's or the lone .png's name)" maxlength="120" />
         <input class="input" type="file" name="files" accept=".zip,image/gif,image/webp,image/png" multiple required />
@@ -111,7 +111,7 @@ const nameOf = (p: Pack) => p.persona?.assistantName || p.name;
           removable={false}
         />
         <details class="sheet" open={!p.persona}>
-          <summary>Character sheet {p.persona ? `— ${nameOf(p)}` : "— not filled in yet"}</summary>
+          <summary>Character sheet{p.persona ? `: ${nameOf(p)}` : " (not filled in yet)"}</summary>
           <p class="hint">Who this character is. A workspace or agent that picks the pack becomes it: its name, Character, bubble lines, tone and icon are copied in for the owner to edit, and <em>Reset to {nameOf(p)}'s</em> copies them again. Saving here changes the pack, not the copies already made.</p>
           <div class="sheet-row">
             <label class="form-field"><span class="label">Assistant name</span><input class="input sheet-name" maxlength="120" value={p.persona?.assistantName ?? ""} placeholder={p.name} /></label>
@@ -123,7 +123,7 @@ const nameOf = (p: Pack) => p.persona?.assistantName || p.name;
             </label>
           </div>
           <label class="form-field"><span class="label">Character</span>
-            <textarea class="input sheet-persona" rows="5" maxlength="8000" placeholder="Who the character is and how it speaks — sent to the model as its Character.">{p.persona?.personaPrompt ?? ""}</textarea>
+            <textarea class="input sheet-persona" rows="5" maxlength="8000" placeholder="Who the character is and how it speaks. Sent to the model as its Character.">{p.persona?.personaPrompt ?? ""}</textarea>
           </label>
           <div class="form-field"><span class="label">Bubble lines</span>
             <small class="hint">One line per row. Empty lists fall back to the bubble's own lines; <em>Write lines</em> fills them from the Character with one AI call (billed to your current workspace), for you to edit and save.</small>
@@ -257,7 +257,7 @@ const nameOf = (p: Pack) => p.persona?.assistantName || p.name;
           }),
         });
         fillLines(sheet, lines);
-        sheetStatus.textContent = 'Written — edit them, then Save sheet.';
+        sheetStatus.textContent = 'Written. Edit them, then Save sheet.';
       } catch (err) {
         sheetStatus.textContent = `Error: ${message(err)}`;
       } finally {

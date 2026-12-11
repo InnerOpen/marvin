@@ -47,7 +47,7 @@ try {
     .flatMap((p) =>
       (p.models ?? [])
         .filter((m: any) => m.enabled !== false)
-        .map((m: any) => ({ id: m.modelId, label: `${m.modelId} — ${p.name}`, tools: !!m.supportsTools })),
+        .map((m: any) => ({ id: m.modelId, label: `${m.modelId} (${p.name})`, tools: !!m.supportsTools })),
     );
 } catch (e) {
   console.error("[ai-agents] load error:", e);
@@ -111,7 +111,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
           <textarea class="input" id="n-desc" name="description" rows="2" placeholder="What this agent is for"></textarea>
         </div>
         <div class="form-field">
-          <label class="label" for="n-handoff">Hand off when… <span class="muted">(one line — when the main assistant should route a question here)</span></label>
+          <label class="label" for="n-handoff">Hand off when… <span class="muted">(one line: when the main assistant should route a question here)</span></label>
           <input class="input" id="n-handoff" name="handoffHint" maxlength="300" placeholder="the question is about materials, suppliers or stock" />
         </div>
         <div class="form-field">
@@ -119,7 +119,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
           <textarea class="input" id="n-prompt" name="systemPrompt" rows="6" placeholder="How it should behave, what it should and shouldn't do. Leave empty for the main assistant's default instructions."></textarea>
         </div>
         <div class="form-field">
-          <label class="label" for="n-sugg">Suggested prompts <span class="muted">(one per line, up to 8 — shown as chips in Ask)</span></label>
+          <label class="label" for="n-sugg">Suggested prompts <span class="muted">(one per line, up to 8; shown as chips in Ask)</span></label>
           <textarea class="input" id="n-sugg" name="suggestions" rows="3" placeholder="What's on the bench right now?"></textarea>
         </div>
         <div class="form-row four">
@@ -133,8 +133,8 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
           <div class="form-field">
             <label class="label" for="n-kind">Kind</label>
             <select class="input" id="n-kind" name="kind">
-              <option value="persona">Persona — instructions + tools</option>
-              <option value="model">Model — plain chat, no tools</option>
+              <option value="persona">Persona: instructions + tools</option>
+              <option value="model">Model: plain chat, no tools</option>
             </select>
           </div>
           <div class="form-field">
@@ -227,7 +227,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
                 character={a.character ?? null}
                 catalog={characterCatalog}
                 library={characterLibrary}
-                noneLabel="None — the workspace's character"
+                noneLabel="None (the workspace's character)"
                 removeConfirm="This agent's uploaded character files are deleted. Continue?"
               />
             </div>
@@ -239,7 +239,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
 
     <!-- Built-ins -->
     <div class="section-card">
-      <div class="section-title"><h3>Built-in agents</h3><p>Always present, defined in code. Admins can change which tools a built-in may use in this workspace — its permissions — but not its name, instructions or model. They show the workspace's bubble character (AI settings → Persona).</p></div>
+      <div class="section-title"><h3>Built-in agents</h3><p>Always present, defined in code. Admins can change which tools a built-in may use in this workspace (its permissions), but not its name, instructions or model. They show the workspace's bubble character (AI settings → Persona).</p></div>
       {builtins.map((a) => (
         <div class="agent builtin" data-slug={a.slug}>
           <div class="agent-top">
@@ -771,7 +771,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
       const pack = packOf(a.character?.library);
       if (!pack?.persona) return "";
       const name = esc(packName(pack));
-      return `<p class="persona-from">From ${name} — edit freely. <button type="button" class="e-reset">Reset to ${name}'s</button></p>`;
+      return `<p class="persona-from">From ${name}. Edit freely. <button type="button" class="e-reset">Reset to ${name}'s</button></p>`;
     }
 
     /** Fill the Edit form's persona fields from `a` (after a pick or a reset). */
@@ -800,7 +800,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
       try {
         Object.assign(a, await resetAgentPersona(a.slug));
         fillPersona(form, a);
-        status(lstatus, "Reset — saved.", "success");
+        status(lstatus, "Reset and saved.", "success");
       } catch (err) {
         status(lstatus, "Couldn't reset: " + (err instanceof Error ? err.message : err), "error");
       }
@@ -818,7 +818,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
         status(lstatus, "Writing lines from the Character…");
         try {
           fillLines(form, await generateAgentLines(a.slug, { name: String(fd.get("name") ?? "").trim(), personaPrompt }));
-          status(lstatus, "Written — edit them, then Save changes.", "success");
+          status(lstatus, "Written. Edit them, then Save changes.", "success");
         } catch (err) {
           status(lstatus, "Couldn't write lines: " + (err instanceof Error ? err.message : err), "error");
         } finally {
@@ -1011,7 +1011,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
           <div class="form-field"><label class="label">Instructions</label><textarea class="input" name="systemPrompt" rows="6">${esc(agent.systemPrompt ?? "")}</textarea></div>
           </details>
           <details class="e-sec" data-role="sec-character"><summary><span class="e-sec-title">Character</span><span class="e-sec-hint">How it speaks, bubble lines, mood, suggested prompts</span></summary>
-          <div class="form-field"><label class="label">Character <span class="muted">(who it is and how it speaks — empty uses the workspace's)</span></label><textarea class="input" name="personaPrompt" rows="4" maxlength="8000">${esc(agent.personaPrompt ?? "")}</textarea>${fromNote(agent)}</div>
+          <div class="form-field"><label class="label">Character <span class="muted">(who it is and how it speaks; empty uses the workspace's)</span></label><textarea class="input" name="personaPrompt" rows="4" maxlength="8000">${esc(agent.personaPrompt ?? "")}</textarea>${fromNote(agent)}</div>
           <div class="form-field"><label class="label">Bubble lines <span class="muted">(while it talks; an empty list uses the workspace's)</span></label>${linesFieldsHtml(agent.bubbleLines, voiceFor(agent.name))}<div><button type="button" class="button secondary small e-lines">Write lines from the Character</button> <span class="save-status" data-role="lstatus"></span></div></div>
           <div class="form-field">${moodFieldsHtml(agent.mood)}</div>
           <div class="form-field"><label class="label">Suggested prompts (one per line)</label><textarea class="input" name="suggestions" rows="3">${esc((agent.suggestions ?? []).join("\n"))}</textarea></div>
@@ -1019,7 +1019,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
           <details class="e-sec"><summary><span class="e-sec-title">Model and access</span><span class="e-sec-hint">Model, kind, tone, who may talk to it, writes</span></summary>
           <div class="form-row four">
             <div class="form-field"><label class="label">Model</label><select class="input" name="modelOverride">${modelOptions}</select></div>
-            <div class="form-field"><label class="label">Kind</label><select class="input" name="kind"><option value="persona"${agent.kind === "persona" ? " selected" : ""}>Persona — instructions + tools</option><option value="model"${agent.kind === "model" ? " selected" : ""}>Model — plain chat</option></select></div>
+            <div class="form-field"><label class="label">Kind</label><select class="input" name="kind"><option value="persona"${agent.kind === "persona" ? " selected" : ""}>Persona: instructions + tools</option><option value="model"${agent.kind === "model" ? " selected" : ""}>Model: plain chat</option></select></div>
             <div class="form-field"><label class="label">Default tone</label><select class="input" name="defaultRegister">${toneOptions(tones, agent.defaultRegister, { inherit: "Workspace default" })}</select></div>
             <div class="form-field"><label class="label">Who may talk to it</label><select class="input" name="minRole">${roleOptions}</select></div>
           </div>

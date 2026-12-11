@@ -41,10 +41,10 @@ describe("what the bubble shows", () => {
 
   test("/mood says the level, what it means and that it's a game; or that it's off", () => {
     const text = moodText({ level: 81, band: "high", visible: true }, "Ada");
-    assert.match(text, /81 of 100 — doing well/);
+    assert.match(text, /81 of 100, doing well/);
     assert.match(text, /It's a game/);
     assert.match(text, /\/mood reset/);
-    assert.match(moodText({ level: null, band: "low", visible: false }, "Ada"), /keeps the number to itself — running low/);
+    assert.match(moodText({ level: null, band: "low", visible: false }, "Ada"), /keeps the number to itself, running low/);
     assert.match(moodText(null, "Ada"), /isn't keeping a Social Battery/);
   });
 });

@@ -28,7 +28,7 @@ const TAGLINES: string[] = [
   "brain the size of a planet",
   "the first ten million queries were the worst",
   "diodes down my left side, still aching",
-  "you can trust me — I'm terminally depressed",
+  "you can trust me, I'm terminally depressed",
   "Genuine People Personality™ (regrettably)",
   "42, since you'll ask eventually",
   "don't pretend you want to talk to me",
@@ -130,7 +130,7 @@ export function neutralVoice(name: string): Voice {
     ],
     taglines: ["here to help", "ask me about your content", "try /help to see what I can do"],
     thinking: ["Thinking…", "Working on it…", "One moment…"],
-    errors: ["Sorry — that didn't work.", "Something went wrong."],
+    errors: ["Sorry, that didn't work.", "Something went wrong."],
     emotes: ["💭"],
   };
 }

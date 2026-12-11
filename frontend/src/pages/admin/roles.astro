@@ -23,7 +23,7 @@ const has = (cap: any, role: string) => (cap?.roles ?? []).includes(role);
   <div class="toolbar">
     <div>
       <h2>Roles &amp; Permissions</h2>
-      <p>Workspace roles and what each can do. These are enforced in code — this page is a live reference of the actual rules.</p>
+      <p>Workspace roles and what each can do. These are enforced in code. This page is a live reference of the actual rules.</p>
     </div>
   </div>
 
@@ -62,7 +62,7 @@ const has = (cap: any, role: string) => (cap?.roles ?? []).includes(role);
       <p class="note">
         <strong>SUPER_ADMIN</strong> is the <strong>platform</strong> role (top column): it can do everything in
         every workspace <em>and</em> is the only role with access to this admin area. The rest are
-        <strong>workspace</strong> roles — <strong>OWNER › ADMIN › EDITOR › AUTHOR › VIEWER</strong> — scoped to a
+        <strong>workspace</strong> roles (<strong>OWNER › ADMIN › EDITOR › AUTHOR › VIEWER</strong>), scoped to a
         single workspace; a workspace ADMIN administers its own workspace only, not the platform. Roles are
         code-defined; assign workspace roles from a workspace's <strong>Members</strong> page.
       </p>

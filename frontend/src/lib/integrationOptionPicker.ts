@@ -71,7 +71,7 @@ export function optionPicker(o: OptionPickerOptions): HTMLElement {
     };
     // Keep the current choice visible even when the search filters it out.
     if (chosen && !list.includes(chosen)) list = [chosen, ...list];
-    add("", list.length ? "— Choose —" : "No matches");
+    add("", list.length ? "Choose" : "No matches");
     for (const item of list) add(String(item.value), item.label, item.label === String(item.value) ? undefined : String(item.value));
     add(CUSTOM, "Type a value…");
     select.value = [...select.options].some((op) => op.value === current) ? current : "";
@@ -98,12 +98,12 @@ export function optionPicker(o: OptionPickerOptions): HTMLElement {
       options = await listInputOptions(o.integrationId, o.actionKey, o.input);
       status.textContent = options.length
         ? options.length >= 500
-          ? "Showing the first 500 — search, or type a value."
+          ? "Showing the first 500. Search, or type a value."
           : ""
-        : "Nothing to choose from — type a value.";
+        : "Nothing to choose from. Type a value.";
     } catch (e) {
       options = [];
-      status.textContent = `${message(e)} — type a value instead.`;
+      status.textContent = `${message(e)} (type a value instead).`;
       status.classList.add("is-error");
     } finally {
       refresh.disabled = false;

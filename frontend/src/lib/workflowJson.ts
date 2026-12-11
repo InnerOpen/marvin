@@ -61,7 +61,7 @@ export function parseWorkflowJson(text: string): ParsedWorkflowJson {
     if (!("trigger" in parsed) && !("actions" in parsed)) {
       return {
         ok: false,
-        error: `This doesn't look like a workflow — it has no "trigger" or "actions". ${ACCEPTED_SHAPES}`,
+        error: `This doesn't look like a workflow. It has no "trigger" or "actions". ${ACCEPTED_SHAPES}`,
       };
     }
     definition = { ...parsed };

@@ -283,7 +283,7 @@ const tickWant = (track: Track) => Math.max(3, Math.round(10 * Math.max(share(tr
 const dateWant = (track: Track) => Math.max(3, Math.floor(minInnerWidth(sized(track.items), track.seconds) / dayLabelPx(dateSpan!, viewerLocale)));
 const itemTitle = (item: Item) => {
   const shown = item.onScreen;
-  const said = [`${item.title}${item.text ? ` — ${item.text}` : ""}`, `${timeText.position(shown.start)} → ${timeText.until(shown.start + shown.seconds)} (${timeText.length(shown.seconds)}${item.estimated ? ", estimated" : ""})`];
+  const said = [`${item.title}${item.text ? `: ${item.text}` : ""}`, `${timeText.position(shown.start)} → ${timeText.until(shown.start + shown.seconds)} (${timeText.length(shown.seconds)}${item.estimated ? ", estimated" : ""})`];
   const o = item.overlay;
   if (o) said.push(`Comes in during ${o.title} at word ${o.word + 1}${o.text ? ` (“${o.text}”)` : ""}${o.estimated ? ", placed by the text: no word timings yet" : ""}, over the picture before; it adds no time of its own`);
   else if (Math.abs(shown.start - item.start) > 0.005) said.push(`The picture comes ${Math.abs(item.start - shown.start).toFixed(2)} s ${shown.start < item.start ? "before" : "after"} its sound starts (${timeText.position(item.start)})`);

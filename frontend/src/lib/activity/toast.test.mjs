@@ -270,7 +270,7 @@ describe("planToasts", () => {
 describe("toastView", () => {
   test("a queued rebuild says when it builds, from the event's windows", () => {
     const view = toastView(queued({ quietSeconds: 45, maxWaitSeconds: 300 }), INFO);
-    assert.equal(view.text, "Site rebuild queued — building in about 45 s");
+    assert.equal(view.text, "Site rebuild queued, building in about 45 s");
     assert.equal(view.note, "More changes join this build (sent at the latest 5 min after the first)");
     assert.equal(view.lifetime, "pending");
   });
@@ -281,7 +281,7 @@ describe("toastView", () => {
 
   test("the send that updates it in place says it was sent and how much it covers", () => {
     const view = toastView(sent({ requestCount: 3 }), INFO, true);
-    assert.equal(view.text, "Site rebuild sent — 3 changes");
+    assert.equal(view.text, "Site rebuild sent: 3 changes");
     assert.equal(view.lifetime, "auto");
   });
 
@@ -407,7 +407,7 @@ describe("refineKind", () => {
   test("a failed run the integration's error policy handled is a warning", () => {
     const kind = refineKind({ eventType: "automation_failed", messageTitle: "x", handled: true }, failed);
     assert.equal(kind.tone, "warn");
-    assert.equal(kind.label, "Workflow failed — handled");
+    assert.equal(kind.label, "Workflow failed (handled)");
     assert.equal(kind.href, failed.href);
   });
 
@@ -437,9 +437,9 @@ describe("admin alerts", () => {
   });
 
   test("the scope says whether it concerns every workspace or one", () => {
-    assert.equal(adminScope({ workspaceId: null }), "Platform — all workspaces");
-    assert.equal(adminScope({}), "Platform — all workspaces");
-    assert.equal(adminScope({ workspaceId: "w1" }), "Platform — one workspace");
+    assert.equal(adminScope({ workspaceId: null }), "Platform: all workspaces");
+    assert.equal(adminScope({}), "Platform: all workspaces");
+    assert.equal(adminScope({ workspaceId: "w1" }), "Platform: one workspace");
   });
 
   test("only the backup_completed that ends an incident is a recovery", () => {

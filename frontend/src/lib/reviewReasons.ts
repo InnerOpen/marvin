@@ -19,7 +19,7 @@ export function integrationErrors(metadata: unknown): string[] {
     const note = record(value);
     const who = typeof note.provider_name === "string" && note.provider_name ? note.provider_name : slug;
     const code = typeof note.code === "string" && note.code ? ` · ${note.code}` : "";
-    const message = typeof note.message === "string" && note.message.trim() ? ` — ${note.message.trim()}` : "";
+    const message = typeof note.message === "string" && note.message.trim() ? `: ${note.message.trim()}` : "";
     return code || message ? [`${who}${code}${message}`] : [];
   });
 }

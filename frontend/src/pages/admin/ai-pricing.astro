@@ -128,7 +128,7 @@ const unpricedTotal = prices.reduce((n, p) => n + (p.source === "none" ? p.unpri
   }
 
   function promptPrice(label: string, current: string): number | null {
-    const raw = prompt(`${label} — USD per million tokens`, current);
+    const raw = prompt(`${label}: USD per million tokens`, current);
     if (raw === null) return null;
     const value = Number(raw);
     if (!Number.isFinite(value) || value < 0) { alert('Enter a number, 0 or more.'); return null; }

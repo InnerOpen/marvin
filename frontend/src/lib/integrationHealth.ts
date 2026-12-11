@@ -82,7 +82,7 @@ export interface HandledFailureLine {
 /** "Square · rate_limited — retried, succeeded on retry 1". */
 export function failureLine(f: HandledFailureLine): string {
   const who = f.providerName || f.provider || f.integrationSlug || "Integration";
-  return `${who}${f.code ? ` · ${f.code}` : ""} — ${f.outcome}`;
+  return `${who}${f.code ? ` · ${f.code}` : ""}: ${f.outcome}`;
 }
 
 /** Pages in a paged list (at least 1). */

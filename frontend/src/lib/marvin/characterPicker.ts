@@ -164,7 +164,7 @@ function mountCharacterPicker(root: HTMLElement): void {
       const chain = fallbacksOf(state)
         .map((s) => STATE_LABELS[s])
         .join(", then ");
-      select.append(new Option(`— default (falls back to ${chain})`, ""));
+      select.append(new Option(`Default (falls back to ${chain})`, ""));
     }
     // By name: names are unique within a character, and every kind of store knows them.
     for (const f of c.files) select.append(new Option(f.name, f.name, false, f.url === mine));
@@ -209,11 +209,11 @@ function mountCharacterPicker(root: HTMLElement): void {
     if (res.idleGuessed) {
       const idle = res.files.find((f) => f.url === res.states.idle);
       lines.push(
-        `No file was named for Idle, so ${idle?.name ?? "the first image"} plays as Idle — pick another below.`,
+        `No file was named for Idle, so ${idle?.name ?? "the first image"} plays as Idle. Pick another below.`,
       );
     }
     const missing = (res.missing ?? []).map((k) => STATE_LABELS[k as CharacterState] ?? k);
-    if (missing.length) lines.push(`No animation for: ${missing.join(", ")} — these fall back.`);
+    if (missing.length) lines.push(`No animation for: ${missing.join(", ")}. These fall back.`);
     if (res.ignored.length) lines.push(`Skipped (not a GIF, WebP or PNG): ${res.ignored.join(", ")}`);
     if (res.cleared.length) {
       const files = res.cleared.length === 1 ? "1 file" : `${res.cleared.length} files`;

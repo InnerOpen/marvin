@@ -54,7 +54,7 @@ const vocabJson = JSON.stringify({ entryTypes, tags }).replace(/</g, "\\u003c");
     <input type="checkbox" name="is_smart" id="is_smart" value="true" checked={checked} />
     <span class="smart-toggle-text">
       <strong>Smart Collection</strong>
-      <span class="form-help">Fill this collection automatically from rules — no adding items by hand.</span>
+      <span class="form-help">Fill this collection automatically from rules. No adding items by hand.</span>
     </span>
   </label>
 
@@ -93,7 +93,7 @@ const vocabJson = JSON.stringify({ entryTypes, tags }).replace(/</g, "\\u003c");
       <div class="sr-row" data-target="entry">
         <span class="sr-label">Entry types</span>
         <div class="sr-chips" id="sr-entry-types"></div>
-        {vocabularyError && <span class="form-help">Couldn't load the workspace's entry types — use the JSON tab.</span>}
+        {vocabularyError && <span class="form-help">Couldn't load the workspace's entry types. Use the JSON tab.</span>}
       </div>
       <div class="sr-row" data-target="entry">
         <span class="sr-label">Statuses</span>
@@ -117,7 +117,7 @@ const vocabJson = JSON.stringify({ entryTypes, tags }).replace(/</g, "\\u003c");
         <div class="sr-chips" id="sr-origins"></div>
       </div>
       <label class="sr-row" data-target="asset">
-        <span class="sr-label">Made from <span class="form-help">the versions of these assets — slugs, comma-separated</span></span>
+        <span class="sr-label">Made from <span class="form-help">the versions of these assets (slugs, comma-separated)</span></span>
         <input class="sr-input" id="sr-made-from" placeholder="e.g. harbour-at-dawn" />
       </label>
       <label class="sr-row" data-target="resource">
@@ -133,7 +133,7 @@ const vocabJson = JSON.stringify({ entryTypes, tags }).replace(/</g, "\\u003c");
         <label>Created in the last <input class="sr-input sr-days" type="number" min="1" id="sr-created-days" /> days</label>
       </div>
       <div class="sr-row" data-target="entry">
-        <span class="sr-label">Field conditions <span class="form-help">the entry type's own fields, or <code>metadata.&lt;key&gt;</code> — same as a workflow query's <code>where</code></span></span>
+        <span class="sr-label">Field conditions <span class="form-help">the entry type's own fields, or <code>metadata.&lt;key&gt;</code>, same as a workflow query's <code>where</code></span></span>
         <div class="sr-where" id="sr-where"></div>
         <button type="button" class="sr-linkish" id="sr-add-condition">+ Add condition</button>
       </div>
@@ -154,25 +154,25 @@ const vocabJson = JSON.stringify({ entryTypes, tags }).replace(/</g, "\\u003c");
         </p>
         {/* Per-target dimension hints — JS shows the one matching the selected target type. */}
         <ul data-target="entry">
-          <li><code>entry_types</code> — entry-type slugs, e.g. <code>["article", "bench-note"]</code></li>
-          <li><code>statuses</code> — e.g. <code>["published"]</code>, or <code>["inbox"]</code> for a Drafts collection</li>
-          <li><code>published_within_days</code> — published in the last N days</li>
-          <li><code>listed</code> — <code>"any"</code> (default: listed types, plus an internal type you name), <code>"listed"</code> (listed types only) or <code>"unlisted"</code> (internal types only, all of them; alone it is every internal entry)</li>
-          <li><code>where</code> — field conditions, e.g. <code>{'[{"field": "price", "op": "gt", "value": 100}]'}</code>; ops <code>eq neq in contains exists missing gt gte lt lte</code></li>
+          <li><code>entry_types</code>: entry-type slugs, e.g. <code>["article", "bench-note"]</code></li>
+          <li><code>statuses</code>: e.g. <code>["published"]</code>, or <code>["inbox"]</code> for a Drafts collection</li>
+          <li><code>published_within_days</code>: published in the last N days</li>
+          <li><code>listed</code>: <code>"any"</code> (default: listed types, plus an internal type you name), <code>"listed"</code> (listed types only) or <code>"unlisted"</code> (internal types only, all of them; alone it is every internal entry)</li>
+          <li><code>where</code>: field conditions, e.g. <code>{'[{"field": "price", "op": "gt", "value": 100}]'}</code>; ops <code>eq neq in contains exists missing gt gte lt lte</code></li>
         </ul>
         <ul data-target="asset" hidden>
-          <li><code>asset_types</code> — <code>["image", "document", "video", "audio", "archive", "svg", "other"]</code></li>
-          <li><code>mime_types</code> — exact MIME types, e.g. <code>["image/svg+xml"]</code></li>
-          <li><code>origins</code> — <code>["upload", "derived", "generated"]</code> (derived: a version a workflow made from another image)</li>
-          <li><code>made_from</code> — the versions made from these assets, by slug or id</li>
+          <li><code>asset_types</code>: <code>["image", "document", "video", "audio", "archive", "svg", "other"]</code></li>
+          <li><code>mime_types</code>: exact MIME types, e.g. <code>["image/svg+xml"]</code></li>
+          <li><code>origins</code>: <code>["upload", "derived", "generated"]</code> (derived: a version a workflow made from another image)</li>
+          <li><code>made_from</code>: the versions made from these assets, by slug or id</li>
         </ul>
         <ul data-target="resource" hidden>
-          <li><code>resource_types</code> — resource-type values, e.g. <code>["supplier", "tool", "source"]</code></li>
+          <li><code>resource_types</code>: resource-type values, e.g. <code>["supplier", "tool", "source"]</code></li>
         </ul>
         <ul>
-          <li><code>tags</code> — tag slugs or names, e.g. <code>["preferred", "archive"]</code></li>
-          <li><code>created_within_days</code> — created in the last N days</li>
-          <li><code>match</code> — <code>"all"</code> (default, every rule must hold) or <code>"any"</code></li>
+          <li><code>tags</code>: tag slugs or names, e.g. <code>["preferred", "archive"]</code></li>
+          <li><code>created_within_days</code>: created in the last N days</li>
+          <li><code>match</code>: <code>"all"</code> (default, every rule must hold) or <code>"any"</code></li>
         </ul>
         <p class="smart-help-example">
           Example: <code data-target="entry">{'{"entry_types": ["article"], "statuses": ["published"]}'}</code><code data-target="asset" hidden>{'{"asset_types": ["image"], "tags": ["hero"]}'}</code><code data-target="resource" hidden>{'{"resource_types": ["supplier"], "tags": ["preferred"], "match": "any"}'}</code>
@@ -883,7 +883,7 @@ const vocabJson = JSON.stringify({ entryTypes, tags }).replace(/</g, "\\u003c");
   }
 
   .sr-result.stale::before {
-    content: "Rules changed — run the query again.";
+    content: "Rules changed. Run the query again.";
     display: block;
     font-size: 0.75rem;
     color: var(--muted);

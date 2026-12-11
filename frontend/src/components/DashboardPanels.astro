@@ -209,7 +209,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
           {approvalsWaiting > 0 && <a href="/automation/approvals" class="panel-link">Approvals</a>}
         </div>
         {attentionTotal === 0 ? (
-          <p class="empty">All clear — nothing waiting on you. 🎉</p>
+          <p class="empty">All clear. Nothing waiting on you. 🎉</p>
         ) : (
           <ul class="attention-list">
             {approvals.map((a) => (
@@ -498,10 +498,10 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
         const out = await decideApproval(card.dataset.id!, btn.dataset.decision as "approve" | "deny", "", btn.dataset.choice ?? null);
         result.textContent =
           out.status === "stale"
-            ? "The entry changed after this was asked, so it went on as stale — nothing approved was applied."
+            ? "The entry changed after this was asked, so it went on as stale. Nothing approved was applied."
             : out.choice
-              ? `Approved: ${out.choice} — the workflow went on.`
-              : `${out.status === "approved" ? "Approved" : "Denied"} — the workflow went on.`;
+              ? `Approved: ${out.choice}. The workflow went on.`
+              : `${out.status === "approved" ? "Approved" : "Denied"}. The workflow went on.`;
         card.querySelector(".approval-decide")!.remove();
       } catch (e: any) {
         result.textContent = e?.message ?? String(e);

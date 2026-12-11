@@ -92,7 +92,7 @@ try {
           <div>
             <h3>Platform SMTP</h3>
             <p class="card-description">
-              The server platform mail goes through — password resets, platform alerts, and any workspace without its own SMTP profile.
+              The server platform mail goes through: password resets, platform alerts, and any workspace without its own SMTP profile.
               Every field comes from the environment (<code>SMTP_*</code>) unless you set it here; leave a field blank to use the
               environment's.
             </p>
@@ -738,7 +738,7 @@ try {
       ((input("authStrategy") as HTMLSelectElement).options[0] as HTMLOptionElement).textContent = envStrategy ? `Use the environment's (${envStrategy})` : "Use the environment's";
       const pw = input("password") as HTMLInputElement;
       pw.value = "";
-      pw.placeholder = next.passwordSource === "admin" ? "Set — leave blank to keep" : next.passwordSource === "env" ? "From the environment" : "Not set";
+      pw.placeholder = next.passwordSource === "admin" ? "Set. Leave blank to keep" : next.passwordSource === "env" ? "From the environment" : "Not set";
       pw.disabled = !next.canStorePassword;
       const hint = document.getElementById("psmtp-password-hint");
       if (hint) hint.textContent = passwordHint(next);

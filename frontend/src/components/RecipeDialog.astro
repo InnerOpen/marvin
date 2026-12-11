@@ -139,7 +139,7 @@
     const error = h("div", { class: "rd-error", hidden: "" });
     const use = h("button", { type: "submit", class: "button" }, "Use recipe");
     form.append(
-      h("p", { class: "rd-muted" }, "This fills in the workflow editor. Nothing is saved until you press Save there — and it saves switched off."),
+      h("p", { class: "rd-muted" }, "This fills in the workflow editor. Nothing is saved until you press Save there, and it saves switched off."),
       error,
       use,
     );
@@ -218,7 +218,7 @@
     renderList();
     const wanted = id ? workflowRecipes().find((r) => r.id === id) : null;
     if (wanted) pick(wanted);
-    else if (id) detail.replaceChildren(h("p", { class: "rd-error" }, `No workflow recipe “${id}” — it may be set up on another page. See the Library.`));
+    else if (id) detail.replaceChildren(h("p", { class: "rd-error" }, `No workflow recipe “${id}”. It may be set up on another page. See the Library.`));
     else if (!matchMedia("(pointer: coarse)").matches) search.focus(); // a phone's keyboard would cover the list
   }
 

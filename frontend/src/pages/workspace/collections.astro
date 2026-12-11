@@ -38,7 +38,7 @@ const systemCollections = sortedCollections.filter((c) => c.isSystem);
 // System collections are always private and already carry a "System" pill, so only flag user
 // collections someone switched off "Visible to sites".
 const isPrivate = (c: CollectionRead) => c.isPublic === false && !c.isSystem;
-const PRIVATE_TITLE = "Hidden from the publishing API — sites can't list or read it";
+const PRIVATE_TITLE = "Hidden from the publishing API. Sites can't list or read it";
 // The sidebar lists a collection under Collections unless its "Sidebar" switch is off.
 const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: boolean }).inSidebar !== false;
 ---
@@ -171,7 +171,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                 <div class="section-head">
                   <h3 class="section-title">System Collections</h3>
                   <span class="collection-count">{systemCollections.length}</span>
-                  <span class="section-sub">Workflow pipeline — managed by Marvin</span>
+                  <span class="section-sub">Workflow pipeline, managed by Marvin</span>
                 </div>
                 <table class="table">
                   <thead>
@@ -205,7 +205,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                           <span class="pill system-pill">System</span>
                         </td>
                         <td class="count-cell">{collection.entryCount ?? 0}</td>
-                        <td><span class="locked-note" title="System workflow collection — managed by Marvin">🔒 Locked</span></td>
+                        <td><span class="locked-note" title="System workflow collection, managed by Marvin">🔒 Locked</span></td>
                       </tr>
                     ))}
                   </tbody>
@@ -253,7 +253,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                         <td class="count-cell">{collection.entryCount ?? 0}</td>
                         <td>
                           {collection.isSystem ? (
-                            <span class="locked-note" title="System workflow collection — managed by Marvin">🔒 Locked</span>
+                            <span class="locked-note" title="System workflow collection, managed by Marvin">🔒 Locked</span>
                           ) : canEdit && (
                             <div class="actions">
                               <a href={`/workspace/collections/${collection.id}/edit`} class="button secondary small">Edit</a>
@@ -310,7 +310,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                         <td class="count-cell">{collection.entryCount ?? 0}</td>
                         <td>
                           {collection.isSystem ? (
-                            <span class="locked-note" title="System workflow collection — managed by Marvin">🔒 Locked</span>
+                            <span class="locked-note" title="System workflow collection, managed by Marvin">🔒 Locked</span>
                           ) : canEdit && (
                             <div class="actions">
                               <a href={`/workspace/collections/${collection.id}/edit`} class="button secondary small">Edit</a>

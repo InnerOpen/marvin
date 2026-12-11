@@ -233,7 +233,7 @@ const noPattern = (siteLinks?.problems ?? [])
               list="tz-list"
             />
             <datalist id="tz-list"></datalist>
-            <small>Your site's time zone: workflow waits ("at 09:00", "next Monday") and scheduled times are read in it. Pick from the list — an unknown name falls back to the default.</small>
+            <small>Your site's time zone: workflow waits ("at 09:00", "next Monday") and scheduled times are read in it. Pick from the list; an unknown name falls back to the default.</small>
           </label>
         </div>
       </section>
@@ -353,7 +353,7 @@ const noPattern = (siteLinks?.problems ?? [])
               value={seo.siteName || ""}
               placeholder={preferences.siteTitle || workspace.name}
             />
-            <small>og:site_name — the brand name, distinct from the page title.</small>
+            <small>og:site_name: the brand name, distinct from the page title.</small>
           </label>
           <label>
             <span>Twitter Card</span>
@@ -372,7 +372,7 @@ const noPattern = (siteLinks?.problems ?? [])
               value={seo.twitterHandle || ""}
               placeholder="@yourhandle"
             />
-            <small>twitter:site — the site's handle.</small>
+            <small>twitter:site: the site's handle.</small>
           </label>
           <label>
             <span>Twitter Creator Handle</span>
@@ -382,7 +382,7 @@ const noPattern = (siteLinks?.problems ?? [])
               value={seo.twitterCreator || ""}
               placeholder="@author"
             />
-            <small>twitter:creator — the content author.</small>
+            <small>twitter:creator: the content author.</small>
           </label>
           <label>
             <span>Facebook App ID</span>
@@ -392,7 +392,7 @@ const noPattern = (siteLinks?.problems ?? [])
               value={seo.fbAppId || ""}
               placeholder="1234567890"
             />
-            <small>fb:app_id — for Facebook domain insights.</small>
+            <small>fb:app_id: for Facebook domain insights.</small>
           </label>
 
           </div>
@@ -582,13 +582,13 @@ const noPattern = (siteLinks?.problems ?? [])
           <label class="span-2">
             <span>Loading players</span>
             <select name="embedsMode">
-              <option value="click_to_load" selected={embedsMode === "click_to_load"}>Click to load — recommended</option>
+              <option value="click_to_load" selected={embedsMode === "click_to_load"}>Click to load (recommended)</option>
               <option value="direct" selected={embedsMode === "direct"}>Load players directly</option>
             </select>
             <small>
               <strong>Click to load</strong> shows a placeholder with a play button; nothing is fetched from the provider (and no
               third-party cookies are set) until the visitor clicks. <strong>Load players directly</strong> embeds the player
-              straight away — convenient, but the provider sees every page view.
+              straight away: convenient, but the provider sees every page view.
             </small>
           </label>
           <label class="span-2">

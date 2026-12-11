@@ -192,7 +192,7 @@ function thumbsHtml(steps: any[], cap = 12): string {
 const agent: Capability = {
   id: "agent",
   label: "Agent",
-  hint: "Give me a goal — I search, browse, and draft to get it done.",
+  hint: "Give me a goal. I search, browse, and draft to get it done.",
   commands: ["agent", "do"],
   isDefault: true,
   async run(arg: string): Promise<MarvinResult> {
@@ -280,7 +280,7 @@ function runResult(res: AgentRunResult | undefined, slug: string): MarvinResult 
     return parkedResult(res.threadId, slug, res.pending ?? []);
   return {
     html: agentReplyHtml(
-      res?.answer ?? "(no answer — the void stares back)",
+      res?.answer ?? "(no answer, the void stares back)",
       res?.steps ?? [],
       res?.referrals ?? [],
       res?.playbooks ?? [],
@@ -411,8 +411,8 @@ export async function resumePendingRun(run: PendingRun): Promise<MarvinResult | 
   const where = `<a href="${esc(askThreadHref(outcome.threadId))}">${outcome.threadId ? "the conversation on the Ask page" : "the Ask page"}</a>`;
   return {
     html: outcome.timedOut
-      ? `<div class="mv-answer">Still no answer after ${PENDING_RUN_TIMEOUT_MS / 60_000} minutes, so I've stopped waiting. It may yet finish — check ${where}.</div>`
-      : `<div class="mv-answer">I lost track of that request — the server no longer knows about it (restarted, or it never got there). Check ${where}, or ask again.</div>`,
+      ? `<div class="mv-answer">Still no answer after ${PENDING_RUN_TIMEOUT_MS / 60_000} minutes, so I've stopped waiting. It may yet finish. Check ${where}.</div>`
+      : `<div class="mv-answer">I lost track of that request. The server no longer knows about it (restarted, or it never got there). Check ${where}, or ask again.</div>`,
   };
 }
 
@@ -465,7 +465,7 @@ const ask: Capability = {
   async run(arg: string): Promise<MarvinResult> {
     const exec: any = await askWorkspace(arg);
     const out = exec?.outputJson ?? exec?.output_json ?? {};
-    const answer = out.answer ?? "(no answer — the void stares back)";
+    const answer = out.answer ?? "(no answer, the void stares back)";
     const retrieved: any[] = out.retrieved_sources ?? [];
 
     let html = `<div class="mv-answer">${renderMarkdown(answer, retrieved)}</div>`;
@@ -493,11 +493,11 @@ const ask: Capability = {
 const chat: Capability = {
   id: "chat",
   label: "Chat",
-  hint: "Just talk to the model — no tools, no content lookup. Works on any model.",
+  hint: "Just talk to the model, no tools, no content lookup. Works on any model.",
   commands: ["chat"],
   async run(arg: string): Promise<MarvinResult> {
     const res = await sendChat(arg);
-    const reply = res?.reply ?? "(no reply — the silence is deafening)";
+    const reply = res?.reply ?? "(no reply, the silence is deafening)";
     return { html: `<div class="mv-answer">${renderMarkdown(reply)}</div>` };
   },
 };
@@ -539,7 +539,7 @@ const tools: Capability = {
       })
       .join("");
     return {
-      html: `<div class="mv-tools">Here's what I can reach right now — I pick from these when you give me a goal${all.some((t) => t.asksFirst) ? " (the ones marked <em>asks first</em> wait for your go-ahead)" : ""}:${sections}</div>`,
+      html: `<div class="mv-tools">Here's what I can reach right now. I pick from these when you give me a goal${all.some((t) => t.asksFirst) ? " (the ones marked <em>asks first</em> wait for your go-ahead)" : ""}:${sections}</div>`,
     };
   },
 };
@@ -581,7 +581,7 @@ const agents: Capability = {
           .filter(Boolean)
           .join(" · ");
         const desc = a.description ? `<br><span class="mv-muted">${esc(a.description)}</span>` : "";
-        return `<li><code>${esc(a.slug)}</code>${a.slug === active ? " <strong>(active)</strong>" : ""} — ${esc(a.name)}<span class="mv-muted"> · ${esc(flags)}</span>${desc}</li>`;
+        return `<li><code>${esc(a.slug)}</code>${a.slug === active ? " <strong>(active)</strong>" : ""}: ${esc(a.name)}<span class="mv-muted"> · ${esc(flags)}</span>${desc}</li>`;
       })
       .join("");
     return {
@@ -665,7 +665,7 @@ const tone: Capability = {
               : t.slug === state.defaultTone && !current
                 ? " <strong>(default)</strong>"
                 : "";
-          const desc = t.description ? `<span class="mv-muted"> — ${esc(t.description)}</span>` : "";
+          const desc = t.description ? `<span class="mv-muted">: ${esc(t.description)}</span>` : "";
           return `<li><code>${esc(t.slug)}</code>${mark} ${esc(t.name)}${desc}</li>`;
         })
         .join("");
@@ -729,7 +729,7 @@ export function resolveCapability(input: string): { cap: Capability | null; arg:
 
 /** Rendered /help listing every registered skill. */
 export function helpHtml(): string {
-  const rows = CAPABILITIES.map((c) => `<li><code>/${esc(c.commands[0] ?? c.id)}</code> — ${esc(c.hint)}</li>`).join(
+  const rows = CAPABILITIES.map((c) => `<li><code>/${esc(c.commands[0] ?? c.id)}</code>: ${esc(c.hint)}</li>`).join(
     "",
   );
   return `<div class="mv-help">Brain the size of a planet, and here's what they let me do:<ul>${rows}</ul>Or just type a question and I'll do my best. It won't be enough.</div>`;

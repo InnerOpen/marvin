@@ -66,8 +66,8 @@ describe("tone and Character previews", () => {
 
   test("a part with no text says why instead", () => {
     const view = tonePreviewView(tone({ persona: "drop", character: "", rule: "" }));
-    assert.equal(view.parts[0].emptyNote, "Not used — this tone drops the character.");
-    assert.match(promptPreviewHtml(view), /prompt-part-empty">Not used — this tone drops the character\./);
+    assert.equal(view.parts[0].emptyNote, "Not used. This tone drops the character.");
+    assert.match(promptPreviewHtml(view), /prompt-part-empty">Not used\. This tone drops the character\./);
   });
 });
 

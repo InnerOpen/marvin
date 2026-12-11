@@ -164,7 +164,7 @@ for (const evtType of connectedEventTypes) {
                 rows="14"
                 disabled={isSystem}
                 class="input textarea"
-                placeholder="Write in Markdown — use &#123;&#123; variable &#125;&#125; for dynamic values"
+                placeholder="Write in Markdown. Use &#123;&#123; variable &#125;&#125; for dynamic values"
               >{template.bodyMarkdown ?? template.body_markdown ?? ''}</textarea>
               <small class="input-hint">Rendered to HTML and wrapped in the standard email template</small>
             </div>
@@ -176,7 +176,7 @@ for (const evtType of connectedEventTypes) {
                 class="input textarea"
                 placeholder="<!DOCTYPE html>&#10;<html>&#10;<body>&#10;  <!-- full HTML here -->&#10;</body>&#10;</html>"
               >{template.customHtml ?? template.custom_html ?? ''}</textarea>
-              <small class="input-hint">Full Jinja2 HTML — bypasses the standard template entirely</small>
+              <small class="input-hint">Full Jinja2 HTML, bypasses the standard template entirely</small>
             </div>
             <div id="body-preview-field" style="display:none">
               <iframe
@@ -198,7 +198,7 @@ for (const evtType of connectedEventTypes) {
                     type="button"
                     class="var-chip"
                     data-slug={`{{${v.slug}}}`}
-                    title={(v.description ? v.description + ' — ' : '') + 'click to insert'}
+                    title={v.description ? `${v.description} (click to insert)` : 'click to insert'}
                   >
                     <code>{`{{${v.slug}}}`}</code>
                   </button>

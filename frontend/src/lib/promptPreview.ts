@@ -112,7 +112,7 @@ export function tonePreviewView(p: TonePreview): PromptPreviewView {
 export function characterPreviewView(p: TonePreview): PromptPreviewView {
   const tone = p.toneName || p.toneSlug || "the default tone";
   return {
-    summary: `With the workspace default tone, ${tone} — ${p.personaSummary}`,
+    summary: `With the workspace default tone, ${tone}: ${p.personaSummary}`,
     parts: toneParts(p, { toneLabel: `From the default tone (${tone})`, characterHere: true }),
     full: p.clause.trim(),
     tokensNote: `About ${p.tokens} tokens on every agent step that uses the default tone. Unsaved changes above are included.`,
@@ -146,7 +146,7 @@ export function agentPreviewView(p: AgentPromptPreview): PromptPreviewView {
       ? { label: "Default instructions", hint: "this agent has none of its own", text: p.instructions }
       : { label: "From this agent", hint: "its instructions", text: p.instructions },
   );
-  parts.push(...toneParts(p.tone, { toneLabel: `From the tone ${tone}`, toneHint: `how it delivers — ${where}` }));
+  parts.push(...toneParts(p.tone, { toneLabel: `From the tone ${tone}`, toneHint: `how it delivers, ${where}` }));
   if (p.roster) {
     parts.push({ label: "Other agents", hint: "who it can hand off to or suggest", text: p.roster, folded: true });
   }
@@ -162,7 +162,7 @@ export function agentPreviewView(p: AgentPromptPreview): PromptPreviewView {
 function partHtml(part: PromptPart): string {
   if (part.isRule) return `<p class="prompt-preview-rule"><strong>${esc(part.label)}:</strong> ${esc(part.text)}</p>`;
   const link = part.labelLink ? ` <a href="${esc(part.labelLink.href)}">${esc(part.labelLink.text)}</a>` : "";
-  const hint = part.hint ? ` <small class="prompt-part-hint">— ${esc(part.hint)}</small>` : "";
+  const hint = part.hint ? ` <small class="prompt-part-hint">(${esc(part.hint)})</small>` : "";
   const label = `${esc(part.label)}${link}${hint}`;
   const body = part.text
     ? `<pre>${esc(part.text)}</pre>`

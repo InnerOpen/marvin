@@ -543,7 +543,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
         <div class="trash-banner" role="status">
           <span>
             <strong>This entry is in the Trash.</strong> It is off the site and out of every list. Restore it to
-            edit it again — it goes back to <strong>{restoresToLabel}</strong>.
+            edit it again. It goes back to <strong>{restoresToLabel}</strong>.
             {trashCollectionId && <a href={`/workspace/collections/${trashCollectionId}`}>Open the Trash</a>}
           </span>
           {mayChangeEntry && (
@@ -692,7 +692,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             <details class="json-disclosure" data-remember="entry-metadata-json" open={submittedMetadataText !== null}>
               <summary>
                 Metadata (JSON)
-                <span class="json-disclosure-hint">{submittedMetadataText !== null ? "not valid JSON — fix it to save" : (keysHint(entry.metadataJson) || "none set")}</span>
+                <span class="json-disclosure-hint">{submittedMetadataText !== null ? "not valid JSON; fix it to save" : (keysHint(entry.metadataJson) || "none set")}</span>
               </summary>
               <div class="json-disclosure-body">
                 <p class="form-help">Custom JSON metadata for this entry</p>
@@ -886,7 +886,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                   <p class="schedule-waiting-title">
                     {scheduledBlock.waitingFor === "approval"
                       ? "Scheduled publish is waiting for approval"
-                      : "Scheduled publish is waiting — it can't publish yet:"}
+                      : "Scheduled publish is waiting. It can't publish yet:"}
                   </p>
                   <ul>
                     {(scheduledBlock.issues?.length ? scheduledBlock.issues : [scheduledBlock.reason]).map((issue) => (
@@ -911,7 +911,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 class="form-help"
                 data-schedule-note="expire_at"
                 data-note-prefix="Will expire"
-                data-past-note="This date has passed — publishing will be refused until it's cleared or moved"
+                data-past-note="This date has passed. Publishing will be refused until it's cleared or moved"
               >
                 When this entry should expire and be hidden
               </p>
@@ -921,7 +921,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
           {share.links.length > 0 && (
             <div class="sidebar-section share-section">
               <h3>Share</h3>
-              <p class="section-help">Each opens that network with the post ready — check it and send it yourself.</p>
+              <p class="section-help">Each opens that network with the post ready: check it and send it yourself.</p>
               {share.text && <p class="share-text">{share.text}</p>}
               <div class="share-links">
                 {share.links.map((link) => (

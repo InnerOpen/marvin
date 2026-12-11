@@ -45,8 +45,8 @@ const scheduleConfig = task ? ((task as any).scheduleConfig ?? (task as any).sch
     <h2>{task?.name || 'Edit Scheduled Task'}</h2>
     <p>
       {((task as any)?.groupId ?? (task as any)?.group_id)
-        ? 'Workspace task — changes apply to this workspace task'
-        : 'System task — applies platform-wide'}
+        ? 'Workspace task: changes apply to this workspace task'
+        : 'System task: applies platform-wide'}
     </p>
   </div>
 

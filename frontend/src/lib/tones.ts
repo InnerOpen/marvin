@@ -34,7 +34,7 @@ export const PERSONA_RULES: { value: PersonaRule; label: string; hint: string }[
   {
     value: "drop",
     label: "Drop the character",
-    hint: "No character for the run, just this tone — best for client-facing copy.",
+    hint: "No character for the run, just this tone. Best for client-facing copy.",
   },
 ];
 
@@ -71,14 +71,14 @@ export function previewSections(p: TonePreview): {
   let characterNote = "";
   if (!p.character) {
     characterNote =
-      p.persona === "drop" ? "Not used — this tone drops the character." : "No character set, so there's none to add.";
+      p.persona === "drop" ? "Not used. This tone drops the character." : "No character set, so there's none to add.";
   }
   return {
     summary: p.personaSummary,
     character: p.character,
     characterNote,
     fromTone: p.fromTone,
-    fromToneNote: p.fromTone ? "" : "Nothing — this tone only places the character, and there is none.",
+    fromToneNote: p.fromTone ? "" : "Nothing. This tone only places the character, and there is none.",
     rule: p.rule,
   };
 }
@@ -139,10 +139,10 @@ export function toneOptions(
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const value = selected ?? "";
   const known = tones.some((t) => t.slug === value);
-  const rows = pickerTones(tones, value).map((t) => [t.slug, t.description ? `${t.name} — ${t.description}` : t.name]);
+  const rows = pickerTones(tones, value).map((t) => [t.slug, t.description ? `${t.name}: ${t.description}` : t.name]);
   if (opts.inherit !== undefined) rows.unshift(["", opts.inherit]);
   // A stored slug the workspace no longer has still shows, so saving the form doesn't silently change it.
-  if (value && !known) rows.push([value, `${value} (deleted — falls back to the default)`]);
+  if (value && !known) rows.push([value, `${value} (deleted, falls back to the default)`]);
   return rows
     .map(([v, label]) => `<option value="${esc(v)}"${v === value ? " selected" : ""}>${esc(label)}</option>`)
     .join("");

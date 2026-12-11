@@ -20,15 +20,15 @@ const write = { id: "automation_run", writes: true };
 describe("inheritLabel", () => {
   test("custom agents: reads allow, writes follow Allow writes", () => {
     assert.equal(inheritLabel(read, false), "Default (allow)");
-    assert.equal(inheritLabel(write, true), "Default (ask first — writes on)");
-    assert.equal(inheritLabel(write, false), "Default (block — read-only)");
+    assert.equal(inheritLabel(write, true), "Default (ask first, writes on)");
+    assert.equal(inheritLabel(write, false), "Default (block, read-only)");
   });
 
   test("a built-in's own default wins when the server gives one", () => {
     assert.equal(inheritLabel(write, true, "ask"), "Default (ask first)");
     assert.equal(inheritLabel({ id: "links", writes: true }, true, "allow"), "Default (allow)");
     assert.equal(inheritLabel(read, false, "block"), "Default (block)");
-    assert.equal(inheritLabel(write, false, null), "Default (block — read-only)");
+    assert.equal(inheritLabel(write, false, null), "Default (block, read-only)");
   });
 
   test("labels match the selects", () => {

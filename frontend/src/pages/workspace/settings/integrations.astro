@@ -126,7 +126,7 @@ function statusMeta(status: string): { text: string; cls: string } {
   <div class="page-header">
     <div>
       <h2>Integrations</h2>
-      <p>Connect external services — sources that feed content in, destinations that react when you publish.</p>
+      <p>Connect external services: sources that feed content in, destinations that react when you publish.</p>
     </div>
     <div class="header-links">
       <a href="/workspace/settings/integration-health" class="button secondary small">Alerts, health &amp; plugins</a>
@@ -174,7 +174,7 @@ function statusMeta(status: string): { text: string; cls: string } {
                     <div class="conn-status">
                       <span class={`badge ${st.cls}`}>{st.text}</span>
                       {(it.attention?.length ?? 0) > 0 && <span class="badge warn">Needs attention</span>}
-                      <label class="toggle" title={it.enabled ? "Enabled — click to disable" : "Disabled — click to enable"}>
+                      <label class="toggle" title={it.enabled ? "Enabled. Click to disable" : "Disabled. Click to enable"}>
                         <input type="checkbox" class="js-toggle" checked={it.enabled} data-id={it.id} />
                         <span class="toggle-track"><span class="toggle-thumb"></span></span>
                       </label>
@@ -192,7 +192,7 @@ function statusMeta(status: string): { text: string; cls: string } {
                         </p>
                       ))}
                       <div class="attention-btns">
-                        <button type="button" class="button small secondary js-check" data-id={it.id} title="Run the health check — a pass resolves this">
+                        <button type="button" class="button small secondary js-check" data-id={it.id} title="Run the health check. A pass resolves this">
                           Test
                         </button>
                         <button type="button" class="button small js-resolve" data-id={it.id} title="I fixed it: resolve, and retry what was waiting for it">
@@ -319,13 +319,13 @@ function statusMeta(status: string): { text: string; cls: string } {
 
                         {suggested.length > 0 && (
                           <>
-                            <h5 class="needs-head">Optional — set these up if you want them</h5>
+                            <h5 class="needs-head">Optional: set these up if you want them</h5>
                             <ul>{suggested.map(row)}</ul>
                           </>
                         )}
 
                         <p class="needs-note">
-                          Applying only creates what is missing — anything you have already changed is left alone.
+                          Applying only creates what is missing. Anything you have already changed is left alone.
                         </p>
                       </details>
                     );
@@ -391,7 +391,7 @@ function statusMeta(status: string): { text: string; cls: string } {
                           </li>
                         ))}
                       </ul>
-                      <p class="needs-note">Each opens in the workflow editor, filled in for this workspace — it saves switched off.</p>
+                      <p class="needs-note">Each opens in the workflow editor, filled in for this workspace. It saves switched off.</p>
                     </details>
                   )}
 
@@ -494,7 +494,7 @@ function statusMeta(status: string): { text: string; cls: string } {
                           <strong>Review</strong> sends the entry to Needs review with the reason. <strong>Alert</strong> marks this
                           connection "Needs attention" and tells admins once per error, not once per item (where it goes: Settings →
                           Automation → Notifications). Retries stay as {prov?.name ?? it.provider} declares them. A workflow with
-                          its own on-failure steps, or with <code>integration_errors: "fail"</code>, handles failures itself — the alert
+                          its own on-failure steps, or with <code>integration_errors: "fail"</code>, handles failures itself. The alert
                           still fires.
                         </p>
                       </details>
@@ -517,7 +517,7 @@ function statusMeta(status: string): { text: string; cls: string } {
                         title="Edit integration"
                         aria-label="Edit integration"
                       >✎</button>
-                      <button type="button" class="button small secondary js-check" data-id={it.id} title="Try the connection now — the key and settings are checked against the service and the status above updates">Check connection</button>
+                      <button type="button" class="button small secondary js-check" data-id={it.id} title="Try the connection now. The key and settings are checked against the service and the status above updates">Check connection</button>
                       <button type="button" class="icon-btn-sm danger js-delete" data-id={it.id} data-name={it.name} title="Delete integration" aria-label="Delete integration">✕</button>
                     </div>
                   </div>
@@ -749,9 +749,9 @@ function statusMeta(status: string): { text: string; cls: string } {
     errEl.hidden = true;
     // Editing: the credential is optional — blank keeps what's stored, a value or {{SECRET}} replaces it.
     const keepNote = existing?.credentialSecret
-      ? `Using workspace secret {{${existing.credentialSecret}}} — leave blank to keep it.`
+      ? `Using workspace secret {{${existing.credentialSecret}}}. Leave blank to keep it.`
       : existing?.hasCredential
-        ? "A credential is stored — leave blank to keep it."
+        ? "A credential is stored. Leave blank to keep it."
         : "";
 
     const props = (p.configSchema?.properties ?? {}) as Record<string, any>;

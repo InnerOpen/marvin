@@ -139,6 +139,6 @@ export function queueNote(list: QueuedUpload[], workspace: string | null): strin
   const count = (n: number) => `${n} upload${n === 1 ? "" : "s"}`;
   const parts = [];
   if (here) parts.push(`${count(here)} waiting for a connection`);
-  if (elsewhere) parts.push(`${count(elsewhere)} waiting for another workspace — switch to it to send`);
+  if (elsewhere) parts.push(`${count(elsewhere)} waiting for another workspace (switch to it to send)`);
   return parts.join("; ");
 }

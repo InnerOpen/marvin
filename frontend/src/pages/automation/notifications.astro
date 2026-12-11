@@ -151,8 +151,8 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
           <p class="lead">The integrations framework isn't installed on this server, so only email can carry notifications.</p>
         ) : (
           <p class="lead">
-            Any connected action that can send a message — Slack's <em>Send message</em>, Apprise's <em>Send notification</em>,
-            or another plugin's — can be a route, with its own settings such as a channel.
+            Any connected action that can send a message (Slack's <em>Send message</em>, Apprise's <em>Send notification</em>,
+            or another plugin's) can be a route, with its own settings such as a channel.
           </p>
         )}
         {data.integrationsAvailable && data.targets.length === 0 && (
@@ -168,7 +168,7 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
             <select id="wn-add-target">
               {data.targets.map((t) => (
                 <option value={`${t.integrationId}:${t.action}`}>
-                  {t.integrationName} → {t.actionLabel} ({t.providerName}){t.connectionEnabled ? "" : " — connection off"}
+                  {t.integrationName} → {t.actionLabel} ({t.providerName}){t.connectionEnabled ? "" : ", connection off"}
                 </option>
               ))}
             </select>

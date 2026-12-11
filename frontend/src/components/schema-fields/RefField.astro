@@ -55,7 +55,7 @@ const groups = (list: RefOption[]): [string, RefOption[]][] => {
 
   <div class="ref-row" data-ref-listen={listens ? "1" : undefined}>
   <select id={inputId} name={inputName} required={field.required} class:list={["field-select", { error }]} data-ref-match={matched ? JSON.stringify(match) : undefined} data-ref-options={matched ? JSON.stringify(withCurrent(options, selected)) : undefined}>
-    <option value="">— none —</option>
+    <option value="">None</option>
     {groups(withCurrent(options, selected)).map(([heading, list]) =>
       heading ? (
         <optgroup label={heading}>{list.map((o) => <option value={o.slug} data-audio={o.audio} data-id={o.id} selected={o.slug === selected}>{o.title}</option>)}</optgroup>
@@ -106,7 +106,7 @@ const groups = (list: RefOption[]): [string, RefOption[]][] => {
           group.append(option(o));
         }
       }
-      select.replaceChildren(new Option("— none —", ""), ...nodes);
+      select.replaceChildren(new Option("None", ""), ...nodes);
       select.value = chosen; // the chosen option always stays in the list, so the choice (and the play button beside it) is never changed from here
     };
     for (const [, input] of sources) input.addEventListener("input", apply);

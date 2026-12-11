@@ -19,7 +19,7 @@ const { error, title = "Not saved" } = Astro.props;
     </ul>
   )}
   <p class="save-error-hint">
-    Your changes are still in the form below{error.issues.length > 0 ? " — fix these and try again." : "."}
+    Your changes are still in the form below{error.issues.length > 0 ? ". Fix these and try again." : "."}
   </p>
 </div>
 

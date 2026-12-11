@@ -491,7 +491,7 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
       btn.click();
       row.scrollIntoView({ block: 'center' });
     } else if (countNote) {
-      countNote.textContent = `${countNote.textContent} — the linked event is older than these.`;
+      countNote.textContent = `${countNote.textContent} (the linked event is older than these).`;
     }
   }
 </script>

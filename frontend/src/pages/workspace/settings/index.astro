@@ -169,7 +169,7 @@ const tabs = [
             </a>
             <a href={navHref("settings.environment")} class="link-card">
               <strong>{navTitle("settings.environment")}</strong>
-              <p>Variables and Secrets — reference with &#123;&#123;SLUG&#125;&#125; anywhere</p>
+              <p>Variables and Secrets. Reference with &#123;&#123;SLUG&#125;&#125; anywhere</p>
             </a>
             <a href={`${navHref("settings.general")}#publishing-workflows`} class="link-card">
               <strong>Publishing &amp; workflows</strong>
@@ -286,7 +286,7 @@ const tabs = [
             </a>
             <a href={navHref("automation.library")} class="link-card">
               <strong>{navTitle("automation.library")}</strong>
-              <p>Ready-made workflows, explained — what each does and what it needs here</p>
+              <p>Ready-made workflows, explained: what each does and what it needs here</p>
             </a>
             <a href={navHref("automation.approvals")} class="link-card">
               <strong>{navTitle("automation.approvals")}{countBadge(approvalsWaiting) && <span class="tab-count" aria-hidden="true">{countBadge(approvalsWaiting)}</span>}</strong>
@@ -296,7 +296,7 @@ const tabs = [
               <a href={navHref("automation.results")} class="link-card">
                 <strong>{navTitle("automation.results")}{countBadge(resultsSummary?.attention) && <span class="tab-count" aria-hidden="true">{countBadge(resultsSummary?.attention)}</span>}</strong>
                 <p>
-                  What happened to the work handed to other systems — in flight, no reply, failed or done
+                  What happened to the work handed to other systems: in flight, no reply, failed or done
                   {lookText(resultsSummary?.attention)}
                 </p>
               </a>
@@ -314,11 +314,11 @@ const tabs = [
             </a>
             <a href={navHref("automation.custom-events")} class="link-card">
               <strong>{navTitle("automation.custom-events")}</strong>
-              <p>Events of your own — workflows send and react to them like any other</p>
+              <p>Events of your own: workflows send and react to them like any other</p>
             </a>
             <a href={navHref("automation.metrics")} class="link-card">
               <strong>{navTitle("automation.metrics")}</strong>
-              <p>Numbers workflows recorded per variant and window — observations, not conclusions</p>
+              <p>Numbers workflows recorded per variant and window: observations, not conclusions</p>
             </a>
             <a href={attentionHref("automation.incoming-webhooks", kinds.incoming_webhooks)} class="link-card">
               <strong>{navTitle("automation.incoming-webhooks")}{countBadge(kinds.incoming_webhooks) && <span class="tab-count" aria-hidden="true">{countBadge(kinds.incoming_webhooks)}</span>}</strong>
@@ -329,7 +329,7 @@ const tabs = [
             </a>
             <a href={navHref("automation.notifications")} class="link-card">
               <strong>{navTitle("automation.notifications")}</strong>
-              <p>Where failing workflows, tasks and integrations are announced — email, Slack, Apprise</p>
+              <p>Where failing workflows, tasks and integrations are announced: email, Slack, Apprise</p>
             </a>
             <a href={attentionHref("automation.scheduled-tasks", kinds.scheduled_tasks)} class="link-card">
               <strong>{navTitle("automation.scheduled-tasks")}{countBadge(kinds.scheduled_tasks) && <span class="tab-count" aria-hidden="true">{countBadge(kinds.scheduled_tasks)}</span>}</strong>
@@ -340,7 +340,7 @@ const tabs = [
             </a>
             <a href={navHref("automation.event-log")} class="link-card">
               <strong>{navTitle("automation.event-log")}</strong>
-              <p>The full workspace audit trail — every event, with payloads</p>
+              <p>The full workspace audit trail: every event, with payloads</p>
             </a>
           </div>
         </div>
@@ -358,7 +358,7 @@ const tabs = [
             </a>
             <a href={navHref("settings.ai-ask")} class="link-card">
               <strong>{navTitle("settings.ai-ask")}</strong>
-              <p>Talk to your agents — grounded answers with citations, or any agent you've defined</p>
+              <p>Talk to your agents: grounded answers with citations, or any agent you've defined</p>
             </a>
             <a href={navHref("settings.ai-agents")} class="link-card">
               <strong>{navTitle("settings.ai-agents")}</strong>
@@ -426,7 +426,7 @@ const tabs = [
                 <p>
                   Integrations are an optional add-on. Marvin core ships without them, so this
                   section stays dormant until a provider package is installed. Install one (for
-                  example <code>marvin-integration-slack</code>) and restart the server — the
+                  example <code>marvin-integration-slack</code>) and restart the server. The
                   provider pulls in the integration framework and this section lights up
                   automatically.
                 </p>

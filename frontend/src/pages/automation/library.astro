@@ -61,7 +61,7 @@ const libraryJson = JSON.stringify(library.recipes).replace(/</g, "\\u003c");
       <h2>Workflow Library</h2>
       <p>
         Recipes for things people automate with Marvin. Each says when it runs, what it changes and what this workspace
-        still needs. A workflow recipe opens in the workflow editor, filled in for you to read and change — it saves
+        still needs. A workflow recipe opens in the workflow editor, filled in for you to read and change. It saves
         switched off, so nothing runs until you enable it.
       </p>
       {!error && !adminOnly && (
@@ -144,8 +144,7 @@ const libraryJson = JSON.stringify(library.recipes).replace(/</g, "\\u003c");
                               const page = setupPage(part.kind, recipe);
                               return (
                                 <li>
-                                  <strong>{part.name}</strong>
-                                  {!part.required && <span class="optional"> (optional)</span>} — {part.purpose}{" "}
+                                  <strong>{part.name}</strong>{!part.required && <span class="optional"> (optional)</span>}: {part.purpose}{" "}
                                   {page && <a href={page.href}>Set up on {page.label}</a>}
                                 </li>
                               );

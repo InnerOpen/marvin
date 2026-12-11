@@ -237,7 +237,7 @@ const { userId = null, askPage = true, platformFeed = false } = Astro.props;
   function renderBell() {
     bell.querySelector("[data-icon]")!.textContent = MODE_ICON[mode];
     bell.querySelector("[data-label]")!.textContent = MODE_LABEL[mode];
-    bell.title = `${MODE_LABEL[mode]} — click to change`;
+    bell.title = `${MODE_LABEL[mode]} (click to change)`;
   }
 
   bell.addEventListener("click", () => {

@@ -494,7 +494,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
         <section class="block" aria-labelledby="h-routing">
           <h3 class="block-title" id="h-routing">Where alerts go</h3>
           <p class="block-sub">
-            The bell always gets them. Email, Slack and other channels — and the reminder window — are set with the rest
+            The bell always gets them. Email, Slack and other channels, and the reminder window, are set with the rest
             of the workspace's notifications.
           </p>
           <a class="button secondary small" href={navHref("automation.notifications")} data-testid="notifications-link">
@@ -556,7 +556,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
   const ACTIONS: Record<string, (b: HTMLButtonElement) => Promise<string | null>> = {
     check: async (b) => {
       const result = await checkIntegration(b.dataset.integration!);
-      return result.status === "ok" ? "The check passed — the alert is resolved." : `The check failed: ${result.lastError ?? result.status}`;
+      return result.status === "ok" ? "The check passed. The alert is resolved." : `The check failed: ${result.lastError ?? result.status}`;
     },
     resolve: async (b) => {
       await resolveAttention(b.dataset.integration!, b.dataset.alert);
@@ -564,7 +564,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
     },
     "retry-now": async (b) => {
       await retryNow(b.dataset.retry!);
-      return "Retry scheduled — it runs within a minute.";
+      return "Retry scheduled. It runs within a minute.";
     },
     "give-up": async (b) => {
       if (!confirm("Stop retrying this step? Nothing else happens: the entry isn't sent to review and no alert goes out.")) return null;

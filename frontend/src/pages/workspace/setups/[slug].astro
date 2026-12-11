@@ -1095,7 +1095,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                   <summary>Earlier answers ({decidedCards.length})</summary>
                   <ul>
                     {decidedCards.map((c) => (
-                      <li><strong>{c.choice ?? c.status}</strong> {c.decidedByName ? `by ${c.decidedByName}` : ""} {c.decidedAt ? `· ${new Date(c.decidedAt).toLocaleString()}` : ""}<span class="muted"> — {c.message.split("\n")[0].slice(0, 120)}</span></li>
+                      <li><strong>{c.choice ?? c.status}</strong> {c.decidedByName ? `by ${c.decidedByName}` : ""} {c.decidedAt ? `· ${new Date(c.decidedAt).toLocaleString()}` : ""}<span class="muted"> ({c.message.split("\n")[0].slice(0, 120)})</span></li>
                     ))}
                   </ul>
                 </details>

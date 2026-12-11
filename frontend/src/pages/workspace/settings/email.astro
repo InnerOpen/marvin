@@ -187,13 +187,13 @@ function isSuperseded(template: any): boolean {
                         <span class="badge badge-inactive">Inactive</span>
                       )}
                       {isSystemTpl && !isPlatformOnly && (
-                        <span class="badge badge-system" title="System default — click Customize to create a workspace override">Default</span>
+                        <span class="badge badge-system" title="System default. Click Customize to create a workspace override">Default</span>
                       )}
                       {isPlatformOnly && (
                         <span class="badge badge-system" title="Sent in the platform's own template: a workspace can't replace it">Platform</span>
                       )}
                       {!isSystemTpl && (
-                        <span class="badge badge-customized" title="Workspace customization — overrides the system default">Customized</span>
+                        <span class="badge badge-customized" title="Workspace customization, overrides the system default">Customized</span>
                       )}
                       {isSuperseded(template) && (
                         <span class="badge badge-superseded" title="A workspace customization is active for this type">Superseded</span>
@@ -229,7 +229,7 @@ function isSuperseded(template: any): boolean {
                       );
                     })()}
                     {isSuperseded(template) && (
-                      <small class="superseded-note">A workspace customization is currently active — this template won't be used.</small>
+                      <small class="superseded-note">A workspace customization is currently active. This template won't be used.</small>
                     )}
                   </div>
                   {canManage && <div class="template-actions">
@@ -308,9 +308,9 @@ function isSuperseded(template: any): boolean {
           <div class="form-group" id="template-type-group" style="display:none">
             <label for="template-type-select">Template Type</label>
             <select id="template-type" class="input">
-              <option value="invitation">Workspace Invitation — invitation</option>
-              <option value="welcome">New User Welcome — welcome</option>
-              <option value="custom">Custom — custom</option>
+              <option value="invitation">Workspace Invitation (invitation)</option>
+              <option value="welcome">New User Welcome (welcome)</option>
+              <option value="custom">Custom (custom)</option>
             </select>
             <small class="type-note" id="template-type-note"></small>
           </div>
@@ -361,7 +361,7 @@ function isSuperseded(template: any): boolean {
               <textarea
                 id="template-body-markdown"
                 rows="12"
-                placeholder="Write in Markdown — use {{ variable }} for dynamic values"
+                placeholder="Write in Markdown. Use {{ variable }} for dynamic values"
               ></textarea>
               <small>Rendered to HTML and wrapped in the standard email template</small>
             </div>
@@ -375,7 +375,7 @@ function isSuperseded(template: any): boolean {
                 rows="16"
                 placeholder="<!DOCTYPE html>&#10;<html>&#10;<body>&#10;  <p>{{ workspace_name }}</p>&#10;</body>&#10;</html>"
               ></textarea>
-              <small>Full Jinja2 HTML — bypasses the standard template entirely</small>
+              <small>Full Jinja2 HTML, bypasses the standard template entirely</small>
             </div>
           </div>
         </div>
@@ -429,7 +429,7 @@ function isSuperseded(template: any): boolean {
         <div id="test-vars-container" style="display:none">
           <p style="font-size:13px;font-weight:600;margin:0 0 4px;">Template Variables</p>
           <p style="font-size:11px;color:var(--muted);margin:0 0 12px;">
-            Fill in the values for this test send. <code>&#123;&#123;UPPER_CASE&#125;&#125;</code> workspace variables resolve automatically — no need to fill those in.
+            Fill in the values for this test send. <code>&#123;&#123;UPPER_CASE&#125;&#125;</code> workspace variables resolve automatically. No need to fill those in.
           </p>
           <div id="test-vars-fields"></div>
         </div>
@@ -525,7 +525,7 @@ function isSuperseded(template: any): boolean {
             const chip = makeChip(v.slug, v.description, '{{' + v.slug + '}}');
             chip.classList.add('var-chip-context');
             if (requiredVars.includes(v.slug)) {
-              chip.title = '⚠ Required — ' + (v.description || v.slug);
+              chip.title = '⚠ Required: ' + (v.description || v.slug);
               const badge = document.createElement('span');
               badge.style.cssText = 'font-size:9px;font-weight:700;color:#c84b4b;margin-top:1px;';
               badge.textContent = 'Required';
@@ -837,7 +837,7 @@ function isSuperseded(template: any): boolean {
                 <label style="font-size:13px;font-weight:500;display:block;margin-bottom:4px;">
                   <code style="color:#4f9c84;">{{${slug}}}</code>
                   ${isRequired ? '<span style="color:#c84b4b;font-size:10px;font-weight:700;margin-left:4px;">Required</span>' : ''}
-                  ${info?.description ? `<span style="color:var(--muted);font-weight:400;"> — ${info.description}</span>` : ''}
+                  ${info?.description ? `<span style="color:var(--muted);font-weight:400;"> (${info.description})</span>` : ''}
                 </label>
                 <input type="text" class="input test-var-input" data-slug="${slug}"
                   placeholder="${info?.example || defaultVal || slug}"
@@ -1022,7 +1022,7 @@ function isSuperseded(template: any): boolean {
       banner.append(
         'Connecting to ',
         strong(connectEvent),
-        ' event \u2014 edit the template below, then click ',
+        ' event. Edit the template below, then click ',
         strong('Connect'),
         ' when ready.',
       );

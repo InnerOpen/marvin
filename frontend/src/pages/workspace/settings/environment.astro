@@ -50,7 +50,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
     <div>
       <h2>Environment</h2>
       <p>
-        Variables and Secrets are referenced anywhere with <code>&#123;&#123;SLUG&#125;&#125;</code> —
+        Variables and Secrets are referenced anywhere with <code>&#123;&#123;SLUG&#125;&#125;</code>:
         in webhook headers, email templates, and integration configs.
         Secrets take priority over Variables on slug collision.
       </p>
@@ -73,7 +73,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
   {tab === 'variables' && (
     <div class="panel-content">
       <div class="panel-header">
-        <p class="panel-desc">Plain-text config values. Readable — use for URLs, names, feature flags, non-sensitive settings.</p>
+        <p class="panel-desc">Plain-text config values. Readable. Use for URLs, names, feature flags, non-sensitive settings.</p>
         <button id="new-var-btn" class="button">New Variable</button>
       </div>
 
@@ -161,7 +161,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
   {tab === 'secrets' && (
     <div class="panel-content">
       <div class="panel-header">
-        <p class="panel-desc">Encrypted credentials. Write-only — values are never shown after saving. Use for API keys, tokens, passwords.</p>
+        <p class="panel-desc">Encrypted credentials. Write-only: values are never shown after saving. Use for API keys, tokens, passwords.</p>
         <button id="new-sec-btn" class="button">New Secret</button>
       </div>
 

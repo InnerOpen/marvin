@@ -127,6 +127,6 @@ test("queueNote says what waits and where", () => {
   assert.equal(queueNote([item(WS), item(WS)], WS), "2 uploads waiting for a connection");
   assert.equal(
     queueNote([item(WS), item("ws-2")], WS),
-    "1 upload waiting for a connection; 1 upload waiting for another workspace — switch to it to send",
+    "1 upload waiting for a connection; 1 upload waiting for another workspace (switch to it to send)",
   );
 });

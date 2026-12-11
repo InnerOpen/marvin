@@ -70,7 +70,7 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
           <label class="choice">
             <input type="radio" name="uploadProvider" value="" checked={selected === ""} />
             <span>
-              <strong>Default</strong> — follow <code>STORAGE_PROVIDER</code> (<code>{storage.envDefault}</code>)
+              <strong>Default</strong>: follow <code>STORAGE_PROVIDER</code> (<code>{storage.envDefault}</code>)
             </span>
           </label>
           {storage.providers.filter((p) => p.source).map((p) => (
@@ -78,18 +78,18 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
               <input type="radio" name="uploadProvider" value={p.slug} checked={selected === p.slug} disabled={!p.available && selected !== p.slug} />
               <span>
                 <strong>{p.name}</strong> <code>{p.slug}</code>
-                {!p.available && <span class="muted"> — unavailable: {p.error}</span>}
+                {!p.available && <span class="muted"> (unavailable: {p.error})</span>}
               </span>
             </label>
           ))}
         </fieldset>
         <p class="now">
-          Now: new uploads go to <strong>{nameOf(storage.effectiveProvider)}</strong> (<code>{storage.effectiveProvider}</code>)
+          Now: new uploads go to <strong>{nameOf(storage.effectiveProvider)}</strong> (<code>{storage.effectiveProvider}</code>).
           {storage.warning
-            ? ` — STORAGE_PROVIDER, because ${storage.uploadProvider} is unavailable.`
+            ? `STORAGE_PROVIDER applies because ${storage.uploadProvider} is unavailable.`
             : storage.uploadProvider
-              ? " — chosen here."
-              : " — STORAGE_PROVIDER."}
+              ? "Chosen here."
+              : "Set by STORAGE_PROVIDER."}
         </p>
         <div class="form-actions">
           <button type="submit" id="storage-save" class="button">Save</button>
@@ -131,7 +131,7 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
           <div class="provider-card" data-provider={p.slug}>
             <div class="provider-head">
               <strong>{p.name}</strong> <code>{p.slug}</code>
-              {!p.available && <span class="muted"> — unavailable: {p.error}</span>}
+              {!p.available && <span class="muted"> (unavailable: {p.error})</span>}
               <button type="button" class="button secondary test-btn" data-slug={p.slug}>Test connection</button>
             </div>
             {p.settings.length > 0 ? (
@@ -407,12 +407,12 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
         const head = document.createElement("strong");
         head.textContent = result.ok ? "Connection OK" : "Connection failed";
         out.append(head);
-        if (result.location) out.append(` — ${result.location}`);
+        if (result.location) out.append(` (${result.location})`);
         const list = document.createElement("ul");
         for (const step of result.steps) {
           const li = document.createElement("li");
           li.className = step.ok ? "ok" : "fail";
-          li.textContent = `${step.ok ? "✓" : "✗"} ${step.name} — ${step.ok ? "ok" : (step.error ?? "failed")}${step.code ? ` (${step.code})` : ""} · ${step.ms < 1 ? "<1" : Math.round(step.ms)} ms`;
+          li.textContent = `${step.ok ? "✓" : "✗"} ${step.name}: ${step.ok ? "ok" : (step.error ?? "failed")}${step.code ? ` (${step.code})` : ""} · ${step.ms < 1 ? "<1" : Math.round(step.ms)} ms`;
           list.append(li);
         }
         out.append(list);

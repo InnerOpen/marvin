@@ -66,7 +66,7 @@ const unkept = report ? report.tables.filter((t) => !t.keptBy && t.kind === "log
         <div class="db-total">
           <span class="db-total-label">Database</span>
           <strong>{bytes(report.sizeBytes)}</strong>
-          <span class="muted">— the {report.tables.length} largest tables below; files (assets, backups) are on <a href="/admin/storage">Storage</a></span>
+          <span class="muted">The {report.tables.length} largest tables below; files (assets, backups) are on <a href="/admin/storage">Storage</a></span>
         </div>
         {unkept.length > 0 && (
           <p class="note">
@@ -100,13 +100,13 @@ const unkept = report ? report.tables.filter((t) => !t.keptBy && t.kind === "log
                     {t.keptBy ? (
                       <>
                         <a href={taskHref(t.keptBy)}>{t.keptBy.name}</a>
-                        {t.keptBy.retention && <span class="muted"> — {t.keptBy.retention}</span>}
+                        {t.keptBy.retention && <span class="muted"> ({t.keptBy.retention})</span>}
                         {!t.keptBy.enabled && <span class="pill off">off</span>}
                       </>
                     ) : t.kind === "log" ? (
-                      <span class="warn">Nothing — it only grows</span>
+                      <span class="warn">Nothing, it only grows</span>
                     ) : (
-                      <span class="muted">Your content — kept</span>
+                      <span class="muted">Your content (kept)</span>
                     )}
                   </td>
                   <td>
@@ -133,8 +133,7 @@ const unkept = report ? report.tables.filter((t) => !t.keptBy && t.kind === "log
               <li>
                 <a href={taskHref(t)}>{t.name}</a>
                 {!t.enabled && <span class="pill off">run on demand</span>}
-                <span class="muted">
-                  {" "}— last <LocalTime iso={t.lastRunAt} format="short-date" fallback="never" />
+                <span class="muted">{" "}Last <LocalTime iso={t.lastRunAt} format="short-date" fallback="never" />
                   {t.lastStatus && <> ({t.lastStatus})</>}
                   {t.enabled && <>, next <LocalTime iso={t.nextRunAt} format="short-date" fallback="not scheduled" /></>}
                 </span>
