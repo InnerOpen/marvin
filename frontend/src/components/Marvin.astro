@@ -4,6 +4,7 @@
 // Capabilities live in @/lib/marvin/capabilities — adding a skill needs no change here.
 import { getAuthToken } from "@/lib/api/client";
 import { getCurrentWorkspace } from "@/lib/api/workspaces";
+import Icon from "@/components/Icon.astro";
 
 // The workspace this page was rendered for: the bubble keeps its threads and transcript per workspace.
 let workspaceId = "";
@@ -44,20 +45,21 @@ try {
     </div>
     <div id="marvin-log" class="marvin-log"></div>
     <div id="marvin-attachments" class="marvin-attachments" hidden></div>
-    <p id="marvin-offline" class="marvin-offline" hidden>You're offline — your draft is kept for when you're back.</p>
+    <p id="marvin-offline" class="marvin-offline" hidden>You're offline. Your draft is kept for when you're back.</p>
     <form id="marvin-form" class="marvin-form">
       <input id="marvin-file" type="file" multiple hidden />
       <button id="marvin-attach" class="marvin-tool" type="button" aria-label="Attach files"
-        title="Attach files — or paste or drop them here" hidden>📎</button>
+        title="Attach files, or paste or drop them here" hidden><Icon name="paperclip" /></button>
       <textarea id="marvin-input" class="marvin-input" rows="1" autocomplete="off"
         placeholder="Ask Marvin…  (try /help)"></textarea>
-      <button id="marvin-mic" class="marvin-tool" type="button" aria-label="Speak" title="Speak" hidden>🎙</button>
-      <button id="marvin-send" type="submit" class="marvin-send" aria-label="Send">➤</button>
+      <button id="marvin-mic" class="marvin-tool" type="button" aria-label="Speak" title="Speak" hidden><Icon name="mic" /></button>
+      <button id="marvin-send" type="submit" class="marvin-send" aria-label="Send"><Icon name="send" /></button>
     </form>
   </div>
 </div>
 
 <script>
+  import { iconSvg } from '@/lib/icons';
   import { fetchApi } from '@/lib/api/client';
   import { batteryHtml, type MoodLines, type MoodState, moodVoice, restState } from '@/lib/marvin/mood';
   import { getMood } from '@/lib/api/aiBubble';
@@ -450,7 +452,7 @@ try {
     contextClear.addEventListener('click', () => {
       setContextSuppressed(true);
       contextBar.setAttribute('hidden', '');
-      addMsg('marvin', "Fine — I'll ignore this page and answer about the whole workspace.", false);
+      addMsg('marvin', "Fine, I'll ignore this page and answer about the whole workspace.", false);
     });
 
     renderContext();
@@ -758,7 +760,7 @@ try {
     function renderAttachments() {
       const list = attached();
       const rows = list.map((a) =>
-        `<span class="mv-file" title="${esc(a.name)}">${attachmentIcon(a.mimeType)} <span class="mv-file-name">${esc(a.name)}</span>` +
+        `<span class="mv-file" title="${esc(a.name)}">${iconSvg(attachmentIcon(a.mimeType))} <span class="mv-file-name">${esc(a.name)}</span>` +
         `<button type="button" class="mv-file-x" data-remove="${esc(a.id)}" aria-label="Remove ${esc(a.name)}">×</button></span>`);
       if (uploading) rows.push(`<span class="mv-file uploading">Uploading ${uploading === 1 ? 'a file' : `${uploading} files`}…</span>`);
       chips.innerHTML = rows.join('');
@@ -775,10 +777,10 @@ try {
 
     async function attachFiles(files: File[]) {
       if (!canAttach || !files.length) return;
-      if (!navigator.onLine) { addMsg('marvin', esc("You're offline — attach it when you're back."), false); return; }
+      if (!navigator.onLine) { addMsg('marvin', esc("You're offline. Attach it when you're back."), false); return; }
       const agent = getActiveAgent();
       const room = roomFor(attached()) - uploading;
-      if (files.length > room) addMsg('marvin', esc(`${MAX_ATTACHMENTS} files at most per conversation — remove one to attach another.`), false);
+      if (files.length > room) addMsg('marvin', esc(`${MAX_ATTACHMENTS} files at most per conversation. Remove one to attach another.`), false);
       const batch = files.slice(0, Math.max(0, room));
       uploading += batch.length;
       renderAttachments();
@@ -794,7 +796,7 @@ try {
           saveAttachments(sessionStorage, ATTACH_KEY, agent, withAttachment(loadAttachments(sessionStorage, ATTACH_KEY, agent), item));
         } catch (err: any) {
           const denied = err?.statusCode === 403 || /\b403\b|forbidden|role or higher/i.test(String(err?.message));
-          addMsg('marvin', esc(denied ? "You can't upload files in this workspace — that takes the Author role or higher."
+          addMsg('marvin', esc(denied ? "You can't upload files in this workspace. That takes the Author role or higher."
             : `Couldn't attach ${file.name}: ${err?.message || 'the upload failed'}`), false);
         } finally {
           uploading -= 1;
@@ -846,7 +848,7 @@ try {
       read: () => input.value,
       write: (text) => { input.value = text; autosize(); },
       onState: (listening) => {
-        micBtn.textContent = listening ? '■' : '🎙';
+        micBtn.innerHTML = iconSvg(listening ? 'square' : 'mic');
         micBtn.classList.toggle('listening', listening);
         micBtn.title = listening ? 'Stop listening' : 'Speak';
         micBtn.setAttribute('aria-label', micBtn.title);
@@ -978,7 +980,7 @@ try {
 
       if (help) { addMsg('marvin', helpHtml()); return; }
       if (!cap) {
-        addMsg('marvin', "I don't know that command. Try <code>/help</code> — not that it'll lift the mood.");
+        addMsg('marvin', "I don't know that command. Try <code>/help</code>, not that it'll lift the mood.");
         return;
       }
       if (!arg && !cap.noArg) { addMsg('marvin', "You'll have to give me something to work with."); return; }
@@ -1010,7 +1012,7 @@ try {
       const fresh = list.filter((a) => !a.sent);
       if (!fresh.length) return '';
       saveAttachments(sessionStorage, ATTACH_KEY, getActiveAgent(), list.map((a) => ({ ...a, sent: true })));
-      return `<div class="mv-attach">📎 ${fresh.map((a) => esc(a.name)).join(', ')}</div>`;
+      return `<div class="mv-attach">${iconSvg('paperclip')} ${fresh.map((a) => esc(a.name)).join(', ')}</div>`;
     }
   }
 </script>
@@ -1142,7 +1144,7 @@ try {
   .marvin-attachments[hidden] { display: none; }
   .marvin-attachments :global(.mv-file) {
     display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
-    font-size: 12px; padding: 2px 4px 2px 8px; border-radius: 999px;
+    font-size: 12px; padding: 2px 4px 2px 8px; border-radius: 6px;
     border: 1px solid var(--line); background: var(--panel); color: var(--ink);
   }
   .marvin-attachments :global(.mv-file.uploading) { color: var(--muted); font-style: italic; padding-right: 8px; }
@@ -1235,8 +1237,8 @@ try {
   }
   .marvin-log :global(.mv-tools-group) { margin: 8px 0; }
   .marvin-log :global(.mv-tools-head) {
-    display: block; font-size: 11px; font-weight: 600; text-transform: uppercase;
-    letter-spacing: 0.04em; color: var(--muted); margin-bottom: 2px;
+    display: block; font-size: 11px; font-weight: 600;
+ color: var(--muted); margin-bottom: 2px;
   }
   .marvin-log :global(.mv-tools ul) { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
   .marvin-log :global(.mv-tools li) { display: flex; gap: 6px; align-items: baseline; font-size: 12px; }
@@ -1253,12 +1255,12 @@ try {
   .marvin-log :global(.mv-approval-args) { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .marvin-log :global(.mv-approval-via) { margin: 6px 0 4px; }
   .marvin-log :global(.mv-chip) {
-    display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px;
+    display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 6px;
     border: 1px solid var(--line); background: var(--panel); color: var(--muted);
   }
   .marvin-log :global(.mv-approval-actions) { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
   .marvin-log :global(.mv-btn) {
-    font-size: 12px; padding: 5px 10px; border-radius: 999px; cursor: pointer;
+    font-size: 12px; padding: 5px 10px; border-radius: 6px; cursor: pointer;
     border: 1px solid var(--accent); background: var(--accent); color: #fff;
   }
   .marvin-log :global(.mv-btn.secondary) { background: none; color: var(--ink); border-color: var(--line); }

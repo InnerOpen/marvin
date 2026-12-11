@@ -56,7 +56,7 @@ const problems = health ? health.targets.filter((t) => t.state !== "ok" && t.sta
     <div>
       <h2>Backup Health</h2>
       <p>
-        Installation backups — the database, the <code>.secret</code> and uploaded files — one CronJob per target
+        Installation backups (the database, the <code>.secret</code> and uploaded files), one CronJob per target
         (<code>backup.targets[]</code>). Each run reports here when it ends, failed ones included. A target with no
         successful run in its window (hourly: 2 h, daily: 26 h) is <strong>overdue</strong>. Failures and overdue
         targets send <code>backup_failed</code> (Admin → Events, and the activity bell); to get them by email or Slack
@@ -103,8 +103,8 @@ const problems = health ? health.targets.filter((t) => t.state !== "ok" && t.sta
                   {t.overdue && (
                     <p class="overdue-note" role="status">
                       No successful run since{" "}
-                      {t.lastSuccess ? <time datetime={t.lastSuccess.startedAt} data-local>{utc(t.lastSuccess.startedAt)}</time> : "the target was first seen"}
-                      {" "}— it was due by <time datetime={t.dueBy ?? ""} data-local>{utc(t.dueBy)}</time>.
+                      {t.lastSuccess ? <time datetime={t.lastSuccess.startedAt} data-local>{utc(t.lastSuccess.startedAt)}</time> : "the target was first seen"}.
+                      {" "}It was due by <time datetime={t.dueBy ?? ""} data-local>{utc(t.dueBy)}</time>.
                       {t.overdueSince && <span> Reported <time datetime={t.overdueSince} data-local>{utc(t.overdueSince)}</time>.</span>}
                     </p>
                   )}
@@ -192,9 +192,9 @@ oc logs -f job/marvin-backup-${t.name}-test -c backup; oc delete job marvin-back
           <ul class="own-buckets">
             {ownBuckets.map((b) => (
               <li>
-                <strong>{b.workspace}</strong> — {b.label || "own bucket"}: {b.files.toLocaleString()} file{b.files === 1 ? "" : "s"}
+                <strong>{b.workspace}</strong> ({b.label || "own bucket"}): {b.files.toLocaleString()} file{b.files === 1 ? "" : "s"}
                 {b.inUse && ", new uploads go here"}{b.inBundles ? ", in its bundles" : ", not in its bundles"}
-                {b.status === "failing" && <span class="bad-text"> — failing its checks</span>}
+                {b.status === "failing" && <span class="bad-text"> (failing its checks)</span>}
               </li>
             ))}
           </ul>
@@ -204,7 +204,7 @@ oc logs -f job/marvin-backup-${t.name}-test -c backup; oc delete job marvin-back
       {health.runs.length > 0 && (
         <section class="card" data-testid="recent-runs">
           <div class="runs-head">
-            <h3>Recent runs{only && <span> — {only}</span>}</h3>
+            <h3>Recent runs{only && <span>: {only}</span>}</h3>
             <nav class="filter" aria-label="Filter runs by target">
               <a href="/admin/backup-health" aria-current={!only ? "page" : undefined}>All</a>
               {health.targets.map((t) => (
@@ -319,7 +319,7 @@ oc logs -f job/marvin-backup-${t.name}-test -c backup; oc delete job marvin-back
   .howto pre { overflow-x: auto; background: var(--panel-2); padding: 10px; border-radius: var(--radius); font-size: 12px; }
   .runs-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
   .filter { display: flex; gap: 6px; flex-wrap: wrap; font-size: 13px; }
-  .filter a { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); text-decoration: none; color: inherit; }
+  .filter a { padding: 2px 10px; border-radius: 6px; border: 1px solid var(--line); text-decoration: none; color: inherit; }
   .filter a[aria-current="page"] { background: var(--panel-2); font-weight: 600; }
   .table-scroll { overflow-x: auto; }
   .table { width: 100%; border-collapse: collapse; font-size: 13px; }

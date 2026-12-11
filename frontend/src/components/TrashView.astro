@@ -13,6 +13,7 @@ import type { ResourceRead } from "@/lib/api/resources";
 import type { TrashAutoEmpty } from "@/lib/api/trash";
 import { thumbOf } from "@/lib/entryMedia";
 import { autoEmptyNote, restoresTo, type TrashTab, trashedAt } from "@/lib/trash";
+import Icon from "@/components/Icon.astro";
 
 interface Props {
   entries: EntryRead[];
@@ -168,7 +169,7 @@ const countOf = (key: string) => tabs.find((tab) => tab.key === key)?.rows.lengt
 
       {tab.rows.length === 0 ? (
         <div class="empty-state">
-          <div class="empty-icon">🗑️</div>
+          <div class="empty-icon"><Icon name="trash-2" /></div>
           <h3>No {tab.label.toLowerCase()} in the Trash</h3>
           <p>{tab.empty}</p>
         </div>

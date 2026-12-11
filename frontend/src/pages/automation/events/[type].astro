@@ -246,17 +246,17 @@ const openTemplates = emailTemplates.filter((t: any) => {
             {eventRecipes.length > 0 && (
               <div class="sm-group">
                 <h4>From the Library</h4>
-                <p class="sm-hint">Ready-made recipes on this event — each opens filled in, for you to read before saving.</p>
+                <p class="sm-hint">Ready-made recipes on this event. Each opens filled in, for you to read before saving.</p>
                 {eventRecipes.map((r) => (
                   <a href={r.shape === "workflow" ? recipeHref(r.id) : `/automation/library#recipe-${r.id}`} class="sm-create">
-                    {r.title}{r.missing.length > 0 && <span class="sm-hint"> — needs {r.missing.join("; ")}</span>}
+                    {r.title}{r.missing.length > 0 && <span class="sm-hint"> (needs {r.missing.join("; ")})</span>}
                   </a>
                 ))}
               </div>
             )}
             <div class="sm-group">
               <h4>Webhook</h4>
-              <p class="sm-hint">Send an HTTP request — only Event-Driven webhooks appear here.</p>
+              <p class="sm-hint">Send an HTTP request. Only Event-Driven webhooks appear here.</p>
               {openWebhooks.map((w: any) => (
                 <div class="sm-option">
                   <div class="sm-option-info">
@@ -502,7 +502,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
           <input type="radio" name="em-recipient-type" value="event_field" id="em-event-field-radio" />
           Field from event data
           <select id="em-event-field" class="em-field-select" style="display:none"></select>
-          <span id="em-no-email-fields" class="em-hint" style="display:none">— no email fields for this event</span>
+          <span id="em-no-email-fields" class="em-hint" style="display:none">(no email fields for this event)</span>
         </label>
         <label class="em-radio-label">
           <input type="radio" name="em-recipient-type" value="specific" />
@@ -523,7 +523,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
             <button type="button" class="em-md-tab active" data-em-tab="write">Write</button>
             <button type="button" class="em-md-tab" data-em-tab="preview">Preview</button>
           </div>
-          <textarea id="em-md-body" rows="8" class="em-text-input em-md-write" placeholder="Write in markdown — use {{ variable }} for event data"></textarea>
+          <textarea id="em-md-body" rows="8" class="em-text-input em-md-write" placeholder="Write in markdown. Use {{ variable }} for event data"></textarea>
           <div id="em-md-preview" class="em-md-preview" style="display:none">
             <span class="em-md-empty">Nothing to preview</span>
           </div>
@@ -565,7 +565,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
         <select id="int-action" class="em-text-input"></select>
       </div>
       <div id="int-args"></div>
-      <p class="wh-label" style="margin-top:10px;">Insert event data with <code>{"{{field}}"}</code> — e.g. <code>{"{{title}}"}</code>, <code>{"{{event_type}}"}</code>.</p>
+      <p class="wh-label" style="margin-top:10px;">Insert event data with <code>{"{{field}}"}</code>, e.g. <code>{"{{title}}"}</code>, <code>{"{{event_type}}"}</code>.</p>
     </div>
     <div class="wh-footer">
       <span id="int-note" class="wh-note"></span>
@@ -604,7 +604,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
     whMethod.textContent = method;
     whPayload.textContent = JSON.stringify(examplePayload, null, 2);
     whNote.innerHTML = activeIsConnected
-      ? '&#10003; Connected — firing on every <strong>' + type + '</strong> event.'
+      ? '&#10003; Connected. Firing on every <strong>' + type + '</strong> event.'
       : 'Connect to send a POST to this URL on every <strong>' + type + '</strong> event.';
     whConfirm.textContent = activeIsConnected ? 'Disconnect' : 'Connect';
     whConfirm.className = activeIsConnected ? 'button secondary danger' : 'button';
@@ -825,7 +825,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
         const chip = node('button', 'em-var-chip', node('code', '', `{{${v.slug}}}`));
         chip.type = 'button';
         chip.dataset.slug = `{{${v.slug}}}`;
-        chip.title = `${v.description || v.slug} — click to insert`;
+        chip.title = `${v.description || v.slug} (click to insert)`;
         return chip;
       })),
     );
@@ -1214,8 +1214,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
   .event-category {
     font-size: 12px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    text-transform: capitalize;
     color: var(--accent);
     background: rgba(79, 156, 132, 0.1);
     padding: 3px 8px;
@@ -1244,8 +1243,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
   .chain-label {
     font-size: 11px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     margin-right: 2px;
   }
@@ -1253,7 +1250,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
     font-size: 12px;
     padding: 2px 10px;
     border: 1px solid var(--line);
-    border-radius: 999px;
+    border-radius: 6px;
     color: var(--ink);
     background: var(--panel);
     text-decoration: none;
@@ -1298,8 +1295,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
     margin: 0;
     font-size: 11px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
   }
   .sm-hint { margin: 0; font-size: 12px; color: var(--muted); }
@@ -1499,8 +1494,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
   .em-section-divider {
     font-size: 11px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     margin-bottom: 14px;
   }
@@ -1590,7 +1583,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
 
   :global(.em-vars) { margin-top: 14px; }
   :global(.em-vars-header) { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
-  :global(.em-vars-title) { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+  :global(.em-vars-title) { font-size: 11px; font-weight: 700; color: var(--muted); }
   :global(.em-vars-hint) { font-size: 11px; color: var(--muted); }
   :global(.em-vars-hint code) { font-size: 10px; background: var(--panel); border: 1px solid var(--line); padding: 1px 4px; border-radius: 3px; }
   :global(.em-vars-chips) { display: flex; flex-wrap: wrap; gap: 4px; }

@@ -54,13 +54,13 @@ function fmtSize(bytes: number): string {
     <section class="card">
       <div class="card-header">
         <h3>Create Backup</h3>
-        <p>Generate a ZIP bundle for any workspace — collections, entry types, entries, resources, assets, and site configuration. The backup is persisted on the server and appears in the list below.</p>
+        <p>Generate a ZIP bundle for any workspace: collections, entry types, entries, resources, assets, and site configuration. The backup is persisted on the server and appears in the list below.</p>
       </div>
       <div class="card-body">
         <div class="field">
           <label for="create-workspace">Workspace</label>
           <select id="create-workspace">
-            <option value="">— select a workspace —</option>
+            <option value="">Select a workspace</option>
             {workspaces.map(w => (
               <option value={w.id} data-slug={w.slug}>{w.name}</option>
             ))}
@@ -85,7 +85,7 @@ function fmtSize(bytes: number): string {
         <div class="field">
           <label for="key-workspace">Workspace</label>
           <select id="key-workspace">
-            <option value="">— select a workspace —</option>
+            <option value="">Select a workspace</option>
             {workspaces.map(w => (
               <option value={w.id} data-slug={w.slug}>{w.name}</option>
             ))}
@@ -164,7 +164,7 @@ function fmtSize(bytes: number): string {
         </svg>
         <div>
           <p class="note-headline">Content always imports into the selected workspace</p>
-          <p class="note-body">The workspace block inside the bundle is ignored — content lands in whichever workspace you choose below.</p>
+          <p class="note-body">The workspace block inside the bundle is ignored. Content lands in whichever workspace you choose below.</p>
         </div>
       </div>
       <div class="card-header">
@@ -175,7 +175,7 @@ function fmtSize(bytes: number): string {
         <div class="field">
           <label for="import-workspace">Target workspace</label>
           <select id="import-workspace">
-            <option value="">— select a workspace —</option>
+            <option value="">Select a workspace</option>
             {workspaces.map(w => (
               <option value={w.id}>{w.name}</option>
             ))}
@@ -384,8 +384,6 @@ function fmtSize(bytes: number): string {
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     border-bottom: 1px solid var(--line);
   }
 

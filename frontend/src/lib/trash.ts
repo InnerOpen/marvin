@@ -30,7 +30,7 @@ export function emptyTrashPrompt(counts: { entries: number; assets: number; reso
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "nothing";
   const files = counts.assets ? " The assets' files are removed from storage." : "";
   return (
-    `Empty the Trash? This permanently deletes everything in it — on every tab, not just this one: ${list}.` +
+    `Empty the Trash? This permanently deletes everything in it, on every tab, not just this one: ${list}.` +
     `${files} This can't be undone.`
   );
 }

@@ -82,7 +82,7 @@ export const SOURCE_LABELS: Record<SourceMode, string> = {
   current: "The asset this run is about",
   step: "The image an earlier step made",
   role: "The entry's image in a role",
-  asset: "A specific asset (id, slug or URL — e.g. ${entry.image})",
+  asset: "A specific asset (id, slug or URL, e.g. ${entry.image})",
 };
 
 const STEP_SOURCE = /^\$\{steps\.([^.}]+)\.output\.asset\.id\}$/;
@@ -156,7 +156,7 @@ export function mediaFields(op: string, values: Record<string, string | undefine
         .map((k) => k.trim().toLowerCase())
         .filter(Boolean);
       const wrong = kinds.filter((k) => !SENSITIVE_KINDS.includes(k));
-      if (wrong.length) throw new Error(`look for ${SENSITIVE_KINDS.join(", ")} — not ${wrong.join(", ")}`);
+      if (wrong.length) throw new Error(`look for ${SENSITIVE_KINDS.join(", ")}, not ${wrong.join(", ")}`);
       if (kinds.length < SENSITIVE_KINDS.length) out.find = kinds; // all of them is the default
     } else {
       out[key] = raw;
@@ -178,7 +178,7 @@ export function mediaFields(op: string, values: Record<string, string | undefine
   if (op === "grade" && !out.preset) throw new Error("grade needs a preset");
   if (op === "render") {
     if (Boolean(out.template) === Boolean(out.html))
-      throw new Error("render needs a template, or your own HTML — one of them");
+      throw new Error("render needs a template, or your own HTML (one of them)");
     if (Number(out.width) > MAX_RENDER_SIDE || Number(out.height) > MAX_RENDER_SIDE)
       throw new Error(`a render is at most ${MAX_RENDER_SIDE} px on a side`);
   }

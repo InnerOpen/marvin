@@ -22,7 +22,7 @@ const apiUrl = getBrowserFetchBaseUrl();
   <div class="toolbar">
     <div>
       <h2>SMTP Configuration</h2>
-      <p>Named SMTP profiles for {workspace?.workspace?.name || 'this workspace'} — the active profile is used to send workspace mail</p>
+      <p>Named SMTP profiles for {workspace?.workspace?.name || 'this workspace'}. The active profile is used to send workspace mail</p>
     </div>
     <button class="button" id="add-profile-btn">+ Add SMTP Profile</button>
   </div>
@@ -96,7 +96,7 @@ const apiUrl = getBrowserFetchBaseUrl();
           <p class="form-hint span-2">
             Gmail / Google Workspace rewrites the From to the account you authenticate as, unless this
             address is a verified <strong>“Send mail as”</strong> alias on it. To send from a different
-            domain, verify it in that Google account — or use a transactional provider (SendGrid, Postmark,
+            domain, verify it in that Google account, or use a transactional provider (SendGrid, Postmark,
             Mailgun, SES).
           </p>
 
@@ -178,7 +178,7 @@ const apiUrl = getBrowserFetchBaseUrl();
       const rows = profiles.map((p) => {
         const from = p.fromEmail
           ? `${p.fromName ? esc(p.fromName) + ' ' : ''}&lt;${esc(p.fromEmail)}&gt;`
-          : '<span class="muted">— system default —</span>';
+          : '<span class="muted">System default</span>';
         return `
           <tr>
             <td>
@@ -410,8 +410,6 @@ const apiUrl = getBrowserFetchBaseUrl();
   }
   .smtp-page :global(.profiles-table thead th) {
     font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     font-weight: 600;
   }
@@ -427,8 +425,7 @@ const apiUrl = getBrowserFetchBaseUrl();
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
+    text-transform: capitalize;
     margin-left: 8px;
   }
   .smtp-page :global(.badge-active) { background: rgb(53 122 85 / 0.15); color: var(--good); }

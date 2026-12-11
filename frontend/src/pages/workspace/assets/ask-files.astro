@@ -6,6 +6,7 @@ import LocalTime from "@/components/LocalTime.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { FULL_CONTENT_ACCESS, getContentAccess } from "@/lib/api/workspaces";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 // Moving to the library is AUTHOR+ (like uploading there); the Trash is EDITOR+.
@@ -39,9 +40,9 @@ const size = (bytes: number | null | undefined) =>
     <div class="error-banner"><p><strong>Error loading Ask files:</strong> {error}</p></div>
   ) : files.length === 0 ? (
     <div class="empty-state">
-      <div class="empty-icon">📎</div>
+      <div class="empty-icon"><Icon name="paperclip" /></div>
       <h3>No Ask files</h3>
-      <p>Attach a file in the bubble (📎, paste or drop) or on the Ask page and it shows up here.</p>
+      <p>Attach a file in the bubble (the paperclip <Icon name="paperclip" />, paste or drop) or on the Ask page and it shows up here.</p>
     </div>
   ) : (
     <table class="table">

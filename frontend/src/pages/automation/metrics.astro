@@ -118,7 +118,7 @@ const data = JSON.stringify({ metrics, observations, canRemove }).replace(/</g, 
     $("mt-empty").toggleAttribute("hidden", !empty || metricNames.length > 0);
     $("mt-filters").toggleAttribute("hidden", metricNames.length === 0);
     $("mt-all").toggleAttribute("hidden", empty);
-    $("mt-count").textContent = total > items.length ? `(newest ${items.length} of ${total} — narrow the filters)` : `(${items.length})`;
+    $("mt-count").textContent = total > items.length ? `(newest ${items.length} of ${total}; narrow the filters)` : `(${items.length})`;
     $("mt-list").innerHTML =
       `<thead><tr><th>Window</th><th>Metric</th><th>Variant</th><th>Subject</th><th>Value</th><th>Workflow</th>${canRemove ? "<th></th>" : ""}</tr></thead><tbody>` +
       items

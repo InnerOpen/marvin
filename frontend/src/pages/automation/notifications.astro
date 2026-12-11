@@ -87,7 +87,7 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
             platform's email settings when it has none.
           </p>
         ) : (
-          <p class="notice warn" role="status" data-testid="smtp-missing">
+          <p class="notice warn" data-status-icon="warn" role="status" data-testid="smtp-missing">
             <strong>Email isn't set up,</strong> so email notifications are recorded as not sent. Add an SMTP profile
             (<a href={navHref("settings.email.smtp")}>SMTP</a>) to start sending them.
           </p>
@@ -151,8 +151,8 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
           <p class="lead">The integrations framework isn't installed on this server, so only email can carry notifications.</p>
         ) : (
           <p class="lead">
-            Any connected action that can send a message — Slack's <em>Send message</em>, Apprise's <em>Send notification</em>,
-            or another plugin's — can be a route, with its own settings such as a channel.
+            Any connected action that can send a message (Slack's <em>Send message</em>, Apprise's <em>Send notification</em>,
+            or another plugin's) can be a route, with its own settings such as a channel.
           </p>
         )}
         {data.integrationsAvailable && data.targets.length === 0 && (
@@ -168,7 +168,7 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
             <select id="wn-add-target">
               {data.targets.map((t) => (
                 <option value={`${t.integrationId}:${t.action}`}>
-                  {t.integrationName} → {t.actionLabel} ({t.providerName}){t.connectionEnabled ? "" : " — connection off"}
+                  {t.integrationName} → {t.actionLabel} ({t.providerName}){t.connectionEnabled ? "" : ", connection off"}
                 </option>
               ))}
             </select>
@@ -266,7 +266,15 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
         head.append(title, toggle, remove);
         li.append(head);
 
-        if (saved?.problem) li.append(el("p", "notice warn small", saved.problem));
+        if (saved?.problem) {
+
+          const note = el("p", "notice warn small", saved.problem);
+
+          note.dataset.statusIcon = "warn";
+
+          li.append(note);
+
+        }
 
         for (const input of target?.inputs ?? []) {
           const field = el("label", "field");

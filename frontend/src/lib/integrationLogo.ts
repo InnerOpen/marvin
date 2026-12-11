@@ -9,10 +9,14 @@
  * marks rendered from client-side HTML strings pick them up too).
  */
 
+import { type IconName, iconSvg } from "./icons.ts";
+
 export interface MarkSource {
   slug: string;
   icon?: string | null;
   hasLogo?: boolean | null;
+  /** The app's own line icon, for when there is neither a logo nor an emoji. */
+  fallbackIcon?: IconName;
 }
 
 /** Same-origin path (through the frontend's /api proxy). The endpoint is public, so <img> needs no auth. */
@@ -32,27 +36,31 @@ function esc(s: unknown): string {
   );
 }
 
-/** The mark as an HTML string (for client-rendered UI). Empty when there is neither logo nor emoji. */
+/** The mark as an HTML string (for client-rendered UI). Empty when there is no logo, emoji or fallback icon. */
 export function markHtml(p: MarkSource | null | undefined): string {
   if (!p) return "";
   if (p.hasLogo) {
-    return `<span class="int-mark" data-emoji="${esc(p.icon ?? "")}"><img class="int-mark-img" src="${esc(logoUrl(p.slug))}" alt="" height="32" decoding="async" /></span>`;
+    const fallback = p.fallbackIcon ? ` data-fallback-icon="${esc(p.fallbackIcon)}"` : "";
+    return `<span class="int-mark" data-emoji="${esc(p.icon ?? "")}"${fallback}><img class="int-mark-img" src="${esc(logoUrl(p.slug))}" alt="" height="32" decoding="async" /></span>`;
   }
-  return p.icon ? `<span class="int-mark-emoji" aria-hidden="true">${esc(p.icon)}</span>` : "";
+  const mark = p.icon ? esc(p.icon) : p.fallbackIcon ? iconSvg(p.fallbackIcon) : "";
+  return mark ? `<span class="int-mark-emoji" aria-hidden="true">${mark}</span>` : "";
 }
 
 function fallBack(img: HTMLImageElement): void {
   const tile = img.closest<HTMLElement>(".int-mark");
   if (!tile) return;
   const emoji = tile.dataset.emoji;
-  if (!emoji) {
+  const fallbackIcon = tile.dataset.fallbackIcon as IconName | undefined;
+  if (!emoji && !fallbackIcon) {
     tile.remove();
     return;
   }
   const span = document.createElement("span");
   span.className = "int-mark-emoji";
   span.setAttribute("aria-hidden", "true");
-  span.textContent = emoji;
+  if (emoji) span.textContent = emoji;
+  else span.innerHTML = iconSvg(fallbackIcon as IconName);
   tile.replaceWith(span);
 }
 

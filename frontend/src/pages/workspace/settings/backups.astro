@@ -120,7 +120,7 @@ function fmtSize(bytes: number): string {
         <div id="create-key-panel" class="key-nudge" style="display:none;">
           <div class="key-nudge-head">
             <strong>Save your backup key</strong>
-            <span>Secrets in this backup are encrypted with it — content restores without it, secrets don't. The same key covers every backup of this workspace, so download it once and keep it safe.</span>
+            <span>Secrets in this backup are encrypted with it. Content restores without it, secrets don't. The same key covers every backup of this workspace, so download it once and keep it safe.</span>
           </div>
           <div class="key-result">
             <input id="create-key-value" type="text" readonly class="key-input mono" />
@@ -162,7 +162,7 @@ function fmtSize(bytes: number): string {
           </svg>
           <div>
             <p class="target-note-headline">Content always imports into <strong>{workspaceName}</strong></p>
-            <p class="target-note-body">If the bundle was exported from a different workspace, the workspace names won't match — that's fine, only the content (entries, assets, etc.) is imported here.</p>
+            <p class="target-note-body">If the bundle was exported from a different workspace, the workspace names won't match. That's fine, only the content (entries, assets, etc.) is imported here.</p>
           </div>
         </div>
         <div class="card-header">
@@ -305,8 +305,6 @@ function fmtSize(bytes: number): string {
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     border-bottom: 1px solid var(--line);
   }
 

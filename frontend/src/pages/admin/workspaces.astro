@@ -2,6 +2,7 @@
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
+import Icon from "@/components/Icon.astro";
 
 const currentUser = await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 
@@ -34,7 +35,7 @@ try {
     {deletedName && (
       <div class="alert alert-ok" role="status" data-testid="workspace-deleted">
         Workspace <strong>{deletedName}</strong> was deleted.
-        {keptDays && <> Its stored files are kept for {keptDays} days, then purged — see <a href="/admin/storage#deleted-workspaces">Admin → Storage</a>.</>}
+        {keptDays && <> Its stored files are kept for {keptDays} days, then purged. See <a href="/admin/storage#deleted-workspaces">Admin → Storage</a>.</>}
       </div>
     )}
     {error ? (
@@ -43,7 +44,7 @@ try {
       </div>
     ) : groups.length === 0 ? (
       <div class="empty-state">
-        <div class="empty-icon">◫</div>
+        <div class="empty-icon"><Icon name="building-2" /></div>
         <p class="empty-title">No workspaces yet</p>
         <p class="empty-description">
           A new installation starts with none. Create the first one to start writing content, or invite people into one.

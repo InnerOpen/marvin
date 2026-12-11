@@ -17,7 +17,7 @@ const { fields } = Astro.props;
       <label class="approval-box">
         <span class="approval-box-label">
           {f.label}
-          {f.carried && <span class="approval-box-note"> — as you changed it on Redo</span>}
+          {f.carried && <span class="approval-box-note"> (as you changed it on Redo)</span>}
           <span class="approval-box-note"> · sent as written; change it before approving if you like</span>
         </span>
         {f.type === "text"

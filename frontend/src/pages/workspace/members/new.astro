@@ -3,6 +3,7 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import type { GroupRead, WorkspaceRole } from "@/lib/api/types";
 import { getCurrentWorkspace } from "@/lib/api/workspaces";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 
@@ -97,8 +98,8 @@ const roleDescriptions: Record<WorkspaceRole, string> = {
 
       <div class="link-display-wrapper">
         <code class="link-display" id="invitation-link"></code>
-        <button class="copy-button" id="copy-link" title="Copy to clipboard">
-          <span class="copy-icon">📋</span>
+        <button class="copy-button" id="copy-link" title="Copy to clipboard" aria-label="Copy to clipboard">
+          <span class="copy-icon"><Icon name="copy" /></span>
         </button>
       </div>
 
@@ -112,6 +113,7 @@ const roleDescriptions: Record<WorkspaceRole, string> = {
 </AppLayout>
 
 <script>
+  import { iconSvg } from '@/lib/icons';
   import { createSdkClient } from '@/lib/sdk';
   const sdk = createSdkClient();
 
@@ -182,7 +184,7 @@ const roleDescriptions: Record<WorkspaceRole, string> = {
           status.textContent = `✓ Email sent successfully to ${formData.get('email')}`;
         } else {
           status.className = 'status-error';
-          status.append(`⚠ Email failed to send: ${emailError}`, document.createElement('br'), 'Please share the link above manually.');
+          status.append(`Email failed to send: ${emailError}`, document.createElement('br'), 'Please share the link above manually.');
         }
         emailStatus.replaceChildren(status);
       }
@@ -214,9 +216,9 @@ const roleDescriptions: Record<WorkspaceRole, string> = {
       await navigator.clipboard.writeText(linkValue);
       const button = document.getElementById('copy-link');
       if (button) {
-        button.innerHTML = '<span class="copy-icon">✓</span>';
+        button.innerHTML = `<span class="copy-icon">${iconSvg('check')}</span>`;
         setTimeout(() => {
-          button.innerHTML = '<span class="copy-icon">📋</span>';
+          button.innerHTML = `<span class="copy-icon">${iconSvg('copy')}</span>`;
         }, 2000);
       }
     }

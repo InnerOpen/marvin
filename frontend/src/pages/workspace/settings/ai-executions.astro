@@ -5,6 +5,7 @@ import { getAuthToken } from "@/lib/api/client";
 import { canManageCurrentWorkspace } from "@/lib/api/workspaces";
 import { createSdkClient } from "@/lib/sdk";
 import { integrationCall, isUnitBilled } from "@/lib/aiUsage";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const authed = !!authToken;
@@ -76,7 +77,7 @@ function formatDuration(ms: number | null): string {
 <AppLayout width="full" crumb="settings.ai-executions">
   <div class="page-header">
     <h2>AI Executions</h2>
-    <p>History of every AI operation run in this workspace — tokens, cost, and output</p>
+    <p>History of every AI operation run in this workspace: tokens, cost, and output</p>
   </div>
 
   {authed && !seesAll && !error && (
@@ -91,7 +92,7 @@ function formatDuration(ms: number | null): string {
   <>
   {!aiEnabled && (
     <div class="alert alert-info">
-      AI is currently disabled for this workspace — showing past executions.
+      AI is currently disabled for this workspace, showing past executions.
       <a href="/workspace/settings/ai-workflow">Review AI settings</a>
     </div>
   )}
@@ -107,7 +108,7 @@ function formatDuration(ms: number | null): string {
     <div class="alert alert-error"><strong>Error:</strong> {error}</div>
   ) : filteredExecutions.length === 0 ? (
     <div class="empty-state">
-      <div class="empty-icon">✨</div>
+      <div class="empty-icon"><Icon name="sparkles" /></div>
       <p class="empty-title">No AI executions yet</p>
       <p class="empty-desc">Runs appear here after AI operations execute from the editor, assets, or API</p>
       <a href="/workspace/settings/ai-workflow" class="button">AI Settings</a>
@@ -307,8 +308,6 @@ function formatDuration(ms: number | null): string {
     padding: 10px 12px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     border-bottom: 2px solid var(--line);
     white-space: nowrap;
@@ -354,7 +353,6 @@ function formatDuration(ms: number | null): string {
   .detail-label {
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
     color: var(--muted);
   }
 
@@ -404,7 +402,7 @@ function formatDuration(ms: number | null): string {
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
+    text-transform: capitalize;
   }
 
   .status-success { background: rgba(79, 156, 132, 0.1); color: var(--accent); }

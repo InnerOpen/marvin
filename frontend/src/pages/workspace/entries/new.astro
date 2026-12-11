@@ -14,6 +14,7 @@ import { refOptionsFor } from "@/lib/refFieldsApi";
 import { getAssets } from "@/lib/api/platform";
 import { listResources } from "@/lib/api/resources";
 import { AUTHORS_ONLY } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 if (!authToken) {
@@ -171,7 +172,7 @@ const prefill: Record<string, unknown> = fromAsset && assetField ? { [assetField
               <input type="hidden" name="asset_id" value={fromAsset.id} />
               <label for="asset_role">From the asset</label>
               <div class="from-asset-card">
-                {fromAsset.imageUrl ? <img src={fromAsset.imageUrl} alt={fromAsset.alt || fromAsset.name} /> : <span aria-hidden="true">📄</span>}
+                {fromAsset.imageUrl ? <img src={fromAsset.imageUrl} alt={fromAsset.alt || fromAsset.name} /> : <span aria-hidden="true"><Icon name="file-text" /></span>}
                 <span>{fromAsset.name}</span>
               </div>
               {assetField ? (
@@ -179,7 +180,7 @@ const prefill: Record<string, unknown> = fromAsset && assetField ? { [assetField
               ) : (
                 <>
                   <input type="text" id="asset_role" name="asset_role" placeholder="e.g. featured, hero" value={submitted?._asset_role ?? ""} />
-                  <p class="form-help">Attached to the new entry in this role — the one your site reads the main image by. Leave it empty to attach it without one.</p>
+                  <p class="form-help">Attached to the new entry in this role, the one your site reads the main image by. Leave it empty to attach it without one.</p>
                 </>
               )}
             </div>

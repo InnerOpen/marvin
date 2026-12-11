@@ -8,6 +8,7 @@ import Pwa from "@/components/Pwa.astro";
 import RuntimeConfig from "@/components/RuntimeConfig.astro";
 import { forgotPassword } from "@/lib/api/auth";
 import { getEnvironmentLabel, withEnvironmentPrefix } from "@/lib/environmentLabel";
+import Icon from "@/components/Icon.astro";
 
 // Non-production instances (backend ENVIRONMENT_LABEL) prefix the tab title.
 const environmentLabel = await getEnvironmentLabel();
@@ -62,7 +63,7 @@ if (Astro.request.method === "POST") {
           <>
             {error && (
               <div class="error-message">
-                <strong>⚠ Error</strong>
+                <strong><Icon name="triangle-alert" /> Error</strong>
                 <p>{error}</p>
               </div>
             )}
@@ -97,7 +98,7 @@ if (Astro.request.method === "POST") {
     min-height: 100vh;
     display: grid;
     place-items: center;
-    background: linear-gradient(135deg, #1e2725 0%, #2f4a47 100%);
+    background: #1e2725;
     padding: 2rem;
   }
 
@@ -253,7 +254,6 @@ if (Astro.request.method === "POST") {
 
   .button.primary:hover {
     background: #8f3f31;
-    transform: translateY(-1px);
     box-shadow: 0 4px 12px rgba(169, 77, 63, 0.3);
   }
 

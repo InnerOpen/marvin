@@ -8,6 +8,7 @@ import { MAIN_AGENT } from "@/lib/marvin/cast";
 import { sourceAllowed } from "@/lib/marvin/gate";
 import { createSdkClient } from "@/lib/sdk";
 import { BUILTIN_TONES, pickerTones, type TonesState } from "@/lib/tones";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const authed = !!authToken;
@@ -131,8 +132,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         <div class="composer-actions">
           <div class="composer-left">
             <input id="file" type="file" multiple hidden />
-            <button id="attach-btn" class="button secondary small" type="button" title="Attach files (uploaded as assets the agent can open)">📎 Attach</button>
-            <button id="mic-btn" class="button secondary small" type="button" title="Speak instead of typing (browser speech recognition)" hidden>🎙 Speak</button>
+            <button id="attach-btn" class="button secondary small" type="button" title="Attach files (uploaded as assets the agent can open)"><Icon name="paperclip" /> Attach</button>
+            <button id="mic-btn" class="button secondary small" type="button" title="Speak instead of typing (browser speech recognition)" hidden><Icon name="mic" /> Speak</button>
             <span id="status" class="status"></span>
           </div>
           <button id="send-btn" class="button" type="button">Send</button>
@@ -158,6 +159,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
 </AppLayout>
 
 <script>
+    import { iconSvg } from "@/lib/icons";
   import {
     type Agent,
     type AgentRunResult,
@@ -363,9 +365,9 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
       return (referrals ?? [])
         .map((r) => {
           const name = esc(r.name || agentName(r.agent));
-          const reason = r.reason ? ` — ${esc(r.reason)}` : "";
+          const reason = r.reason ? `: ${esc(r.reason)}` : "";
           const cont = agents.some((a) => a.slug === r.agent)
-            ? ` · <button type="button" class="meta-link" data-continue-agent="${esc(r.agent)}" data-question="${esc(referralQuestion(r))}">Continue with ${name} →</button>`
+            ? ` · <button type="button" class="meta-link" data-continue-agent="${esc(r.agent)}" data-question="${esc(referralQuestion(r))}">Continue with ${name}</button>`
             : "";
           return `<span>Suggests asking ${name}</span>${reason}${cont}`;
         })
@@ -463,8 +465,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
           ${match}
         </button>
         <span class="th-actions">
-          <button type="button" class="link-btn th-rename" title="Rename">✎</button>
-          <button type="button" class="link-btn th-delete" title="Delete">🗑</button>
+          <button type="button" class="link-btn th-rename" title="Rename" aria-label="Rename">${iconSvg("pencil")}</button>
+          <button type="button" class="link-btn th-delete" title="Delete" aria-label="Delete">${iconSvg("trash-2")}</button>
         </span>
       </div>`;
     }
@@ -517,8 +519,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         if (load !== threadsLoad) return;
         const groups = groupThreads(rows, agent);
         const empty = agent
-          ? `No saved conversations with ${esc(agentName(a.slug))} yet — send a message to start one.`
-          : "No saved conversations yet — send a message to start one.";
+          ? `No saved conversations with ${esc(agentName(a.slug))} yet. Send a message to start one.`
+          : "No saved conversations yet. Send a message to start one.";
         const body = groups.length
           ? groups
               .map((g) => threadRow(g.thread, { showAgent: !agent }) + g.children.map((c) => threadRow(c, { child: true })).join(""))
@@ -642,9 +644,11 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         if (btn.dataset.armed !== "1") {
           btn.dataset.armed = "1";
           btn.textContent = "Sure?";
+          btn.setAttribute("aria-label", "Sure?");
           setTimeout(() => {
             btn.dataset.armed = "";
-            btn.textContent = "🗑";
+            btn.innerHTML = iconSvg("trash-2");
+            btn.setAttribute("aria-label", "Delete");
           }, 3000);
           return;
         }
@@ -669,7 +673,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     function renderAttachments() {
       const rows = attachments.map(
         (a) =>
-          `<span class="attachment" title="${esc(a.name)}">${attachmentIcon(a.mimeType)} ${esc(a.name)}` +
+          `<span class="attachment" title="${esc(a.name)}">${iconSvg(attachmentIcon(a.mimeType))} ${esc(a.name)}` +
           `<button class="link-btn" type="button" data-remove="${esc(a.id)}" aria-label="Remove ${esc(a.name)}">×</button></span>`,
       );
       attachmentsEl.innerHTML = rows.join("");
@@ -683,7 +687,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     }
     /** Names the files a turn carries for the first time (a thread's stored turns: the files it carried). */
     function attachedHtml(files: Attachment[]): string {
-      return files.length ? `<div class="turn-attach">📎 ${files.map((f) => esc(f.name)).join(", ")}</div>` : "";
+      return files.length ? `<div class="turn-attach">${iconSvg("paperclip")} ${files.map((f) => esc(f.name)).join(", ")}</div>` : "";
     }
     attachmentsEl.addEventListener("click", (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>("[data-remove]")?.dataset.remove;
@@ -726,7 +730,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         }),
       );
       if (failed.length) setStatus(`Couldn't upload ${failed.join("; ")}`, "error");
-      else setStatus("Attached — the agent can open these for the rest of the conversation.", "success");
+      else setStatus("Attached. The agent can open these for the rest of the conversation.", "success");
     });
 
     // ── Voice input (@/lib/marvin/dictation; Chrome/Edge/Safari, none on Firefox) ──
@@ -740,7 +744,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         read: () => questionEl.value,
         write: (text) => (questionEl.value = text),
         onState: (listening) => {
-          micBtn.textContent = listening ? "■ Stop" : "🎙 Speak";
+          micBtn.innerHTML = listening ? `${iconSvg("square")} Stop` : `${iconSvg("mic")} Speak`;
           if (listening) setStatus("Listening…");
           else if (statusEl.textContent === "Listening…") setStatus(""); // not over a send's "Thinking…"
           if (!listening) questionEl.focus();
@@ -774,7 +778,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
           const open = [...rows].reverse().find((r) => r.state === "running" && r.via === ev.via);
           if (open && ev.deferred) {
             open.state = "waiting";
-            open.label += ` — waiting for your approval`;
+            open.label += ` (waiting for your approval)`;
           } else if (open) open.state = ev.ok === false ? "failed" : "done";
         } else if (ev.type === "awaiting_approval") {
           for (const c of ev.calls ?? [])
@@ -855,7 +859,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
       // On a specialist's own thread the decision belongs to the conversation that handed off; deciding
       // here forwards it there, and the answer shows in that conversation.
       const forwarded = rootThreadId
-        ? `<div class="approval-note">This is part of a hand-off — deciding here continues <button type="button" class="meta-link" data-open-thread="${esc(rootThreadId)}">the conversation it came from ↗</button>.</div>`
+        ? `<div class="approval-note">This is part of a hand-off. Deciding here continues <button type="button" class="meta-link" data-open-thread="${esc(rootThreadId)}">the conversation it came from ↗</button>.</div>`
         : "";
       return (
         `<div class="approval-title">Before I continue, approve these actions:</div>${forwarded}${groups}` +
@@ -866,6 +870,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     function addApprovalCard(pending: PendingCall[], forThread: string | null, rootThreadId?: string | null): HTMLElement {
       const el = addTurn("assistant", approvalCardHtml(pending, rootThreadId));
       el.classList.add("approval");
+      el.dataset.statusIcon = "warn";
       if (forThread) el.dataset.threadId = forThread;
       return el;
     }
@@ -1041,7 +1046,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
       }
       try {
         await createSdkClient().ai.operations.reindex({ scope: "workspace" });
-        if (reindexStatus) reindexStatus.textContent = "Reindexing in the background — you can leave this page.";
+        if (reindexStatus) reindexStatus.textContent = "Reindexing in the background. You can leave this page.";
         pollWhileRunning();
       } catch (err: any) {
         const running = (err?.statusCode ?? err?.status) === 409;
@@ -1066,7 +1071,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .chat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }
   .toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
   .tb-field { display: grid; gap: 6px; min-width: 200px; }
-  .tb-label { font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .tb-label { font-size: 12px; font-weight: 500; color: var(--muted); }
   .tb-actions { display: flex; gap: 8px; margin-left: auto; }
   .input { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 14px; background: var(--bg); color: var(--ink); box-sizing: border-box; }
   .input:focus { border-color: var(--accent); outline: none; }
@@ -1099,7 +1104,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .tools-panel :global(.tp-loading) { font-size: 13px; color: var(--muted); }
   .tools-panel :global(.tp-group) { border-top: 1px solid var(--line); padding: 8px 0; }
   .tools-panel :global(.tp-head) { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
-  .tools-panel :global(.tp-default) { font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
+  .tools-panel :global(.tp-default) { font-size: 11px; text-transform: capitalize; color: var(--muted); }
   .tools-panel :global(.tp-default.block) { color: var(--color-error); }
   .tools-panel :global(.tp-default.ask) { color: var(--warn); }
   .tools-panel :global(li.ask .tp-why) { color: var(--warn); }
@@ -1110,7 +1115,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .tools-panel :global(.tp-note) { color: var(--muted); font-style: italic; }
 
   .suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-  .suggestions :global(.chip) { font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+  .suggestions :global(.chip) { font-size: 13px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
   .suggestions :global(.chip:hover) { border-color: var(--accent); }
 
   .transcript { margin-top: 16px; display: grid; gap: 12px; max-height: 60vh; overflow-y: auto; padding-right: 4px; }
@@ -1139,8 +1144,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .transcript :global(.step.waiting::before) { content: "?"; color: var(--warn); }
   .transcript :global(.step.declined::before) { content: "⊘"; color: var(--muted); }
   /* Ask first: the approval card */
-  .transcript :global(.turn.approval) { border-color: var(--warn); border-left-width: 3px; background: color-mix(in srgb, var(--warn) 6%, var(--bg)); }
-  .transcript :global(.turn.approval.resolved) { opacity: 0.55; border-color: var(--line); border-left-width: 1px; background: var(--bg); }
+  .transcript :global(.turn.approval) { border: 1px solid var(--line); background: var(--panel); }
+  .transcript :global(.turn.approval.resolved) { --tone: var(--muted); opacity: 0.55; background: var(--bg); }
   .transcript :global(.approval-title) { font-weight: 500; margin-bottom: 8px; }
   .transcript :global(.approval-list) { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
   .transcript :global(.approval-row label) { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
@@ -1154,7 +1159,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .transcript :global(.approval-via) { margin: 10px 0 6px; font-size: 12px; }
   .transcript :global(.approval-note) { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
   .transcript :global(.via-chip) {
-    display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px;
+    display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 6px;
     border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font-weight: 400;
   }
   .transcript :global(.turn.notice) { opacity: 0.75; font-style: italic; }
@@ -1168,7 +1173,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
 
   .composer { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 16px; }
   .attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  .attachments :global(.attachment) { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 4px 10px; border: 1px dashed var(--line); border-radius: 999px; }
+  .attachments :global(.attachment) { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 4px 10px; border: 1px dashed var(--line); border-radius: 6px; }
   /* A class that sets `display` beats the `hidden` attribute's UA style; without these the empty
      attachment row, the empty suggestions row and an unsupported mic button all show. */
   .attachments[hidden], .suggestions[hidden], .button[hidden] { display: none; }

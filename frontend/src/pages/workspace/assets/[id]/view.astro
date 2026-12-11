@@ -14,6 +14,7 @@ import { isTextMime } from "@/lib/assetText";
 import { hasTimeMarkers } from "@/lib/mediaTime";
 import { FULL_CONTENT_ACCESS, getContentAccess } from "@/lib/api/workspaces";
 import { createSdkClient } from "@/lib/sdk";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const { id } = Astro.params;
@@ -149,7 +150,7 @@ const isText = isTextMime(asset?.mimeType);
 
         {!isImage && !isVideo && !isAudio && !isPdf && !isHtml && !isText && (
           <div class="file-info">
-            <div class="file-icon">📄</div>
+            <div class="file-icon"><Icon name="file" /></div>
             <h3>{asset.originalFilename}</h3>
             <p class="file-meta">{asset.mimeType} • {(asset.fileSize / 1024).toFixed(1)} KB</p>
             <p style="color:var(--muted);margin-top:1rem;">
@@ -392,8 +393,7 @@ const isText = isTextMime(asset?.mimeType);
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    text-transform: capitalize;
     margin-bottom: 0.25rem;
   }
 
@@ -415,8 +415,7 @@ const isText = isTextMime(asset?.mimeType);
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    text-transform: capitalize;
   }
 
   .info-list dd {

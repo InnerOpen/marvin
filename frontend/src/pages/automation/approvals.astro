@@ -148,8 +148,8 @@ try {
       const approving = btn.dataset.decision === "approve";
       btn.textContent = approving ? "Approving…" : "Denying…";
       result.textContent = approving
-        ? "Approved — the workflow is going on. This can take a minute (longer when it makes an image)."
-        : "Denied — finishing the run…";
+        ? "Approved. The workflow is going on. This can take a minute (longer when it makes an image)."
+        : "Denied. Finishing the run…";
       result.hidden = false;
       try {
         const note = card.querySelector<HTMLInputElement>(".note")!.value.trim();
@@ -159,10 +159,10 @@ try {
         const out = await decideApproval(card.dataset.id!, btn.dataset.decision as "approve" | "deny", note, btn.dataset.choice ?? null, fields);
         result.textContent =
           out.status === "stale"
-            ? "The entry changed after this was asked, so it went on as stale — nothing approved was applied."
+            ? "The entry changed after this was asked, so it went on as stale. Nothing approved was applied."
             : out.choice
-              ? `Approved: ${out.choice} — the workflow went on.`
-              : `${out.status === "approved" ? "Approved" : "Denied"} — the workflow went on.`;
+              ? `Approved: ${out.choice}. The workflow went on.`
+              : `${out.status === "approved" ? "Approved" : "Denied"}. The workflow went on.`;
         if (out.editedFields?.length) result.textContent += " It used your changed text.";
         card.querySelector(".decide")!.remove();
       } catch (e: any) {
@@ -221,7 +221,7 @@ try {
   .chip-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
   .chip-meta { font-size: 11px; color: var(--muted); white-space: nowrap; }
   .chip-from { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
-  .verdict-pill { flex-shrink: 0; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .verdict-pill { flex-shrink: 0; font-size: 10px; font-weight: 600; text-transform: capitalize; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
   .s-approved .verdict-pill { color: var(--good, #16a34a); }
   .s-denied .verdict-pill { color: var(--color-error, #dc2626); }
   .chip-detail { padding: 4px 14px 14px 40px; border-top: 1px solid var(--line); }

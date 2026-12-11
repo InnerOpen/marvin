@@ -45,8 +45,8 @@ const scheduleConfig = task ? ((task as any).scheduleConfig ?? (task as any).sch
     <h2>{task?.name || 'Edit Scheduled Task'}</h2>
     <p>
       {((task as any)?.groupId ?? (task as any)?.group_id)
-        ? 'Workspace task — changes apply to this workspace task'
-        : 'System task — applies platform-wide'}
+        ? 'Workspace task: changes apply to this workspace task'
+        : 'System task: applies platform-wide'}
     </p>
   </div>
 
@@ -396,8 +396,7 @@ const scheduleConfig = task ? ((task as any).scheduleConfig ?? (task as any).sch
   .readonly-tag {
     font-size: 10px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    text-transform: capitalize;
     color: var(--muted);
     border: 1px solid var(--line);
     border-radius: 3px;
@@ -431,8 +430,6 @@ const scheduleConfig = task ? ((task as any).scheduleConfig ?? (task as any).sch
     padding: 8px 12px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     border-bottom: 1px solid var(--line);
   }
@@ -476,8 +473,6 @@ const scheduleConfig = task ? ((task as any).scheduleConfig ?? (task as any).sch
   .detail-label {
     font-size: 10px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
   }
 
@@ -501,7 +496,7 @@ const scheduleConfig = task ? ((task as any).scheduleConfig ?? (task as any).sch
 
   .nowrap { white-space: nowrap; }
 
-  .run-status { font-size: 12px; font-weight: 600; text-transform: uppercase; }
+  .run-status { font-size: 12px; font-weight: 600; text-transform: capitalize; }
   .status-success { color: var(--accent); }
   .status-failed { color: var(--color-error); }
   .status-timeout { color: #d97706; }

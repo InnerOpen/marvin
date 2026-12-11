@@ -44,6 +44,7 @@ import { createSdkClient } from "@/lib/sdk";
 import { askPageAllowed, bubbleAllowed } from "@/lib/marvin/gate";
 import { EDITORS_ONLY } from "@/lib/workspaceRole";
 import "@/styles/automationResults.css";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const { id } = Astro.params;
@@ -528,7 +529,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
         <div style="display:flex;gap:0.75rem;">
           {aiEditorEnabled && canEditThis && (aiBubbleOn || aiAskOn) && (
             <button type="button" id="ai-ask-btn" class="button secondary" title={`Ask ${aiAssistantName} about this entry`}
-              data-prompt={ASK_PROMPT} data-bubble={aiBubbleOn ? "1" : undefined} data-ask-href={aiBubbleOn ? undefined : askHref}>✨ Ask {aiAssistantName}</button>
+              data-prompt={ASK_PROMPT} data-bubble={aiBubbleOn ? "1" : undefined} data-ask-href={aiBubbleOn ? undefined : askHref}><Icon name="sparkles" /> Ask {aiAssistantName}</button>
           )}
           {canEditThis && (
             <button type="button" id="delete-entry-button" class="button secondary" title="Move this entry to the Trash. You can restore it from there." data-back={backHref !== ENTRIES_PATH ? backHref : undefined}>
@@ -543,7 +544,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
         <div class="trash-banner" role="status">
           <span>
             <strong>This entry is in the Trash.</strong> It is off the site and out of every list. Restore it to
-            edit it again — it goes back to <strong>{restoresToLabel}</strong>.
+            edit it again. It goes back to <strong>{restoresToLabel}</strong>.
             {trashCollectionId && <a href={`/workspace/collections/${trashCollectionId}`}>Open the Trash</a>}
           </span>
           {mayChangeEntry && (
@@ -559,7 +560,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
           <strong>Waiting for approval.</strong>{" "}
           {waitingApprovals[0].message}
           {waitingApprovals.length > 1 && ` (and ${waitingApprovals.length - 1} more)`}{" "}
-          <a href="/automation/approvals">Review it →</a>
+          <a href="/automation/approvals">Review it</a>
         </div>
       )}
       {!canEditThis && !inTrash && <div class="alert alert-info" role="status">{EDITORS_ONLY}</div>}
@@ -570,7 +571,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       {suggestionFields.length > 0 && (
         <div class="suggestion-banner">
           <div class="suggestion-head">
-            <span class="suggestion-title">✨ AI suggested changes</span>
+            <span class="suggestion-title"><Icon name="sparkles" /> AI suggested changes</span>
             {suggestionOp && <span class="suggestion-op">from <code>{suggestionOp}</code></span>}
           </div>
           <ul class="suggestion-list">
@@ -601,7 +602,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
               <a class="button secondary is-disabled" role="link" aria-disabled="true" title={a.disabled}>{a.label} ↗</a>
             ) : (
               <a class:list={["button", { secondary: a.tone === "secondary" }]} href={a.href} {...(a.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
-                {a.label} {a.external ? "↗" : "→"}
+                {a.label} {a.external && "↗"}
               </a>
             ),
           )}
@@ -645,10 +646,10 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             ) : (
               <details class="legacy-content-section">
                 <summary class="migration-notice">
-                  <strong>⚠️ Legacy Content Mode</strong>
+                  <strong><Icon name="triangle-alert" /> Legacy Content Mode</strong>
                   <span style="font-size:0.8rem;color:var(--muted);margin-left:0.5rem;">
                     No schema defined.
-                    <a href={`/workspace/entry-types/${entry.entryTypeId}`}>Add a schema →</a>
+                    <a href={`/workspace/entry-types/${entry.entryTypeId}`}>Add a schema</a>
                   </span>
                 </summary>
 
@@ -692,7 +693,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             <details class="json-disclosure" data-remember="entry-metadata-json" open={submittedMetadataText !== null}>
               <summary>
                 Metadata (JSON)
-                <span class="json-disclosure-hint">{submittedMetadataText !== null ? "not valid JSON — fix it to save" : (keysHint(entry.metadataJson) || "none set")}</span>
+                <span class="json-disclosure-hint">{submittedMetadataText !== null ? "not valid JSON; fix it to save" : (keysHint(entry.metadataJson) || "none set")}</span>
               </summary>
               <div class="json-disclosure-body">
                 <p class="form-help">Custom JSON metadata for this entry</p>
@@ -747,7 +748,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             <h3>Entry Details</h3>
 
             {pendingReviewReasons.length > 0 && (
-              <div class="schedule-waiting review-reasons" role="status">
+              <div class="schedule-waiting review-reasons" data-status-icon="warn" role="status">
                 <p class="schedule-waiting-title">Waiting for review because:</p>
                 <ul>
                   {pendingReviewReasons.map((reason) => (
@@ -758,7 +759,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             )}
 
             {integrationProblems.length > 0 && (
-              <div class="schedule-waiting review-reasons" role="status">
+              <div class="schedule-waiting review-reasons" data-status-icon="warn" role="status">
                 <p class="schedule-waiting-title">An integration failed on this entry:</p>
                 <ul>
                   {integrationProblems.map((problem) => (
@@ -882,11 +883,11 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 Schedule when this entry should be published
               </p>
               {scheduledBlock && (
-                <div class="schedule-waiting" role="status">
+                <div class="schedule-waiting" data-status-icon="warn" role="status">
                   <p class="schedule-waiting-title">
                     {scheduledBlock.waitingFor === "approval"
                       ? "Scheduled publish is waiting for approval"
-                      : "Scheduled publish is waiting — it can't publish yet:"}
+                      : "Scheduled publish is waiting. It can't publish yet:"}
                   </p>
                   <ul>
                     {(scheduledBlock.issues?.length ? scheduledBlock.issues : [scheduledBlock.reason]).map((issue) => (
@@ -911,7 +912,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 class="form-help"
                 data-schedule-note="expire_at"
                 data-note-prefix="Will expire"
-                data-past-note="This date has passed — publishing will be refused until it's cleared or moved"
+                data-past-note="This date has passed. Publishing will be refused until it's cleared or moved"
               >
                 When this entry should expire and be hidden
               </p>
@@ -921,7 +922,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
           {share.links.length > 0 && (
             <div class="sidebar-section share-section">
               <h3>Share</h3>
-              <p class="section-help">Each opens that network with the post ready — check it and send it yourself.</p>
+              <p class="section-help">Each opens that network with the post ready: check it and send it yourself.</p>
               {share.text && <p class="share-text">{share.text}</p>}
               <div class="share-links">
                 {share.links.map((link) => (
@@ -967,7 +968,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 <div class="attachment-card" data-collection-id={coll.id}>
                   <div class="attachment-header">
                     <div class="attachment-preview" style={`background-color: ${coll.color || '#a94d3f'}`}>
-                      <span class="attachment-icon" style="font-size:18px;">{coll.icon || '📁'}</span>
+                      <span class="attachment-icon" style="font-size:18px;">{coll.icon || <Icon name="folder" />}</span>
                     </div>
                     <div class="attachment-name">
                       <strong>{coll.name}</strong>
@@ -1002,10 +1003,10 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 </div>
                 <div class="picker-list">
                   {sortedCollections.filter((c) => !attachedCollectionIds.has(c.id)).map((collection) => (
-                    <div class="attachment-card add-collection-item" data-collection-id={collection.id} data-collection-name={collection.name} data-collection-slug={collection.slug} data-collection-icon={collection.icon || '📁'} data-collection-color={collection.color || '#a94d3f'}>
+                    <div class="attachment-card add-collection-item" data-collection-id={collection.id} data-collection-name={collection.name} data-collection-slug={collection.slug} data-collection-icon={collection.icon || <Icon name="folder" />} data-collection-color={collection.color || '#a94d3f'}>
                       <div class="attachment-header">
                         <div class="attachment-preview" style={`background-color: ${collection.color || '#a94d3f'}`}>
-                          <span class="attachment-icon" style="font-size:18px;">{collection.icon || '📁'}</span>
+                          <span class="attachment-icon" style="font-size:18px;">{collection.icon || <Icon name="folder" />}</span>
                         </div>
                         <div class="attachment-name">
                           <strong>{collection.name}</strong>
@@ -1032,7 +1033,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             {suggestedAssets.length > 0 && (
               <div id="suggested-assets" class="suggested-assets" data-entry-id={entry.id}>
                 <div class="suggested-assets-head">
-                  <span class="suggested-assets-title">✨ AI-generated · pending review</span>
+                  <span class="suggested-assets-title"><Icon name="sparkles" /> AI-generated · pending review</span>
                   <span class="suggested-assets-sub">Approve to keep &amp; publish, or reject to discard.</span>
                 </div>
                 {suggestedAssets.map((asset: any) => {
@@ -1044,7 +1045,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                           {asset.publicUrl && asset.mimeType?.startsWith('image/') ? (
                             <img src={asset.publicUrl} alt={asset.altText || asset.name} />
                           ) : (
-                            <span class="attachment-icon">🖼️</span>
+                            <span class="attachment-icon"><Icon name="image" /></span>
                           )}
                         </div>
                         <div class="attachment-name">
@@ -1074,7 +1075,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                       {asset.publicUrl && asset.mimeType?.startsWith('image/') ? (
                         <img src={asset.publicUrl} alt={asset.altText || asset.name} />
                       ) : (
-                        <span class="attachment-icon">📄</span>
+                        <span class="attachment-icon"><Icon name="file-text" /></span>
                       )}
                     </div>
                     <div class="attachment-name">
@@ -1129,7 +1130,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                           {asset.publicUrl && asset.mimeType?.startsWith('image/') ? (
                             <img src={asset.publicUrl} alt={asset.altText || asset.name} />
                           ) : (
-                            <span class="attachment-icon">📄</span>
+                            <span class="attachment-icon"><Icon name="file-text" /></span>
                           )}
                         </div>
                         <div class="attachment-name">
@@ -1325,10 +1326,9 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   .schedule-waiting {
     margin-top: 0.25rem;
     padding: 0.625rem 0.75rem;
-    border: 1px solid var(--warn);
-    border-left-width: 3px;
+    border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: color-mix(in srgb, var(--warn) 8%, var(--panel));
+    background: var(--panel);
     font-size: 0.8125rem;
     color: var(--ink);
   }
@@ -1693,7 +1693,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     padding: 0.15rem 0.35rem 0.15rem 0.55rem;
     background: var(--panel-2);
     border: 1px solid var(--border);
-    border-radius: 999px;
+    border-radius: 6px;
     font-size: 0.75rem;
     line-height: 1.4;
     color: var(--text);
@@ -1782,7 +1782,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   .asset-type {
     font-size: 0.6875rem;
     color: var(--muted);
-    text-transform: uppercase;
   }
 
   .asset-role {
@@ -1862,8 +1861,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     width: fit-content;
     font-size: 0.65rem;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
     padding: 0.1rem 0.4rem;
     border-radius: 999px;
     background: var(--accent, #a94d3f);
@@ -2210,8 +2207,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
   }
 
   .metadata-preview-list {
@@ -2230,8 +2225,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    text-transform: capitalize;
     margin-bottom: 0.25rem;
   }
 
@@ -2266,6 +2260,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
 </style>
 
 <script>
+  import { iconSvg } from '@/lib/icons';
   import { rememberDisclosures } from '@/lib/disclosure';
   import { formatLocalDateTime, fromDatetimeLocalValue, hasPassed, toDatetimeLocalValue } from '@/lib/localDatetime';
   import { isForbidden } from '@/lib/workspaceRole';
@@ -2873,7 +2868,8 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       // style.backgroundColor only takes a color: anything else is dropped, never parsed as more CSS.
       const preview = el('div', { className: 'attachment-preview' });
       preview.style.backgroundColor = item.dataset.collectionColor || '#a94d3f';
-      const icon = el('span', { className: 'attachment-icon' }, item.dataset.collectionIcon || '📁');
+      const icon = el('span', { className: 'attachment-icon' }, item.dataset.collectionIcon || '');
+      if (!item.dataset.collectionIcon) icon.innerHTML = iconSvg('folder');
       icon.style.fontSize = '18px';
       preview.append(icon);
 
@@ -2912,7 +2908,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       preview.append(
         mime.startsWith('image/') && url
           ? el('img', { src: url, alt: alt || name })
-          : el('span', { className: 'attachment-icon' }, '📄'),
+          : el('span', { className: 'attachment-icon', innerHTML: iconSvg('file-text') }),
       );
 
       const card = attachmentCard({

@@ -17,6 +17,7 @@ import DashboardPanels from "@/components/DashboardPanels.astro";
 import LocalTime from "@/components/LocalTime.astro";
 import { fetchApi } from "@/lib/api/client";
 import { entityHref, entityTypeLabel } from "@/lib/eventEntity";
+import Icon from "@/components/Icon.astro";
 
 // Require authentication
 await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
@@ -210,32 +211,32 @@ function getStatusClass(status: string): string {
                   access.canAuthor && quickCreate.shown.map((type) => (
                     <a href={`/workspace/entries/new?type=${type.id}`} class="quick-create-card">
                       <span class="quick-create-icon" style={type.color ? `color: ${type.color}` : undefined}>
-                        {type.icon || '▤'}
+                        {type.icon || <Icon name="file-text" />}
                       </span>
                       <span class="quick-create-label">{type.name}</span>
                     </a>
                   ))
                 ) : access.canManage && (
                   <a href="/workspace/entry-types" class="quick-create-card">
-                    <span class="quick-create-icon">◈</span>
+                    <span class="quick-create-icon"><Icon name="shapes" /></span>
                     <span class="quick-create-label">Create Entry Type</span>
                   </a>
                 )}
                 {access.canAuthor && quickCreate.more && (
                   <a href="/workspace/entries/new" class="quick-create-card">
-                    <span class="quick-create-icon" aria-hidden="true">…</span>
+                    <span class="quick-create-icon" aria-hidden="true"><Icon name="ellipsis" /></span>
                     <span class="quick-create-label">More…</span>
                   </a>
                 )}
                 {access.canEdit && (
                   <a href="/workspace/collections/new" class="quick-create-card">
-                    <span class="quick-create-icon">☰</span>
+                    <span class="quick-create-icon"><Icon name="library" /></span>
                     <span class="quick-create-label">New Collection</span>
                   </a>
                 )}
                 {guided.slice(0, 3).map((w) => (
                   <a href={`/workspace/setups/${encodeURIComponent(w.slug)}`} class="quick-create-card" title={w.description || undefined}>
-                    <span class="quick-create-icon" aria-hidden="true">🧭</span>
+                    <span class="quick-create-icon" aria-hidden="true"><Icon name="compass" /></span>
                     <span class="quick-create-label">{w.name}</span>
                   </a>
                 ))}
@@ -248,7 +249,7 @@ function getStatusClass(status: string): string {
           <section class="panel" data-simple>
             <div class="panel-head">
               <h3>Recent work</h3>
-              <a href="/workspace/entries" class="panel-link">All entries →</a>
+              <a href="/workspace/entries" class="panel-link">All entries</a>
             </div>
             {recentWork.length > 0 ? (
               <div class="recent-work-list">
@@ -288,7 +289,7 @@ function getStatusClass(status: string): string {
           <section class="panel">
             <div class="panel-head">
               <h3>Publishing</h3>
-              {canSeeClients && <a href="/publishing/clients" class="panel-link">Clients →</a>}
+              {canSeeClients && <a href="/publishing/clients" class="panel-link">Clients</a>}
             </div>
             <div class="publishing-stats">
               <div class="pub-stat">
@@ -313,7 +314,7 @@ function getStatusClass(status: string): string {
             <div class="publishing-activity">
               {lastPublishedEntry ? (
                 <div class="activity-item">
-                  <div class="activity-icon">✓</div>
+                  <div class="activity-icon"><Icon name="circle-check" /></div>
                   <div class="activity-content">
                     <strong>Last Published</strong>
                     <a href={`/workspace/entries/${lastPublishedEntry.id}`}>{lastPublishedEntry.title}</a>
@@ -326,20 +327,20 @@ function getStatusClass(status: string): string {
 
               {!canSeeClients ? null : siteClients.length > 0 ? (
                 <div class="activity-item">
-                  <div class="activity-icon">⚡</div>
+                  <div class="activity-icon"><Icon name="app-window" /></div>
                   <div class="activity-content">
                     <strong>Site Clients</strong>
                     <span>{publishingStats.activeClients} of {publishingStats.totalClients} active</span>
-                    <a href="/publishing/clients" class="activity-link">Manage clients →</a>
+                    <a href="/publishing/clients" class="activity-link">Manage clients</a>
                   </div>
                 </div>
               ) : (
                 <div class="activity-item">
-                  <div class="activity-icon">⚡</div>
+                  <div class="activity-icon"><Icon name="app-window" /></div>
                   <div class="activity-content">
                     <strong>No Site Clients</strong>
                     <span>Create a client to publish externally</span>
-                    <a href="/publishing/clients/new" class="activity-link">Create client →</a>
+                    <a href="/publishing/clients/new" class="activity-link">Create client</a>
                   </div>
                 </div>
               )}
@@ -349,7 +350,7 @@ function getStatusClass(status: string): string {
           <section class="panel">
             <div class="panel-head">
               <h3>Recent activity</h3>
-              <a href="/automation/events" class="panel-link">Event log →</a>
+              <a href="/automation/events" class="panel-link">Event log</a>
             </div>
             {recentActivity.length === 0 ? (
               <div class="empty-state-small"><p>No recent activity yet.</p></div>
@@ -391,7 +392,7 @@ function getStatusClass(status: string): string {
 
           {metricSummaries.length > 0 && (
             <section class="panel">
-              <div class="panel-head"><h3>Metrics</h3><a href="/automation/metrics" class="panel-link">All metrics →</a></div>
+              <div class="panel-head"><h3>Metrics</h3><a href="/automation/metrics" class="panel-link">All metrics</a></div>
               <table class="metric-tally">
                 <thead>
                   <tr><th scope="col">Metric</th><th scope="col">Recorded</th><th scope="col">Total</th><th scope="col">Last 30 days</th></tr>
@@ -425,7 +426,7 @@ function getStatusClass(status: string): string {
               <div class="attention-grid">
                 {needsAttention.staleDrafts > 0 && (
                   <a href="/workspace/entries?status=draft" class="attention-card">
-                    <div class="attention-icon">📝</div>
+                    <div class="attention-icon"><Icon name="file-text" /></div>
                     <div class="attention-content">
                       <strong>{needsAttention.staleDrafts} stale draft{needsAttention.staleDrafts === 1 ? '' : 's'}</strong>
                       <span>No updates in 7+ days</span>
@@ -434,7 +435,7 @@ function getStatusClass(status: string): string {
                 )}
                 {needsAttention.emptyEntryTypes.length > 0 && (
                   <a href="/workspace/entry-types" class="attention-card">
-                    <div class="attention-icon">◈</div>
+                    <div class="attention-icon"><Icon name="shapes" /></div>
                     <div class="attention-content">
                       <strong>{needsAttention.emptyEntryTypes.length} empty entry type{needsAttention.emptyEntryTypes.length === 1 ? '' : 's'}</strong>
                       <span>No entries yet</span>
@@ -443,7 +444,7 @@ function getStatusClass(status: string): string {
                 )}
                 {needsAttention.emptyCollections.length > 0 && (
                   <a href="/workspace/collections" class="attention-card">
-                    <div class="attention-icon">☰</div>
+                    <div class="attention-icon"><Icon name="library" /></div>
                     <div class="attention-content">
                       <strong>{needsAttention.emptyCollections.length} empty collection{needsAttention.emptyCollections.length === 1 ? '' : 's'}</strong>
                       <span>Needs entries</span>
@@ -452,7 +453,7 @@ function getStatusClass(status: string): string {
                 )}
                 {needsAttention.unusedClients.length > 0 && (
                   <a href="/publishing/clients" class="attention-card">
-                    <div class="attention-icon">⚡</div>
+                    <div class="attention-icon"><Icon name="app-window" /></div>
                     <div class="attention-content">
                       <strong>{needsAttention.unusedClients.length} unused client{needsAttention.unusedClients.length === 1 ? '' : 's'}</strong>
                       <span>Never accessed</span>
@@ -470,7 +471,7 @@ function getStatusClass(status: string): string {
 
 <style is:global>
   .view-switch { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 0 0 12px; font-size: 0.8125rem; color: var(--muted); }
-  .view-switch button { padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
+  .view-switch button { padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
   .view-switch button[aria-pressed="true"] { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
   /* Simple: only the panels marked data-simple, in one column; the status dots and everything else go. */
   html[data-dashboard="simple"] .dashboard .panel:not([data-simple]) { display: none; }
@@ -806,7 +807,7 @@ function getStatusClass(status: string): string {
   }
   .activity-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
   .activity-msg { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
-  .activity-meta { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); text-decoration: none; }
+  .activity-meta { font-size: 11px; font-weight: 600; text-transform: capitalize; color: var(--muted); text-decoration: none; }
   a.activity-entity:hover { color: var(--accent); }
   .activity-when { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
 

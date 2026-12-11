@@ -810,7 +810,7 @@ try {
       // No connection (or a passing server error): keep it on this device and send it when the app is back online.
       if (isRetryable(error, navigator.onLine) && await queueUpload(selectedFile as File, uploadData, form.dataset.workspace ?? '')) {
         progressFill.style.width = '100%';
-        progressText.textContent = "No connection — it's kept on this device and uploads when you're back online.";
+        progressText.textContent = "No connection. It's kept on this device and uploads when you're back online.";
         submitButton.textContent = 'Saved for later';
         return;
       }

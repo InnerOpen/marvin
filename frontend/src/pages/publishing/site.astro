@@ -160,13 +160,13 @@ const noPattern = (siteLinks?.problems ?? [])
           </p>
           <p id="site-links-ok" class="status-success" hidden={!siteLinks.ok}>Every publishable entry type has a page address.</p>
           {siteLinks.problems.filter((p) => p.kind !== "no_page_pattern").map((p) => (
-            <div class="sl-callout">
+            <div class="sl-callout" data-status-icon="warn">
               <span>{p.message}</span>
-              <a class="sl-fix" href={p.fix.path}>{p.fix.label} →</a>
+              <a class="sl-fix" href={p.fix.path}>{p.fix.label}</a>
             </div>
           ))}
           {noPattern.length > 0 && (
-            <div class="sl-callout" data-testid="site-links-no-pattern">
+            <div class="sl-callout" data-status-icon="warn" data-testid="site-links-no-pattern">
               <span>
                 {noPattern.length === 1 ? "1 entry type has" : `${noPattern.length} entry types have`} no page URL pattern, so
                 {noPattern.length === 1 ? " its" : " their"} entries have no link. Pick one to set it; a type that is only part of a page (a hero, a band) can stay without.
@@ -233,7 +233,7 @@ const noPattern = (siteLinks?.problems ?? [])
               list="tz-list"
             />
             <datalist id="tz-list"></datalist>
-            <small>Your site's time zone: workflow waits ("at 09:00", "next Monday") and scheduled times are read in it. Pick from the list — an unknown name falls back to the default.</small>
+            <small>Your site's time zone: workflow waits ("at 09:00", "next Monday") and scheduled times are read in it. Pick from the list; an unknown name falls back to the default.</small>
           </label>
         </div>
       </section>
@@ -353,7 +353,7 @@ const noPattern = (siteLinks?.problems ?? [])
               value={seo.siteName || ""}
               placeholder={preferences.siteTitle || workspace.name}
             />
-            <small>og:site_name — the brand name, distinct from the page title.</small>
+            <small>og:site_name: the brand name, distinct from the page title.</small>
           </label>
           <label>
             <span>Twitter Card</span>
@@ -372,7 +372,7 @@ const noPattern = (siteLinks?.problems ?? [])
               value={seo.twitterHandle || ""}
               placeholder="@yourhandle"
             />
-            <small>twitter:site — the site's handle.</small>
+            <small>twitter:site: the site's handle.</small>
           </label>
           <label>
             <span>Twitter Creator Handle</span>
@@ -382,7 +382,7 @@ const noPattern = (siteLinks?.problems ?? [])
               value={seo.twitterCreator || ""}
               placeholder="@author"
             />
-            <small>twitter:creator — the content author.</small>
+            <small>twitter:creator: the content author.</small>
           </label>
           <label>
             <span>Facebook App ID</span>
@@ -392,7 +392,7 @@ const noPattern = (siteLinks?.problems ?? [])
               value={seo.fbAppId || ""}
               placeholder="1234567890"
             />
-            <small>fb:app_id — for Facebook domain insights.</small>
+            <small>fb:app_id: for Facebook domain insights.</small>
           </label>
 
           </div>
@@ -582,13 +582,13 @@ const noPattern = (siteLinks?.problems ?? [])
           <label class="span-2">
             <span>Loading players</span>
             <select name="embedsMode">
-              <option value="click_to_load" selected={embedsMode === "click_to_load"}>Click to load — recommended</option>
+              <option value="click_to_load" selected={embedsMode === "click_to_load"}>Click to load (recommended)</option>
               <option value="direct" selected={embedsMode === "direct"}>Load players directly</option>
             </select>
             <small>
               <strong>Click to load</strong> shows a placeholder with a play button; nothing is fetched from the provider (and no
               third-party cookies are set) until the visitor clicks. <strong>Load players directly</strong> embeds the player
-              straight away — convenient, but the provider sees every page view.
+              straight away: convenient, but the provider sees every page view.
             </small>
           </label>
           <label class="span-2">
@@ -689,12 +689,13 @@ const noPattern = (siteLinks?.problems ?? [])
         note.textContent = problems.length ? 'These links did not answer 200:' : 'Every link answered 200.';
         for (const p of problems) {
           const li = document.createElement('li');
+          li.dataset.statusIcon = 'bad';
           const text = document.createElement('span');
           text.textContent = p.message;
           const link = document.createElement('a');
           link.className = 'sl-fix';
           link.href = p.fix.path;
-          link.textContent = `${p.fix.label} →`;
+          link.textContent = `${p.fix.label}`;
           li.append(text, link);
           results.appendChild(li);
         }
@@ -933,17 +934,17 @@ const noPattern = (siteLinks?.problems ?? [])
   .form-section[id], #site-canonical-url { scroll-margin-top: 80px; }
   .status-success { margin: 8px 0; color: var(--good, #16a34a); font-size: 14px; }
   /* Site links: problems as callouts (the many "no page URL pattern" ones folded into one, with a chip per type) */
-  .sl-callout { display: grid; gap: 10px; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--warn, #d97706); border-radius: var(--radius); background: var(--panel-2); font-size: 14px; color: var(--muted); }
+  .sl-callout { --tone-x: 14px; --tone-y: 13px; display: grid; gap: 10px; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; color: var(--muted); }
   .sl-callout > span { color: var(--ink); }
   .sl-fix { color: var(--accent); font-size: 13px; text-decoration: none; justify-self: start; }
   .sl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .sl-chip { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font-size: 13px; text-decoration: none; }
+  .sl-chip { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font-size: 13px; text-decoration: none; }
   .sl-chip:hover { border-color: var(--accent); color: var(--accent); }
   .sl-probe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; }
   .sl-probe small { color: var(--muted); font-size: 13px; }
   .sl-results { list-style: none; margin: 8px 0 0; padding: 0; }
   .sl-results:empty { display: none; }
-  .sl-results :global(li) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 8px 12px; border-left: 3px solid var(--color-error); background: var(--panel-2); border-radius: var(--radius); margin-top: 6px; font-size: 14px; overflow-wrap: anywhere; }
+  .sl-results :global(li) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 8px 12px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); margin-top: 6px; font-size: 14px; overflow-wrap: anywhere; }
   .sl-results :global(.sl-fix) { color: var(--accent); font-size: 13px; text-decoration: none; }
   .toolbar {
     display: flex;
@@ -1122,8 +1123,6 @@ const noPattern = (siteLinks?.problems ?? [])
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
   }
 
   .metadata-preview-list {
@@ -1142,8 +1141,7 @@ const noPattern = (siteLinks?.problems ?? [])
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    text-transform: capitalize;
     margin-bottom: 0.25rem;
   }
 

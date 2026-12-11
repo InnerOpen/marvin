@@ -55,7 +55,7 @@ const unkept = report ? report.tables.filter((t) => !t.keptBy && t.kind === "log
       <h2>Database &amp; cleanup</h2>
       <p>What the database holds, and what keeps each part from growing forever</p>
     </div>
-    <a href="/admin/scheduled-tasks" class="button secondary small">Scheduled tasks →</a>
+    <a href="/admin/scheduled-tasks" class="button secondary small">Scheduled tasks</a>
   </div>
 
   {error ? (
@@ -66,7 +66,7 @@ const unkept = report ? report.tables.filter((t) => !t.keptBy && t.kind === "log
         <div class="db-total">
           <span class="db-total-label">Database</span>
           <strong>{bytes(report.sizeBytes)}</strong>
-          <span class="muted">— the {report.tables.length} largest tables below; files (assets, backups) are on <a href="/admin/storage">Storage</a></span>
+          <span class="muted">The {report.tables.length} largest tables below; files (assets, backups) are on <a href="/admin/storage">Storage</a></span>
         </div>
         {unkept.length > 0 && (
           <p class="note">
@@ -100,13 +100,13 @@ const unkept = report ? report.tables.filter((t) => !t.keptBy && t.kind === "log
                     {t.keptBy ? (
                       <>
                         <a href={taskHref(t.keptBy)}>{t.keptBy.name}</a>
-                        {t.keptBy.retention && <span class="muted"> — {t.keptBy.retention}</span>}
+                        {t.keptBy.retention && <span class="muted"> ({t.keptBy.retention})</span>}
                         {!t.keptBy.enabled && <span class="pill off">off</span>}
                       </>
                     ) : t.kind === "log" ? (
-                      <span class="warn">Nothing — it only grows</span>
+                      <span class="warn">Nothing, it only grows</span>
                     ) : (
-                      <span class="muted">Your content — kept</span>
+                      <span class="muted">Your content (kept)</span>
                     )}
                   </td>
                   <td>
@@ -133,8 +133,7 @@ const unkept = report ? report.tables.filter((t) => !t.keptBy && t.kind === "log
               <li>
                 <a href={taskHref(t)}>{t.name}</a>
                 {!t.enabled && <span class="pill off">run on demand</span>}
-                <span class="muted">
-                  {" "}— last <LocalTime iso={t.lastRunAt} format="short-date" fallback="never" />
+                <span class="muted">{" "}Last <LocalTime iso={t.lastRunAt} format="short-date" fallback="never" />
                   {t.lastStatus && <> ({t.lastStatus})</>}
                   {t.enabled && <>, next <LocalTime iso={t.nextRunAt} format="short-date" fallback="not scheduled" /></>}
                 </span>
@@ -162,13 +161,13 @@ const unkept = report ? report.tables.filter((t) => !t.keptBy && t.kind === "log
   .card h3 { margin: 0 0 12px; font-size: 16px; }
   .muted { color: var(--muted); }
   .db-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 12px; }
-  .db-total-label { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px; }
+  .db-total-label { color: var(--muted); font-size: 13px; }
   .db-total strong { font-size: 24px; }
   .db-total .muted { font-size: 13px; }
   .note { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
   a { color: var(--accent); }
   .db-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  .db-table th { text-align: left; font-size: 12px; text-transform: uppercase; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .db-table th { text-align: left; font-size: 12px; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); }
   .db-table td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   .db-table tr:last-child td { border-bottom: 0; }
   .num { text-align: right; white-space: nowrap; }

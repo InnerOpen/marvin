@@ -12,6 +12,7 @@ import { ASPECTS, GRADES, SLIDERS, type GradeSetting } from "@/lib/picturePreset
 import { splitRecipe } from "@/lib/recipeForm";
 import { camelSettings } from "@/lib/submissionSettings";
 import { ADMINS_ONLY } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
 const { id } = Astro.params;
 const authToken = getAuthToken(Astro.cookies);
@@ -124,7 +125,7 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
       </div>
 
       {!canManage && <div class="alert alert-info" role="status">{ADMINS_ONLY}</div>}
-      {lockedReason && <div class="alert alert-info" role="status"><strong>🔒 Locked.</strong> {lockedReason}</div>}
+      {lockedReason && <div class="alert alert-info" role="status"><strong><Icon name="lock" /> Locked.</strong> {lockedReason}</div>}
 
       <section class="form-section">
         <form method="POST" action={`/api/entry-types/${id}/update`} class="form">
@@ -328,7 +329,7 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
                   <div class="form-group">
                     <label for="sub_matchField">Same person = same …</label>
                     <select id="sub_matchField" data-sub="matchField">
-                      <option value="" selected={!matchField}>Off — every submission is a new entry</option>
+                      <option value="" selected={!matchField}>Off: every submission is a new entry</option>
                       {matchFieldOptions.map((f) => (
                         <option value={f.key} selected={matchField === f.key}>{f.label || f.key}</option>
                       ))}
@@ -423,7 +424,7 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
 
                 <label for="recipe_json" style="display:block;font-weight:600;margin:0 0 4px;">Structured contract</label>
                 <p style="margin:0 0 8px;color:var(--muted);font-size:13px;">
-                  What to gather &amp; derive — assets contract (min/max + roles like hero/gallery, with
+                  What to gather &amp; derive: assets contract (min/max + roles like hero/gallery, with
                   derive), resource extraction, enrichment. JSON for now.
                 </p>
                 <textarea
@@ -440,7 +441,7 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
 
           {isSystem && (
             <div class="notice">
-              <strong>⚠️ System Entry Type</strong>
+              <strong><Icon name="triangle-alert" /> System Entry Type</strong>
               <p>Name and slug cannot be changed for system entry types. Only visual properties can be updated.</p>
             </div>
           )}

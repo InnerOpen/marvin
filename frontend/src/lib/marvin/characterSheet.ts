@@ -37,8 +37,8 @@ const MOOD_CHOICES = [
     key: "drains",
     label: "What drains it",
     options: [
-      ["use", "Any use — a social battery"],
-      ["treatment", "Only how it's treated — trust"],
+      ["use", "Any use: a social battery"],
+      ["treatment", "Only how it's treated: trust"],
     ],
   },
   {
@@ -46,7 +46,7 @@ const MOOD_CHOICES = [
     label: "Meter",
     options: [
       ["visible", "Shown to the person"],
-      ["hidden", "Hidden — noticed only through behaviour"],
+      ["hidden", "Hidden: noticed only through behaviour"],
     ],
   },
   {
@@ -127,14 +127,14 @@ export function moodFieldsHtml(mood: MoodSettings | null | undefined): string {
   const bands = MOOD_BANDS.map((band) =>
     BAND_LISTS.map(
       (list) => `<label class="form-field">
-        <span class="label">${band.label} — ${list}</span>
+        <span class="label">${band.label}: ${list}</span>
         <textarea class="input mood-lines" data-band="${band.key}" data-list="${list}" rows="3">${esc((mood?.[band.key]?.[list] ?? []).join("\n"))}</textarea>
       </label>`,
     ).join(""),
   ).join("");
   return `<details class="mood-fields"${hasMood(mood) ? " open" : ""}>
     <summary>Mood <span class="mood-badge">the Social Battery</span></summary>
-    <p class="hint">A mood meter per character: how it feels about the person it's talking to changes its greetings, taglines and asides — flavour only, never the help. It runs once the workspace switches the Social Battery on (AI settings → Persona); each person can reset their own meter.</p>
+    <p class="hint">A mood meter per character: how it feels about the person it's talking to changes its greetings, taglines and asides (flavour only, never the help). It runs once the workspace switches the Social Battery on (AI settings → Persona); each person can reset their own meter.</p>
     <div class="mood-grid">${selects}</div>
     <p class="hint">What it says in a low or a high mood, in place of its usual greetings and taglines. One line per row.</p>
     <div class="mood-grid">${bands}</div>

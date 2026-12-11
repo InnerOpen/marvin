@@ -26,6 +26,7 @@ import { fetchApi } from "@/lib/api/client";
 import { listTags } from "@/lib/api/tags";
 import Pagination from "@/components/Pagination.astro";
 import { pastEndHref, readPage } from "@/lib/pagination";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const { id } = Astro.params;
@@ -166,7 +167,7 @@ const headerCount = isTrash ? collectionTotal + trashedAssets.length + trashedRe
             {targetType !== "entry" && <span class="pill target-pill">{targetType}s</span>}
             {collection.isSystem && <span class="pill system-pill">System</span>}
             {collection.isPublic === false && !collection.isSystem && (
-              <span class="pill system-pill" title="Hidden from the publishing API — sites can't list or read it">Private</span>
+              <span class="pill system-pill" title="Hidden from the publishing API. Sites can't list or read it">Private</span>
             )}
           </h2>
           {collection.description && <p class="col-desc">{collection.description}</p>}
@@ -198,13 +199,13 @@ const headerCount = isTrash ? collectionTotal + trashedAssets.length + trashedRe
         />
       ) : search && own.length > 0 && shown.length === 0 ? (
         <div class="empty-state">
-          <div class="empty-icon">🔍</div>
+          <div class="empty-icon"><Icon name="search" /></div>
           <h3>No entries match</h3>
           <p>Nothing in this collection matches the search. <a href={searchPath}>Clear filters</a> to see the whole collection.</p>
         </div>
       ) : totalCount === 0 ? (
         <div class="empty-state">
-          <div class="empty-icon">📭</div>
+          <div class="empty-icon"><Icon name="inbox" /></div>
           <h3>No {targetType === "entry" ? "entries" : `${targetType}s`}</h3>
           <p>{targetType === "entry" ? "Entries" : `${targetType[0].toUpperCase()}${targetType.slice(1)}s`} matching this collection will appear here.</p>
         </div>

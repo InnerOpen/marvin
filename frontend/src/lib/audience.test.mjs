@@ -83,7 +83,7 @@ describe("the sidebar fold", () => {
       nav.children.map((c) => [c.slug, c.href, c.label, c.icon, c.badge]),
       [
         ["contact", "/workspace/audience/submissions/contact", "Contact", "💌", "12"],
-        ["workshop", "/workspace/audience/submissions/workshop", "Workshop enquiry", "✉️", ""], // no icon: the envelope; no count: no badge
+        ["workshop", "/workspace/audience/submissions/workshop", "Workshop enquiry", null, ""], // no emoji: the page draws the envelope; no count: no badge
       ],
     );
   });
@@ -170,7 +170,7 @@ describe("a row", () => {
     );
     assert.equal(submissionRow(sub([], { state: "suspicious" })).unread, true);
     assert.equal(submissionRow(sub([], { state: "handled" })).unread, false);
-    assert.equal(submissionRow(sub([], { form: { slug: "x", name: "X", new: 0 } })).formIcon, "✉️");
+    assert.equal(submissionRow(sub([], { form: { slug: "x", name: "X", new: 0 } })).formIcon, null);
   });
 });
 
@@ -339,7 +339,7 @@ describe("a subscriber row", () => {
   test("the form, when it arrived and a fallback icon", () => {
     const r = subscriberRow(subscriber());
     assert.equal(r.form, "Newsletter");
-    assert.equal(r.formIcon, "📬");
+    assert.equal(r.formIcon, null);
     assert.equal(r.at, "2026-10-20T10:00:00Z");
     assert.equal(subscriberRow(subscriber({ form: form("n", { icon: "🎟" }) })).formIcon, "🎟");
   });

@@ -206,10 +206,10 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
       <section class="panel" data-simple>
         <div class="panel-head">
           <h3>Waiting on you</h3>
-          {approvalsWaiting > 0 && <a href="/automation/approvals" class="panel-link">Approvals →</a>}
+          {approvalsWaiting > 0 && <a href="/automation/approvals" class="panel-link">Approvals</a>}
         </div>
         {attentionTotal === 0 ? (
-          <p class="empty">All clear — nothing waiting on you. 🎉</p>
+          <p class="empty">All clear. Nothing waiting on you.</p>
         ) : (
           <ul class="attention-list">
             {approvals.map((a) => (
@@ -405,7 +405,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
         <section class="panel">
           <div class="panel-head">
             <h3>Workflow runs</h3>
-            <a href="/automation/workflows" class="panel-link">Workflows →</a>
+            <a href="/automation/workflows" class="panel-link">Workflows</a>
           </div>
           {runsTotal === 0 ? (
             <p class="empty">No workflow runs in the last 14 days.</p>
@@ -433,7 +433,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
           <section class="panel">
             <div class="panel-head">
               <h3>AI usage</h3>
-              <a href="/workspace/settings/ai-workflow#usage-section" class="panel-link">Limits →</a>
+              <a href="/workspace/settings/ai-workflow#usage-section" class="panel-link">Limits</a>
             </div>
             <div class="usage-meter">
               <div class="usage-head"><span>This month</span><strong>{monthLimit != null ? `${usd(monthCost)} of ${usd(monthLimit)}` : `${usd(monthCost)} · no limit`}</strong></div>
@@ -456,7 +456,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
           <section class="panel">
             <div class="panel-head">
               <h3>Content by type</h3>
-              <a href="/workspace/entry-types" class="panel-link">Entry types →</a>
+              <a href="/workspace/entry-types" class="panel-link">Entry types</a>
             </div>
             <div class="table-scroll">
               <table class="bytype">
@@ -498,10 +498,10 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
         const out = await decideApproval(card.dataset.id!, btn.dataset.decision as "approve" | "deny", "", btn.dataset.choice ?? null);
         result.textContent =
           out.status === "stale"
-            ? "The entry changed after this was asked, so it went on as stale — nothing approved was applied."
+            ? "The entry changed after this was asked, so it went on as stale. Nothing approved was applied."
             : out.choice
-              ? `Approved: ${out.choice} — the workflow went on.`
-              : `${out.status === "approved" ? "Approved" : "Denied"} — the workflow went on.`;
+              ? `Approved: ${out.choice}. The workflow went on.`
+              : `${out.status === "approved" ? "Approved" : "Denied"}. The workflow went on.`;
         card.querySelector(".approval-decide")!.remove();
       } catch (e: any) {
         result.textContent = e?.message ?? String(e);
@@ -619,8 +619,6 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
     min-width: 92px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
     color: var(--muted);
     padding-top: 3px;
   }
@@ -668,7 +666,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
 
   /* Content by type. */
   .bytype { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .bytype th { text-align: right; font-weight: 600; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  .bytype th { text-align: right; font-weight: 600; color: var(--muted); font-size: 11px; text-transform: capitalize; padding: 4px 6px; border-bottom: 1px solid var(--line); }
   .bytype th:first-child, .bytype td.bytype-name { text-align: left; }
   .bytype td { text-align: right; padding: 6px; border-bottom: 1px solid var(--line); color: var(--ink); white-space: nowrap; }
   .bytype tr:last-child td { border-bottom: none; }

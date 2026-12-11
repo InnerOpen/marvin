@@ -16,7 +16,7 @@ const { text, links = [] } = Astro.props;
     links.length > 0 && (
       <p class="empty-next">
         {links.map((l) => (
-          <a class:list={["button", !l.main && "secondary", !l.main && "small"]} href={l.href}>{l.label} {l.out ? "↗" : "→"}</a>
+          <a class:list={["button", !l.main && "secondary", !l.main && "small"]} href={l.href}>{l.label}{l.out ? " ↗" : ""}</a>
         ))}
       </p>
     )

@@ -40,7 +40,7 @@ const links = (
     <nav class="see-also" aria-label="Other guided setups">
       {links.map((l) => (
         <p>
-          <span>{l!.label}:</span> <a href={l!.href}>{l!.name} →</a>
+          <span>{l!.label}:</span> <a href={l!.href}>{l!.name}</a>
           {l!.text && <span class="why">{l!.text}</span>}
         </p>
       ))}
@@ -49,7 +49,7 @@ const links = (
 }
 
 <style>
-  .see-also { display: grid; gap: 6px; padding: 10px 12px; border-left: 3px solid var(--accent); border-radius: var(--radius); background: var(--panel-2); max-width: 70ch; }
+  .see-also { display: grid; gap: 6px; padding: 10px 12px; border-radius: var(--radius); background: var(--panel-2); max-width: 70ch; }
   .see-also p { margin: 0; font-size: 14px; line-height: 1.5; }
   .see-also a { font-weight: 600; }
   .see-also .why { display: block; color: var(--muted); font-size: 13px; }

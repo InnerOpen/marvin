@@ -1,6 +1,7 @@
 ---
 import { getAuthToken } from "@/lib/api/client";
 import { getCurrentWorkspace, listWorkspaces } from "@/lib/api/workspaces";
+import Icon from "@/components/Icon.astro";
 
 interface Props {
   /** Whether the user is a platform super admin: with no workspace they can create one in Admin. */
@@ -32,7 +33,7 @@ try {
 
 {error ? (
   <div class="workspace-switcher-error">
-    <span class="error-icon">⚠</span>
+    <span class="error-icon"><Icon name="triangle-alert" /></span>
     <span class="error-text">Workspace Error</span>
   </div>
 ) : !currentWorkspace && workspaces ? (
@@ -185,8 +186,6 @@ try {
     padding: 10px 14px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     border-bottom: 1px solid var(--line);
   }
@@ -246,7 +245,6 @@ try {
     padding: 2px 8px;
     font-size: 10px;
     font-weight: 600;
-    text-transform: uppercase;
     background: var(--good);
     color: white;
     border-radius: 4px;

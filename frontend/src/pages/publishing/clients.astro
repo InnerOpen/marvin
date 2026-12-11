@@ -7,6 +7,7 @@ import { getAuthToken } from "@/lib/api/client";
 import { getSiteClients } from "@/lib/api/platform";
 import { canManageCurrentWorkspace } from "@/lib/api/workspaces";
 import { API_CLIENTS_ADMIN_ONLY } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 let clients: PlatformAPIClient[] = [];
@@ -76,7 +77,7 @@ function lastUsedSentence(timestamp: string | null | undefined): string {
     <div class="alert alert-info" role="status">{API_CLIENTS_ADMIN_ONLY}</div>
   ) : clients.length === 0 ? (
     <div class="empty-state">
-      <div class="empty-icon">⚡</div>
+      <div class="empty-icon"><Icon name="app-window" /></div>
       <p class="empty-title">No API clients yet</p>
       <p class="empty-description">
         Create a client to allow external sites (Astro, Next.js, mobile apps) to access published content
@@ -500,8 +501,6 @@ function lastUsedSentence(timestamp: string | null | undefined): string {
   .meta-label {
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
   }
 

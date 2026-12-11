@@ -14,7 +14,7 @@ const { line, sent = { lines: [], missing: [] } } = Astro.props;
 const warning = paidWarning(sent.missing);
 ---
 
-<aside class="paid" aria-label="Paid service">
+<aside class="paid" data-status-icon="warn" aria-label="Paid service">
   <p class="paid-line"><span class="paid-mark">Paid</span> {line}</p>
   {
     sent.lines.length > 0 && (
@@ -28,10 +28,10 @@ const warning = paidWarning(sent.missing);
 </aside>
 
 <style>
-  .paid { display: grid; gap: 10px; margin: 0; padding: 12px 14px; border: 1px solid var(--warn, #d08700); border-left-width: 3px; border-radius: var(--radius); background: color-mix(in srgb, var(--warn, #d08700) 6%, var(--bg)); }
+  .paid { display: grid; gap: 10px; margin: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); --tone-x: 14px; --tone-y: 13px; }
   .paid-line { margin: 0; }
-  .paid-mark { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; background: var(--warn, #d08700); color: #fff; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
-  .paid-label { margin: 0 0 4px; font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .paid-mark { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; background: var(--warn, #d08700); color: #fff; font-size: 12px; font-weight: 600; }
+  .paid-label { margin: 0 0 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
   .paid-sent dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 14px; max-height: 20em; overflow: auto; }
   .paid-sent dt { color: var(--muted); }
   .paid-sent dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -16,6 +16,7 @@ import { listBlueprints } from "@/lib/api/blueprints";
 import { getWorkflowLibrary } from "@/lib/api/workflowLibrary";
 import { type Recipe, recipeHref } from "@/lib/workflowLibrary";
 import { isForbidden } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 // Library recipes that need a provider, listed on its card. Optional: started now, read below.
@@ -126,7 +127,7 @@ function statusMeta(status: string): { text: string; cls: string } {
   <div class="page-header">
     <div>
       <h2>Integrations</h2>
-      <p>Connect external services — sources that feed content in, destinations that react when you publish.</p>
+      <p>Connect external services: sources that feed content in, destinations that react when you publish.</p>
     </div>
     <div class="header-links">
       <a href="/workspace/settings/integration-health" class="button secondary small">Alerts, health &amp; plugins</a>
@@ -174,7 +175,7 @@ function statusMeta(status: string): { text: string; cls: string } {
                     <div class="conn-status">
                       <span class={`badge ${st.cls}`}>{st.text}</span>
                       {(it.attention?.length ?? 0) > 0 && <span class="badge warn">Needs attention</span>}
-                      <label class="toggle" title={it.enabled ? "Enabled — click to disable" : "Disabled — click to enable"}>
+                      <label class="toggle" title={it.enabled ? "Enabled. Click to disable" : "Disabled. Click to enable"}>
                         <input type="checkbox" class="js-toggle" checked={it.enabled} data-id={it.id} />
                         <span class="toggle-track"><span class="toggle-thumb"></span></span>
                       </label>
@@ -182,7 +183,7 @@ function statusMeta(status: string): { text: string; cls: string } {
                   </div>
                   {it.lastError && <p class="conn-error">{it.lastError}</p>}
                   {(it.attention?.length ?? 0) > 0 && (
-                    <div class="attention" role="status">
+                    <div class="attention" data-status-icon="warn" role="status">
                       {(it.attention ?? []).map((a) => (
                         <p class="attention-line">
                           <code>{a.code}</code> {a.message}
@@ -192,7 +193,7 @@ function statusMeta(status: string): { text: string; cls: string } {
                         </p>
                       ))}
                       <div class="attention-btns">
-                        <button type="button" class="button small secondary js-check" data-id={it.id} title="Run the health check — a pass resolves this">
+                        <button type="button" class="button small secondary js-check" data-id={it.id} title="Run the health check. A pass resolves this">
                           Test
                         </button>
                         <button type="button" class="button small js-resolve" data-id={it.id} title="I fixed it: resolve, and retry what was waiting for it">
@@ -319,13 +320,13 @@ function statusMeta(status: string): { text: string; cls: string } {
 
                         {suggested.length > 0 && (
                           <>
-                            <h5 class="needs-head">Optional — set these up if you want them</h5>
+                            <h5 class="needs-head">Optional: set these up if you want them</h5>
                             <ul>{suggested.map(row)}</ul>
                           </>
                         )}
 
                         <p class="needs-note">
-                          Applying only creates what is missing — anything you have already changed is left alone.
+                          Applying only creates what is missing. Anything you have already changed is left alone.
                         </p>
                       </details>
                     );
@@ -391,7 +392,7 @@ function statusMeta(status: string): { text: string; cls: string } {
                           </li>
                         ))}
                       </ul>
-                      <p class="needs-note">Each opens in the workflow editor, filled in for this workspace — it saves switched off.</p>
+                      <p class="needs-note">Each opens in the workflow editor, filled in for this workspace. It saves switched off.</p>
                     </details>
                   )}
 
@@ -494,7 +495,7 @@ function statusMeta(status: string): { text: string; cls: string } {
                           <strong>Review</strong> sends the entry to Needs review with the reason. <strong>Alert</strong> marks this
                           connection "Needs attention" and tells admins once per error, not once per item (where it goes: Settings →
                           Automation → Notifications). Retries stay as {prov?.name ?? it.provider} declares them. A workflow with
-                          its own on-failure steps, or with <code>integration_errors: "fail"</code>, handles failures itself — the alert
+                          its own on-failure steps, or with <code>integration_errors: "fail"</code>, handles failures itself. The alert
                           still fires.
                         </p>
                       </details>
@@ -516,9 +517,9 @@ function statusMeta(status: string): { text: string; cls: string } {
                         data-integration={JSON.stringify({ id: it.id, name: it.name, config: it.config ?? {}, hasCredential: it.hasCredential, credentialSecret: (it as { credentialSecret?: string }).credentialSecret ?? null })}
                         title="Edit integration"
                         aria-label="Edit integration"
-                      >✎</button>
-                      <button type="button" class="button small secondary js-check" data-id={it.id} title="Try the connection now — the key and settings are checked against the service and the status above updates">Check connection</button>
-                      <button type="button" class="icon-btn-sm danger js-delete" data-id={it.id} data-name={it.name} title="Delete integration" aria-label="Delete integration">✕</button>
+                      ><Icon name="pencil" /></button>
+                      <button type="button" class="button small secondary js-check" data-id={it.id} title="Try the connection now. The key and settings are checked against the service and the status above updates">Check connection</button>
+                      <button type="button" class="icon-btn-sm danger js-delete" data-id={it.id} data-name={it.name} title="Delete integration" aria-label="Delete integration"><Icon name="trash-2" /></button>
                     </div>
                   </div>
                 </article>
@@ -749,9 +750,9 @@ function statusMeta(status: string): { text: string; cls: string } {
     errEl.hidden = true;
     // Editing: the credential is optional — blank keeps what's stored, a value or {{SECRET}} replaces it.
     const keepNote = existing?.credentialSecret
-      ? `Using workspace secret {{${existing.credentialSecret}}} — leave blank to keep it.`
+      ? `Using workspace secret {{${existing.credentialSecret}}}. Leave blank to keep it.`
       : existing?.hasCredential
-        ? "A credential is stored — leave blank to keep it."
+        ? "A credential is stored. Leave blank to keep it."
         : "";
 
     const props = (p.configSchema?.properties ?? {}) as Record<string, any>;
@@ -1225,7 +1226,7 @@ function statusMeta(status: string): { text: string; cls: string } {
   .conn-meta { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
   .needs li.is-outdated { opacity: 1; }
   .needs li.is-outdated .tick { color: var(--mv-accent, #2563eb); }
-  .needs-tag { margin-left: 0.4rem; padding: 0 0.4rem; border: 1px solid var(--line); border-radius: 999px; font-size: 0.7rem; font-weight: 400; color: var(--mv-muted, #6b7280); white-space: normal; }
+  .needs-tag { margin-left: 0.4rem; padding: 0 0.4rem; border: 1px solid var(--line); border-radius: 6px; font-size: 0.7rem; font-weight: 400; color: var(--mv-muted, #6b7280); white-space: normal; }
   .needs li > .js-update-blueprint,
   .needs li > .js-apply-needs { grid-column: -2; grid-row: 1; justify-self: end; align-self: center; }
   .needs-conflict { display: block; margin-top: 2px; color: #b45309; font-size: 12px; }
@@ -1279,7 +1280,7 @@ function statusMeta(status: string): { text: string; cls: string } {
   /* A grid item's floor is its content's width: one long address in a card would widen the whole page on a phone. */
   .cat-groups > *, .conn-list > * { min-width: 0; }
   .conn-card { overflow-wrap: anywhere; }
-  .cat-title { margin: 0 0 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .cat-title { margin: 0 0 8px; font-size: 12px; font-weight: 600; text-transform: capitalize; color: var(--muted); }
   .cat-group { scroll-margin-top: 80px; border-radius: var(--radius); }
   .cat-group.is-focused { outline: 2px solid var(--accent); padding: 10px 12px 12px; }
   .cat-group.is-focused .cat-title { color: var(--accent); }
@@ -1311,9 +1312,8 @@ function statusMeta(status: string): { text: string; cls: string } {
   .attention {
     margin: 10px 0 0;
     padding: 8px 12px;
-    border-left: 3px solid var(--warn);
-    background: color-mix(in srgb, var(--warn) 10%, transparent);
-    border-radius: 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
     font-size: 13px;
   }
   .attention-line { margin: 0 0 4px; }
@@ -1400,7 +1400,7 @@ function statusMeta(status: string): { text: string; cls: string } {
   }
   .cat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .cat-head strong { font-size: 15px; }
-  .chip { font-size: 11px; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
+  .chip { font-size: 11px; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; }
   .cat-desc { margin: 0; font-size: 13px; color: var(--muted); flex: 1; }
   .cat-card .button { align-self: flex-start; margin-top: 4px; }
 
@@ -1453,8 +1453,6 @@ function statusMeta(status: string): { text: string; cls: string } {
     margin: 22px 0 12px;
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
     color: var(--muted);
   }
   .panel :global(.group-label:first-child) { margin-top: 0; }
@@ -1469,8 +1467,6 @@ function statusMeta(status: string): { text: string; cls: string } {
     font-style: normal;
     font-size: 10px;
     font-weight: 600;
-    letter-spacing: 0.4px;
-    text-transform: uppercase;
     color: var(--muted);
     border: 1px solid var(--line);
     border-radius: 999px;
@@ -1571,8 +1567,7 @@ function statusMeta(status: string): { text: string; cls: string } {
   }
   .needs-kind {
     font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    text-transform: capitalize;
     color: var(--mv-muted, #6b7280);
   }
   .needs-desc {
@@ -1587,8 +1582,6 @@ function statusMeta(status: string): { text: string; cls: string } {
   .needs-head {
     margin: 0.75rem 0 0.25rem;
     font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
     color: var(--mv-muted, #6b7280);
   }
   .needs li {
@@ -1617,8 +1610,6 @@ function statusMeta(status: string): { text: string; cls: string } {
   }
   .possibilities .acts li {
     display: block;
-    border-left: 2px solid var(--mv-border, #e5e7eb);
-    padding-left: 0.6rem;
     min-width: 0;
     /* action keys and the "takes:" list are long code-style words: let them break so the section fits a phone */
     overflow-wrap: anywhere;

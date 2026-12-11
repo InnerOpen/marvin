@@ -7,6 +7,7 @@ import type { UserRegistration } from "@/lib/api/auth";
 import { register } from "@/lib/api/auth";
 import { getCookieName } from "@/lib/api/config";
 import { getEnvironmentLabel, withEnvironmentPrefix } from "@/lib/environmentLabel";
+import Icon from "@/components/Icon.astro";
 
 // Non-production instances (backend ENVIRONMENT_LABEL) prefix the tab title.
 const environmentLabel = await getEnvironmentLabel();
@@ -90,7 +91,7 @@ if (Astro.request.method === "POST") {
 
         {token && (
           <div class="invitation-badge">
-            <span class="badge-label">🎟️ Invitation Token</span>
+            <span class="badge-label"><Icon name="ticket" /> Invitation Token</span>
             <code class="token-preview">{token.substring(0, 20)}...</code>
           </div>
         )}
@@ -225,7 +226,7 @@ if (Astro.request.method === "POST") {
     min-height: 100vh;
     display: grid;
     place-items: center;
-    background: linear-gradient(135deg, #1e2725 0%, #2f4a47 100%);
+    background: #1e2725;
     padding: 2rem;
   }
 
@@ -371,7 +372,6 @@ if (Astro.request.method === "POST") {
 
   .button.primary:hover:not(:disabled) {
     background: #8f3f31;
-    transform: translateY(-1px);
     box-shadow: 0 4px 12px rgba(169, 77, 63, 0.3);
   }
 

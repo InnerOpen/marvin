@@ -47,7 +47,7 @@ export function referralsHtml(referrals: BubbleReferral[] | null | undefined): s
       const reason = r.reason ? ` <span class="mv-ref-reason">${esc(r.reason)}</span>` : "";
       return (
         `<div class="mv-sources mv-referral"><button type="button" class="mv-continue" data-mv-continue-agent="${esc(r.agent)}" ` +
-        `data-mv-question="${esc(referralQuestion(r))}">Continue with ${name} →</button>${reason}</div>`
+        `data-mv-question="${esc(referralQuestion(r))}">Continue with ${name}</button>${reason}</div>`
       );
     })
     .join("");

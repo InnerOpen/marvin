@@ -334,8 +334,6 @@ select {
   padding: 0 10px;
   font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   color: var(--muted) !important;
   opacity: 0.7;
 }
@@ -462,7 +460,6 @@ select {
 
 .button:hover {
   opacity: 0.9;
-  transform: translateY(-1px);
 }
 
 .button.secondary {
@@ -608,7 +605,6 @@ select {
 
 .table th {
   font-size: 12px;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -1008,8 +1004,6 @@ code {
   font-size: 11px;
   font-weight: 700;
   color: var(--accent);
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
 }
 
 .vars-hint {
@@ -1049,6 +1043,26 @@ code {
   text-decoration: underline;
 }
 
+/* ── Status boxes ─────────────────────────────────────────────────────────── */
+/* A box says its state with a colored line icon beside its words: data-status-icon="ok" | "warn" | "bad". Any other value, no icon.
+   The box keeps a plain border (no colored stripe or tint). --tone-x and --tone-y move the icon where a box is padded differently. */
+[data-status-icon="ok"] { --tone: var(--good); --tone-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m16 9-5.5 5.5L8 12'/%3E%3C/svg%3E"); }
+[data-status-icon="warn"] { --tone: var(--warn); --tone-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E"); }
+[data-status-icon="bad"] { --tone: var(--color-error); --tone-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m15 9-6 6'/%3E%3Cpath d='m9 9 6 6'/%3E%3C/svg%3E"); }
+/* !important: the room for the icon must win over any component padding, including id selectors. */
+[data-status-icon]:is([data-status-icon="ok"], [data-status-icon="warn"], [data-status-icon="bad"])[data-status-icon] { position: relative; padding-left: calc(var(--tone-x, 12px) + 24px) !important; }
+[data-status-icon]:is([data-status-icon="ok"], [data-status-icon="warn"], [data-status-icon="bad"])[data-status-icon]::before {
+  content: "";
+  position: absolute;
+  left: var(--tone-x, 12px);
+  top: var(--tone-y, 10px);
+  width: 16px;
+  height: 16px;
+  background: var(--tone);
+  -webkit-mask: var(--tone-icon) center / contain no-repeat;
+  mask: var(--tone-icon) center / contain no-repeat;
+}
+
 /* ── Email template variable chips ────────────────────────────────────────── */
 .var-chip {
   display: inline-flex;
@@ -1057,7 +1071,6 @@ code {
   padding: 5px 10px 5px 8px;
   background: var(--bg);
   border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
   border-radius: 5px;
   cursor: pointer;
   transition: all 0.15s;
@@ -1070,12 +1083,10 @@ code {
   border-color: var(--accent);
   background: var(--panel-2, var(--panel));
   box-shadow: 0 1px 4px rgba(79, 156, 132, 0.15);
-  transform: translateY(-1px);
 }
 
 .var-chip.var-chip-context {
   border-color: var(--line);
-  border-left-color: #a89bd4;
 }
 
 .var-chip.var-chip-context:hover {
@@ -1165,7 +1176,6 @@ code {
   margin: 0 0 1.25rem;
   padding: 1rem 1.25rem;
   border: 1px solid var(--accent, #a94d3f);
-  border-left-width: 3px;
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--accent, #a94d3f) 6%, var(--panel));
   display: grid;
@@ -1223,8 +1233,7 @@ code {
   flex: 0 0 auto;
   width: 4.5rem;
   font-size: 0.65rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  text-transform: capitalize;
   color: var(--muted);
 }
 .diff-current .diff-val {
@@ -1249,7 +1258,7 @@ code {
 .prompt-part > summary { cursor: pointer; }
 .prompt-part-hint { font-weight: 400; color: var(--muted); }
 .prompt-part-empty { margin: 0; font-size: 12px; font-style: italic; color: var(--muted); }
-.prompt-preview-rule { margin: 0; font-size: 12px; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--panel-2); }
+.prompt-preview-rule { margin: 0; font-size: 12px; padding: 8px 10px; border-radius: var(--radius); background: var(--panel-2); }
 .prompt-preview-note { margin: 0; font-size: 12px; color: var(--muted); }
 .prompt-preview-note.is-error { color: var(--color-error); }
 .prompt-preview-full summary { cursor: pointer; font-size: 12px; color: var(--muted); }
@@ -1292,6 +1301,12 @@ code {
   flex: none;
   line-height: 1;
 }
+
+/* ── Line icons (lib/icons.ts): the text's size and colour, sitting on its line. Global, so icons rendered from HTML
+   strings get this too. */
+.ui-icon { display: inline-block; flex: none; vertical-align: -0.125em; pointer-events: none; }
+/* A sidebar row's icon column: one width for line icons and the emoji people chose, so labels line up. */
+.nav :is(a, summary) > [aria-hidden="true"]:first-child, .nav-settings-row > [aria-hidden="true"]:first-child { flex: none; width: 1.25em; text-align: center; }
 
 /* The sidebar's integration groups: the same tile, icon-sized. */
 .int-mark.nav-int-mark { height: 20px; min-width: 20px; padding: 2px; border-radius: 4px; }
@@ -1410,7 +1425,7 @@ code {
    cards; a row inside one goes grey again. */
 .subgroup { padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
 .subgroup + .subgroup { margin-top: 12px; }
-.subgroup-label { grid-column: 1 / -1; margin: 0 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+.subgroup-label { grid-column: 1 / -1; margin: 0 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--muted); }
 /* As a <details>: the label is the toggle (open by default); closed, it's just the label line. */
 summary.subgroup-label { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
 summary.subgroup-label::-webkit-details-marker { display: none; }

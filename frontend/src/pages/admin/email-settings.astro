@@ -5,6 +5,7 @@ import { getPlatformSmtp, type PlatformSmtp } from "@/lib/api/admin/platformSmtp
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
 import { createSdkClient } from "@/lib/sdk";
+import Icon from "@/components/Icon.astro";
 
 // Require admin authentication
 const user = await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
@@ -92,17 +93,17 @@ try {
           <div>
             <h3>Platform SMTP</h3>
             <p class="card-description">
-              The server platform mail goes through — password resets, platform alerts, and any workspace without its own SMTP profile.
+              The server platform mail goes through: password resets, platform alerts, and any workspace without its own SMTP profile.
               Every field comes from the environment (<code>SMTP_*</code>) unless you set it here; leave a field blank to use the
               environment's.
             </p>
           </div>
           <span class="pill muted" id="psmtp-source" role="status"></span>
         </div>
-        {platformSmtpError && <p class="notice warn" role="alert">Could not load the platform SMTP settings: {platformSmtpError}</p>}
+        {platformSmtpError && <p class="notice warn" data-status-icon="warn" role="alert">Could not load the platform SMTP settings: {platformSmtpError}</p>}
         {platformSmtp && (
           <>
-            <p class="notice warn" id="psmtp-problem" hidden></p>
+            <p class="notice warn" id="psmtp-problem" data-status-icon="warn" hidden></p>
             <form id="psmtp-form" novalidate autocomplete="off">
               <div class="psmtp-grid">
                 <label class="psmtp-field"><span class="psmtp-label">Host</span>
@@ -309,11 +310,11 @@ try {
 
           <div class="template-mode-tabs">
             <button type="button" class="mode-tab active" data-mode="structured">
-              <span>📝 Structured Template</span>
+              <span><Icon name="file-text" /> Structured Template</span>
               <small>Use the default email layout</small>
             </button>
             <button type="button" class="mode-tab" data-mode="custom">
-              <span>💻 Custom HTML</span>
+              <span><Icon name="code" /> Custom HTML</span>
               <small>Full control over design</small>
             </button>
           </div>
@@ -738,7 +739,7 @@ try {
       ((input("authStrategy") as HTMLSelectElement).options[0] as HTMLOptionElement).textContent = envStrategy ? `Use the environment's (${envStrategy})` : "Use the environment's";
       const pw = input("password") as HTMLInputElement;
       pw.value = "";
-      pw.placeholder = next.passwordSource === "admin" ? "Set — leave blank to keep" : next.passwordSource === "env" ? "From the environment" : "Not set";
+      pw.placeholder = next.passwordSource === "admin" ? "Set. Leave blank to keep" : next.passwordSource === "env" ? "From the environment" : "Not set";
       pw.disabled = !next.canStorePassword;
       const hint = document.getElementById("psmtp-password-hint");
       if (hint) hint.textContent = passwordHint(next);
@@ -958,48 +959,6 @@ try {
     color: var(--text);
   }
 
-  .config-info {
-    margin-top: 24px;
-    padding: 16px;
-    background: var(--panel-2);
-    border-radius: var(--radius);
-    border-left: 3px solid var(--accent);
-  }
-
-  .config-info p {
-    margin: 0 0 12px;
-    font-size: 13px;
-    line-height: 1.6;
-  }
-
-  .config-info p:last-child {
-    margin-bottom: 0;
-  }
-
-  .config-info strong {
-    font-weight: 600;
-  }
-
-  .config-info code {
-    padding: 2px 6px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 3px;
-    font-size: 12px;
-    font-family: ui-monospace, monospace;
-  }
-
-  .config-info ul {
-    margin: 12px 0;
-    padding-left: 24px;
-    font-size: 13px;
-    line-height: 1.8;
-  }
-
-  .config-info li {
-    margin: 4px 0;
-  }
-
   .restart-note {
     margin-top: 12px;
     font-size: 12px;
@@ -1145,8 +1104,7 @@ try {
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    text-transform: capitalize;
   }
 
   .badge-active {
@@ -1521,7 +1479,7 @@ try {
   #platform-smtp .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
   #platform-smtp .pill.ok { color: var(--good); }
   #platform-smtp .pill.warn { color: var(--warn); }
-  #platform-smtp .notice { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--radius); background: var(--panel-2); font-size: 14px; border-left: 3px solid var(--warn); }
+  #platform-smtp .notice { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel); font-size: 14px; }
   #platform-smtp [hidden] { display: none !important; }
   @media (max-width: 640px) {
     .smtp-head { flex-direction: column; }

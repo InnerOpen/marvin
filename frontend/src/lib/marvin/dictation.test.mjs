@@ -118,7 +118,7 @@ describe("createDictation", () => {
     clock = DICTATION_SILENCE_MS + 1;
     made.at(-1).onend();
     assert.equal(d.listening, false);
-    assert.deepEqual(t.errors, ["Didn't hear anything — try again."]);
+    assert.deepEqual(t.errors, ["Didn't hear anything. Try again."]);
   });
 
   test("cancel (on send) drops results that arrive after it; stop keeps them", () => {

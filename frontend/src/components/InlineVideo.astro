@@ -9,6 +9,7 @@
  */
 import PlayButton from "@/components/PlayButton.astro";
 import { firstFrameSrc } from "@/lib/videoAsset";
+import Icon from "@/components/Icon.astro";
 
 interface Props {
   src: string;
@@ -33,7 +34,7 @@ const shown = poster ? src : firstFrameSrc(src);
   <span class:list={["inline-video", `iv-${variant}`]} data-inline-video>
     <video src={shown} poster={poster || undefined} preload={preload} playsinline aria-label={`Video: ${label}`}></video>
     <span class="iv-toggle"><PlayButton video label={`Play ${label}`} /></span>
-    <span class="iv-fail" hidden title="This video can't play in the browser: open it to download it">🎬 <small>Download</small></span>
+    <span class="iv-fail" hidden title="This video can't play in the browser: open it to download it"><Icon name="film" /> <small>Download</small></span>
   </span>
 ) : (
   <figure class="inline-video iv-player" data-inline-video>

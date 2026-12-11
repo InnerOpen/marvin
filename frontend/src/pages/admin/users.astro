@@ -3,6 +3,7 @@ import AdminLayout from "@/layouts/AdminLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
 import { createSdkClient } from "@/lib/sdk";
+import Icon from "@/components/Icon.astro";
 
 const currentUser = await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 
@@ -45,7 +46,7 @@ const groupMap = new Map(groups.map((g: any) => [g.id, g.name]));
       </div>
     ) : users.length === 0 ? (
       <div class="empty-state">
-        <div class="empty-icon">👥</div>
+        <div class="empty-icon"><Icon name="users" /></div>
         <p class="empty-title">No users found</p>
         <p class="empty-description">Create your first user to get started</p>
         <a href="/admin/users/new" class="button">Create User</a>
@@ -221,7 +222,6 @@ const groupMap = new Map(groups.map((g: any) => [g.id, g.name]));
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
   }
 
   .user-email {
@@ -266,7 +266,6 @@ const groupMap = new Map(groups.map((g: any) => [g.id, g.name]));
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
   }
 
   .workspace-info {
@@ -286,7 +285,6 @@ const groupMap = new Map(groups.map((g: any) => [g.id, g.name]));
     font-size: 11px;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
   }
 
   .workspace-name {
@@ -348,7 +346,7 @@ const groupMap = new Map(groups.map((g: any) => [g.id, g.name]));
     border-radius: 4px;
     font-size: 11px;
     font-weight: 500;
-    text-transform: uppercase;
+    text-transform: capitalize;
   }
 
   .membership-badge.role-owner {

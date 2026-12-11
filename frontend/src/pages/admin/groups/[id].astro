@@ -150,7 +150,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
                   {preview.backupIsRecent ? (
                     <>Last backup: <LocalTime iso={preview.lastBackupAt} />. That is recent enough.</>
                   ) : preview.lastBackupAt ? (
-                    <>Last backup: <LocalTime iso={preview.lastBackupAt} /> — older than {preview.backupMaxAgeHours} hours.</>
+                    <>Last backup: <LocalTime iso={preview.lastBackupAt} />, older than {preview.backupMaxAgeHours} hours.</>
                   ) : (
                     <>No backup of this workspace yet.</>
                   )}
@@ -238,7 +238,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
     if (status) status.textContent = "Saving…";
     try {
       const saved = await renameWorkspace(id, String(data.get("name") ?? ""), String(data.get("slug") ?? ""));
-      if (status) status.textContent = `Saved — slug is now “${saved.slug}”.`;
+      if (status) status.textContent = `Saved. Slug is now “${saved.slug}”.`;
       window.location.reload();
     } catch (err) {
       if (status) status.textContent = `Error: ${adminErrorMessage(err)}`;
@@ -503,7 +503,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
+    text-transform: capitalize;
     color: var(--muted);
   }
 
@@ -540,8 +540,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
     font-size: 11px;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
   }
 
   .info-list dd {

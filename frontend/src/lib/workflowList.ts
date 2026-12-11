@@ -196,13 +196,13 @@ export function workflowCardHtml(
       <button type="button" class="org-btn primary js-run"${wf.enabled ? "" : ' disabled title="Switch the workflow on to run it"'}>Run</button>
       <button type="button" class="org-btn js-edit">Edit</button>
       ${menuHtml([
-        { cls: "js-dryrun", label: "Dry run", title: "Preview the plan — resolve inputs, execute nothing" },
+        { cls: "js-dryrun", label: "Dry run", title: "Preview the plan: resolve inputs, execute nothing" },
         { cls: "js-history", label: "Runs" },
         {
           cls: "js-copy",
           label: "Copy JSON",
           title:
-            "Copy the name, slug and definition as JSON — paste it into New Workflow → Edit as JSON, here or in another workspace",
+            "Copy the name, slug and definition as JSON. Paste it into New Workflow → Edit as JSON, here or in another workspace",
         },
         { cls: "js-delete", label: "Delete", danger: true },
       ])}

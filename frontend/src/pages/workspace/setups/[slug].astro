@@ -45,6 +45,7 @@ import { fieldsFromForm } from "@/lib/approvalFields";
 import { type Row, type ScopedListPage, type WorkflowState, MAX_DECIDED_SHOWN, approvalCards, askedKeys, decideApproval, describeFailure, entryOfType, findAssets, findEntries, optionsOf, picksOf, runSelection, scopedListPage, typeBySlug, workflowState } from "@/lib/wizardApi";
 import { isScopedList } from "@/lib/wizardScopedList";
 import { lastPage, rangeText, readPage } from "@/lib/pagination";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const slug = Astro.params.slug ?? "";
@@ -566,7 +567,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
               {selectionRows.length > SELECTION_SHOWN && <p class="muted none">and {selectionRows.length - SELECTION_SHOWN} more</p>}
             </section>
           )}
-          {stepProblem && <div class="step-error" role="alert">{stepProblem}</div>}
+          {stepProblem && <div class="step-error" data-status-icon="bad" role="alert">{stepProblem}</div>}
 
           {step.kind === "option" && missingType && <div class="alert alert-info">This workspace has no “{step.templates}” entry type yet, so there is no template to pick.</div>}
           {step.kind === "option" && !missingType && options.length === 0 && (
@@ -694,7 +695,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                 {leftOut.length > 0 && <p class="muted">{leftOut.map((f) => f.label).join(", ")} can be edited in the <a href={`/workspace/entries/${entry.id}`}>entry itself</a>.</p>}
                 <div class="actions"><button class="button" type="submit">{submitLabel}</button></div>
               </form>
-            ) : <div class="alert alert-info">Nothing is chosen for this step to work on yet. {chooser && <a href={stepHref(slug, ctx, chooser.id)}>Go to “{chooser.title}” →</a>}</div>
+            ) : <div class="alert alert-info">Nothing is chosen for this step to work on yet. {chooser && <a href={stepHref(slug, ctx, chooser.id)}>Go to “{chooser.title}”</a>}</div>
           )}
 
           {step.kind === "upload" && (
@@ -721,7 +722,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                   <button class="button" type="submit">Upload</button>
                 </div>
               </form>
-            ) : <div class="alert alert-info">Nothing is chosen for this step to work on yet. {chooser && <a href={stepHref(slug, ctx, chooser.id)}>Go to “{chooser.title}” →</a>}</div>
+            ) : <div class="alert alert-info">Nothing is chosen for this step to work on yet. {chooser && <a href={stepHref(slug, ctx, chooser.id)}>Go to “{chooser.title}”</a>}</div>
           )}
 
           {isScopedList(step) && (
@@ -752,7 +753,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                   ))}
                   {step.add !== false && (
                     <div class="row new">
-                      <div class="row-head">＋ {listRows.length ? "Add another" : "Add the first"} {typeName.toLowerCase()}</div>
+                      <div class="row-head"><Icon name="plus" /> {listRows.length ? "Add another" : "Add the first"} {typeName.toLowerCase()}</div>
                       <div class="cols">
                         <label class="col">
                           <span>Name <span class="req" title="Required">*</span></span>
@@ -783,7 +784,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                 <section class="approvals" aria-live="polite">
                   <ApprovalBatch cards={pendingCards} names={approveNames} />
                   {pendingCards.map((c) => (
-                    <form method="post" class="approval" data-approval-card={c.id}>
+                    <form method="post" class="approval" data-status-icon="warn" data-approval-card={c.id}>
                       <input type="hidden" name="decide" value={c.id} />
                       <p class="approval-title">{approveNames[c.automationSlug ?? ""] ?? "A workflow"} is asking</p>
                       <div class="approval-message">{c.message}</div>
@@ -804,7 +805,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                     </form>
                   ))}
                   {galleryRun && runNow && runSays && (
-                    <p class:list={["run-state", runSays.tone]} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
+                    <p class:list={["run-state", runSays.tone]} data-status-icon={runSays.tone === "ask" ? "warn" : runSays.tone} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
                       <span data-run-text>{runSays.text}</span>
                     </p>
                   )}
@@ -853,7 +854,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                         <form method="post" class="gtrash" data-confirm={highlightOf(step, r.dataJson) ? `“${r.title}” is the one this plays. Move it to the Trash? What was already set from it stays until you choose another.` : `Move “${r.title}” to the Trash? You can bring it back from the Trash.`}>
                           <input type="hidden" name="action" value="trash" />
                           <input type="hidden" name="trash_id" value={r.id} />
-                          <button type="submit" title="Move to the Trash">🗑 Remove</button>
+                          <button type="submit" title="Move to the Trash"><Icon name="trash-2" /> Remove</button>
                         </form>
                       )}
                       </div>
@@ -885,7 +886,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                 <div class="gactions">
                   {step.add && (
                     <details class="gaction" open={step.add.open === true || undefined}>
-                      <summary class="button secondary">＋ {step.add.title ?? `Add ${typeName.toLowerCase()}`}</summary>
+                      <summary class="button secondary"><Icon name="plus" /> {step.add.title ?? `Add ${typeName.toLowerCase()}`}</summary>
                       <form method="post" id="add-form" class="form gform" data-file-box={step.add.file ? fileNoun(addAccept) : undefined} data-ways={step.add.file ? addWays : undefined}>
                         {/* With only paid buttons, the form's first button does nothing: Enter never sends a paid request. */}
                         {plainButtons.length === 0 && <button type="submit" disabled hidden tabindex="-1" aria-hidden="true">Nothing</button>}
@@ -938,7 +939,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                   )}
                   {step.upload && (
                     <details class="gaction">
-                      <summary class="button secondary">⬆ {galleryUploadLabel}</summary>
+                      <summary class="button secondary"><Icon name="upload" /> {galleryUploadLabel}</summary>
                       <form method="post" class="form gform" enctype="multipart/form-data" data-measure={step.upload.seconds ? "1" : undefined}>
                         <input type="hidden" name="action" value="upload" />
                         {step.upload.seconds && <input type="hidden" name="upload_seconds" value="" />}
@@ -951,14 +952,14 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                   )}
                   {step.generate && (
                     <details class="gaction" open={!!(notice || pendingCards.length || runNow)}>
-                      <summary class="button secondary">✦ {step.generate.button ?? "Generate"}</summary>
+                      <summary class="button secondary"><Icon name="sparkles" /> {step.generate.button ?? "Generate"}</summary>
                       <div class="form gform">
                         {flow.forbidden && <div class="alert alert-info">Only a workspace admin can start a workflow today.</div>}
                         {!flow.found && !flow.forbidden && <div class="alert alert-info">This workspace has no workflow “{step.generate.workflow}”.</div>}
                         {flow.found && !flow.enabled && <div class="alert alert-info">“{flow.name}” is switched off: turn it on under <a href="/automation/workflows">Automation → Workflows</a>.</div>}
                         <ApprovalBatch cards={pendingCards} names={approveNames} />
                         {pendingCards.map((c) => (
-                          <form method="post" class="approval" data-approval-card={c.id}>
+                          <form method="post" class="approval" data-status-icon="warn" data-approval-card={c.id}>
                             <input type="hidden" name="decide" value={c.id} />
                             <p class="approval-title">{flow.name ?? step.generate.workflow} is asking</p>
                             <div class="approval-message">{c.message}</div>
@@ -979,7 +980,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                           </form>
                         ))}
                         {runNow && runSays && (
-                          <p class:list={["run-state", runSays.tone]} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
+                          <p class:list={["run-state", runSays.tone]} data-status-icon={runSays.tone === "ask" ? "warn" : runSays.tone} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
                             <span data-run-text>{runSays.text}</span>
                             {runNow.job && <a href={`/workspace/entries/${runNow.job.entryId}`}>Open the job</a>}
                           </p>
@@ -995,7 +996,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                   )}
                 </div>
               )}
-              {after && <div class="actions"><a class="button" href={stepHref(slug, ctx, after.id)}>Continue →</a></div>}
+              {after && <div class="actions"><a class="button" href={stepHref(slug, ctx, after.id)}>Continue</a></div>}
             </div>
           )}
 
@@ -1005,7 +1006,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
               {!flow.found && !flow.forbidden && <div class="alert alert-info">This workspace has no workflow “{step.workflow}”. Install the package that brings it.</div>}
               {flow.found && flow.enabled && <p class="muted runs">Runs “{flow.name}”</p>}
               {lacking && flow.found && flow.enabled && (
-                <div class="alert alert-info">{lacking.text} {lacking.link && <a href={lacking.link.href}>{lacking.link.label} {lacking.link.out ? "↗" : "→"}</a>}</div>
+                <div class="alert alert-info">{lacking.text} {lacking.link && <a href={lacking.link.href}>{lacking.link.label}{lacking.link.out ? " ↗" : ""}</a>}</div>
               )}
               {flow.found && !flow.enabled && (
                 <div class="alert alert-info">“{flow.name}” is switched off. Turn it on under <a href="/automation/workflows">Automation → Workflows</a> (it runs with its author’s permissions), then come back.</div>
@@ -1045,7 +1046,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
               <ApprovalBatch cards={pendingCards} names={approveNames} />
 
               {pendingCards.map((c) => (
-                <form method="post" class="approval" data-approval-card={c.id}>
+                <form method="post" class="approval" data-status-icon="warn" data-approval-card={c.id}>
                   <input type="hidden" name="decide" value={c.id} />
                   <p class="approval-title">{flow.name ?? step.workflow} is asking</p>
                   <div class="approval-message">{c.message}</div>
@@ -1067,7 +1068,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
               ))}
 
               {runNow && runSays && (
-                <p class:list={["run-state", runSays.tone]} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
+                <p class:list={["run-state", runSays.tone]} data-status-icon={runSays.tone === "ask" ? "warn" : runSays.tone} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
                   <span data-run-text>{runSays.text}</span>
                   {runNow.job && <a href={`/workspace/entries/${runNow.job.entryId}`}>Open the job</a>}
                 </p>
@@ -1085,7 +1086,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                       {running && runNow ? <span>{busyLabel(runNow)}{runNow.startedAt && <Fragment> (started <time data-local datetime={runNow.startedAt}>{String(runNow.startedAt).slice(11, 16)} UTC</time>)</Fragment>}</span> : picked ? runButton(step.button, picked.selection.count) : pendingCards.length > 0 || decidedCards.length > 0 || runNow ? `${runButton(step.button, null)} again` : runButton(step.button, null)}
                     </button>
                   )}
-                  {continues && <a class:list={["button", !(nothingToDo && !running) && runSays && runSays.tone !== "ok" && "secondary"]} href={stepHref(slug, ctx, after!.id)}>Continue →</a>}
+                  {continues && <a class:list={["button", !(nothingToDo && !running) && runSays && runSays.tone !== "ok" && "secondary"]} href={stepHref(slug, ctx, after!.id)}>Continue</a>}
                   {held && <span class="muted">Answer the question above before going on: editing the story meanwhile would void it.</span>}
                 </div>
               </form>
@@ -1095,7 +1096,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                   <summary>Earlier answers ({decidedCards.length})</summary>
                   <ul>
                     {decidedCards.map((c) => (
-                      <li><strong>{c.choice ?? c.status}</strong> {c.decidedByName ? `by ${c.decidedByName}` : ""} {c.decidedAt ? `· ${new Date(c.decidedAt).toLocaleString()}` : ""}<span class="muted"> — {c.message.split("\n")[0].slice(0, 120)}</span></li>
+                      <li><strong>{c.choice ?? c.status}</strong> {c.decidedByName ? `by ${c.decidedByName}` : ""} {c.decidedAt ? `· ${new Date(c.decidedAt).toLocaleString()}` : ""}<span class="muted"> ({c.message.split("\n")[0].slice(0, 120)})</span></li>
                     ))}
                   </ul>
                 </details>
@@ -1109,13 +1110,13 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
               {checks.map((c) => (
                 <li class:list={[c.ok ? "ok" : "no"]}>
                   <span aria-hidden="true">{c.ok ? "✓" : "○"}</span> {c.label}<span class="muted"> ({c.count})</span>
-                  {!c.ok && c.step && <a class="fix" href={stepHref(slug, ctx, c.step.id)}>Go to “{c.step.title}” →</a>}
+                  {!c.ok && c.step && <a class="fix" href={stepHref(slug, ctx, c.step.id)}>Go to “{c.step.title}”</a>}
                 </li>
               ))}
             </ul>
             <p class="verdict">{allPass ? "Everything is in place." : "Some things are still missing: go back to the step that makes them."}</p>
             {opened && (
-              <p class="open"><a class="button" href={def.open!.view ? viewHref(def.open!.view, opened.slug) : `/workspace/entries/${opened.id}`}>{def.open!.label} →</a> <span class="muted">{opened.title}</span></p>
+              <p class="open"><a class="button" href={def.open!.view ? viewHref(def.open!.view, opened.slug) : `/workspace/entries/${opened.id}`}>{def.open!.label}</a> <span class="muted">{opened.title}</span></p>
             )}
             {made.length > 0 && (
               <div class="made">
@@ -1132,10 +1133,10 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
             </>
           )}
 
-          {againHref && !after && !more && <p class="open"><a class="button secondary" href={againHref}>↻ {def!.again!.label}</a></p>}
+          {againHref && !after && !more && <p class="open"><a class="button secondary" href={againHref}><Icon name="rotate-cw" /> {def!.again!.label}</a></p>}
           <div class="nav">
             {before ? <a class="button secondary" href={stepHref(slug, ctx, before.id)}>← Previous step</a> : <span />}
-            {skipHref && <a class="muted" href={skipHref}>Skip without saving →</a>}
+            {skipHref && <a class="muted" href={skipHref}>Skip without saving</a>}
           </div>
         </section>
       </>
@@ -1432,7 +1433,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
 <style>
   .run-state.gworking { margin: 6px 0 0; padding: 4px 10px; font-size: 13px; }
   .stepper { list-style: none; margin: 0 0 24px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-  .stepper a { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; color: var(--muted); text-decoration: none; background: var(--panel); }
+  .stepper a { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--muted); text-decoration: none; background: var(--panel); }
   .stepper .n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--panel-2); font-size: 12px; }
   .stepper .past a { color: var(--ink); }
   .stepper .current a { border-color: var(--accent); color: var(--ink); font-weight: 600; }
@@ -1441,14 +1442,14 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
   /* .card has no padding of its own (the content goes in a .card-body elsewhere), so the step carries it. */
   .step { display: grid; gap: 20px; padding: 28px; width: min(100%, 1040px); box-sizing: border-box; }
   .step h3 { margin: 0; font-size: 24px; letter-spacing: -0.01em; }
-  .eyebrow { margin: 0 0 -10px; font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .eyebrow { margin: 0 0 -10px; font-size: 12px; font-weight: 500; color: var(--muted); }
   .stepper .done .n { background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); color: var(--accent); font-weight: 700; }
   .open { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0; }
   .made { display: grid; gap: 6px; }
   .made ul, .made ol { margin: 0; padding-left: 20px; font-size: 14px; display: grid; gap: 4px; }
   .help { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; max-width: 70ch; }
   .form { display: grid; gap: 16px; }
-  .label { margin: 0; font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .label { margin: 0; font-size: 12px; font-weight: 500; color: var(--muted); }
   .choices { display: grid; gap: 8px; }
   /* A pick with pictures: the art leads. The radio is hidden; the tile shows the choice with a tint and a check. */
   .pick-search { max-width: 28rem; }
@@ -1488,7 +1489,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
 
   .rows { display: grid; gap: 12px; }
   .row { border: 0; border-radius: var(--radius); padding: 14px 16px; background: var(--bg); display: grid; gap: 12px; }
-  .row.new { border-left: 4px solid var(--color-primary); background: var(--panel-2); } /* the add form is a card of its own, not one more row */
+  .row.new { border: 1px solid var(--line); background: var(--panel-2); } /* the add form is a card of its own, not one more row */
   .row-head { font-weight: 600; }
   .cols { display: grid; grid-template-columns: 1fr; gap: 14px; max-width: 560px; } /* stacked, a field to a line: side by side they were squeezed to about 130px each */
   .col { display: grid; gap: 5px; font-size: 13px; color: var(--muted); }
@@ -1507,7 +1508,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
   .gacts { display: flex; flex-wrap: wrap; gap: 6px; }
   .gact { margin: 0; }
   /* A card's file box: one for the step, put under the card whose button was pressed; it takes the whole row of the cards' grid. */
-  .gfile-panel { grid-column: 1 / -1; display: grid; gap: 10px; margin: 0; padding: 14px 16px; border-left: 4px solid var(--color-primary); border-radius: var(--radius); background: var(--panel-2); }
+  .gfile-panel { grid-column: 1 / -1; display: grid; gap: 10px; margin: 0; padding: 14px 16px; border-radius: var(--radius); background: var(--panel-2); }
   .gfile-panel[hidden] { display: none; }
   .gfile-for { margin: 0; font-size: 14px; }
   .gneeds { margin: 0; font-size: 13px; }
@@ -1516,7 +1517,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
   .gtrash { display: flex; justify-content: flex-end; margin: 0; }
   .gtrash button { background: none; border: 0; padding: 2px 4px; color: var(--muted); font-size: 12px; cursor: pointer; }
   .gtrash button:hover { color: var(--color-error); text-decoration: underline; }
-  .showcard { border: 0; border-left: 4px solid var(--color-primary); border-radius: var(--radius); background: var(--panel-2); padding: 12px 14px; margin: 0 0 16px; display: grid; gap: 8px; }
+  .showcard { border: 0; border-radius: var(--radius); background: var(--panel-2); padding: 12px 14px; margin: 0 0 16px; display: grid; gap: 8px; }
   .showhead { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
   .showcard dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 14px; }
   .showcard dt { color: var(--muted); }
@@ -1538,17 +1539,14 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
   .runlist .label { margin: 0; }
   .leftout { margin: 0; font-size: 13px; }
   .waiting { margin: 0; }
-  .approval { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--warn, #d08700); border-left-width: 3px; border-radius: var(--radius); background: color-mix(in srgb, var(--warn, #d08700) 6%, var(--bg)); }
-  .approval-title { margin: 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
+  .approval { --tone-x: 16px; --tone-y: 15px; display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+  .approval-title { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
   .approval-message { white-space: pre-wrap; font-size: 14px; line-height: 1.5; max-height: 320px; overflow: auto; padding-right: 4px; }
   .approval-picture { max-width: 100%; max-height: 360px; border-radius: var(--radius); }
   .approval-detail > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
   .approval-detail[open] > summary { margin-bottom: 8px; }
   /* Where the run this step started stands: one line, coloured by what it needs from the person. */
-  .run-state { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px; border: 1px solid var(--line); border-left-width: 3px; border-radius: var(--radius); background: var(--panel); font-size: 14px; }
-  .run-state.ask { border-left-color: var(--warn, #d08700); }
-  .run-state.ok { border-left-color: var(--good); }
-  .run-state.bad { border-left-color: var(--color-error); }
+  .run-state { --tone-x: 14px; --tone-y: 12px; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; }
   .run-state.busy [data-run-text]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--accent); animation: run-pulse 1.2s ease-in-out infinite; }
   @keyframes run-pulse { 50% { opacity: 0.25; } }
   @media (prefers-reduced-motion: reduce) { .run-state.busy [data-run-text]::before { animation: none; } }
@@ -1559,7 +1557,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
   .checks .ok { color: var(--ink); border-color: var(--accent); }
   .checks .no { color: var(--muted); }
   .checks .fix { margin-left: 8px; font-size: 13px; color: var(--accent); }
-  .step-error { padding: 10px 14px; border: 1px solid var(--color-error, #c0392b); border-left-width: 3px; border-radius: var(--radius); background: color-mix(in srgb, var(--color-error, #c0392b) 7%, var(--bg)); color: var(--color-error, #c0392b); font-size: 14px; }
+  .step-error { --tone-x: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: 14px; }
   .step :global(.invalid) { border-color: var(--color-error, #c0392b) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-error, #c0392b) 20%, transparent); }
   .verdict { margin: 0; font-weight: 500; }
   .nav { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 16px; font-size: 13px; }

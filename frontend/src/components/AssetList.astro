@@ -13,6 +13,8 @@ import { getMimeCategory } from "@/lib/assetCategory";
 import { decisionOf } from "@/lib/assetLineage";
 import { isUnsearchableImage } from "@/lib/assetLibraryView";
 import { isVideoAsset, videoPosterOf } from "@/lib/videoAsset";
+import Icon from "@/components/Icon.astro";
+import type { IconName } from "@/lib/icons";
 
 interface Props {
   assets: any[];
@@ -24,7 +26,7 @@ interface Props {
 }
 
 const { assets, inTrash = false, canEdit = false, versionsHref } = Astro.props;
-const KIND_ICONS: Record<string, string> = { video: "🎬", audio: "🎵", document: "📄" };
+const KIND_ICONS: Record<string, IconName> = { video: "film", audio: "music", document: "file-text" };
 const KB = 1024;
 const size = (bytes?: number | null) => (!bytes ? "" : bytes < KB * KB ? `${Math.round(bytes / KB)} KB` : `${(bytes / KB / KB).toFixed(1)} MB`);
 ---
@@ -48,7 +50,7 @@ const size = (bytes?: number | null) => (!bytes ? "" : bytes < KB * KB ? `${Math
           ) : asset.publicUrl && isVideoAsset(asset) ? (
             <InlineVideo variant="row" src={asset.publicUrl} label={asset.name} poster={videoPosterOf(asset, assets)} />
           ) : (
-            <span class="inbox-thumb file-kind" aria-hidden="true">{KIND_ICONS[category] ?? "📎"}</span>
+            <span class="inbox-thumb file-kind" aria-hidden="true"><Icon name={KIND_ICONS[category] ?? "file"} /></span>
           )}
           <span class="inbox-main">
             <span class="inbox-title">{asset.name}</span>

@@ -42,7 +42,7 @@ const unpricedTotal = prices.reduce((n, p) => n + (p.source === "none" ? p.unpri
 
   {error && <div class="alert error">Could not load prices: {error}</div>}
   {!error && unpricedTotal > 0 && (
-    <div class="alert warning" role="status">
+    <div class="alert warning" data-status-icon="warn" role="status">
       {unpricedTotal} run{unpricedTotal === 1 ? "" : "s"} in the last 90 days used a model with no price. Set a price
       for it below, then Backfill to give those runs a cost.
     </div>
@@ -128,7 +128,7 @@ const unpricedTotal = prices.reduce((n, p) => n + (p.source === "none" ? p.unpri
   }
 
   function promptPrice(label: string, current: string): number | null {
-    const raw = prompt(`${label} — USD per million tokens`, current);
+    const raw = prompt(`${label}: USD per million tokens`, current);
     if (raw === null) return null;
     const value = Number(raw);
     if (!Number.isFinite(value) || value < 0) { alert('Enter a number, 0 or more.'); return null; }
@@ -205,5 +205,5 @@ const unpricedTotal = prices.reduce((n, p) => n + (p.source === "none" ? p.unpri
   .add-price, .feed-form { display: flex; flex-wrap: wrap; gap: 8px; }
   .feed-form .input { flex: 1 1 360px; }
   .add-price .input { flex: 1 1 140px; }
-  .alert.warning { padding: 10px 14px; border-left: 3px solid var(--color-warning, #d97706); background: var(--panel-2); margin-bottom: 16px; }
+  .alert.warning { padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); margin-bottom: 16px; }
 </style>

@@ -13,6 +13,7 @@ import InlineVideo from "@/components/InlineVideo.astro";
 import PlayButton from "@/components/PlayButton.astro";
 import { DROP_LINE, RECORD_LABELS, acceptFamilies, matchesAccept, uploadChoices, uploadIntro } from "@/lib/assetAccept";
 import { type LinkedItem, canAdd, chosen, idsOf, serialize } from "@/lib/linkedItems";
+import Icon from "@/components/Icon.astro";
 
 export interface Props {
   field: {
@@ -123,7 +124,7 @@ const reader = isAsset && !multiple && field.preview === "text";
         <ul class="li-options" data-linked-options>
           {items.map((item) => (
             <li class="li-card li-option" data-id={item.id} data-off={offType(item) ? "1" : undefined} data-name={item.name} data-meta={item.meta ?? ""} data-image={item.imageUrl ?? ""} data-alt={item.alt ?? ""} hidden={ids.includes(item.id) || offType(item)}>
-              <span class="li-thumb">{item.imageUrl ? <img src={item.imageUrl} alt={item.alt || item.name} loading="lazy" /> : <span aria-hidden="true">{isAsset ? "📄" : "🔗"}</span>}</span>
+              <span class="li-thumb">{item.imageUrl ? <img src={item.imageUrl} alt={item.alt || item.name} loading="lazy" /> : <Icon name={isAsset ? "file-text" : "link"} />}</span>
               <span class="li-text"><strong>{item.name}</strong>{item.meta && <small>{item.meta}</small>}</span>
               <button type="button" class="li-add" aria-label={`Add ${item.name}`} data-linked-add>+</button>
             </li>
@@ -369,6 +370,7 @@ const reader = isAsset && !multiple && field.preview === "text";
 </script>
 
 <script>
+  import { iconSvg } from "@/lib/icons";
   import { fileFits, matchesAccept, wrongFileMessage } from "@/lib/assetAccept";
   import { assetItem, canAdd, matches, nameFromFile, serialize, uploadSlug } from "@/lib/linkedItems";
   import { fetchApi } from "@/lib/api/client";
@@ -419,7 +421,7 @@ const reader = isAsset && !multiple && field.preview === "text";
         img.alt = option.dataset.alt || option.dataset.name || "";
         thumb.append(img);
       } else {
-        thumb.textContent = isAsset ? "📄" : "🔗";
+        thumb.innerHTML = iconSvg(isAsset ? "file-text" : "link");
       }
       const text = document.createElement("span");
       text.className = "li-text";

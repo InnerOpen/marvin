@@ -10,6 +10,7 @@ import ListSort from "@/components/ListSort.astro";
 import ListBar from "@/components/ListBar.astro";
 import { pastEndHref, readPage } from "@/lib/pagination";
 import { isFiltered, readResourceView, resourceHref, resourceListParams, SORTS } from "@/lib/resourceView";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 // Everyone reads; adding, editing and deleting resources is EDITOR+ (Move to Trash is on a resource's page).
@@ -92,9 +93,9 @@ const optionsOpen = rowValues.length > 0 || inTrash;
     </div>
   ) : resourceCount === 0 && trashedCount === 0 ? (
     <div class="empty-state">
-      <div class="empty-icon">🔗</div>
+      <div class="empty-icon"><Icon name="link" /></div>
       <h3>No resources yet</h3>
-      <p>A resource is an external link or reference — a supplier, a tool, a source, a manual — kept once and attached to the entries that use it. The site gets it inside those entries.</p>
+      <p>A resource is an external link or reference (a supplier, a tool, a source, a manual), kept once and attached to the entries that use it. The site gets it inside those entries.</p>
       {canEdit && <a href="/workspace/resources/new" class="button">Add Your First Resource</a>}
     </div>
   ) : (

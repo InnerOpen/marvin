@@ -47,7 +47,7 @@ const typesJson = JSON.stringify(CUSTOM_EVENT_FIELD_TYPES);
       <div>
         <h2>Custom events</h2>
         <p>
-          Name events of your own — “milestone reached”, “kit shipped”. A workflow sends one with an <strong>Emit event</strong> step
+          Name events of your own: “milestone reached”, “kit shipped”. A workflow sends one with an <strong>Emit event</strong> step
           and carries the fields you list; other workflows can start on it, and webhooks, emails and integrations can subscribe to it
           like any other event.
         </p>
@@ -64,7 +64,7 @@ const typesJson = JSON.stringify(CUSTOM_EVENT_FIELD_TYPES);
         <span class="name-row"><code>custom.</code><input class="input" id="ce-name" placeholder="milestone" autocomplete="off" spellcheck="false" /></span>
       </label>
       <label class="form-field">
-        <span class="label">Title <span class="muted">(optional — how it reads in lists)</span></span>
+        <span class="label">Title <span class="muted">(optional: how it reads in lists)</span></span>
         <input class="input" id="ce-title" placeholder="Milestone reached" />
       </label>
       <label class="form-field">
@@ -72,7 +72,7 @@ const typesJson = JSON.stringify(CUSTOM_EVENT_FIELD_TYPES);
         <input class="input" id="ce-desc" placeholder="A project reached a milestone worth a badge." />
       </label>
       <div class="form-field">
-        <span class="label">Fields <span class="muted">(what it carries — a workflow reads <code>${"{event.payload.<field>}"}</code>)</span></span>
+        <span class="label">Fields <span class="muted">(what it carries; a workflow reads <code>${"{event.payload.<field>}"}</code>)</span></span>
         <div id="ce-fields" class="fields"></div>
         <button id="ce-add-field" class="button ghost sm" type="button">Add a field</button>
       </div>
@@ -241,7 +241,7 @@ const typesJson = JSON.stringify(CUSTOM_EVENT_FIELD_TYPES);
   .ce-page :global(.ce-card .org-card-main) { display: flex; flex-direction: column; gap: 8px; }
   .ce-page :global(.slug) { font-size: 12px; font-weight: 400; color: var(--muted); background: var(--panel); padding: 1px 6px; border-radius: 4px; overflow-wrap: anywhere; }
   .ce-page :global(.chips) { display: flex; flex-wrap: wrap; gap: 6px; }
-  .ce-page :global(.chip) { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font-size: 12px; overflow-wrap: anywhere; }
+  .ce-page :global(.chip) { padding: 2px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); font-size: 12px; overflow-wrap: anywhere; }
   .ce-page :global(.muted) { color: var(--muted); font-weight: 400; }
   .ce-page :global(.hint) { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
   .ce-page :global(.hint.error) { color: var(--color-error, #c0392b); }

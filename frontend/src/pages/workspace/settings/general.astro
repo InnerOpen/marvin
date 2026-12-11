@@ -118,8 +118,8 @@ const success = urlParams.get("success") === "1";
                   checked={preferences?.siteAutoRebuild !== false}
                   disabled={!canManage}
                 />
-                When published content changes — a publish, an edit to a live entry, a collection or site-settings
-                change — Marvin requests one rebuild, sent once edits go quiet (~1 minute). Needs an outgoing webhook
+                When published content changes (a publish, an edit to a live entry, a collection or site-settings
+                change), Marvin requests one rebuild, sent once edits go quiet (~1 minute). Needs an outgoing webhook
                 (your host's deploy hook) on <strong>Site Rebuild Sent</strong>.
               </span>
             </label>
@@ -437,8 +437,6 @@ const success = urlParams.get("success") === "1";
     font-size: 13px;
     font-weight: 500;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
   }
 
   .info-value {

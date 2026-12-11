@@ -4,6 +4,7 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { createSdkClient } from "@/lib/sdk";
 import { isForbidden } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
@@ -56,7 +57,7 @@ function statusClass(status: string): string {
     <div class="alert alert-error"><strong>Error:</strong> {error}</div>
   ) : filteredLogs.length === 0 ? (
     <div class="empty-state">
-      <div class="empty-icon">🔗</div>
+      <div class="empty-icon"><Icon name="webhook" /></div>
       <p class="empty-title">No webhook executions yet</p>
       <p class="empty-desc">Logs appear here after webhooks fire or are tested</p>
       <a href="/automation/webhooks" class="button">View Webhooks</a>
@@ -212,8 +213,6 @@ function statusClass(status: string): string {
     padding: 10px 12px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     border-bottom: 2px solid var(--line);
     white-space: nowrap;
@@ -256,7 +255,6 @@ function statusClass(status: string): string {
   .detail-label {
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
     color: var(--muted);
   }
 
@@ -295,7 +293,7 @@ function statusClass(status: string): string {
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
+    text-transform: capitalize;
   }
 
   .status-success { background: rgba(79, 156, 132, 0.1); color: var(--accent); }

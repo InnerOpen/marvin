@@ -13,6 +13,7 @@ import {
 } from "@/lib/auditSettings";
 import { entityLink, entityTypeLabel } from "@/lib/eventEntity";
 import { isForbidden } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const authed = !!authToken;
@@ -186,7 +187,7 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
       </details>
       {events.length === 0 ? (
         <div class="empty-state">
-          <div class="empty-icon">🗂️</div>
+          <div class="empty-icon"><Icon name="activity" /></div>
           <p class="empty-title">No events yet</p>
           <p class="empty-desc">Workspace activity will appear here as it happens</p>
         </div>
@@ -491,7 +492,7 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
       btn.click();
       row.scrollIntoView({ block: 'center' });
     } else if (countNote) {
-      countNote.textContent = `${countNote.textContent} — the linked event is older than these.`;
+      countNote.textContent = `${countNote.textContent} (the linked event is older than these).`;
     }
   }
 </script>
@@ -542,7 +543,7 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
 
   .chip {
     padding: 6px 12px;
-    border-radius: 999px;
+    border-radius: 6px;
     font-size: 12px;
     font-weight: 500;
     text-transform: capitalize;
@@ -565,8 +566,6 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
     padding: 10px 12px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     border-bottom: 2px solid var(--line);
     white-space: nowrap;
@@ -610,7 +609,6 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
   .detail-label {
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
     color: var(--muted);
   }
 
@@ -714,7 +712,7 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
     gap: 6px;
     padding: 4px 10px;
     border: 1px solid var(--line);
-    border-radius: 999px;
+    border-radius: 6px;
     background: var(--bg);
     font-size: 12px;
     color: var(--ink);
@@ -738,8 +736,7 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
     margin: 0 0 6px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    text-transform: capitalize;
     color: var(--muted);
   }
   .ac-rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }

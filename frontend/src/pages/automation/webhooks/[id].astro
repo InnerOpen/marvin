@@ -137,7 +137,7 @@ const customPayloadStr = existingCustomPayload ? JSON.stringify(existingCustomPa
 
         <div class="form-section">
           <h3>Custom Payload <span class="optional">(optional)</span></h3>
-          <p class="section-hint">JSON merged into every outgoing POST. Supports <code>&#123;&#123;timestamp&#125;&#125;</code>, <code>&#123;&#123;workspace_slug&#125;&#125;</code>, <code>&#123;&#123;workspace_name&#125;&#125;</code>, <code>&#123;&#123;trigger&#125;&#125;</code>, and workspace <a href="/workspace/settings/environment">variables</a>. Secrets are not injected here — use the Headers section for those.</p>
+          <p class="section-hint">JSON merged into every outgoing POST. Supports <code>&#123;&#123;timestamp&#125;&#125;</code>, <code>&#123;&#123;workspace_slug&#125;&#125;</code>, <code>&#123;&#123;workspace_name&#125;&#125;</code>, <code>&#123;&#123;trigger&#125;&#125;</code>, and workspace <a href="/workspace/settings/environment">variables</a>. Secrets are not injected here. Use the Headers section for those.</p>
           <textarea
             id="custom-payload-input"
             class="input code-input"
@@ -301,7 +301,7 @@ const customPayloadStr = existingCustomPayload ? JSON.stringify(existingCustomPa
     user: 'Fires on a schedule and includes workspace member statistics (total members, new members since last run) alongside your custom payload.',
     entries: 'Fires on a schedule and includes content entry statistics (totals, published, draft, new since last run) alongside your custom payload.',
     event_driven: 'Fires immediately when a subscribed workspace event occurs (e.g. entry published, member added). Connect events from the Events page after creating.',
-    workflow: 'Never fires on its own. A workflow’s “Call webhook” step sends it — URL, method, headers and payload live here so the workflow just points at it. Templates (${event…}, {{SECRET}}) resolve at send time.',
+    workflow: 'Never fires on its own. A workflow’s “Call webhook” step sends it. URL, method, headers and payload live here so the workflow just points at it. Templates (${event…}, {{SECRET}}) resolve at send time.',
   };
 
   function updateFieldVisibility() {
@@ -509,8 +509,6 @@ const customPayloadStr = existingCustomPayload ? JSON.stringify(existingCustomPa
     padding: 8px 12px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     border-bottom: 1px solid var(--line);
   }
@@ -525,7 +523,7 @@ const customPayloadStr = existingCustomPayload ? JSON.stringify(existingCustomPa
   .history-table tr:last-child td { border-bottom: none; }
   .nowrap { white-space: nowrap; }
 
-  .run-status { font-size: 12px; font-weight: 600; text-transform: uppercase; }
+  .run-status { font-size: 12px; font-weight: 600; text-transform: capitalize; }
   .status-success { color: var(--accent); }
   .status-failed { color: var(--color-error); }
   .status-timeout { color: #d97706; }
@@ -661,11 +659,6 @@ const customPayloadStr = existingCustomPayload ? JSON.stringify(existingCustomPa
   }
 
   .sub-option-actions { display: flex; gap: 6px; flex-shrink: 0; }
-
-  .sub-option-connected {
-    background: rgba(79, 156, 132, 0.04);
-    border-left: 3px solid var(--accent);
-  }
 
   .connected-check {
     color: var(--accent);

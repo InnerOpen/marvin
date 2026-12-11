@@ -48,7 +48,7 @@ if (lineage && authToken) {
     <strong>{decision.label}</strong>
     {decision.by && <> by {decision.by}</>}
     {decision.at && <> on <LocalTime iso={decision.at} format="date" /></>}
-    {decision.note && <> — “{decision.note}”</>}
+    {decision.note && <> (“{decision.note}”)</>}
   </p>
 )}
 

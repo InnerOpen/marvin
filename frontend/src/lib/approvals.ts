@@ -142,7 +142,7 @@ export function approvalCardHtml(card: ApprovalCard, esc: Esc): string {
   const ask = card.askHref ? `<a class="mv-approval-open" href="${esc(card.askHref)}">Open on Ask page ↗</a>` : "";
   let foot: string;
   if (card.decided === "superseded")
-    foot = `<div class="mv-approval-done">Not decided — a newer message took its place.</div>`;
+    foot = `<div class="mv-approval-done">Not decided. A newer message took its place.</div>`;
   else if (done)
     foot = `<div class="mv-approval-done">${esc(decidedSummary(card.pending, card.decided as Decisions))}</div>`;
   else

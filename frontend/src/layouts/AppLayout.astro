@@ -39,6 +39,8 @@ import { isSubmissionsPath, showAudienceGroup, submissionsNav, subscribersNav } 
 import { newBadgeText } from "@/lib/socialInbox";
 import { isSocialPath, socialNav } from "@/lib/socialSpace";
 import { ADMINS_ONLY } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
+import type { IconName } from "@/lib/icons";
 
 interface Props {
   /**
@@ -258,9 +260,11 @@ const ATTENTION = new Set(["inbox", "needs-review"]);
 // In the publish lifecycle's order — Published sits after Approved — then anything else a workspace has (Archive, Trash).
 const LIFECYCLE = ["inbox", "drafts", "needs-review", "approved", "published", "archive", "trash"];
 const rank = (slug: string) => (LIFECYCLE.includes(slug) ? LIFECYCLE.indexOf(slug) : LIFECYCLE.length);
-const folderRows = folders.map((c) => ({ slug: c.slug, href: `/workspace/collections/${c.id}`, label: c.name, icon: c.icon || "📁", count: c.count, attention: ATTENTION.has(c.slug) }));
-if (!hasFolder("published")) folderRows.push({ slug: "published", href: "/workspace/entries?status=published", label: "Published", icon: "✅", count: 0, attention: false });
-if (!hasFolder("trash") && !hasFolder("trashed")) folderRows.push({ slug: "trash", href: "/workspace/entries?status=trashed", label: "Trash", icon: "🗑", count: 0, attention: false });
+// The system folders' icons come from the server as emoji; the sidebar draws them as line icons like the rest of the app.
+const SYSTEM_FOLDER_ICONS: Record<string, IconName> = { inbox: "inbox", drafts: "pencil", "needs-review": "eye", approved: "circle-check", published: "globe", archive: "archive", trash: "trash-2" };
+const folderRows = folders.map((c) => ({ slug: c.slug, href: `/workspace/collections/${c.id}`, label: c.name, icon: SYSTEM_FOLDER_ICONS[c.slug] ? null : c.icon || null, fallback: SYSTEM_FOLDER_ICONS[c.slug] ?? ("folder" as IconName), count: c.count, attention: ATTENTION.has(c.slug) }));
+if (!hasFolder("published")) folderRows.push({ slug: "published", href: "/workspace/entries?status=published", label: "Published", icon: null, fallback: "globe", count: 0, attention: false });
+if (!hasFolder("trash") && !hasFolder("trashed")) folderRows.push({ slug: "trash", href: "/workspace/entries?status=trashed", label: "Trash", icon: null, fallback: "trash-2", count: 0, attention: false });
 for (const row of folderRows) if ((row.slug === "trash" || row.slug === "trashed") && trashTotal !== null) row.count = trashTotal;
 const ENTRY_FOLDERS = folderRows.sort((a, b) => rank(a.slug) - rank(b.slug));
 const here = Astro.url.pathname + Astro.url.search;
@@ -270,7 +274,7 @@ const onCollections = Astro.url.pathname.startsWith("/workspace/collections") &&
 const inPackage = (g: (typeof nestedPackages)[number]) => g.views.some((v) => path === v.href) || g.items.some((c) => path === `/workspace/collections/${c.id}`);
 const collectionsOpen = onCollections || nestedPackages.some(inPackage);
 const ASSET_TYPE_LABELS: Record<string, string> = { image: "Images", svg: "SVGs", document: "Documents", video: "Videos", audio: "Audio", archive: "Archives", other: "Other" };
-const ASSET_TYPE_ICONS: Record<string, string> = { image: "🖼", svg: "✒️", document: "📄", video: "🎬", audio: "🎵", archive: "🗜", other: "📦" };
+const ASSET_TYPE_ICONS: Record<string, IconName> = { image: "image", svg: "pen-tool", document: "file-text", video: "film", audio: "music", archive: "file-archive", other: "file" };
 const typeLabel = (t: string) => t.charAt(0).toUpperCase() + t.slice(1).replace(/[-_]/g, " ");
 const onAssets = Astro.url.pathname.startsWith("/workspace/assets");
 const onResources = Astro.url.pathname.startsWith("/workspace/resources");
@@ -278,18 +282,18 @@ const typeHere = Astro.url.searchParams.get("type");
 // Settings as a group of the hub's tabs, not one opaque link: the page's tab is marked, and the group stays open on
 // any settings page (elsewhere, a person's last choice — remembered on the device).
 // `href`: a tab that is one page opens it directly; the others open the settings hub's section for the tab (`?tab=`).
-const SETTINGS_TABS: { tab: string; label: string; icon: string; paths: string[]; badge?: number; href?: string }[] = [
-  { tab: "general", label: "General", icon: "⚙", paths: ["/workspace/settings/general", "/workspace/settings/environment", "/workspace/settings/secrets", "/workspace/settings/backups"] },
-  { tab: "members", label: "Members", icon: "👥", paths: ["/workspace/members", "/workspace/invites"] },
-  { tab: "entry-types", label: "Content model", icon: "🧩", paths: ["/workspace/entry-types", "/workspace/tags"] },
-  { tab: "email", label: "Email", icon: "✉", paths: ["/workspace/settings/email"] },
-  { tab: "publishing", label: "Publishing", icon: "🚀", paths: ["/publishing", "/workspace/settings/submission-protection"] },
-  { tab: "automation", label: "Automation", icon: "⚡", paths: ["/automation", "/workspace/events", "/workspace/scheduled-tasks"], badge: Math.max(0, appBadge - inboxCount) },
-  { tab: "ai", label: "AI", icon: "✨", paths: ["/workspace/settings/ai-"] },
+const SETTINGS_TABS: { tab: string; label: string; icon: IconName; paths: string[]; badge?: number; href?: string }[] = [
+  { tab: "general", label: "General", icon: "settings", paths: ["/workspace/settings/general", "/workspace/settings/environment", "/workspace/settings/secrets", "/workspace/settings/backups"] },
+  { tab: "members", label: "Members", icon: "users", paths: ["/workspace/members", "/workspace/invites"] },
+  { tab: "entry-types", label: "Content model", icon: "shapes", paths: ["/workspace/entry-types", "/workspace/tags"] },
+  { tab: "email", label: "Email", icon: "mail", paths: ["/workspace/settings/email"] },
+  { tab: "publishing", label: "Publishing", icon: "rocket", paths: ["/publishing", "/workspace/settings/submission-protection"] },
+  { tab: "automation", label: "Automation", icon: "zap", paths: ["/automation", "/workspace/events", "/workspace/scheduled-tasks"], badge: Math.max(0, appBadge - inboxCount) },
+  { tab: "ai", label: "AI", icon: "sparkles", paths: ["/workspace/settings/ai-"] },
   // Only once a connected network works with Social (the summary's `show`), like the sidebar's Social group.
-  ...(socialSummary?.show ? [{ tab: "social", label: "Social", icon: "💬", paths: ["/workspace/settings/social"] }] : []),
-  { tab: "integrations", label: "Integrations", icon: "🔌", paths: ["/workspace/settings/integrations"] },
-  { tab: "workers", label: "Workers", icon: "🧰", paths: ["/workspace/settings/workers"], href: "/workspace/settings/workers" },
+  ...(socialSummary?.show ? [{ tab: "social", label: "Social", icon: "message-circle" as const, paths: ["/workspace/settings/social"] }] : []),
+  { tab: "integrations", label: "Integrations", icon: "plug", paths: ["/workspace/settings/integrations"] },
+  { tab: "workers", label: "Workers", icon: "cpu", paths: ["/workspace/settings/workers"], href: "/workspace/settings/workers" },
 ];
 const ASK_PATH = "/workspace/settings/ai-ask";
 // The Ask page opens in a docked panel from the top bar. Inside that panel it is loaded with ?embed=1, which drops the page chrome (sidebar,
@@ -303,11 +307,11 @@ const onSettings = activeTab !== null;
 // Simplified navigation following 80% rule
 
 // Primary sidebar contains only daily-use features
-const navGroups: { label: string | null; items: { href: string; label: string; icon: string; badge?: number }[] }[] = [
+const navGroups: { label: string | null; items: { href: string; label: string; icon: IconName; badge?: number }[] }[] = [
   {
     label: null,
     items: [
-      { href: "/", label: "Dashboard", icon: "⌂" },
+      { href: "/", label: "Dashboard", icon: "house" },
       // Ask lives in the top bar now (a docked panel), not here.
     ],
   },
@@ -354,16 +358,16 @@ function isActive(itemPath: string, currentPath: string): boolean {
         </div>
         {canAuthor && (
           <details class="nav-new">
-            <summary class="button nav-new-button">＋ New</summary>
+            <summary class="button nav-new-button"><Icon name="plus" /> New</summary>
             <nav class="nav nav-new-menu" aria-label="New">
               {newTypes.map((t) => (
-                <a href={`/workspace/entries/new?type=${t.id}`}><span aria-hidden="true">{t.icon || "📝"}</span><span>{t.name}</span></a>
+                <a href={`/workspace/entries/new?type=${t.id}`}><span aria-hidden="true">{t.icon || <Icon name="file-text" />}</span><span>{t.name}</span></a>
               ))}
-              {moreNewTypes && <a href="/workspace/entries/new"><span aria-hidden="true">…</span><span>More…</span></a>}
-              <a href="/workspace/assets/new"><span aria-hidden="true">🖼</span><span>Upload files</span></a>
-              <a href="/workspace/collections/new"><span aria-hidden="true">📚</span><span>Collection</span></a>
+              {moreNewTypes && <a href="/workspace/entries/new"><span aria-hidden="true"><Icon name="ellipsis" /></span><span>More…</span></a>}
+              <a href="/workspace/assets/new"><span aria-hidden="true"><Icon name="upload" /></span><span>Upload files</span></a>
+              <a href="/workspace/collections/new"><span aria-hidden="true"><Icon name="library" /></span><span>Collection</span></a>
               {guided.slice(0, 4).map((w) => (
-                <a href={`/workspace/setups/${encodeURIComponent(w.slug)}`}><span aria-hidden="true">🧭</span><span>{w.name}</span></a>
+                <a href={`/workspace/setups/${encodeURIComponent(w.slug)}`}><span aria-hidden="true"><Icon name="compass" /></span><span>{w.name}</span></a>
               ))}
             </nav>
           </details>
@@ -373,7 +377,7 @@ function isActive(itemPath: string, currentPath: string): boolean {
             <nav class="nav" aria-label="Primary">
               {group.items.map((item) => (
                 <a href={item.href} aria-current={isActive(item.href, path) ? "page" : undefined}>
-                  <span aria-hidden="true">{item.icon}</span><span>{item.label}</span>
+                  <span aria-hidden="true"><Icon name={item.icon} /></span><span>{item.label}</span>
                   {newBadgeText(item.badge) && <span class="nav-count attention" aria-label={`${item.badge} new`}>{newBadgeText(item.badge)}</span>}
                 </a>
               ))}
@@ -385,7 +389,7 @@ function isActive(itemPath: string, currentPath: string): boolean {
           <nav class="nav" aria-label="Entries">
             {ENTRY_FOLDERS.map((f) => (
               <a href={f.href} aria-current={here === f.href || path === f.href ? "page" : undefined}>
-                <span aria-hidden="true">{f.icon}</span>
+                <span aria-hidden="true">{f.icon || <Icon name={f.fallback} />}</span>
                 <span>{f.label}</span>
                 {(f.count ?? 0) > 0 && <span class:list={["nav-count", { attention: f.attention }]} aria-label={`${f.count} ${f.slug === "trash" || f.slug === "trashed" ? "in the Trash" : "entries"}`}>{(f.count ?? 0) > 999 ? "999+" : f.count}</span>}
               </a>
@@ -395,24 +399,24 @@ function isActive(itemPath: string, currentPath: string): boolean {
         <div class="nav-group">
           <div class="nav-group-label">Content</div>
           <nav class="nav" aria-label="Content">
-            <a href="/workspace/entries" aria-current={onEntries ? "page" : undefined}><span aria-hidden="true">📄</span><span>All entries</span></a>
+            <a href="/workspace/entries" aria-current={onEntries ? "page" : undefined}><span aria-hidden="true"><Icon name="file-text" /></span><span>All entries</span></a>
             <details class="nav-fold" open={collectionsOpen}>
               <summary class="nav-fold-row" aria-current={onCollections ? "page" : undefined}>
-                <span aria-hidden="true">📚</span><span>Collections</span><span class="nav-chevron" aria-hidden="true">›</span>
+                <span aria-hidden="true"><Icon name="library" /></span><span>Collections</span><span class="nav-chevron" aria-hidden="true">›</span>
               </summary>
               <div class="nav nav-fold-items">
                 {ownCollections.map((c) => (
-                  <a href={`/workspace/collections/${c.id}`} aria-current={path === `/workspace/collections/${c.id}` ? "page" : undefined}><span aria-hidden="true">{c.icon || "📁"}</span><span>{c.name}</span></a>
+                  <a href={`/workspace/collections/${c.id}`} aria-current={path === `/workspace/collections/${c.id}` ? "page" : undefined}><span aria-hidden="true">{c.icon || <Icon name="folder" />}</span><span>{c.name}</span></a>
                 ))}
                 {nestedPackages.map((g) => (
                   <details class="nav-fold nav-subfold" open={inPackage(g)}>
-                    <summary class="nav-fold-row"><span aria-hidden="true">📦</span><span>{g.name}</span><span class="nav-chevron" aria-hidden="true">›</span></summary>
+                    <summary class="nav-fold-row"><span aria-hidden="true"><Icon name="package" /></span><span>{g.name}</span><span class="nav-chevron" aria-hidden="true">›</span></summary>
                     <div class="nav nav-fold-items">
                       {g.views.map((v) => (
-                        <a href={v.href} aria-current={path === v.href ? "page" : undefined}><span aria-hidden="true">{v.icon}</span><span>{v.label}</span></a>
+                        <a href={v.href} aria-current={path === v.href ? "page" : undefined}><span aria-hidden="true">{v.icon || <Icon name="chart-gantt" />}</span><span>{v.label}</span></a>
                       ))}
                       {g.items.map((c) => (
-                        <a href={`/workspace/collections/${c.id}`} aria-current={path === `/workspace/collections/${c.id}` ? "page" : undefined}><span aria-hidden="true">{c.icon || "📁"}</span><span>{nameWithin(c.name, g.name)}</span></a>
+                        <a href={`/workspace/collections/${c.id}`} aria-current={path === `/workspace/collections/${c.id}` ? "page" : undefined}><span aria-hidden="true">{c.icon || <Icon name="folder" />}</span><span>{nameWithin(c.name, g.name)}</span></a>
                       ))}
                     </div>
                   </details>
@@ -421,51 +425,51 @@ function isActive(itemPath: string, currentPath: string): boolean {
                   <details class="nav-fold nav-subfold" open={g.items.some((c) => path === `/workspace/collections/${c.id}`)}>
                     <summary class="nav-fold-row">
                       {g.mark.slug && g.mark.hasLogo ? (
-                        <span class="int-mark nav-int-mark" data-emoji={g.mark.icon || "🔌"}><img class="int-mark-img" src={logoUrl(g.mark.slug)} alt="" decoding="async" /></span>
+                        <span class="int-mark nav-int-mark" data-emoji={g.mark.icon || ""} data-fallback-icon="plug"><img class="int-mark-img" src={logoUrl(g.mark.slug)} alt="" decoding="async" /></span>
                       ) : (
-                        <span aria-hidden="true">{g.mark.icon || "🔌"}</span>
+                        <span aria-hidden="true">{g.mark.icon || <Icon name="plug" />}</span>
                       )}
                       <span>{g.name}</span><span class="nav-chevron" aria-hidden="true">›</span></summary>
                     <div class="nav nav-fold-items">
                       {g.items.map((c) => (
-                        <a href={`/workspace/collections/${c.id}`} aria-current={path === `/workspace/collections/${c.id}` ? "page" : undefined}><span aria-hidden="true">{c.icon || "📁"}</span><span>{withinGroup(c.name, g.name)}</span></a>
+                        <a href={`/workspace/collections/${c.id}`} aria-current={path === `/workspace/collections/${c.id}` ? "page" : undefined}><span aria-hidden="true">{c.icon || <Icon name="folder" />}</span><span>{withinGroup(c.name, g.name)}</span></a>
                       ))}
                     </div>
                   </details>
                 ))}
-                <a href="/workspace/collections" class="nav-fold-all"><span aria-hidden="true">📚</span><span>All collections</span></a>
+                <a href="/workspace/collections" class="nav-fold-all"><span aria-hidden="true"><Icon name="library" /></span><span>All collections</span></a>
               </div>
             </details>
             <details class="nav-fold" open={onAssets}>
               <summary class="nav-fold-row" aria-current={onAssets && !typeHere ? "page" : undefined}>
-                <span aria-hidden="true">🖼</span><span>Assets</span><span class="nav-chevron" aria-hidden="true">›</span>
+                <span aria-hidden="true"><Icon name="image" /></span><span>Assets</span><span class="nav-chevron" aria-hidden="true">›</span>
               </summary>
               <div class="nav nav-fold-items">
                 {assetTypes.map((t) => (
                   <a href={`/workspace/assets?type=${encodeURIComponent(t.type)}`} aria-current={onAssets && typeHere === t.type ? "page" : undefined}>
-                    <span aria-hidden="true">{ASSET_TYPE_ICONS[t.type] ?? "📦"}</span><span>{ASSET_TYPE_LABELS[t.type] ?? typeLabel(t.type)}</span>
+                    <span aria-hidden="true"><Icon name={ASSET_TYPE_ICONS[t.type] ?? "file"} /></span><span>{ASSET_TYPE_LABELS[t.type] ?? typeLabel(t.type)}</span>
                     <span class="nav-count">{t.count > 999 ? "999+" : t.count}</span>
                   </a>
                 ))}
-                <a href="/workspace/assets" class="nav-fold-all"><span aria-hidden="true">🖼</span><span>All assets</span></a>
+                <a href="/workspace/assets" class="nav-fold-all"><span aria-hidden="true"><Icon name="image" /></span><span>All assets</span></a>
               </div>
             </details>
             <details class="nav-fold" open={onResources}>
               <summary class="nav-fold-row" aria-current={onResources && !typeHere ? "page" : undefined}>
-                <span aria-hidden="true">🔗</span><span>Resources</span><span class="nav-chevron" aria-hidden="true">›</span>
+                <span aria-hidden="true"><Icon name="link" /></span><span>Resources</span><span class="nav-chevron" aria-hidden="true">›</span>
               </summary>
               <div class="nav nav-fold-items">
                 {resourceTypes.map((t) => (
                   <a href={`/workspace/resources?type=${encodeURIComponent(t.type)}`} aria-current={onResources && typeHere === t.type ? "page" : undefined}>
-                    <span aria-hidden="true">🔗</span><span>{typeLabel(t.type)}</span>
+                    <span aria-hidden="true"><Icon name="link" /></span><span>{typeLabel(t.type)}</span>
                     <span class="nav-count">{t.count > 999 ? "999+" : t.count}</span>
                   </a>
                 ))}
-                <a href="/workspace/resources" class="nav-fold-all"><span aria-hidden="true">🔗</span><span>All resources</span></a>
+                <a href="/workspace/resources" class="nav-fold-all"><span aria-hidden="true"><Icon name="link" /></span><span>All resources</span></a>
               </div>
             </details>
             <a href="/workspace/setups" aria-current={path.startsWith("/workspace/setups") ? "page" : undefined}>
-              <span aria-hidden="true">🧭</span><span>Guided setups</span>{guided.length > 0 && <span class="nav-count">{guided.length}</span>}
+              <span aria-hidden="true"><Icon name="compass" /></span><span>Guided setups</span>{guided.length > 0 && <span class="nav-count">{guided.length}</span>}
             </a>
           </nav>
         </div>
@@ -474,10 +478,10 @@ function isActive(itemPath: string, currentPath: string): boolean {
             <div class="nav-group-label">{g.name}</div>
             <nav class="nav" aria-label={g.name}>
               {g.views.map((v) => (
-                <a href={v.href} aria-current={path === v.href ? "page" : undefined}><span aria-hidden="true">{v.icon}</span><span>{v.label}</span></a>
+                <a href={v.href} aria-current={path === v.href ? "page" : undefined}><span aria-hidden="true">{v.icon || <Icon name="chart-gantt" />}</span><span>{v.label}</span></a>
               ))}
               {g.items.map((c) => (
-                <a href={`/workspace/collections/${c.id}`} aria-current={path === `/workspace/collections/${c.id}` ? "page" : undefined}><span aria-hidden="true">{c.icon || "📁"}</span><span>{nameWithin(c.name, g.name)}</span></a>
+                <a href={`/workspace/collections/${c.id}`} aria-current={path === `/workspace/collections/${c.id}` ? "page" : undefined}><span aria-hidden="true">{c.icon || <Icon name="folder" />}</span><span>{nameWithin(c.name, g.name)}</span></a>
               ))}
             </nav>
           </div>
@@ -489,16 +493,16 @@ function isActive(itemPath: string, currentPath: string): boolean {
               {socialGroup && (
               <details class="nav-fold" open={onSocial}>
                 <summary class="nav-fold-row">
-                  <span aria-hidden="true">💬</span><span>{socialGroup!.label}</span>
+                  <span aria-hidden="true"><Icon name="message-circle" /></span><span>{socialGroup!.label}</span>
                   {socialGroup!.badge && <span class="nav-count attention" aria-label={`${socialGroup!.badge} new`}>{socialGroup!.badge}</span>}
                   <span class="nav-chevron" aria-hidden="true">›</span></summary>
                 <div class="nav nav-fold-items">
                   {socialGroup!.children.map((c) => (
                     <a href={c.href} aria-current={path === c.href ? "page" : c.provider && path.startsWith(`${c.href}/`) ? "page" : undefined}>
                       {c.provider ? (
-                        <span class="int-mark nav-int-mark" data-emoji="💬"><img class="int-mark-img" src={logoUrl(c.provider)} alt="" decoding="async" /></span>
+                        <span class="int-mark nav-int-mark" data-fallback-icon="message-circle"><img class="int-mark-img" src={logoUrl(c.provider)} alt="" decoding="async" /></span>
                       ) : (
-                        <span aria-hidden="true">📬</span>
+                        <span aria-hidden="true"><Icon name="inbox" /></span>
                       )}
                       <span>{c.label}</span>
                       {c.badge && <span class="nav-count attention" aria-label={c.badgeLabel}>{c.badge}</span>}
@@ -510,26 +514,26 @@ function isActive(itemPath: string, currentPath: string): boolean {
               {submissionsGroup && (
               <details class="nav-fold" open={onSubmissions}>
                 <summary class="nav-fold-row" data-aud-total>
-                  <span aria-hidden="true">✉️</span><span>{submissionsGroup!.label}</span>
+                  <span aria-hidden="true"><Icon name="mail" /></span><span>{submissionsGroup!.label}</span>
                   {submissionsGroup!.badge && <span class="nav-count attention" aria-label={submissionsGroup!.badgeLabel}>{submissionsGroup!.badge}</span>}
                   <span class="nav-chevron" aria-hidden="true">›</span></summary>
                 <div class="nav nav-fold-items">
                   {submissionsGroup!.children.map((c) => (
                     <a href={c.href} data-aud-form={c.slug} aria-current={path === c.href ? "page" : undefined}>
-                      <span aria-hidden="true">{c.icon}</span>
+                      <span aria-hidden="true">{c.icon || <Icon name="mail" />}</span>
                       <span>{c.label}</span>
                       {c.badge && <span class="nav-count attention" aria-label={c.badgeLabel}>{c.badge}</span>}
                     </a>
                   ))}
                   {submissionsGroup!.children.length > 1 && (
-                    <a href={submissionsGroup!.href} class="nav-fold-all" aria-current={path === submissionsGroup!.href ? "page" : undefined}><span aria-hidden="true">✉️</span><span>All submissions</span></a>
+                    <a href={submissionsGroup!.href} class="nav-fold-all" aria-current={path === submissionsGroup!.href ? "page" : undefined}><span aria-hidden="true"><Icon name="mail" /></span><span>All submissions</span></a>
                   )}
                 </div>
               </details>
               )}
               {subscribersItem && (
                 <a href={subscribersItem.href} data-aud-subscribers aria-current={path === subscribersItem.href ? "page" : undefined}>
-                  <span aria-hidden="true">📬</span>
+                  <span aria-hidden="true"><Icon name="mailbox" /></span>
                   <span>{subscribersItem.label}</span>
                   {subscribersItem.badge && <span class="nav-count attention" aria-label={subscribersItem.badgeLabel}>{subscribersItem.badge}</span>}
                 </a>
@@ -545,7 +549,7 @@ function isActive(itemPath: string, currentPath: string): boolean {
             <nav class="nav" aria-label={group.label || "Primary"}>
               {group.items.map((item) => (
                 <a href={item.href} aria-current={isActive(item.href, path) ? "page" : undefined}>
-                  <span aria-hidden="true">{item.icon}</span>
+                  <span aria-hidden="true"><Icon name={item.icon} /></span>
                   <span>{item.label}</span>
                 </a>
               ))}
@@ -554,12 +558,12 @@ function isActive(itemPath: string, currentPath: string): boolean {
         ))}
         <details class="nav-group nav-settings" id="nav-settings" open={onSettings} data-forced={onSettings ? "1" : undefined}>
           <summary class="nav-settings-row">
-            <span aria-hidden="true">⚙</span><span>Settings</span><span class="nav-chevron" aria-hidden="true">›</span>
+            <span aria-hidden="true"><Icon name="settings" /></span><span>Settings</span><span class="nav-chevron" aria-hidden="true">›</span>
           </summary>
           <nav class="nav" aria-label="Settings">
             {SETTINGS_TABS.map((t) => (
               <a href={t.href ?? `/workspace/settings?tab=${t.tab}`} aria-current={activeTab === t.tab ? "page" : undefined}>
-                <span aria-hidden="true">{t.icon}</span>
+                <span aria-hidden="true"><Icon name={t.icon} /></span>
                 <span>{t.label}</span>
                 {(t.badge ?? 0) > 0 && <span class="nav-badge" aria-label={`${t.badge} waiting for you`}>{(t.badge ?? 0) > 99 ? "99+" : t.badge}</span>}
               </a>
@@ -569,7 +573,7 @@ function isActive(itemPath: string, currentPath: string): boolean {
         {isSuperAdmin && (
           <div class="nav-group nav-group-admin">
             <div class="nav-group-label">Administration</div>
-            <nav class="nav" aria-label="Administration"><a href="/admin" aria-current={path.startsWith("/admin") ? "page" : undefined}><span aria-hidden="true">🛠</span><span>Admin Settings</span></a></nav>
+            <nav class="nav" aria-label="Administration"><a href="/admin" aria-current={path.startsWith("/admin") ? "page" : undefined}><span aria-hidden="true"><Icon name="shield" /></span><span>Admin Settings</span></a></nav>
           </div>
         )}
         <script>
@@ -598,10 +602,10 @@ function isActive(itemPath: string, currentPath: string): boolean {
             {authToken && <ActivityToaster userId={currentUserId} askPage={askLinkShown} platformFeed={isSuperAdmin} />}
             {askPanelShown && (
               <button type="button" class="button secondary topbar-ask" id="ask-toggle" aria-controls="ask-panel" aria-expanded="false" title="Ask">
-                <span aria-hidden="true">💬</span><span class="topbar-ask-label">Ask</span>
+                <span aria-hidden="true"><Icon name="message-square" /></span><span class="topbar-ask-label">Ask</span>
               </button>
             )}
-            <a class="button secondary topbar-profile" href="/user/profile" aria-current={path.startsWith("/user/") ? "page" : undefined} title="Profile"><span aria-hidden="true">👤</span><span class="topbar-profile-label">Profile</span></a>
+            <a class="button secondary topbar-profile" href="/user/profile" aria-current={path.startsWith("/user/") ? "page" : undefined} title="Profile"><span aria-hidden="true"><Icon name="user" /></span><span class="topbar-profile-label">Profile</span></a>
             <form method="POST" action="/api/auth/logout" style="display:inline;">
               <button type="submit" class="button secondary">Logout</button>
             </form>

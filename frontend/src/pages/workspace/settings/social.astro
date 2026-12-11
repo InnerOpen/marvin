@@ -58,7 +58,7 @@ const networks = (summary?.integrations ?? []).map((n) => ({ ...n, sw: autoReply
             {networks.map((n) => (
               <li class="ss-row" data-slug={n.slug} data-editable={n.sw.editable ? "1" : undefined}>
                 <a class="ss-net" href={networkPath(n.slug)}>
-                  <span class="int-mark nav-int-mark" data-emoji="💬"><img class="int-mark-img" src={logoUrl(n.provider)} alt="" height="28" decoding="async" /></span>
+                  <span class="int-mark nav-int-mark" data-fallback-icon="message-circle"><img class="int-mark-img" src={logoUrl(n.provider)} alt="" height="28" decoding="async" /></span>
                   <span>
                     <strong>{n.name}</strong>
                     <span class="si-muted si-small ss-sub">{n.network}{n.new > 0 ? ` · ${n.new} new` : ""}{n.canReply === false ? " · reads only" : ""}</span>

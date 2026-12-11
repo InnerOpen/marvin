@@ -4,6 +4,7 @@ import PlayButton from "@/components/PlayButton.astro";
 import InlineVideo from "@/components/InlineVideo.astro";
 import { extraSound, thumbOf } from "@/lib/entryMedia";
 import { reviewReasons } from "@/lib/reviewReasons";
+import Icon from "@/components/Icon.astro";
 
 interface Props {
   entry: EntryRead;
@@ -53,7 +54,7 @@ function formatRelativeTime(timestamp: string | null | undefined): string {
       <img src={thumb.url} alt={thumb.alt} style={`object-position: ${thumb.focalPoint ?? "50% 50%"}`} />
     ) : (
       <div class="media-placeholder">
-        <span class="placeholder-icon">📄</span>
+        <span class="placeholder-icon"><Icon name="file-text" /></span>
       </div>
     )}
     {sound && <span class="media-sound"><PlayButton src={sound.url} label={`Play ${entry.title}`} /></span>}
@@ -94,7 +95,6 @@ function formatRelativeTime(timestamp: string | null | undefined): string {
     </div>
   </div>
   <div class="card-action">
-    <span class="action-arrow">→</span>
   </div>
 </a>
 
@@ -116,7 +116,6 @@ function formatRelativeTime(timestamp: string | null | undefined): string {
   .card:hover {
     border-color: var(--accent);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-    transform: translateY(-1px);
   }
 
   .card:hover .action-arrow {

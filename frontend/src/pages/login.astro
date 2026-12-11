@@ -9,6 +9,7 @@ import { isAuthenticated } from "@/lib/auth";
 import { withEnvironmentPrefix } from "@/lib/environmentLabel";
 import { LOGIN_INFO_DEFAULTS, type LoginInfo, parseLoginInfo, shouldAutoRedirectToOidc } from "@/lib/loginInfo";
 import { safeReturnPath } from "@/lib/session";
+import Icon from "@/components/Icon.astro";
 
 // Ensure this page is server-rendered (not prerendered)
 export const prerender = false;
@@ -72,7 +73,7 @@ if (shouldAutoRedirectToOidc(info, error)) {
 
         {error && (
           <div class="error-message">
-            <strong>⚠ Authentication failed</strong>
+            <strong><Icon name="triangle-alert" /> Authentication failed</strong>
             <p>{
               error === 'invalid' ? 'Invalid username or password'
               : error === 'throttled' ? `Too many sign-in attempts. Try again in ${throttleMinutes} minute${throttleMinutes === 1 ? '' : 's'}.`
@@ -138,7 +139,7 @@ if (shouldAutoRedirectToOidc(info, error)) {
     min-height: 100vh;
     display: grid;
     place-items: center;
-    background: linear-gradient(135deg, #1e2725 0%, #2f4a47 100%);
+    background: #1e2725;
     padding: 2rem;
   }
 
@@ -265,7 +266,6 @@ if (shouldAutoRedirectToOidc(info, error)) {
 
   .button.primary:hover {
     background: #8f3f31;
-    transform: translateY(-1px);
     box-shadow: 0 4px 12px rgba(169, 77, 63, 0.3);
   }
 
@@ -343,7 +343,6 @@ if (shouldAutoRedirectToOidc(info, error)) {
   .oidc-button:hover {
     background: var(--bg);
     border-color: var(--accent);
-    transform: translateY(-1px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   }
 

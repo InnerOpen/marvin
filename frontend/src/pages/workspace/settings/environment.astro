@@ -4,6 +4,7 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { createSdkClient } from "@/lib/sdk";
 import { isForbidden } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
@@ -50,7 +51,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
     <div>
       <h2>Environment</h2>
       <p>
-        Variables and Secrets are referenced anywhere with <code>&#123;&#123;SLUG&#125;&#125;</code> —
+        Variables and Secrets are referenced anywhere with <code>&#123;&#123;SLUG&#125;&#125;</code>:
         in webhook headers, email templates, and integration configs.
         Secrets take priority over Variables on slug collision.
       </p>
@@ -73,7 +74,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
   {tab === 'variables' && (
     <div class="panel-content">
       <div class="panel-header">
-        <p class="panel-desc">Plain-text config values. Readable — use for URLs, names, feature flags, non-sensitive settings.</p>
+        <p class="panel-desc">Plain-text config values. Readable. Use for URLs, names, feature flags, non-sensitive settings.</p>
         <button id="new-var-btn" class="button">New Variable</button>
       </div>
 
@@ -109,7 +110,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
 
       {variables.length === 0 ? (
         <div class="empty-state">
-          <div class="empty-icon">📋</div>
+          <div class="empty-icon"><Icon name="braces" /></div>
           <p class="empty-title">No variables yet</p>
           <p class="empty-desc">Add config values like <code>SITE_URL</code>, <code>NOTIFY_EMAIL</code>, or <code>WORKSPACE_NAME</code> and reference them anywhere with <code>&#123;&#123;SLUG&#125;&#125;</code></p>
         </div>
@@ -133,7 +134,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
               <div>
                 <div class="slug-copy">
                   <code class="env-slug">&#123;&#123;{v.slug}&#125;&#125;</code>
-                  <button class="copy-btn" data-copy={`{{${v.slug}}}`} title="Copy to clipboard">⎘</button>
+                  <button class="copy-btn" data-copy={`{{${v.slug}}}`} title="Copy to clipboard" aria-label="Copy to clipboard"><Icon name="copy" /></button>
                 </div>
               </div>
               <div class="env-value">
@@ -161,7 +162,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
   {tab === 'secrets' && (
     <div class="panel-content">
       <div class="panel-header">
-        <p class="panel-desc">Encrypted credentials. Write-only — values are never shown after saving. Use for API keys, tokens, passwords.</p>
+        <p class="panel-desc">Encrypted credentials. Write-only: values are never shown after saving. Use for API keys, tokens, passwords.</p>
         <button id="new-sec-btn" class="button">New Secret</button>
       </div>
 
@@ -198,7 +199,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
 
       {secrets.length === 0 ? (
         <div class="empty-state">
-          <div class="empty-icon">🔑</div>
+          <div class="empty-icon"><Icon name="key-round" /></div>
           <p class="empty-title">No secrets yet</p>
           <p class="empty-desc">Store API keys and tokens. Values are encrypted and never exposed after saving.</p>
         </div>
@@ -222,7 +223,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
               <div>
                 <div class="slug-copy">
                   <code class="env-slug env-slug-secret">&#123;&#123;{s.slug}&#125;&#125;</code>
-                  <button class="copy-btn" data-copy={`{{${s.slug}}}`} title="Copy to clipboard">⎘</button>
+                  <button class="copy-btn" data-copy={`{{${s.slug}}}`} title="Copy to clipboard" aria-label="Copy to clipboard"><Icon name="copy" /></button>
                 </div>
               </div>
               <div class="env-value secret-value">
@@ -258,6 +259,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
 </AppLayout>
 
 <script>
+  import { iconSvg } from '@/lib/icons';
   import { createSdkClient } from '@/lib/sdk';
   const sdk = createSdkClient();
 
@@ -396,9 +398,9 @@ function fmtRelative(isoStr: string | null | undefined): string {
     btn.addEventListener('click', async () => {
       const text = (btn as HTMLElement).dataset.copy!;
       await navigator.clipboard.writeText(text);
-      const orig = btn.textContent;
-      btn.textContent = '✓';
-      setTimeout(() => { btn.textContent = orig; }, 1200);
+      const orig = btn.innerHTML;
+      btn.innerHTML = iconSvg('check');
+      setTimeout(() => { btn.innerHTML = orig; }, 1200);
     });
   });
 </script>
@@ -510,8 +512,6 @@ function fmtRelative(isoStr: string | null | undefined): string {
     background: var(--panel);
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     border-bottom: 1px solid var(--line);
   }

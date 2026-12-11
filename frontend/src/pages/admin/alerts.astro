@@ -46,7 +46,7 @@ const pushBadge = deliveryBadge(push?.lastDelivery);
     <form id="pa-form" class="alert-settings" novalidate>
       <section class="card">
         <h3>Which events alert</h3>
-        <p class="lead">Each one is sent once, when it happens — a failing backup alerts once per incident, not on every retry.</p>
+        <p class="lead">Each one is sent once, when it happens. A failing backup alerts once per incident, not on every retry.</p>
         <div class="kinds">
           {data.types.map((k) => (
             <label class="kind">
@@ -71,7 +71,7 @@ const pushBadge = deliveryBadge(push?.lastDelivery);
             environment's settings, with anything an admin set there on top.
           </p>
         ) : (
-          <p class="notice warn" role="status" data-testid="smtp-missing">
+          <p class="notice warn" data-status-icon="warn" role="status" data-testid="smtp-missing">
             <strong>Email isn't set up,</strong> so email alerts are recorded as not sent. Set the platform SMTP server
             on <a href="/admin/email-settings">Email settings</a> to start sending them.
           </p>
@@ -124,13 +124,13 @@ const pushBadge = deliveryBadge(push?.lastDelivery);
         {!data.integrationsAvailable ? (
           <p class="lead">The integrations framework isn't installed on this server, so only email and push can carry platform alerts.</p>
         ) : data.providers.length === 0 ? (
-          <p class="notice warn" role="status" data-testid="no-providers">
+          <p class="notice warn" data-status-icon="warn" role="status" data-testid="no-providers">
             No installed plugin can send messages. Install the Apprise integration plugin to add channels; email and push still work.
           </p>
         ) : (
           <>
             <p class="lead">
-              Where alerts go besides email and push. Add Apprise notification URLs — Slack, Discord, Telegram, ntfy and 100+ more — then
+              Where alerts go besides email and push. Add Apprise notification URLs (Slack, Discord, Telegram, ntfy and 100+ more), then
               choose the channel in a route below. Channels belong to the platform, not to any workspace.
             </p>
             <ul id="pa-channels" class="routes" aria-label="Platform channels"></ul>
@@ -164,7 +164,7 @@ const pushBadge = deliveryBadge(push?.lastDelivery);
       <section class="card" data-testid="integration-routes">
         <h3>Routes</h3>
         <p class="lead">
-          A route sends each alert through one platform channel — Apprise's <em>Send notification</em>, Slack's <em>Send message</em>, or
+          A route sends each alert through one platform channel: Apprise's <em>Send notification</em>, Slack's <em>Send message</em>, or
           another plugin's message action. Adding a channel above adds its route here; save to start sending.
         </p>
         <ul id="pa-routes" class="routes" aria-label="Integration routes"></ul>
@@ -261,7 +261,15 @@ const pushBadge = deliveryBadge(push?.lastDelivery);
         head.append(title, toggle, remove);
         li.append(head);
 
-        if (saved?.problem) li.append(el("p", "notice warn small", saved.problem));
+        if (saved?.problem) {
+
+          const note = el("p", "notice warn small", saved.problem);
+
+          note.dataset.statusIcon = "warn";
+
+          li.append(note);
+
+        }
 
         for (const input of target?.inputs ?? []) {
           const field = el("label", "field");
@@ -304,7 +312,7 @@ const pushBadge = deliveryBadge(push?.lastDelivery);
       if (!addSelect || !addWrap || !state) return;
       addSelect.replaceChildren(
         ...state.targets.map((t) => {
-          const option = el("option", "", `${t.integrationName} → ${t.actionLabel} (${t.providerName})${t.connectionEnabled ? "" : " — channel off"}`);
+          const option = el("option", "", `${t.integrationName} → ${t.actionLabel} (${t.providerName})${t.connectionEnabled ? "" : ", channel off"}`);
           option.value = targetKey(t);
           return option;
         }),
@@ -409,7 +417,7 @@ const pushBadge = deliveryBadge(push?.lastDelivery);
       area.rows = 3;
       area.autocomplete = "off";
       area.spellcheck = false;
-      area.placeholder = "New URLs, one per line — the saved ones are never shown";
+      area.placeholder = "New URLs, one per line. The saved ones are never shown";
       area.setAttribute("aria-label", `New credential for ${c.name}`);
       const saveRotate = el("button", "button small-btn", "Save");
       saveRotate.type = "button";

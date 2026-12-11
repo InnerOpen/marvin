@@ -176,7 +176,7 @@ const modCfg = s.moderationConfig ?? {};
             <strong>Workspace</strong>
             <span>{s.allowWorkspaceCredentials
               ? "Use a specific key stored in this workspace's secrets."
-              : "Disabled by the platform administrator — only platform credentials are allowed."}</span>
+              : "Disabled by the platform administrator. Only platform credentials are allowed."}</span>
           </div>
         </label>
       </div>
@@ -191,7 +191,7 @@ const modCfg = s.moderationConfig ?? {};
           Add it under <a href="/workspace/settings/environment">Environment → Secrets</a>, then
           pick a provider + model and reference that secret below.
           <br />
-          <small style="color:var(--muted);">A provider that needs more than a key — an endpoint or an API version, like Azure, or no key at all, like Ollama — takes it from the Providers config.</small>
+          <small style="color:var(--muted);">A provider that needs more than a key (an endpoint or an API version, like Azure, or no key at all, like Ollama) takes it from the Providers config.</small>
         </div>
         <div class="form-row">
           <label class="form-field">
@@ -200,7 +200,7 @@ const modCfg = s.moderationConfig ?? {};
               <span class="int-mark provider-mark" hidden={!currentType?.hasLogo}><img class="int-mark-img" id="provider-logo" src={currentType?.hasLogo ? aiLogoUrl(currentType.slug) : undefined} alt="" decoding="async" /></span>
             </span>
             <select name="provider" class="input" id="provider-select">
-              <option value="" selected={!s.provider}>— select —</option>
+              <option value="" selected={!s.provider}>Select</option>
               {providerTypes.map((t) => (
                 <option value={t.slug} selected={s.provider === t.slug} data-default-model={t.defaultModel ?? ""} data-logo={t.hasLogo ? aiLogoUrl(t.slug) : undefined}>
                   {t.name}{t.selfHosted ? " (self-hosted)" : ""}
@@ -244,7 +244,7 @@ const modCfg = s.moderationConfig ?? {};
         <label class="form-field">
           <span class="label">Secret Reference</span>
           <select name="secret_ref" class="input">
-            <option value="" selected={!s.secretRef}>— none —</option>
+            <option value="" selected={!s.secretRef}>None</option>
             {s.secretRef && !secrets.some((sec: any) => sec.slug === s.secretRef) && (
               <option value={s.secretRef} selected>{s.secretRef}</option>
             )}
@@ -252,7 +252,7 @@ const modCfg = s.moderationConfig ?? {};
               <option value={sec.slug} selected={s.secretRef === sec.slug}>{sec.name} ({sec.slug})</option>
             ))}
           </select>
-          <small class="hint">Pick the workspace secret holding your provider's API key. The key lives in Secrets — never stored here.</small>
+          <small class="hint">Pick the workspace secret holding your provider's API key. The key lives in Secrets, never stored here.</small>
         </label>
       </div>
 
@@ -262,7 +262,7 @@ const modCfg = s.moderationConfig ?? {};
     <div class="section-card ai-dependent" id="approval-section">
       <div class="section-title">
         <h3>Approval Mode</h3>
-        <p>How much autonomy AI has to apply the content it generates without human review — inline AI actions, revise, workflow write-backs and alt text. Held-back changes wait as suggestions to accept. What Ask Marvin may <em>do</em> on its own (tag, attach, publish…) is set per agent under <a href="/workspace/settings/ai-agents">AI agents</a>.</p>
+        <p>How much autonomy AI has to apply the content it generates without human review (inline AI actions, revise, workflow write-backs and alt text). Held-back changes wait as suggestions to accept. What Ask Marvin may <em>do</em> on its own (tag, attach, publish…) is set per agent under <a href="/workspace/settings/ai-agents">AI agents</a>.</p>
       </div>
       <div class="radio-group">
         <label class:list={["radio-card", { selected: s.approvalMode === "suggest-only" }]}>
@@ -326,7 +326,7 @@ const modCfg = s.moderationConfig ?? {};
         <label class="form-field">
           <span class="label">Assistant name</span>
           <input type="text" name="assistant_name" class="input" value={s.assistantName ?? ""} placeholder="Marvin" />
-          <small class="hint">Shown in place of the default name — in the bubble and in its answers. Leave blank to use "Marvin".</small>
+          <small class="hint">Shown in place of the default name, in the bubble and in its answers. Leave blank to use "Marvin".</small>
         </label>
       </div>
       <div class="form-row">
@@ -335,7 +335,7 @@ const modCfg = s.moderationConfig ?? {};
           <EmojiPicker inputId="assistant_icon_emoji" value={isIconUrl ? "" : (s.assistantIcon ?? "")} />
           <input type="url" id="assistant_icon_url" class="input" value={isIconUrl ? s.assistantIcon : ""}
             placeholder="…or an image URL, e.g. an asset's link" />
-          <small class="hint">An emoji, or an image (paste its URL — an image URL wins over the emoji). Leave both blank for 🤖.</small>
+          <small class="hint">An emoji, or an image (paste its URL; an image URL wins over the emoji). Leave both blank for 🤖.</small>
         </div>
       </div>
       </details>
@@ -357,7 +357,7 @@ const modCfg = s.moderationConfig ?? {};
         <small class="hint">Picking a library character names the assistant after it, and one with a character sheet brings its Character, bubble lines and tone too, for you to edit from there.</small>
         {personaPack && (
           <p class="persona-from" id="persona-from">
-            From {personaPackName} — edit freely. <button type="button" id="persona-reset">Reset to {personaPackName}'s</button>
+            From {personaPackName}. Edit freely. <button type="button" id="persona-reset">Reset to {personaPackName}'s</button>
           </p>
         )}
       </div>
@@ -367,7 +367,7 @@ const modCfg = s.moderationConfig ?? {};
       <label class="form-field">
         <textarea name="persona_prompt" class="input persona-prompt" rows="4"
           placeholder="e.g. A small studio's helper; warm and upbeat, a little dry.">{s.personaPrompt ?? ""}</textarea>
-        <small class="hint">Who your assistant is and how it speaks — sent to the model as its "Character". The tone decides how far it reaches and wins on formality, length and mood. Leave blank for the default character — Marvin, the deadpan Paranoid Android (while the assistant is still named Marvin).</small>
+        <small class="hint">Who your assistant is and how it speaks. It is sent to the model as its "Character". The tone decides how far it reaches and wins on formality, length and mood. Leave blank for the default character: Marvin, the deadpan Paranoid Android (while the assistant is still named Marvin).</small>
       </label>
       <div class="persona-preview">
         <div class="persona-preview-actions">
@@ -383,7 +383,7 @@ const modCfg = s.moderationConfig ?? {};
         <small class="hint">
           What the bubble says around its answers. When you save a character above, one AI call writes these
           in its voice; you can edit them here, one line per row. An empty list uses the built-in lines
-          (shown greyed). Edited lines are kept when the character changes — <em>Regenerate from persona</em>
+          (shown greyed). Edited lines are kept when the character changes. <em>Regenerate from persona</em>
           replaces them.
         </small>
         <p class="bubble-lines-status" id="bubble-lines-status"></p>
@@ -413,7 +413,7 @@ const modCfg = s.moderationConfig ?? {};
           <span class="toggle-text">Social Battery</span>
         </label>
         <small class="hint">
-          A mood meter each character keeps about the person it's talking to — a game. Thanks and patience charge it; rudeness aimed at
+          A mood meter each character keeps about the person it's talking to: a game. Thanks and patience charge it; rudeness aimed at
           the character drains it (never frustration with a problem). It changes greetings, taglines and asides only, never the help; a
           person sees their own meter in the bubble and can reset it with <code>/mood reset</code>. The Mood settings below (and each
           agent's own) say how the meter behaves; off, nothing is kept.
@@ -427,7 +427,7 @@ const modCfg = s.moderationConfig ?? {};
       <div class="section-title">
         <h3>Tones</h3>
         <p>
-          How your assistant delivers — the character above is who it is. Each tone says how far the
+          How your assistant delivers. The character above is who it is. Each tone says how far the
           character reaches (frame only, everywhere, or drop it) and, where the two disagree on
           formality, length or mood, the tone wins. The default applies to every run unless an agent or
           a single request picks another (the Ask page's Tone, the bubble's <code>/tone</code>). Saved as you go.
@@ -456,7 +456,7 @@ const modCfg = s.moderationConfig ?? {};
           <span class="hint">Runs since midnight UTC, including failed ones.</span>
         </div>
       </div>
-      <p class="usage-unpriced" id="usage-unpriced" role="status" hidden></p>
+      <p class="usage-unpriced" id="usage-unpriced" data-status-icon="warn" role="status" hidden></p>
       <div class="usage-integrations" id="usage-integrations" hidden>
         <strong>Integrations this month</strong>
         <ul></ul>
@@ -513,7 +513,7 @@ const modCfg = s.moderationConfig ?? {};
           <span class="hint">Agents start with reading, searching and drafting, and load the rest (tags and links, the Trash, workflows…) when a question needs them. Cuts the prompt of every question roughly in half; nothing becomes unavailable.</span>
         </span>
       </label>
-      <p class="hint">Costs are estimates from Marvin's price table; search indexing isn't counted (a fraction of a cent per reindex). Your provider's own balance isn't visible here — if it runs out, the failed run says so and you get a toast.</p>
+      <p class="hint">Costs are estimates from Marvin's price table; search indexing isn't counted (a fraction of a cent per reindex). Your provider's own balance isn't visible here. If it runs out, the failed run says so and you get a toast.</p>
       </details>
     </div>
 
@@ -756,7 +756,7 @@ const modCfg = s.moderationConfig ?? {};
 
   function scheduleBubblePoll() {
     if (bubblePolls >= BUBBLE_POLL_LIMIT) {
-      document.getElementById('bubble-lines-status')!.textContent = 'Still writing — reload the page later to see the lines.';
+      document.getElementById('bubble-lines-status')!.textContent = 'Still writing. Reload the page later to see the lines.';
       return;
     }
     bubblePolls += 1;
@@ -888,7 +888,7 @@ const modCfg = s.moderationConfig ?? {};
       const res = await createSdkClient().ai.models.installed();
       const models = res.models ?? [];
       if (!models.length) {
-        installedList.innerHTML = '<span class="hint">No models installed yet — pull one below.</span>';
+        installedList.innerHTML = '<span class="hint">No models installed yet. Pull one below.</span>';
         return;
       }
       installedList.innerHTML = '';
@@ -912,7 +912,7 @@ const modCfg = s.moderationConfig ?? {};
       if (pullBarFill) (pullBarFill as HTMLElement).style.width = `${s.percent}%`;
       if (pullStatus) pullStatus.textContent = s.status === 'error'
         ? `Failed: ${s.error ?? 'unknown error'}`
-        : `${s.detail}${s.total ? ` — ${s.percent}%` : ''}`;
+        : `${s.detail}${s.total ? ` (${s.percent}%)` : ''}`;
       if (s.done) {
         pullBtn && (pullBtn.disabled = false);
         if (s.status === 'success') {
@@ -1244,9 +1244,9 @@ const modCfg = s.moderationConfig ?? {};
   .usage-fill[data-level="warn"] { background: var(--color-warning, #d97706); }
   .usage-fill[data-level="over"] { background: var(--color-error, #c0392b); }
   .usage-ops { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 16px; }
-  .usage-integrations { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--line); background: var(--panel-2); font-size: 13px; }
+  .usage-integrations { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--radius); background: var(--panel-2); font-size: 13px; }
   .usage-integrations ul { margin: 4px 0; padding-left: 18px; }
-  .usage-unpriced { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--color-warning, #d97706); background: var(--panel-2); font-size: 13px; }
+  .usage-unpriced { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 13px; }
   .usage-ops th, .usage-ops td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
   .usage-ops th:not(:first-child), .usage-ops td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
   .usage-ops th { color: var(--muted); font-weight: 500; }
@@ -1273,7 +1273,7 @@ const modCfg = s.moderationConfig ?? {};
   .installed-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 22px; align-items: center; }
   /* Chips + status text are created in JS, so they lack Astro's scope attribute — style via :global(). */
   .installed-list :global(.model-chip) {
-    display: inline-block; padding: 2px 9px; border-radius: 999px;
+    display: inline-block; padding: 2px 9px; border-radius: 6px;
     background: rgba(79,156,132,0.10); border: 1px solid var(--line);
     font-size: 12px; font-family: var(--mono, monospace); color: var(--ink);
   }
@@ -1330,7 +1330,7 @@ const modCfg = s.moderationConfig ?? {};
 
   .advanced-body { margin-top: 20px; display: flex; flex-direction: column; gap: 20px; }
 
-  .sub-section h4 { margin: 0 0 12px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+  .sub-section h4 { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--muted); }
 
   /* ── Save row ── */
   .form-actions {

@@ -55,7 +55,7 @@ const STRIP_MIN_COLUMNS = 8;
 <style>
   .pcards { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
   .pcard { position: relative; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
-  .pcard:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); transform: translateY(-2px); }
+  .pcard:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);}
   .pc-link { display: flex; flex-direction: column; height: 100%; color: inherit; text-decoration: none; border-radius: inherit; }
   .pc-link:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 

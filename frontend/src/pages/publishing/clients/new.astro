@@ -60,8 +60,8 @@ try {
         <a href="/publishing/clients" class="button secondary">Cancel</a>
       </div>
 
-      <div class="info-box">
-        <strong>⚠️ Important:</strong> The API token will only be shown once after creation.
+      <div class="info-box" data-status-icon="warn">
+        <strong>Important:</strong> The API token will only be shown once after creation.
         Copy it immediately and store it securely.
       </div>
     </form>
@@ -230,8 +230,9 @@ try {
 
   .info-box {
     padding: 16px;
-    background: rgb(169 99 47 / 0.1);
-    border-left: 3px solid var(--warn);
+    --tone-x: 16px;
+    --tone-y: 17px;
+    border: 1px solid var(--line);
     border-radius: var(--radius);
     font-size: 14px;
     color: var(--ink);

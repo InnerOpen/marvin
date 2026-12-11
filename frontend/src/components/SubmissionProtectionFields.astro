@@ -44,9 +44,9 @@ const personalNote = presetCounts ? ` (${presetCounts.personal} domains bundled)
       )}
     </div>
     <select data-sp-control name="mode">
-      <option value="review" selected={current("mode") === "review"}>Review — accept, but land suspicious submissions in Needs review</option>
-      <option value="reject" selected={current("mode") === "reject"}>Reject — refuse suspicious submissions</option>
-      <option value="off" selected={current("mode") === "off"}>Off — no domain checks</option>
+      <option value="review" selected={current("mode") === "review"}>Review: accept, but land suspicious submissions in Needs review</option>
+      <option value="reject" selected={current("mode") === "reject"}>Reject: refuse suspicious submissions</option>
+      <option value="off" selected={current("mode") === "off"}>Off: no domain checks</option>
     </select>
     <small>Honeypot, CAPTCHA and per-form rate limits still apply; this governs the email-domain checks below.</small>
   </div>
@@ -68,7 +68,7 @@ const personalNote = presetCounts ? ` (${presetCounts.personal} domains bundled)
         <label class="sp-inherit"><input type="checkbox" class="sp-inherit-toggle" checked={isInherited("blockPersonalDomains")} disabled={!editable} /> Use platform default <em>({fmt(defaults.blockPersonalDomains)})</em></label>
       )}
     </div>
-    <label class="sp-check"><input type="checkbox" data-sp-control name="blockPersonalDomains" checked={current("blockPersonalDomains")} /> Flag consumer webmail such as gmail and yahoo — for business-only forms{personalNote}</label>
+    <label class="sp-check"><input type="checkbox" data-sp-control name="blockPersonalDomains" checked={current("blockPersonalDomains")} /> Flag consumer webmail such as gmail and yahoo (for business-only forms){personalNote}</label>
   </div>
 
   <div class="sp-field" data-field="blockedDomains">
@@ -112,7 +112,7 @@ const personalNote = presetCounts ? ` (${presetCounts.personal} domains bundled)
       )}
     </div>
     <textarea data-sp-control name="exemptIps" rows="3" placeholder="203.0.113.5&#10;10.0.0.0/8">{lines(current("exemptIps"))}</textarea>
-    <small>Submissions from these IPs or CIDR ranges skip every check — your office, monitoring, test rigs.</small>
+    <small>Submissions from these IPs or CIDR ranges skip every check: your office, monitoring, test rigs.</small>
   </div>
 
   <div class="sp-field" data-field="captureClientInfo">
