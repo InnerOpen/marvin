@@ -16,8 +16,8 @@ const { doneHref, title = "API Client Token" } = Astro.props;
 <dialog id="api-token-modal" class="modal" data-done-href={doneHref}>
   <div class="modal-content">
     <h3>{title}</h3>
-    <p class="warning">
-      ⚠️ Copy this token now and store it somewhere safe. It won't be shown again; if you lose it,
+    <p class="warning" data-status-icon="warn">
+      Copy this token now and store it somewhere safe. It won't be shown again; if you lose it,
       rotate the token to get a new one.
     </p>
     <div class="token-display-wrapper">
@@ -89,9 +89,10 @@ const { doneHref, title = "API Client Token" } = Astro.props;
   .warning {
     margin: 8px 0 16px;
     padding: 12px;
-    background: rgb(169 99 47 / 0.1);
-    border-left: 3px solid var(--warn);
-    color: var(--warn);
+    --tone-y: 13px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: var(--ink);
     font-size: 14px;
     font-weight: 500;
   }

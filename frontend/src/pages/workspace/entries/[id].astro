@@ -747,7 +747,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             <h3>Entry Details</h3>
 
             {pendingReviewReasons.length > 0 && (
-              <div class="schedule-waiting review-reasons" role="status">
+              <div class="schedule-waiting review-reasons" data-status-icon="warn" role="status">
                 <p class="schedule-waiting-title">Waiting for review because:</p>
                 <ul>
                   {pendingReviewReasons.map((reason) => (
@@ -758,7 +758,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             )}
 
             {integrationProblems.length > 0 && (
-              <div class="schedule-waiting review-reasons" role="status">
+              <div class="schedule-waiting review-reasons" data-status-icon="warn" role="status">
                 <p class="schedule-waiting-title">An integration failed on this entry:</p>
                 <ul>
                   {integrationProblems.map((problem) => (
@@ -882,7 +882,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 Schedule when this entry should be published
               </p>
               {scheduledBlock && (
-                <div class="schedule-waiting" role="status">
+                <div class="schedule-waiting" data-status-icon="warn" role="status">
                   <p class="schedule-waiting-title">
                     {scheduledBlock.waitingFor === "approval"
                       ? "Scheduled publish is waiting for approval"
@@ -1325,10 +1325,9 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   .schedule-waiting {
     margin-top: 0.25rem;
     padding: 0.625rem 0.75rem;
-    border: 1px solid var(--warn);
-    border-left-width: 3px;
+    border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: color-mix(in srgb, var(--warn) 8%, var(--panel));
+    background: var(--panel);
     font-size: 0.8125rem;
     color: var(--ink);
   }

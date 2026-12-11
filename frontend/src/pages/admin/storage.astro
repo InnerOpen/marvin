@@ -397,11 +397,13 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
       button.disabled = true;
       out.hidden = false;
       out.className = "test-result";
+      delete out.dataset.statusIcon;
       out.textContent = "Testing…";
       try {
         const result = await testStorageProvider(slug);
         out.textContent = "";
         out.classList.add(result.ok ? "ok" : "fail");
+        out.dataset.statusIcon = result.ok ? "ok" : "bad";
         const head = document.createElement("strong");
         head.textContent = result.ok ? "Connection OK" : "Connection failed";
         out.append(head);
@@ -416,6 +418,7 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
         out.append(list);
       } catch (err) {
         out.classList.add("fail");
+        out.dataset.statusIcon = "bad";
         out.textContent = `Error: ${err instanceof Error ? err.message : "test failed"}`;
       } finally {
         button.disabled = false;
@@ -621,15 +624,10 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
   .test-result {
     margin-top: 12px;
     padding: 10px 12px;
+    border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: var(--panel-2);
+    background: var(--panel);
     font-size: 13px;
-  }
-  .test-result.ok {
-    border-left: 3px solid var(--good);
-  }
-  .test-result.fail {
-    border-left: 3px solid var(--color-error);
   }
   /* Built by the script, so without this component's scope attribute. */
   .test-result :global(ul) {

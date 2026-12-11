@@ -363,6 +363,7 @@ const { userId = null, askPage = true, platformFeed = false } = Astro.props;
     const action = !link && kind.onClick ? kind.onClick(e) : null;
     const el = document.createElement(link ? "a" : "div");
     el.className = `activity-toast ${view.tone}${admin ? " admin" : ""}${opts.replace ? " updated" : ""}${action ? " actionable" : ""}`;
+    el.dataset.statusIcon = view.tone === "err" ? "bad" : view.tone;
     if (link) (el as HTMLAnchorElement).href = link;
     if (action) {
       // A div, not a button: the toast holds its own close button.
@@ -600,20 +601,15 @@ const { userId = null, askPage = true, platformFeed = false } = Astro.props;
     position: relative; display: block; pointer-events: auto;
     padding: 10px 32px 10px 12px; border-radius: 10px;
     background: var(--panel, var(--bg)); color: inherit; text-decoration: none;
-    border: 1px solid var(--line); border-left: 4px solid var(--accent-2);
+    border: 1px solid var(--line);
     box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
     font-size: 13px; animation: activity-in 0.18s ease-out;
     transition: opacity 0.2s, transform 0.2s;
   }
-  .activity-stack :global(.activity-toast.ok) { border-left-color: #16a34a; }
-  .activity-stack :global(.activity-toast.warn) { border-left-color: #d97706; }
   .activity-stack :global(.activity-toast.actionable) { cursor: pointer; }
-  .activity-stack :global(.activity-toast.err) { border-left-color: #dc2626; }
   .activity-stack :global(.activity-toast.admin) {
     background: color-mix(in srgb, var(--admin) 7%, var(--panel, var(--bg)));
-    border-top-color: color-mix(in srgb, var(--admin) 40%, var(--line));
-    border-right-color: color-mix(in srgb, var(--admin) 40%, var(--line));
-    border-bottom-color: color-mix(in srgb, var(--admin) 40%, var(--line));
+    border-color: color-mix(in srgb, var(--admin) 40%, var(--line));
   }
   .activity-stack :global(.activity-admin-badge) {
     display: inline-block; padding: 0 6px; margin-right: 1px; border-radius: 999px;

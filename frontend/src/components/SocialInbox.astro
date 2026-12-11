@@ -259,7 +259,7 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
         <span class="si-badges">${badgesHtml(item)}</span></div>
       <p class="si-full">${esc(itemText(item))}</p>
       ${heldBadge(item) && item.held
-        ? `<p class="si-held si-small">${esc(heldText(item.held))}${item.held.ruleEntryId ? ` <a href="/workspace/entries/${esc(item.held.ruleEntryId)}">The rule</a>` : ""}</p>`
+        ? `<p class="si-held si-small" data-status-icon="warn">${esc(heldText(item.held))}${item.held.ruleEntryId ? ` <a href="/workspace/entries/${esc(item.held.ruleEntryId)}">The rule</a>` : ""}</p>`
         : ""}
       ${carried.length
         ? `<div class="si-attachments">${carried

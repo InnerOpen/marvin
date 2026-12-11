@@ -46,7 +46,7 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
     ))}
   </ul>
 
-  <p class={`as-note ${note.kind}`} id="as-note">
+  <p class={`as-note ${note.kind}`} data-status-icon={note.kind === "handled" ? "ok" : "warn"} id="as-note">
     {note.text}
     {note.link && <a href={note.link.href}> {note.link.label}</a>}
   </p>
@@ -234,8 +234,8 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
     return `<div class="si-d-who"><span class="si-mark" aria-hidden="true">${esc(r.formIcon)}</span><div><strong>${esc(r.who)}</strong>
         <div class="si-muted si-small">${esc(r.form)} · signed up <time title="${esc(new Date(r.at).toLocaleString())}">${esc(timeAgo(r.at))}</time></div></div>
         <span class="si-badges">${badge(r.badge)}</span></div>
-      ${r.reason ? `<p class="au-verdict warn"><strong>Why it needs a look:</strong> ${esc(r.reason)}</p>` : ""}
-      ${r.note ? `<p class="au-verdict warn"><strong>Archived in Marvin:</strong> ${esc(r.note)}</p>` : ""}`;
+      ${r.reason ? `<p class="au-verdict warn" data-status-icon="warn"><strong>Why it needs a look:</strong> ${esc(r.reason)}</p>` : ""}
+      ${r.note ? `<p class="au-verdict warn" data-status-icon="warn"><strong>Archived in Marvin:</strong> ${esc(r.note)}</p>` : ""}`;
   }
 
   function fieldHtml(f: SubscriberDetail["fields"][number]): string {

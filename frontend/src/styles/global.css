@@ -1049,6 +1049,26 @@ code {
   text-decoration: underline;
 }
 
+/* ── Status boxes ─────────────────────────────────────────────────────────── */
+/* A box says its state with a colored line icon beside its words: data-status-icon="ok" | "warn" | "bad". Any other value, no icon.
+   The box keeps a plain border (no colored stripe or tint). --tone-x and --tone-y move the icon where a box is padded differently. */
+[data-status-icon="ok"] { --tone: var(--good); --tone-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m8 12 3 3 5-6'/%3E%3C/svg%3E"); }
+[data-status-icon="warn"] { --tone: var(--warn); --tone-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 20h20z'/%3E%3Cpath d='M12 10v4M12 17h.01'/%3E%3C/svg%3E"); }
+[data-status-icon="bad"] { --tone: var(--color-error); --tone-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m9 9 6 6M15 9l-6 6'/%3E%3C/svg%3E"); }
+/* !important: the room for the icon must win over any component padding, including id selectors. */
+[data-status-icon]:is([data-status-icon="ok"], [data-status-icon="warn"], [data-status-icon="bad"])[data-status-icon] { position: relative; padding-left: calc(var(--tone-x, 12px) + 24px) !important; }
+[data-status-icon]:is([data-status-icon="ok"], [data-status-icon="warn"], [data-status-icon="bad"])[data-status-icon]::before {
+  content: "";
+  position: absolute;
+  left: var(--tone-x, 12px);
+  top: var(--tone-y, 10px);
+  width: 16px;
+  height: 16px;
+  background: var(--tone);
+  -webkit-mask: var(--tone-icon) center / contain no-repeat;
+  mask: var(--tone-icon) center / contain no-repeat;
+}
+
 /* ── Email template variable chips ────────────────────────────────────────── */
 .var-chip {
   display: inline-flex;
@@ -1057,7 +1077,6 @@ code {
   padding: 5px 10px 5px 8px;
   background: var(--bg);
   border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
   border-radius: 5px;
   cursor: pointer;
   transition: all 0.15s;
@@ -1075,7 +1094,6 @@ code {
 
 .var-chip.var-chip-context {
   border-color: var(--line);
-  border-left-color: #a89bd4;
 }
 
 .var-chip.var-chip-context:hover {

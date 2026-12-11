@@ -866,6 +866,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     function addApprovalCard(pending: PendingCall[], forThread: string | null, rootThreadId?: string | null): HTMLElement {
       const el = addTurn("assistant", approvalCardHtml(pending, rootThreadId));
       el.classList.add("approval");
+      el.dataset.statusIcon = "warn";
       if (forThread) el.dataset.threadId = forThread;
       return el;
     }
@@ -1139,8 +1140,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .transcript :global(.step.waiting::before) { content: "?"; color: var(--warn); }
   .transcript :global(.step.declined::before) { content: "⊘"; color: var(--muted); }
   /* Ask first: the approval card */
-  .transcript :global(.turn.approval) { border-color: var(--warn); border-left-width: 3px; background: color-mix(in srgb, var(--warn) 6%, var(--bg)); }
-  .transcript :global(.turn.approval.resolved) { opacity: 0.55; border-color: var(--line); border-left-width: 1px; background: var(--bg); }
+  .transcript :global(.turn.approval) { border: 1px solid var(--line); background: var(--panel); }
+  .transcript :global(.turn.approval.resolved) { --tone: var(--muted); opacity: 0.55; background: var(--bg); }
   .transcript :global(.approval-title) { font-weight: 500; margin-bottom: 8px; }
   .transcript :global(.approval-list) { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
   .transcript :global(.approval-row label) { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }

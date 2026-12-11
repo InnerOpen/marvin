@@ -221,7 +221,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
                 return (
                   <article class="card attention">
                     <div class="card-top">
-                      <strong class="int-named">
+                      <strong class="int-named" data-status-icon="warn">
                         {prov && <IntegrationMark slug={prov.slug} icon={prov.icon} hasLogo={prov.hasLogo} />}
                         {a.integrationName ?? a.integrationSlug}
                       </strong>
@@ -267,7 +267,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
                 return (
                   <article class={`card ${r.status === "parked" ? "is-parked" : ""}`}>
                     <div class="card-top">
-                      <strong class="int-named">
+                      <strong class="int-named" data-status-icon={r.status === "parked" ? "warn" : undefined}>
                         {prov && <IntegrationMark slug={prov.slug} icon={prov.icon} hasLogo={prov.hasLogo} />}
                         {r.integrationName ?? r.integrationSlug} · {r.action}
                       </strong>
@@ -716,7 +716,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
     font-size: 13px;
   }
   .card.is-disabled { opacity: 0.62; }
-  .card.attention, .card.is-parked { border-left: 3px solid var(--warn); }
+  .int-named[data-status-icon] { --tone-x: 0px; --tone-y: 1px; }
   .card-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
   .card-top strong { font-size: 14px; }
   .sub { color: var(--muted); }

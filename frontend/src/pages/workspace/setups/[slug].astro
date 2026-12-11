@@ -566,7 +566,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
               {selectionRows.length > SELECTION_SHOWN && <p class="muted none">and {selectionRows.length - SELECTION_SHOWN} more</p>}
             </section>
           )}
-          {stepProblem && <div class="step-error" role="alert">{stepProblem}</div>}
+          {stepProblem && <div class="step-error" data-status-icon="bad" role="alert">{stepProblem}</div>}
 
           {step.kind === "option" && missingType && <div class="alert alert-info">This workspace has no “{step.templates}” entry type yet, so there is no template to pick.</div>}
           {step.kind === "option" && !missingType && options.length === 0 && (
@@ -783,7 +783,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                 <section class="approvals" aria-live="polite">
                   <ApprovalBatch cards={pendingCards} names={approveNames} />
                   {pendingCards.map((c) => (
-                    <form method="post" class="approval" data-approval-card={c.id}>
+                    <form method="post" class="approval" data-status-icon="warn" data-approval-card={c.id}>
                       <input type="hidden" name="decide" value={c.id} />
                       <p class="approval-title">{approveNames[c.automationSlug ?? ""] ?? "A workflow"} is asking</p>
                       <div class="approval-message">{c.message}</div>
@@ -804,7 +804,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                     </form>
                   ))}
                   {galleryRun && runNow && runSays && (
-                    <p class:list={["run-state", runSays.tone]} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
+                    <p class:list={["run-state", runSays.tone]} data-status-icon={runSays.tone === "ask" ? "warn" : runSays.tone} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
                       <span data-run-text>{runSays.text}</span>
                     </p>
                   )}
@@ -958,7 +958,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                         {flow.found && !flow.enabled && <div class="alert alert-info">“{flow.name}” is switched off: turn it on under <a href="/automation/workflows">Automation → Workflows</a>.</div>}
                         <ApprovalBatch cards={pendingCards} names={approveNames} />
                         {pendingCards.map((c) => (
-                          <form method="post" class="approval" data-approval-card={c.id}>
+                          <form method="post" class="approval" data-status-icon="warn" data-approval-card={c.id}>
                             <input type="hidden" name="decide" value={c.id} />
                             <p class="approval-title">{flow.name ?? step.generate.workflow} is asking</p>
                             <div class="approval-message">{c.message}</div>
@@ -979,7 +979,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
                           </form>
                         ))}
                         {runNow && runSays && (
-                          <p class:list={["run-state", runSays.tone]} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
+                          <p class:list={["run-state", runSays.tone]} data-status-icon={runSays.tone === "ask" ? "warn" : runSays.tone} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
                             <span data-run-text>{runSays.text}</span>
                             {runNow.job && <a href={`/workspace/entries/${runNow.job.entryId}`}>Open the job</a>}
                           </p>
@@ -1045,7 +1045,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
               <ApprovalBatch cards={pendingCards} names={approveNames} />
 
               {pendingCards.map((c) => (
-                <form method="post" class="approval" data-approval-card={c.id}>
+                <form method="post" class="approval" data-status-icon="warn" data-approval-card={c.id}>
                   <input type="hidden" name="decide" value={c.id} />
                   <p class="approval-title">{flow.name ?? step.workflow} is asking</p>
                   <div class="approval-message">{c.message}</div>
@@ -1067,7 +1067,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
               ))}
 
               {runNow && runSays && (
-                <p class:list={["run-state", runSays.tone]} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
+                <p class:list={["run-state", runSays.tone]} data-status-icon={runSays.tone === "ask" ? "warn" : runSays.tone} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
                   <span data-run-text>{runSays.text}</span>
                   {runNow.job && <a href={`/workspace/entries/${runNow.job.entryId}`}>Open the job</a>}
                 </p>
@@ -1538,17 +1538,14 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
   .runlist .label { margin: 0; }
   .leftout { margin: 0; font-size: 13px; }
   .waiting { margin: 0; }
-  .approval { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--warn, #d08700); border-left-width: 3px; border-radius: var(--radius); background: color-mix(in srgb, var(--warn, #d08700) 6%, var(--bg)); }
+  .approval { --tone-x: 16px; --tone-y: 15px; display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
   .approval-title { margin: 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
   .approval-message { white-space: pre-wrap; font-size: 14px; line-height: 1.5; max-height: 320px; overflow: auto; padding-right: 4px; }
   .approval-picture { max-width: 100%; max-height: 360px; border-radius: var(--radius); }
   .approval-detail > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
   .approval-detail[open] > summary { margin-bottom: 8px; }
   /* Where the run this step started stands: one line, coloured by what it needs from the person. */
-  .run-state { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px; border: 1px solid var(--line); border-left-width: 3px; border-radius: var(--radius); background: var(--panel); font-size: 14px; }
-  .run-state.ask { border-left-color: var(--warn, #d08700); }
-  .run-state.ok { border-left-color: var(--good); }
-  .run-state.bad { border-left-color: var(--color-error); }
+  .run-state { --tone-x: 14px; --tone-y: 12px; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; }
   .run-state.busy [data-run-text]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--accent); animation: run-pulse 1.2s ease-in-out infinite; }
   @keyframes run-pulse { 50% { opacity: 0.25; } }
   @media (prefers-reduced-motion: reduce) { .run-state.busy [data-run-text]::before { animation: none; } }
@@ -1559,7 +1556,7 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
   .checks .ok { color: var(--ink); border-color: var(--accent); }
   .checks .no { color: var(--muted); }
   .checks .fix { margin-left: 8px; font-size: 13px; color: var(--accent); }
-  .step-error { padding: 10px 14px; border: 1px solid var(--color-error, #c0392b); border-left-width: 3px; border-radius: var(--radius); background: color-mix(in srgb, var(--color-error, #c0392b) 7%, var(--bg)); color: var(--color-error, #c0392b); font-size: 14px; }
+  .step-error { --tone-x: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: 14px; }
   .step :global(.invalid) { border-color: var(--color-error, #c0392b) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-error, #c0392b) 20%, transparent); }
   .verdict { margin: 0; font-weight: 500; }
   .nav { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 16px; font-size: 13px; }

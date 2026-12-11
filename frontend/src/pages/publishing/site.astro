@@ -160,13 +160,13 @@ const noPattern = (siteLinks?.problems ?? [])
           </p>
           <p id="site-links-ok" class="status-success" hidden={!siteLinks.ok}>Every publishable entry type has a page address.</p>
           {siteLinks.problems.filter((p) => p.kind !== "no_page_pattern").map((p) => (
-            <div class="sl-callout">
+            <div class="sl-callout" data-status-icon="warn">
               <span>{p.message}</span>
               <a class="sl-fix" href={p.fix.path}>{p.fix.label} →</a>
             </div>
           ))}
           {noPattern.length > 0 && (
-            <div class="sl-callout" data-testid="site-links-no-pattern">
+            <div class="sl-callout" data-status-icon="warn" data-testid="site-links-no-pattern">
               <span>
                 {noPattern.length === 1 ? "1 entry type has" : `${noPattern.length} entry types have`} no page URL pattern, so
                 {noPattern.length === 1 ? " its" : " their"} entries have no link. Pick one to set it; a type that is only part of a page (a hero, a band) can stay without.
@@ -689,6 +689,7 @@ const noPattern = (siteLinks?.problems ?? [])
         note.textContent = problems.length ? 'These links did not answer 200:' : 'Every link answered 200.';
         for (const p of problems) {
           const li = document.createElement('li');
+          li.dataset.statusIcon = 'bad';
           const text = document.createElement('span');
           text.textContent = p.message;
           const link = document.createElement('a');
@@ -933,7 +934,7 @@ const noPattern = (siteLinks?.problems ?? [])
   .form-section[id], #site-canonical-url { scroll-margin-top: 80px; }
   .status-success { margin: 8px 0; color: var(--good, #16a34a); font-size: 14px; }
   /* Site links: problems as callouts (the many "no page URL pattern" ones folded into one, with a chip per type) */
-  .sl-callout { display: grid; gap: 10px; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-left: 3px solid var(--warn, #d97706); border-radius: var(--radius); background: var(--panel-2); font-size: 14px; color: var(--muted); }
+  .sl-callout { --tone-x: 14px; --tone-y: 13px; display: grid; gap: 10px; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; color: var(--muted); }
   .sl-callout > span { color: var(--ink); }
   .sl-fix { color: var(--accent); font-size: 13px; text-decoration: none; justify-self: start; }
   .sl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -943,7 +944,7 @@ const noPattern = (siteLinks?.problems ?? [])
   .sl-probe small { color: var(--muted); font-size: 13px; }
   .sl-results { list-style: none; margin: 8px 0 0; padding: 0; }
   .sl-results:empty { display: none; }
-  .sl-results :global(li) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 8px 12px; border-left: 3px solid var(--color-error); background: var(--panel-2); border-radius: var(--radius); margin-top: 6px; font-size: 14px; overflow-wrap: anywhere; }
+  .sl-results :global(li) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 8px 12px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); margin-top: 6px; font-size: 14px; overflow-wrap: anywhere; }
   .sl-results :global(.sl-fix) { color: var(--accent); font-size: 13px; text-decoration: none; }
   .toolbar {
     display: flex;

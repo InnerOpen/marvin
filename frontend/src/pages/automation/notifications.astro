@@ -87,7 +87,7 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
             platform's email settings when it has none.
           </p>
         ) : (
-          <p class="notice warn" role="status" data-testid="smtp-missing">
+          <p class="notice warn" data-status-icon="warn" role="status" data-testid="smtp-missing">
             <strong>Email isn't set up,</strong> so email notifications are recorded as not sent. Add an SMTP profile
             (<a href={navHref("settings.email.smtp")}>SMTP</a>) to start sending them.
           </p>
@@ -266,7 +266,15 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
         head.append(title, toggle, remove);
         li.append(head);
 
-        if (saved?.problem) li.append(el("p", "notice warn small", saved.problem));
+        if (saved?.problem) {
+
+          const note = el("p", "notice warn small", saved.problem);
+
+          note.dataset.statusIcon = "warn";
+
+          li.append(note);
+
+        }
 
         for (const input of target?.inputs ?? []) {
           const field = el("label", "field");

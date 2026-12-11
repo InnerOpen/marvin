@@ -168,7 +168,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
     )}
     <div class="status-grid">
       <a href="#system" class:list={["status-card", { warn: updateAvailable || ready === false }]}>
-        <h3>Version &amp; health</h3>
+        <h3 data-status-icon={updateAvailable || ready === false ? "warn" : undefined}>Version &amp; health</h3>
         <div class="status-value">{about?.version ?? NO_DATA}</div>
         <ul class="status-details">
           {about && <li>{updateAvailable ? `Update available: ${about.versionLatest}` : "Up to date"}</li>}
@@ -185,7 +185,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
       </a>
 
       <a href="/admin/plugins" class:list={["status-card", { warn: failedPlugins > 0 }]}>
-        <h3>Plugins</h3>
+        <h3 data-status-icon={failedPlugins > 0 ? "warn" : undefined}>Plugins</h3>
         <div class="status-value">{plugins ? `${plugins.length} installed` : NO_DATA}</div>
         <ul class="status-details">
           {plugins && <li>{plural(providerCount, "provider")}</li>}
@@ -194,7 +194,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
       </a>
 
       <a href="/admin/backups" class:list={["status-card", { warn: backupSummary !== null && backupSummary.state !== "fresh" }]}>
-        <h3>Last backup</h3>
+        <h3 data-status-icon={backupSummary !== null && backupSummary.state !== "fresh" ? "warn" : undefined}>Last backup</h3>
         <div class="status-value">
           {backupSummary === null ? NO_DATA : backupSummary.latestAt ? formatAge(backupSummary.latestAt) : "None yet"}
         </div>
@@ -208,7 +208,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
       </a>
 
       <a href="/admin/backup-health" class:list={["status-card", { warn: backupProblems.length > 0 }]} data-testid="backup-health-card">
-        <h3>Installation backups</h3>
+        <h3 data-status-icon={backupProblems.length > 0 ? "warn" : undefined}>Installation backups</h3>
         <div class="status-value">
           {backupHealth === null ? NO_DATA : backupTargets.length === 0 ? "No runs yet" : backupProblems.length ? `${backupProblems.length} need attention` : "All OK"}
         </div>
@@ -230,7 +230,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
         </ul>
       </a>
       <a href="/admin/scheduled-tasks" class:list={["status-card", { warn: (taskSummary?.failing.length ?? 0) > 0 }]}>
-        <h3>Scheduled tasks</h3>
+        <h3 data-status-icon={(taskSummary?.failing.length ?? 0) > 0 ? "warn" : undefined}>Scheduled tasks</h3>
         <div class="status-value">{taskSummary ? `${taskSummary.failing.length} failing` : NO_DATA}</div>
         <ul class="status-details">
           {taskSummary?.failing.slice(0, MAX_FAILING_TASKS_SHOWN).map((t) => <li class="failing">{t.name}</li>)}
@@ -472,7 +472,6 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
     padding: 20px;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-left: 4px solid var(--line);
     border-radius: var(--radius);
     color: inherit;
     text-decoration: none;
@@ -483,10 +482,9 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
     border-color: var(--accent);
   }
 
-  /* A warning keeps its colour on hover so it doesn't read as resolved. */
-  .status-card.warn,
-  .status-card.warn:hover {
-    border-left-color: var(--warn);
+  .status-card h3[data-status-icon] {
+    --tone-x: 0px;
+    --tone-y: 0px;
   }
 
   .status-card h3 {

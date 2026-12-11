@@ -99,10 +99,10 @@ try {
           </div>
           <span class="pill muted" id="psmtp-source" role="status"></span>
         </div>
-        {platformSmtpError && <p class="notice warn" role="alert">Could not load the platform SMTP settings: {platformSmtpError}</p>}
+        {platformSmtpError && <p class="notice warn" data-status-icon="warn" role="alert">Could not load the platform SMTP settings: {platformSmtpError}</p>}
         {platformSmtp && (
           <>
-            <p class="notice warn" id="psmtp-problem" hidden></p>
+            <p class="notice warn" id="psmtp-problem" data-status-icon="warn" hidden></p>
             <form id="psmtp-form" novalidate autocomplete="off">
               <div class="psmtp-grid">
                 <label class="psmtp-field"><span class="psmtp-label">Host</span>
@@ -1479,7 +1479,7 @@ try {
   #platform-smtp .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--panel-2); color: var(--muted); white-space: nowrap; }
   #platform-smtp .pill.ok { color: var(--good); }
   #platform-smtp .pill.warn { color: var(--warn); }
-  #platform-smtp .notice { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--radius); background: var(--panel-2); font-size: 14px; border-left: 3px solid var(--warn); }
+  #platform-smtp .notice { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel); font-size: 14px; }
   #platform-smtp [hidden] { display: none !important; }
   @media (max-width: 640px) {
     .smtp-head { flex-direction: column; }

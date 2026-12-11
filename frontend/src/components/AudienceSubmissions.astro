@@ -203,7 +203,7 @@ const data = JSON.stringify({ summary, list, filters, basePath, form }).replace(
         <div class="si-muted si-small">${esc(r.form)} · <time title="${esc(new Date(r.at).toLocaleString())}">${esc(timeAgo(r.at))}</time></div></div>
         <span class="si-badges">${badge(r.badge)}</span></div>
       ${item.fields.length > 0 ? `<dl class="sr-facts au-fields">${item.fields.map(fieldHtml).join("")}</dl>` : `<p class="si-muted">Nothing was filled in.</p>`}
-      <p class="au-verdict ${verdict.tone}"><strong>Spam check:</strong> ${esc(verdict.text)}</p>
+      <p class="au-verdict ${verdict.tone}" data-status-icon="${verdict.tone === "good" ? "ok" : "warn"}"><strong>Spam check:</strong> ${esc(verdict.text)}</p>
       ${source.length > 0 ? `<dl class="sr-facts au-source">${source.map((l) => `<dt>${esc(l.label)}</dt><dd>${esc(l.value)}</dd>`).join("")}</dl>` : ""}
       <div class="si-actions">
         ${buttons.map((b) => `<button type="button" class="button${b.destructive ? " si-danger" : " secondary"} si-btn-sm" data-act="${b.key}" title="${esc(b.hint ?? "")}">${esc(b.label)}</button>`).join("")}

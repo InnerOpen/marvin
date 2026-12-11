@@ -6,9 +6,7 @@
   .au-fields dd a { color: var(--accent); }
   .au-source { padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
   .au-source dd { word-break: break-word; }
-  .au-verdict { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line); border-radius: var(--radius); background: var(--panel-2); font-size: 14px; }
-  .au-verdict.good { border-left-color: var(--good); }
-  .au-verdict.warn { border-left-color: var(--warn); }
+  .au-verdict { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; }
   .au-alert { margin: 0; }
   .au-root .si-badge[title] { cursor: help; }
   @media (max-width: 640px) {
@@ -26,9 +24,7 @@
   .as-tile.warn .as-count { color: var(--warn); }
   .as-count { font-size: 22px; line-height: 1.1; }
   .as-label { font-size: 13px; color: var(--muted); }
-  .as-note { margin: 0 0 12px; padding: 8px 12px; border-left: 3px solid var(--line); border-radius: var(--radius); background: var(--panel-2); font-size: 14px; }
-  .as-note.handled { border-left-color: var(--good); }
-  .as-note.hint { border-left-color: var(--warn); }
+  .as-note { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; }
   .as-note a { color: var(--accent); }
   .as-history { margin: 0; padding: 10px 0 0; list-style: none; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
   .as-history li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; }

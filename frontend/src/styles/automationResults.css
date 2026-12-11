@@ -22,10 +22,7 @@
   .ar-tile.bad .ar-count { color: var(--color-error); }
   .ar-count { font-size: 22px; line-height: 1.1; }
   .ar-label { font-size: 13px; color: var(--muted); }
-  .ar-standing { margin: 0; padding: 8px 12px; border-left: 3px solid var(--line); border-radius: var(--radius); background: var(--panel-2); font-size: 14px; }
-  .ar-standing.bad { border-left-color: var(--color-error); }
-  .ar-standing.warn { border-left-color: var(--warn); }
-  .ar-standing.good { border-left-color: var(--good); }
+  .ar-standing { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; }
   .ar-message { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
   .ar-facts { margin: 0; }
   .ar-facts dd { overflow-wrap: anywhere; }

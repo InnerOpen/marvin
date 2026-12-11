@@ -182,7 +182,7 @@ function statusMeta(status: string): { text: string; cls: string } {
                   </div>
                   {it.lastError && <p class="conn-error">{it.lastError}</p>}
                   {(it.attention?.length ?? 0) > 0 && (
-                    <div class="attention" role="status">
+                    <div class="attention" data-status-icon="warn" role="status">
                       {(it.attention ?? []).map((a) => (
                         <p class="attention-line">
                           <code>{a.code}</code> {a.message}
@@ -1311,9 +1311,8 @@ function statusMeta(status: string): { text: string; cls: string } {
   .attention {
     margin: 10px 0 0;
     padding: 8px 12px;
-    border-left: 3px solid var(--warn);
-    background: color-mix(in srgb, var(--warn) 10%, transparent);
-    border-radius: 6px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
     font-size: 13px;
   }
   .attention-line { margin: 0 0 4px; }
