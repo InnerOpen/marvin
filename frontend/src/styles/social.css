@@ -62,7 +62,7 @@
   .si-sort { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); }
   .si-sort select { width: auto; }
   .si-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
-  .si-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; color: inherit; text-decoration: none; }
+  .si-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: inherit; text-decoration: none; }
   .si-chip:hover { border-color: var(--accent, currentColor); }
   .si-chip.active { background: color-mix(in srgb, var(--accent, currentColor) 14%, transparent); border-color: var(--accent, currentColor); font-weight: 600; }
   .si-chip-count { color: var(--muted); font-variant-numeric: tabular-nums; }

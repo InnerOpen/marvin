@@ -470,7 +470,7 @@ function getStatusClass(status: string): string {
 
 <style is:global>
   .view-switch { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 0 0 12px; font-size: 0.8125rem; color: var(--muted); }
-  .view-switch button { padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
+  .view-switch button { padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
   .view-switch button[aria-pressed="true"] { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
   /* Simple: only the panels marked data-simple, in one column; the status dots and everything else go. */
   html[data-dashboard="simple"] .dashboard .panel:not([data-simple]) { display: none; }

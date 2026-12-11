@@ -1273,7 +1273,7 @@ const modCfg = s.moderationConfig ?? {};
   .installed-list { display: flex; flex-wrap: wrap; gap: 6px; min-height: 22px; align-items: center; }
   /* Chips + status text are created in JS, so they lack Astro's scope attribute — style via :global(). */
   .installed-list :global(.model-chip) {
-    display: inline-block; padding: 2px 9px; border-radius: 999px;
+    display: inline-block; padding: 2px 9px; border-radius: 6px;
     background: rgba(79,156,132,0.10); border: 1px solid var(--line);
     font-size: 12px; font-family: var(--mono, monospace); color: var(--ink);
   }

@@ -1828,7 +1828,7 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
   /* A view placed by date: what has no date in a tray above the track; the months over the strip; a line down where a week or a month starts
      (in hours and minutes, every day); today's column (now's line, in hours and minutes); a lane drawn per person as one row each. */
   .tl-undated { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 10px; font-size: 13px; min-width: 0; }
-  .tl-undated a { max-width: 100%; box-sizing: border-box; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tl-undated a { max-width: 100%; box-sizing: border-box; padding: 2px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tl-undated a:hover, .tl-undated a:focus-visible { border-color: var(--accent); }
   .tl-undated small { color: var(--muted); }
   .tl-months { position: relative; height: 20px; margin-bottom: 4px; }

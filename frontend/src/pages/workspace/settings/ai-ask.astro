@@ -1111,7 +1111,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .tools-panel :global(.tp-note) { color: var(--muted); font-style: italic; }
 
   .suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-  .suggestions :global(.chip) { font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+  .suggestions :global(.chip) { font-size: 13px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
   .suggestions :global(.chip:hover) { border-color: var(--accent); }
 
   .transcript { margin-top: 16px; display: grid; gap: 12px; max-height: 60vh; overflow-y: auto; padding-right: 4px; }
@@ -1155,7 +1155,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .transcript :global(.approval-via) { margin: 10px 0 6px; font-size: 12px; }
   .transcript :global(.approval-note) { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
   .transcript :global(.via-chip) {
-    display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px;
+    display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 6px;
     border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font-weight: 400;
   }
   .transcript :global(.turn.notice) { opacity: 0.75; font-style: italic; }
@@ -1169,7 +1169,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
 
   .composer { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 16px; }
   .attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  .attachments :global(.attachment) { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 4px 10px; border: 1px dashed var(--line); border-radius: 999px; }
+  .attachments :global(.attachment) { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 4px 10px; border: 1px dashed var(--line); border-radius: 6px; }
   /* A class that sets `display` beats the `hidden` attribute's UA style; without these the empty
      attachment row, the empty suggestions row and an unsupported mic button all show. */
   .attachments[hidden], .suggestions[hidden], .button[hidden] { display: none; }
