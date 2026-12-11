@@ -12,7 +12,6 @@ import LocalTime from "@/components/LocalTime.astro";
 import { isAudioUrl, isVideoUrl } from "@/lib/approvalMedia";
 import { unpricedNotice } from "@/lib/aiUsage";
 import { dashboardLine } from "@/lib/automationAttention";
-import { briefingHeadline } from "@/lib/briefing";
 
 interface Props {
   dashboard: any;
@@ -188,22 +187,33 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
 
 <div class="pulse">
   {dashboard && (
-    <section class="briefing" data-simple aria-labelledby="briefing-line">
-      <h2 class="briefing-line" id="briefing-line">{briefingHeadline(approvalsWaiting, attentionTotal - approvalsWaiting)}</h2>
-      {upcoming[0] && (
-        <p class="briefing-next">
-          Next on the schedule: {upcomingHref(upcoming[0]) ? <a href={upcomingHref(upcoming[0])!}>{upcoming[0].title}</a> : upcoming[0].title},{" "}
-          <LocalTime iso={upcoming[0].at} format="datetime" />.
-        </p>
-      )}
-      {approvalsWaiting > 0 && <a href="/automation/approvals" class="panel-link">All approvals</a>}
-      {attentionTotal === 0 ? (
-          null
+    <ul class="health-strip" aria-label="Workspace health">
+      {dots.map((d) => (
+        <li>
+          {d.href ? (
+            <a href={d.href} class={`health-dot tone-${d.tone}`}><span class="dot" aria-hidden="true"></span>{d.label}</a>
+          ) : (
+            <span class={`health-dot tone-${d.tone}`}><span class="dot" aria-hidden="true"></span>{d.label}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  )}
+
+  <div class="pulse-columns">
+    <div class="pulse-stack">
+      {dashboard && (
+      <section class="panel" data-simple>
+        <div class="panel-head">
+          <h3>Waiting on you</h3>
+          {approvalsWaiting > 0 && <a href="/automation/approvals" class="panel-link">Approvals</a>}
+        </div>
+        {attentionTotal === 0 ? (
+          <p class="empty">All clear. Nothing waiting on you.</p>
         ) : (
           <ul class="attention-list">
-            {approvals.map((a, i) => (
-              <li class:list={["approval", { lead: i === 0 }]} data-id={a.id}>
-                {(a.entryTitle ?? a.entry_title) && <h3 class="approval-title">{a.entryTitle ?? a.entry_title}</h3>}
+            {approvals.map((a) => (
+              <li class="approval" data-id={a.id}>
                 <p class="approval-ask"><MessageText message={a.message} /></p>
                 {(a.imageUrl ?? a.image_url) && (isAudioUrl(a.imageUrl ?? a.image_url)
                   ? <audio class="approval-audio" src={a.imageUrl ?? a.image_url} controls preload="metadata" />
@@ -212,6 +222,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
                   : <a href={a.imageUrl ?? a.image_url} target="_blank" rel="noopener"><img class="approval-pic" src={a.imageUrl ?? a.image_url} alt="" loading="lazy" /></a>)}
                 <p class="approval-meta">
                   {a.automationName ?? a.automation_name ?? "Workflow"}
+                  {(a.entryTitle ?? a.entry_title) && <> · {a.entryTitle ?? a.entry_title}</>}
                   {(a.createdAt ?? a.created_at) && <> · asked {relTime(a.createdAt ?? a.created_at) ?? "a while ago"}</>}
                 </p>
                 <div class="approval-decide">
@@ -229,7 +240,6 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
                     </>
                   )}
                 </div>
-                {(a.entryId ?? a.entry_id) && <a class="approval-read" href={`/workspace/entries/${a.entryId ?? a.entry_id}`}>Read the entry first</a>}
                 <p class="approval-result" hidden></p>
               </li>
             ))}
@@ -307,24 +317,9 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
             )}
           </ul>
         )}
-    </section>
-  )}
-  {dashboard && (
-    <ul class="health-strip" aria-label="Workspace health">
-      {dots.map((d) => (
-        <li>
-          {d.href ? (
-            <a href={d.href} class={`health-dot tone-${d.tone}`}><span class="dot" aria-hidden="true"></span>{d.label}</a>
-          ) : (
-            <span class={`health-dot tone-${d.tone}`}><span class="dot" aria-hidden="true"></span>{d.label}</span>
-          )}
-        </li>
-      ))}
-    </ul>
-  )}
+      </section>
+      )}
 
-  {dashboard && (
-    <div class="briefing-cols">
       {dashboard && recentForYou.length > 0 && (
         <section class="panel" data-simple>
           <div class="panel-head">
@@ -344,65 +339,6 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
           </ul>
         </section>
       )}
-        <section class="panel">
-          <div class="panel-head">
-            <h3>Coming up</h3>
-            <span class="panel-sub">next 7 days</span>
-          </div>
-          {upcoming.length === 0 ? (
-            <p class="empty">Nothing scheduled for the week ahead.</p>
-          ) : (
-            <ul class="upcoming-list">
-              {upcoming.map((item) => {
-                const href = upcomingHref(item);
-                return (
-                  <li class="upcoming-item">
-                    <span class={`upcoming-kind kind-${item.kind}`}>{UPCOMING_LABEL[item.kind] ?? item.kind}</span>
-                    <div class="upcoming-body">
-                      {href ? <a class="upcoming-title" href={href}>{item.title}</a> : <span class="upcoming-title">{item.title}</span>}
-                      <span class="upcoming-when">
-                        <LocalTime iso={item.at} format="datetime" />
-                        {untilText(item.at) && <> · {untilText(item.at)}</>}
-                      </span>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-        <section class="panel">
-          <div class="panel-head">
-            <h3>Workflow runs</h3>
-            <a href="/automation/workflows" class="panel-link">Workflows</a>
-          </div>
-          {runsTotal === 0 ? (
-            <p class="empty">No workflow runs in the last 14 days.</p>
-          ) : (
-            <>
-              <p class="runs-summary">
-                <strong>{runsTotal}</strong> runs in 14 days
-                {runsFailed ? <>, <strong class="runs-failed">{runsFailed}</strong> failed</> : <>, none failed</>}
-              </p>
-              <svg class="sparkline" viewBox={`0 0 ${sparkWidth} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Workflow runs per day, last 14 days: ${runsTotal} runs, ${runsFailed} failed`}>
-                {bars.map((b) => (
-                  <g>
-                    <title>{b.label}</title>
-                    <rect class="bar-ok" x={b.x} y={b.y} width={BAR} height={b.h} rx="1" />
-                    {b.hf > 0 && <rect class="bar-failed" x={b.x} y={b.y} width={BAR} height={b.hf} rx="1" />}
-                  </g>
-                ))}
-              </svg>
-              <div class="spark-axis"><span>{runsByDay[0]?.day}</span><span>today</span></div>
-            </>
-          )}
-        </section>
-    </div>
-  )}
-
-  <div class="pulse-columns">
-    <div class="pulse-stack">
-
 
       <slot name="left" />
 
@@ -438,7 +374,60 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
 
       {dashboard && (
       <>
+        <section class="panel">
+          <div class="panel-head">
+            <h3>Coming up</h3>
+            <span class="panel-sub">next 7 days</span>
+          </div>
+          {upcoming.length === 0 ? (
+            <p class="empty">Nothing scheduled for the week ahead.</p>
+          ) : (
+            <ul class="upcoming-list">
+              {upcoming.map((item) => {
+                const href = upcomingHref(item);
+                return (
+                  <li class="upcoming-item">
+                    <span class={`upcoming-kind kind-${item.kind}`}>{UPCOMING_LABEL[item.kind] ?? item.kind}</span>
+                    <div class="upcoming-body">
+                      {href ? <a class="upcoming-title" href={href}>{item.title}</a> : <span class="upcoming-title">{item.title}</span>}
+                      <span class="upcoming-when">
+                        <LocalTime iso={item.at} format="datetime" />
+                        {untilText(item.at) && <> · {untilText(item.at)}</>}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
 
+        <section class="panel">
+          <div class="panel-head">
+            <h3>Workflow runs</h3>
+            <a href="/automation/workflows" class="panel-link">Workflows</a>
+          </div>
+          {runsTotal === 0 ? (
+            <p class="empty">No workflow runs in the last 14 days.</p>
+          ) : (
+            <>
+              <p class="runs-summary">
+                <strong>{runsTotal}</strong> runs in 14 days
+                {runsFailed ? <>, <strong class="runs-failed">{runsFailed}</strong> failed</> : <>, none failed</>}
+              </p>
+              <svg class="sparkline" viewBox={`0 0 ${sparkWidth} ${H}`} preserveAspectRatio="none" role="img" aria-label={`Workflow runs per day, last 14 days: ${runsTotal} runs, ${runsFailed} failed`}>
+                {bars.map((b) => (
+                  <g>
+                    <title>{b.label}</title>
+                    <rect class="bar-ok" x={b.x} y={b.y} width={BAR} height={b.h} rx="1" />
+                    {b.hf > 0 && <rect class="bar-failed" x={b.x} y={b.y} width={BAR} height={b.hf} rx="1" />}
+                  </g>
+                ))}
+              </svg>
+              <div class="spark-axis"><span>{runsByDay[0]?.day}</span><span>today</span></div>
+            </>
+          )}
+        </section>
 
         {showAi && (
           <section class="panel">
@@ -570,7 +559,10 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
 
   /* The panel chrome is global within the frame: the home page's slotted sections wear it too. */
   .pulse :global(.panel) {
-    padding: 0 0 8px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 20px 24px;
     min-width: 0;
   }
   .pulse :global(.panel-head) {
@@ -578,9 +570,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
     align-items: baseline;
     justify-content: space-between;
     gap: 12px;
-    margin-bottom: 12px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--ink);
+    margin-bottom: 16px;
   }
   .pulse :global(.panel-head h3) { margin: 0; font-size: 16px; font-weight: 600; }
   .pulse :global(.panel-link) { font-size: 13px; color: var(--accent); text-decoration: none; white-space: nowrap; }
@@ -588,38 +578,32 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
   .pulse :global(.panel-sub) { font-size: 12px; color: var(--muted); }
   .pulse :global(.empty) { margin: 8px 0; color: var(--muted); font-size: 14px; }
 
-  .attention-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .attention-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .attention-item {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 14px;
-    padding: 10px 0;
-    border-top: 1px solid var(--line);
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
     text-decoration: none;
     color: inherit;
+    transition: border-color 0.15s, background 0.15s;
   }
-  .attention-item:hover .attention-label { text-decoration: underline; }
-  .attention-count { flex: none; min-width: 32px; font-size: 18px; font-weight: 700; color: var(--muted); }
+  .attention-item:hover { border-color: var(--accent); background: var(--panel-hover, rgb(0 0 0 / 0.02)); }
+  .attention-count { flex: none; min-width: 40px; text-align: center; font-size: 22px; font-weight: 700; color: var(--muted); }
   .attention-count.warn { color: #d97706; }
   .attention-count.info { color: var(--accent); }
   .attention-count.danger { color: var(--color-error, #dc2626); }
   .attention-label { font-size: 14px; color: var(--ink); }
 
-  /* Approvals decided inline. The first is shown large, as the thing being approved. */
-  .approval { padding: 14px 0; border-top: 1px solid var(--line); }
-  .approval-title { margin: 0 0 6px; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
-  .approval.lead { padding: 20px 0; }
-  .approval.lead .approval-title { font-size: 24px; line-height: 1.25; margin-bottom: 10px; }
-  .approval.lead .approval-ask { font-weight: 400; font-size: 17px; line-height: 1.55; max-width: 62ch; margin-bottom: 12px; }
-  .approval.lead .approval-pic { max-height: 420px; width: auto; }
-  .approval.lead .approval-decide .button { padding: 10px 22px; font-size: 15px; min-height: 44px; }
-  .approval-read { display: inline-block; margin-top: 10px; font-size: 14px; color: var(--accent); }
-  .briefing { min-width: 0; max-width: 760px; }
-  .briefing-line { margin: 0; font-size: clamp(30px, 4vw, 46px); line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
-  .briefing-next { margin: 14px 0 4px; font-size: 18px; line-height: 1.5; }
-  .briefing-next a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-  .briefing .attention-list { margin-top: 18px; }
-  .briefing-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 32px; align-items: start; margin: 12px 0; }
+  /* Approvals decided inline. */
+  .approval {
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel-2, var(--panel));
+  }
   .approval-ask { margin: 0 0 4px; font-weight: 600; font-size: 14px; }
   .approval-audio { display: block; width: 100%; max-width: 320px; margin: 0 0 8px; }
   .approval-pic { display: block; max-width: 100%; max-height: 220px; border-radius: var(--radius); border: 1px solid var(--line); margin: 0 0 8px; }
@@ -668,8 +652,8 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
 
   /* Pick up where you left off. */
   .pickup-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  .pickup-item { display: flex; flex-direction: column; gap: 2px; padding: 9px 0; border-bottom: 1px solid var(--line); text-decoration: none; color: inherit; }
-  .pickup-item:hover .pickup-title { text-decoration: underline; }
+  .pickup-item { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none; color: inherit; }
+  .pickup-item:hover { border-color: var(--accent); }
   .pickup-title { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
   .pickup-meta { font-size: 12px; color: var(--muted); text-transform: capitalize; }
 
