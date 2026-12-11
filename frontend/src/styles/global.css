@@ -460,7 +460,6 @@ select {
 
 .button:hover {
   opacity: 0.9;
-  transform: translateY(-1px);
 }
 
 .button.secondary {
@@ -1084,7 +1083,6 @@ code {
   border-color: var(--accent);
   background: var(--panel-2, var(--panel));
   box-shadow: 0 1px 4px rgba(79, 156, 132, 0.15);
-  transform: translateY(-1px);
 }
 
 .var-chip.var-chip-context {

@@ -106,7 +106,7 @@ const monogram = (name: string) =>
   /* The whole card opens the setup: the title's link stretches over it (::after), and Start sits above that layer. */
   .wiz { --wiz-hue: var(--accent); position: relative; display: flex; flex-direction: column; gap: 14px; padding: 26px; border-radius: 12px; transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
   .wiz.alt { --wiz-hue: var(--accent-2); }
-  .wiz:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); box-shadow: 0 8px 24px rgb(0 0 0 / 0.1); transform: translateY(-2px); }
+  .wiz:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); box-shadow: 0 8px 24px rgb(0 0 0 / 0.1);}
   .wiz:has(.wiz-link:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   .wiz-head { display: flex; align-items: center; gap: 12px; }
