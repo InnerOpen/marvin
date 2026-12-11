@@ -207,7 +207,7 @@ function summary(sv: any): { text: string; cls: string } {
   .pill.warn { color: #a16207; border-color: rgba(234,179,8,0.45); background: rgba(234,179,8,0.1); }
   .tools { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
   /* The tool rows are injected via innerHTML, so scoped styles won't attach — use :global(). */
-  .tools :global(.tools-head) { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); padding: 10px 14px; background: var(--panel-2); }
+  .tools :global(.tools-head) { font-size: 12px; font-weight: 600; color: var(--muted); padding: 10px 14px; background: var(--panel-2); }
   .tools :global(.tool-row) { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-top: 1px solid var(--line); }
   .tools :global(.tool-row input) { margin-top: 2px; accent-color: var(--accent); flex-shrink: 0; }
   .tools :global(.tool-row code) { font-size: 13px; }

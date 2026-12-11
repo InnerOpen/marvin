@@ -347,7 +347,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
   .agent-name { font-size: 14px; display: flex; align-items: center; gap: 8px; }
   .agent-icon { font-size: 18px; }
   .agent-desc { font-size: 13px; color: var(--muted); margin-top: 4px; }
-  .tag { font-family: ui-monospace, monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+  .tag { font-family: ui-monospace, monospace; font-size: 11px; text-transform: capitalize; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
   .agent-meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
   .pills { display: flex; gap: 6px; flex-wrap: wrap; }
   .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
@@ -366,7 +366,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
   /* The Playbook picker (wirePlaybookPicker): one list, Use + Always load per row; the text boxes behind it are hidden. */
   .edit :global(.form-field.pb-store) { display: none; } /* out-ranks .edit .form-field's display */
   :global(.pb-pick .pb-pick-head) { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; }
-  :global(.pb-pick .pb-pick-group h5) { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  :global(.pb-pick .pb-pick-group h5) { margin: 12px 0 4px; font-size: 12px; color: var(--muted); }
   :global(.pb-pick .pb-pick-group ul) { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; }
   :global(.pb-pick .pb-row) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 4px 12px; padding: 8px 12px; }
   :global(.pb-pick .pb-row + .pb-row) { border-top: 1px solid var(--line); }
@@ -400,7 +400,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
   .matrix :global(select.mx-sel.block) { color: var(--color-error); border-color: var(--color-error); }
   .matrix :global(select.mx-sel.allow) { color: var(--accent); border-color: var(--accent); }
   .matrix :global(select.mx-sel.ask) { color: var(--warn); border-color: var(--warn); }
-  .perms :global(.mx-dec) { font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; flex-shrink: 0; }
+  .perms :global(.mx-dec) { font-size: 11px; text-transform: capitalize; flex-shrink: 0; }
   .perms :global(.mx-dec.allow) { color: var(--accent); }
   .perms :global(.mx-dec.ask) { color: var(--warn); }
   .perms :global(.mx-dec.block) { color: var(--color-error); }

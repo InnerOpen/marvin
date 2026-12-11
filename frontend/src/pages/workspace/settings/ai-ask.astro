@@ -1067,7 +1067,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .chat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }
   .toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
   .tb-field { display: grid; gap: 6px; min-width: 200px; }
-  .tb-label { font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .tb-label { font-size: 12px; font-weight: 500; color: var(--muted); }
   .tb-actions { display: flex; gap: 8px; margin-left: auto; }
   .input { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 14px; background: var(--bg); color: var(--ink); box-sizing: border-box; }
   .input:focus { border-color: var(--accent); outline: none; }
@@ -1100,7 +1100,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .tools-panel :global(.tp-loading) { font-size: 13px; color: var(--muted); }
   .tools-panel :global(.tp-group) { border-top: 1px solid var(--line); padding: 8px 0; }
   .tools-panel :global(.tp-head) { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
-  .tools-panel :global(.tp-default) { font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
+  .tools-panel :global(.tp-default) { font-size: 11px; text-transform: capitalize; color: var(--muted); }
   .tools-panel :global(.tp-default.block) { color: var(--color-error); }
   .tools-panel :global(.tp-default.ask) { color: var(--warn); }
   .tools-panel :global(li.ask .tp-why) { color: var(--warn); }

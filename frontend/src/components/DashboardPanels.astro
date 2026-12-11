@@ -619,8 +619,6 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
     min-width: 92px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
     color: var(--muted);
     padding-top: 3px;
   }
@@ -668,7 +666,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
 
   /* Content by type. */
   .bytype { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .bytype th { text-align: right; font-weight: 600; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  .bytype th { text-align: right; font-weight: 600; color: var(--muted); font-size: 11px; text-transform: capitalize; padding: 4px 6px; border-bottom: 1px solid var(--line); }
   .bytype th:first-child, .bytype td.bytype-name { text-align: left; }
   .bytype td { text-align: right; padding: 6px; border-bottom: 1px solid var(--line); color: var(--ink); white-space: nowrap; }
   .bytype tr:last-child td { border-bottom: none; }

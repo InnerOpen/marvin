@@ -1279,7 +1279,7 @@ function statusMeta(status: string): { text: string; cls: string } {
   /* A grid item's floor is its content's width: one long address in a card would widen the whole page on a phone. */
   .cat-groups > *, .conn-list > * { min-width: 0; }
   .conn-card { overflow-wrap: anywhere; }
-  .cat-title { margin: 0 0 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .cat-title { margin: 0 0 8px; font-size: 12px; font-weight: 600; text-transform: capitalize; color: var(--muted); }
   .cat-group { scroll-margin-top: 80px; border-radius: var(--radius); }
   .cat-group.is-focused { outline: 2px solid var(--accent); padding: 10px 12px 12px; }
   .cat-group.is-focused .cat-title { color: var(--accent); }
@@ -1452,8 +1452,6 @@ function statusMeta(status: string): { text: string; cls: string } {
     margin: 22px 0 12px;
     font-size: 11px;
     font-weight: 600;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
     color: var(--muted);
   }
   .panel :global(.group-label:first-child) { margin-top: 0; }
@@ -1468,8 +1466,6 @@ function statusMeta(status: string): { text: string; cls: string } {
     font-style: normal;
     font-size: 10px;
     font-weight: 600;
-    letter-spacing: 0.4px;
-    text-transform: uppercase;
     color: var(--muted);
     border: 1px solid var(--line);
     border-radius: 999px;
@@ -1570,8 +1566,7 @@ function statusMeta(status: string): { text: string; cls: string } {
   }
   .needs-kind {
     font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    text-transform: capitalize;
     color: var(--mv-muted, #6b7280);
   }
   .needs-desc {
@@ -1586,8 +1581,6 @@ function statusMeta(status: string): { text: string; cls: string } {
   .needs-head {
     margin: 0.75rem 0 0.25rem;
     font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
     color: var(--mv-muted, #6b7280);
   }
   .needs li {

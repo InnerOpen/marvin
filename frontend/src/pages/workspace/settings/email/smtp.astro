@@ -410,8 +410,6 @@ const apiUrl = getBrowserFetchBaseUrl();
   }
   .smtp-page :global(.profiles-table thead th) {
     font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     font-weight: 600;
   }
@@ -427,8 +425,7 @@ const apiUrl = getBrowserFetchBaseUrl();
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
+    text-transform: capitalize;
     margin-left: 8px;
   }
   .smtp-page :global(.badge-active) { background: rgb(53 122 85 / 0.15); color: var(--good); }

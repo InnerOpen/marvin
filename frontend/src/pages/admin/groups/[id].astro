@@ -503,7 +503,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
+    text-transform: capitalize;
     color: var(--muted);
   }
 
@@ -540,8 +540,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
     font-size: 11px;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
   }
 
   .info-list dd {
