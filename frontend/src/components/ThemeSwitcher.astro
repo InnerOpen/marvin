@@ -38,6 +38,8 @@ try {
     border-radius: 50%;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
+    /* The icons draw in currentColor: without this the button takes the browser's own button text colour, which can be white on the white button. */
+    color: var(--ink);
     cursor: pointer;
     display: flex;
     align-items: center;
