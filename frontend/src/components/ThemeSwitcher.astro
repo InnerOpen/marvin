@@ -91,6 +91,8 @@ try {
 
   const applyTheme = (theme) => {
     document.documentElement.setAttribute('data-theme', theme);
+    // ThemeInit sets this inline at page load; left alone it would keep the browser's own colours (form controls, scrollbars) on the old theme until a refresh.
+    document.documentElement.style.colorScheme = theme;
     localStorage.setItem('theme', theme);
 
     // Apply theme colors from API if available
