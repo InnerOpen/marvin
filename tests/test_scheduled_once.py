@@ -69,3 +69,29 @@ def test_running_a_one_off_by_hand_before_its_time_keeps_the_scheduled_run(db_se
     _run(monkeypatch, db_session, task)
 
     assert task.next_run_at is not None
+
+
+@pytest.mark.parametrize("same_time_rewritten", [False, True], ids=["as stored", "another spelling"])
+def test_saving_a_one_off_that_has_run_does_not_arm_it_again(db_session, workspace, monkeypatch, same_time_rewritten):
+    """The task editor and a workflow save send the schedule every time."""
+    run_at = (datetime.now(UTC) - timedelta(minutes=1)).replace(microsecond=0)
+    task = _once(db_session, workspace, run_at)
+    _run(monkeypatch, db_session, task)
+    config = {"run_at": run_at.isoformat().replace("+00:00", "Z") if same_time_rewritten else run_at.isoformat()}
+
+    repo = get_repositories(db_session, group_id=workspace).scheduled_tasks
+    repo.update(task.id, {"name": "Renamed", "schedule_type": "once", "schedule_config": config})
+    db_session.expire_all()
+
+    assert (task.name, task.next_run_at) == ("Renamed", None)
+
+
+def test_giving_a_one_off_a_new_time_arms_it(db_session, workspace, monkeypatch):
+    task = _once(db_session, workspace, datetime.now(UTC) - timedelta(minutes=1))
+    _run(monkeypatch, db_session, task)
+
+    repo = get_repositories(db_session, group_id=workspace).scheduled_tasks
+    repo.update(task.id, {"schedule_config": {"run_at": (datetime.now(UTC) + timedelta(days=1)).isoformat()}})
+    db_session.expire_all()
+
+    assert task.next_run_at is not None
