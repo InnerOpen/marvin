@@ -944,7 +944,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 </div>
                 <div class="picker-list">
                   {sortedCollections.filter((c) => !attachedCollectionIds.has(c.id)).map((collection) => (
-                    <div class="attachment-card add-collection-item" data-collection-id={collection.id} data-collection-name={collection.name} data-collection-slug={collection.slug} data-collection-icon={collection.icon || <Icon name="folder" />} data-collection-color={collection.color || '#a94d3f'}>
+                    <div class="attachment-card add-collection-item" data-collection-id={collection.id} data-collection-name={collection.name} data-collection-slug={collection.slug} data-collection-icon={collection.icon || ''} data-collection-color={collection.color || '#a94d3f'}>
                       <div class="attachment-header">
                         <div class="attachment-preview" style={`background-color: ${collection.color || '#a94d3f'}`}>
                           <span class="attachment-icon" style="font-size:18px;">{collection.icon || <Icon name="folder" />}</span>
