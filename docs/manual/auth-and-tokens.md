@@ -71,6 +71,8 @@ Workspace **secrets** (`/api/groups/secrets`) never come back in a list or a rea
 
 `SECRET_BACKEND` selects where secret values live: `database` (default), `disk` (`SECRETS_DIR`, default `DATA_DIR/secrets/`), `env`, `vault` (`VAULT_ADDR`, `VAULT_TOKEN`, `VAULT_MOUNT`, `VAULT_PATH_PREFIX`) or `bitwarden` (`BITWARDEN_ACCESS_TOKEN`, `BITWARDEN_PROJECT_ID`, `BITWARDEN_API_URL`, `BITWARDEN_IDENTITY_URL`).
 
+With `SECRET_BACKEND=env`, a workspace's `{{SLUG}}` reads `MARVIN_SECRET_<first 8 hex of the workspace id>_SLUG`, then `MARVIN_SECRET_SLUG`. It never reads a variable named just `SLUG`: rename any a workspace relied on. Platform secrets still read the bare name.
+
 ## Token security settings
 
 | Setting | Default | Meaning |

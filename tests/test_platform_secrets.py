@@ -175,3 +175,18 @@ def test_migration_d6896d6a5e2e_runs_on_sqlite_and_keeps_the_platform_scope_uniq
         assert conn.exec_driver_sql("SELECT id FROM workspace_secrets").fetchall() == [("a",)]
         with pytest.raises(sa.exc.IntegrityError):
             conn.exec_driver_sql("INSERT INTO workspace_secrets VALUES ('d', NULL, 'X')")
+
+
+def test_the_env_backend_gives_a_workspace_no_server_variable_outside_the_marvin_secret_prefix(monkeypatch, workspace, slug):
+    from marvin.services.secrets.backends.env import EnvSecretBackend
+
+    backend = EnvSecretBackend()
+    monkeypatch.setenv(slug, "the-servers-own")
+
+    assert backend.get(slug, workspace) is None
+    assert backend.get(slug, None) == "the-servers-own"  # a platform secret is still read by its bare name
+
+    monkeypatch.setenv(f"MARVIN_SECRET_{slug}", "shared")
+    assert backend.get(slug, workspace) == "shared"
+    monkeypatch.setenv(f"MARVIN_SECRET_{workspace.hex[:8].upper()}_{slug}", "its-own")
+    assert backend.get(slug, workspace) == "its-own"
