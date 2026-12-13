@@ -87,6 +87,7 @@ GOLDEN = {
 _SECTIONS = (
     "integrations", "ai_providers", "mcp_servers", "smtp_profiles", "webhooks", "agents", "incoming_webhooks", "automations",
     "scheduled_tasks", "forms", "email_templates", "email_subscriptions", "integration_subscriptions",
+    "packages",
 )  # fmt: skip
 
 
