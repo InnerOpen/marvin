@@ -100,6 +100,46 @@ describe("the queue", () => {
     );
   });
 
+  test("an upload queued while another is being sent is kept", async () => {
+    const store = memoryStore();
+    await add(store);
+    let added;
+    await replay(store, { workspace: WS, online: true, upload: async () => void (added ??= await add(store)) });
+    assert.deepEqual(
+      (await store.readIndex()).map((u) => u.id),
+      [added.id],
+    );
+    assert.ok(store.files.has(added.id));
+  });
+
+  test("one discarded while another is being sent stays discarded and isn't reported as failed", async () => {
+    const store = memoryStore();
+    const first = await add(store);
+    const second = await add(store);
+    const result = await replay(store, { workspace: WS, online: true, upload: () => discard(store, second.id) });
+    assert.deepEqual(await store.readIndex(), []);
+    assert.deepEqual(
+      result.sent.map((u) => u.id),
+      [first.id],
+    );
+    assert.deepEqual(result.failed, []);
+  });
+
+  test("an upload queued while its file is being stored does not undo a send that finished meanwhile", async () => {
+    const store = memoryStore();
+    const first = await add(store);
+    const putFile = store.putFile;
+    store.putFile = async (id, file) => {
+      await putFile(id, file);
+      await discard(store, first.id);
+    };
+    const second = await add(store);
+    assert.deepEqual(
+      (await store.readIndex()).map((u) => u.id),
+      [second.id],
+    );
+  });
+
   test("offline, nothing is tried", async () => {
     const store = memoryStore();
     await add(store);
