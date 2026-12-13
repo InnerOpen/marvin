@@ -106,7 +106,6 @@ const automationCount = countBadge((automationAttention?.total ?? 0) + approvals
 // description says it in words, and the card opens the list as it was left (no pinned filter: see plainPage).
 const kinds = automationAttention?.kinds ?? {};
 const lookText = (n: number | null | undefined) => ((n ?? 0) > 0 ? ` · ${n} need${n === 1 ? "s" : ""} a look` : "");
-const attentionHref = (id: string, _n?: number | null) => navHref(id);
 
 // Integrations: open alerts on connections (an admin sees them; anyone else gets a 403: none). Workers: failed, stuck or unattended jobs.
 const integrationAlerts = ((await healthRead) as { openAlerts?: number }[]).reduce((n, row) => n + (row.openAlerts ?? 0), 0);
@@ -279,7 +278,7 @@ const tabs = [
           <p class="section-description">Events, webhooks, and automated workflows</p>
 
           <div class="quick-links">
-            <a href={attentionHref("automation.workflows", kinds.workflows)} class="link-card">
+            <a href={navHref("automation.workflows")} class="link-card">
               <strong>{navTitle("automation.workflows")}{countBadge(kinds.workflows) && <span class="tab-count" aria-hidden="true">{countBadge(kinds.workflows)}</span>}</strong>
               <p>
                 When X happens, run steps automatically (AI optional)
@@ -307,7 +306,7 @@ const tabs = [
               <strong>{navTitle("automation.events")}</strong>
               <p>Monitor workspace event system</p>
             </a>
-            <a href={attentionHref("automation.webhooks", kinds.outgoing_webhooks)} class="link-card">
+            <a href={navHref("automation.webhooks")} class="link-card">
               <strong>{navTitle("automation.webhooks")}{countBadge(kinds.outgoing_webhooks) && <span class="tab-count" aria-hidden="true">{countBadge(kinds.outgoing_webhooks)}</span>}</strong>
               <p>
                 Outgoing HTTP callbacks on events and schedules
@@ -322,7 +321,7 @@ const tabs = [
               <strong>{navTitle("automation.metrics")}</strong>
               <p>Numbers workflows recorded per variant and window: observations, not conclusions</p>
             </a>
-            <a href={attentionHref("automation.incoming-webhooks", kinds.incoming_webhooks)} class="link-card">
+            <a href={navHref("automation.incoming-webhooks")} class="link-card">
               <strong>{navTitle("automation.incoming-webhooks")}{countBadge(kinds.incoming_webhooks) && <span class="tab-count" aria-hidden="true">{countBadge(kinds.incoming_webhooks)}</span>}</strong>
               <p>
                 Tokened URLs external systems POST to, to trigger workflows
@@ -333,7 +332,7 @@ const tabs = [
               <strong>{navTitle("automation.notifications")}</strong>
               <p>Where failing workflows, tasks and integrations are announced: email, Slack, Apprise</p>
             </a>
-            <a href={attentionHref("automation.scheduled-tasks", kinds.scheduled_tasks)} class="link-card">
+            <a href={navHref("automation.scheduled-tasks")} class="link-card">
               <strong>{navTitle("automation.scheduled-tasks")}{countBadge(kinds.scheduled_tasks) && <span class="tab-count" aria-hidden="true">{countBadge(kinds.scheduled_tasks)}</span>}</strong>
               <p>
                 Recurring jobs: yours, your integrations' and Marvin's own
@@ -625,11 +624,6 @@ const tabs = [
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
   }
 
-  .link-card.disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
   .link-card strong {
     font-size: 15px;
     font-weight: 600;
@@ -683,26 +677,6 @@ const tabs = [
     border-radius: 4px;
     background: var(--panel-2);
     border: 1px solid var(--line);
-  }
-
-  .coming-soon {
-    padding: 60px 24px;
-    text-align: center;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-
-  .coming-soon p {
-    margin: 0 0 8px;
-    font-size: 16px;
-  }
-
-  .coming-soon .hint {
-    font-size: 14px;
-    color: var(--muted);
-    max-width: 500px;
-    margin: 0 auto;
   }
 
   .stats-grid {

@@ -867,14 +867,12 @@ function statusMeta(status: string): { text: string; cls: string } {
   document.querySelectorAll<HTMLButtonElement>(".js-check").forEach((b) =>
     b.addEventListener("click", async () => {
       b.disabled = true;
-      b.classList.add("busy");
       try {
         await checkIntegration(b.dataset.id!);
         reload();
       } catch (err) {
         alert(errorMessage(err));
         b.disabled = false;
-        b.classList.remove("busy");
       }
     }),
   );
@@ -1385,7 +1383,6 @@ function statusMeta(status: string): { text: string; cls: string } {
   .badge.ok { color: var(--good); border-color: var(--good); background: rgb(53 122 85 / 0.08); }
   .badge.err { color: var(--color-error); border-color: var(--color-error); background: var(--color-error-bg); }
   .badge.warn { color: #9a7b00; border-color: #d9c07a; background: rgb(217 192 122 / 0.12); }
-  .badge.muted { color: var(--muted); }
 
   /* catalog */
   .catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }

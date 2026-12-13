@@ -431,7 +431,7 @@ const hookBase = `${getBrowserApiBaseUrl()}/api/hooks`;
         webhooks = webhooks.filter((x) => x.id !== id);
         render();
       } else if (act === "edit-signing" || act === "cancel-signing") {
-        btn.closest(".iw-card, .iw-item, [data-id]")?.querySelector(".signing-edit")?.toggleAttribute("hidden", act === "cancel-signing");
+        btn.closest(".iw-card, [data-id]")?.querySelector(".signing-edit")?.toggleAttribute("hidden", act === "cancel-signing");
       } else if (act === "gen-signing") {
         const box = btn.closest(".signing-edit");
         const refInput = box.querySelector("[data-signing-ref]") as HTMLInputElement;
@@ -462,7 +462,7 @@ const hookBase = `${getBrowserApiBaseUrl()}/api/hooks`;
         reveal.removeAttribute("hidden");
         setStatus("");
       } else if (act === "edit-verify" || act === "cancel-verify") {
-        btn.closest(".iw-card, .iw-item, [data-id]")?.querySelector(".verify-edit")?.toggleAttribute("hidden", act === "cancel-verify");
+        btn.closest(".iw-card, [data-id]")?.querySelector(".verify-edit")?.toggleAttribute("hidden", act === "cancel-verify");
       } else if (act === "save-verify") {
         const box = btn.closest(".verify-edit");
         const verificationScheme = (box.querySelector("[data-verify-scheme]") as HTMLSelectElement).value || null;

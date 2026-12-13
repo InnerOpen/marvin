@@ -46,7 +46,6 @@ if (!authToken) {
   }
 }
 const choices = { workflows: workflows.sort(byName), entryTypes: entryTypes.sort(byName), collections: collections.sort(byName) };
-const dataJson = JSON.stringify({ packages, ...choices }).replace(/</g, "\\u003c");
 // "In the sidebar": where the sidebar lists what a package brings (lib/collectionGroups.ts placePackages).
 const PLACES = [
   { value: "collections", label: "Under Collections", hint: "In a group named for the package, inside Collections." },
@@ -196,7 +195,6 @@ const holds = (p: PackageInfo) =>
     </>
   )}
 
-  <script type="application/json" id="pk-data" is:inline set:html={dataJson}></script>
 </AppLayout>
 
 <script>

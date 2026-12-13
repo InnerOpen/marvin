@@ -220,7 +220,7 @@ const success = urlParams.get("success") === "1";
           </div>
           <div class="info-item">
             <span class="info-label">Active Status</span>
-            <span class="info-value">{true ? "Active" : "Inactive"}</span>
+            <span class="info-value">Active</span>
           </div>
         </div>
       </section>
@@ -328,8 +328,6 @@ const success = urlParams.get("success") === "1";
     border-bottom: 1px solid var(--line);
   }
 
-
-
   .settings-container {
     max-width: 800px;
   }
@@ -408,13 +406,6 @@ const success = urlParams.get("success") === "1";
     cursor: not-allowed;
   }
 
-  .metadata-editor {
-    font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-    font-size: 12px;
-    line-height: 1.5;
-    background: var(--panel-2);
-  }
-
   .form-actions {
     display: flex;
     gap: 12px;
@@ -468,16 +459,6 @@ const success = urlParams.get("success") === "1";
 
   .danger-zone h3 {
     color: var(--color-error);
-  }
-
-  .backup-actions {
-    display: grid;
-    gap: 8px;
-  }
-
-  .backup-actions small {
-    font-size: 13px;
-    color: var(--muted);
   }
 
   .danger-actions {
