@@ -26,6 +26,12 @@ describe("entryTypePayload", () => {
     }
   });
 
+  test("a built-in type's disabled Name box sends no name, not a null one", () => {
+    const data = form({ description: "new" });
+    data.delete("name");
+    assert.equal(entryTypePayload(data, "update").name, undefined);
+  });
+
   for (const [field, label] of [
     ["recipe_json", /Structured contract/],
     ["schema_json", /Schema/],

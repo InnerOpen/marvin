@@ -13,7 +13,8 @@ export function entryTypePayload(formData: FormData, mode: "create" | "update"):
   const value = (field: string) => (text(field) ? (formData.get(field) as string) : blank(field));
   const json = (field: string, label: string) => (text(field) ? parseJsonObject(text(field), label) : undefined);
   return {
-    name: formData.get("name") as string,
+    // A built-in type's Name box is disabled, so it isn't submitted; a null name is refused by the database.
+    name: (formData.get("name") as string | null) ?? undefined,
     icon: value("icon"),
     color: (formData.get("color") as string) || undefined,
     description: value("description"),
