@@ -497,11 +497,6 @@ export function sortOf(raw: unknown): { sort?: QuerySort } {
   return { sort: { by: sort.by, direction: sort.direction === "desc" ? "desc" : "asc", ...then } };
 }
 
-/** What a created entry arrives holding: the step's `create.data` with the choices filled in. */
-export function createData(step: Step, ctx: Ctx): Record<string, unknown> {
-  return withoutEmpty(substitute(step.create?.data, ctx));
-}
-
 /**
  * What a step fills in by itself on an entry it makes: the parent's slug (a list's or gallery's `parent_field`) and its `create` / `add`
  * data with the choices filled in. A form does not ask for these again, even when the type requires them: an empty box posted back

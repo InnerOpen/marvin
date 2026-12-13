@@ -8,7 +8,6 @@ import {
   kindOfAccept,
   matchesAccept,
   recordsAudio,
-  uploadAccept,
   uploadChoices,
   uploadIntro,
   wrongFileMessage,
@@ -36,11 +35,6 @@ test("an ending matches the name, and is the only way an asset of unknown type f
 test("several tokens: any one is enough", () => {
   assert.equal(matchesAccept("text/html,.html", { mimeType: "text/plain", name: "page.html" }), true);
   assert.deepEqual(acceptTokens(" Audio/* , .MP3 ,, "), ["audio/*", ".mp3"]);
-});
-
-test("the upload dialog takes the field's accept, else the usual kinds", () => {
-  assert.equal(uploadAccept("application/pdf"), "application/pdf");
-  assert.match(uploadAccept(""), /image\/\*/);
 });
 
 test("a field's kind of file comes from its accept: one family is that kind, anything else is any", () => {

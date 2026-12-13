@@ -99,9 +99,6 @@ export function removedItems<T>(items: T[], adapter: ListAdapter<T>, integration
   return items.filter((item) => keyOf(item, adapter, integrations) === "removed");
 }
 
-/** The empty-filter message (the Library's wording). */
-export const emptyMessage = (noun: string) => `No ${noun} matches. Try another search, or show all.`;
-
 /** Which section an item's source puts it in.
  *
  * "From a removed integration": deleting an integration sets every installed row's `source_integration_id` to NULL (the

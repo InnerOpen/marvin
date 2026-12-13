@@ -35,7 +35,6 @@ import {
   systemRow,
   upstreamHint,
   usedLabel,
-  usedPlaybookHref,
   useRow,
   validate,
   withDoneWhen,
@@ -334,12 +333,6 @@ describe("system Playbooks", () => {
   test("names typed into an agent's settings are flagged when the system Playbook is off", () => {
     assert.deepEqual(offNames("house-voice\ns3-workspace-bucket, marvin-alt-text", [ALT, S3]), ["s3-workspace-bucket"]);
     assert.deepEqual(offNames("", [S3]), []);
-  });
-
-  test("a run's trace links a system Playbook and leaves a workspace one alone", () => {
-    assert.equal(usedPlaybookHref({ id: "system:marvin-alt-text", name: "marvin-alt-text" }), "/workspace/settings/ai-playbooks/system/marvin-alt-text");
-    assert.equal(usedPlaybookHref({ id: "5c0d", name: "house-voice" }), null);
-    assert.equal(usedPlaybookHref({ id: "system:x" }), null);
   });
 
   test("the integration card names what a provider gives every workspace", () => {

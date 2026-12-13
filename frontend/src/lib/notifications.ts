@@ -37,13 +37,6 @@ export function channelKinds(ticked: Iterable<string>, all: string[]): string[] 
   return all.every((k) => on.has(k)) ? null : all.filter((k) => on.has(k));
 }
 
-/** What a channel takes, in words: "Every kind", "None", or the labels. */
-export function kindsSummary(kinds: string[] | null, labels: Record<string, string>): string {
-  if (kinds === null) return "Every kind";
-  if (kinds.length === 0) return "None";
-  return kinds.map((k) => labels[k] ?? k).join(", ");
-}
-
 /** The reminder window typed: a whole number of hours from 0 (never) to 720. */
 export function reminderHours(text: string, fallback: number): number {
   const n = Number.parseInt(text, 10);

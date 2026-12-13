@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { buildSmtpUpdate, fieldHint, passwordHint, sourceLabel, sourcePill } from "./platformSmtp.ts";
+import { buildSmtpUpdate, fieldHint, passwordHint, sourcePill } from "./platformSmtp.ts";
 
 describe("pills and hints", () => {
   test("the overall pill", () => {
@@ -20,7 +20,6 @@ describe("pills and hints", () => {
     );
     assert.equal(fieldHint({ source: "admin", envValue: null }), "Set here");
     assert.equal(fieldHint({ source: null, envValue: null }), "Not set");
-    assert.equal(sourceLabel("admin"), "Admin");
   });
 
   test("the password hint", () => {

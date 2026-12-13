@@ -106,11 +106,6 @@ export function tiered(options: RefOption[], tiers: { label: string; slugs: Iter
   return groups.flatMap((label) => options.filter((o) => (home(o) ?? rest) === label).map((o) => ({ ...o, group: label })));
 }
 
-/** The distinct entry types a schema's text fields refer to. */
-export function refTypesOf(schema: SchemaLike): string[] {
-  return [...new Set(refFieldsOf(schema).map((f) => f.ref))];
-}
-
 /** Entries as pick-list options, by title (ignoring case); an entry without a slug cannot be referred to, so it is left out. */
 export function refOptions(
   entries: { id?: string | null; slug?: string | null; title?: string | null; dataJson?: Record<string, unknown> | null; assets?: { role?: string | null; publicUrl?: string | null; mimeType?: string | null }[] | null }[],
@@ -131,15 +126,6 @@ export function refOptions(
 export function withCurrent(options: RefOption[], value: unknown): RefOption[] {
   if (typeof value !== "string" || value === "" || options.some((o) => o.slug === value)) return options;
   return [...options, { slug: value, title: `${value} (not found)` }];
-}
-
-/**
- * In a wizard, what narrows a referenced type's entries: each choice so far whose name is also a field of that type (a cast member's
- * actor is one of the chosen world's troupe, so `world` narrows the actors). Shaped as an entries-query `fields` filter.
- */
-export function refScope(typeSchema: SchemaLike, ctx: Record<string, string>): Record<string, string> {
-  const keys = new Set(fieldsOf(typeSchema).map((f) => f.key));
-  return Object.fromEntries(Object.entries(ctx).filter(([k, v]) => v && keys.has(k)));
 }
 
 /**

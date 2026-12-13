@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aspectOf, canReview, clockText, jumpTo, parseClock, placeIn, cardMinPx, PICTURE_SIZES, cues, estimateSeconds, quiets, stackBeds, stackRows, itemSeconds, layout, minInnerWidth, overlays, percent, pieceSeconds, tickLevels, minorTickLevels, progress, progressLine, scale, secondsOf, ticks, widthOf } from "./timeline.ts";
+import { aspectOf, canReview, clockText, jumpTo, parseClock, placeIn, cardMinPx, PICTURE_SIZES, cues, estimateSeconds, quiets, stackBeds, stackRows, itemSeconds, layout, minInnerWidth, overlays, percent, pieceSeconds, tickLevels, minorTickLevels, progress, progressLine, secondsOf, ticks } from "./timeline.ts";
 
 const spec = {
   kind: "timeline",
@@ -113,14 +113,6 @@ test("layout without a group spec is one untitled group; without lanes every ite
   assert.deepEqual(laid.groups.map((g) => g.title), [""]);
   assert.deepEqual(laid.items.map((i) => i.seconds), [4, 4, 4, 4]);
   assert.equal(laid.total, 16);
-});
-
-test("scale fills the width but never shrinks the shortest item under its minimum card", () => {
-  assert.equal(scale([{ seconds: 10 }, { seconds: 10 }], 20, 1000), 50);
-  assert.equal(scale([{ seconds: 0.3 }, { seconds: 10 }], 10.3, 1000), 240);
-  assert.equal(scale([], 0, 1000), 0);
-  assert.equal(widthOf(0.3, 50), 72);
-  assert.equal(widthOf(10, 50), 500);
 });
 
 test("ticks pick a step for about ten marks", () => {

@@ -461,12 +461,6 @@ export function offNames(text: string, system: SystemPlaybookItem[]): string[] {
     .filter((n) => off.has(n));
 }
 
-/** Where a name in a run's "Used:" line goes: a system Playbook's read-only page (its id is `system:<name>`), else nowhere. */
-export function usedPlaybookHref(playbook: { id: string; name?: string | null }): string | null {
-  const name = (playbook.name ?? "").trim();
-  return playbook.id?.startsWith("system:") && name ? systemPath(name) : null;
-}
-
 /** The integration card's line for the system Playbooks a provider gives every workspace; null when it gives none. */
 export function alsoGives(playbooks: { name: string }[] | null | undefined): { text: string; names: string[] } | null {
   const names = (playbooks ?? []).map((p) => p.name).filter(Boolean);

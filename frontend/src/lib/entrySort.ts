@@ -1,6 +1,5 @@
 /**
- * How the Entries list is ordered: a `sort` address parameter the page reads, applied to the plain list here and handed to the entries
- * query (its own `sort` key) when there are conditions, so both show the same order.
+ * How the Entries list is ordered: a `sort` address parameter the page reads and hands to the entries query (its own `sort` key).
  */
 
 export const ENTRY_SORTS = {
@@ -39,26 +38,4 @@ export function querySort(sort: EntrySort | CollectionSort): { by: string; direc
     default:
       return { by: "created_at", direction: "desc" };
   }
-}
-
-interface Sortable {
-  title?: string | null;
-  createdAt?: string | null;
-  updatedAt?: string | null;
-}
-
-const when = (v: string | null | undefined): number => (v ? Date.parse(v) || 0 : 0);
-
-/** The plain list in this order (a new array; ties keep their place). */
-export function sortEntries<T extends Sortable>(entries: readonly T[], sort: EntrySort): T[] {
-  const out = [...entries];
-  const by: (a: T, b: T) => number =
-    sort === "title"
-      ? (a, b) => (a.title ?? "").localeCompare(b.title ?? "", undefined, { sensitivity: "base" })
-      : sort === "oldest"
-        ? (a, b) => when(a.createdAt) - when(b.createdAt)
-        : sort === "updated"
-          ? (a, b) => when(b.updatedAt ?? b.createdAt) - when(a.updatedAt ?? a.createdAt)
-          : (a, b) => when(b.createdAt) - when(a.createdAt);
-  return out.sort(by);
 }

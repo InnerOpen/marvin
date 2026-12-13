@@ -10,7 +10,6 @@ import {
   hasSubscriberFilters,
   historyLines,
   integrationNote,
-  NO_SUBSCRIBER_FILTERS,
   openSubscriberHref,
   parseSubscriberFilters,
   signupFormOptions,
@@ -27,7 +26,6 @@ import {
   excerptOf,
   fieldText,
   filtersToQuery,
-  formOfPath,
   formOptions,
   hasFilters,
   isSubmissionsPath,
@@ -108,9 +106,6 @@ describe("the sidebar fold", () => {
     assert.equal(isSubmissionsPath("/workspace/audience/submissions/contact"), true);
     assert.equal(isSubmissionsPath("/workspace/audience/submissionsx"), false);
     assert.equal(isSubmissionsPath("/workspace/social"), false);
-    assert.equal(formOfPath("/workspace/audience/submissions/contact"), "contact");
-    assert.equal(formOfPath("/workspace/audience/submissions/a%20b"), "a b");
-    assert.equal(formOfPath("/workspace/audience/submissions"), null);
   });
 
   test("the form filter's options are the forms", () => {
@@ -377,6 +372,8 @@ describe("the status words", () => {
     assert.equal(statusTiles({ pending: -2 })[0].count, 0);
   });
 });
+
+const NO_SUBSCRIBER_FILTERS = { form: "", status: "", q: "", from: "", to: "" };
 
 describe("subscriber filters", () => {
   test("parse keeps a known status, a plain day and trims the search", () => {

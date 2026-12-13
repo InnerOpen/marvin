@@ -12,17 +12,14 @@ import {
   stepCueScale,
   storedCueScale,
   canPauseReliably,
-  containerOf,
   fileFor,
-  stampedName,
-  formatClock,
   levelOf,
-  looksTruncated,
   meterPosition,
   pickMimeType,
   recordingMetadata,
   toDbfs,
 } from "./audioRecorder.ts";
+import { containerOf, formatClock, looksTruncated, stampedName } from "./recording.ts";
 
 describe("pickMimeType", () => {
   test("WebM/Opus when the browser makes it", () => {

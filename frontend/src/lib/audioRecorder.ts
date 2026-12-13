@@ -4,8 +4,6 @@
 
 import { type DeviceWords, containerOf, safeBaseName } from "./recording.ts";
 
-export { TRUNCATION_TOLERANCE_SECONDS, containerOf, formatClock, looksTruncated, stampedName } from "./recording.ts";
-
 /** Asked for in this order. WebM/Opus first: Chrome, Firefox and Safari 18.4+ make it, and Safari 26.0–26.1 cut MP4
  * recordings short (WebKit 299164). MP4/AAC is what older Safari makes; Ogg/Opus covers Firefox builds without WebM. */
 export const MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/ogg;codecs=opus"];

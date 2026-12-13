@@ -6,7 +6,6 @@
 export const PRESET_OPS = ["crop", "resize", "grade", "convert"] as const;
 export const MAX_PRESET_STEPS = 12;
 export const ASPECTS = ["1:1", "4:5", "3:4", "2:3", "16:9", "3:2"] as const;
-export const FORMATS = ["jpeg", "webp", "png"] as const;
 /** The built-in named grades (transforms.GRADE_PRESETS): what each sets, for the preview. */
 export const GRADES: Record<string, Partial<Record<GradeSetting, number>>> = {
   warm: { warmth: 1.08, contrast: 1.05, saturation: 1.0, brightness: 1.0, vignette: 0 },
