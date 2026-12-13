@@ -5,7 +5,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 from pydantic import UUID4
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from marvin.db.models.platform import Entries, EntryAssets, EntryCollections, EntryResources, EntryTags, EntryTypes
@@ -489,18 +489,41 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
         if tag_ids:
             self._attach_tags(entry_id, tag_ids)
 
-    def _replace_collections(self, entry_id: UUID4, collection_ids: list[UUID4]) -> None:
-        """Replace all collections for an entry."""
-        # Delete existing
-        self.session.query(EntryCollections).filter(EntryCollections.entry_id == entry_id).delete()
-        # Add new
-        if collection_ids:
-            self._attach_collections(entry_id, collection_ids)
+    def _remove_other_memberships(self, entry_id: UUID4, wanted: set[str]) -> dict:
+        """Take the entry out of every collection not in ``wanted``. Returns the memberships that stay, by
+        collection id: a replace must not re-create them, or they lose their place in the collection."""
+        rows = self.session.query(EntryCollections).filter(EntryCollections.entry_id == entry_id).all()
+        for row in rows:
+            if str(row.collection_id) not in wanted:
+                self.session.delete(row)
+        return {str(row.collection_id): row for row in rows if str(row.collection_id) in wanted}
 
-    def _clear_links(self, junction, key: str, model, entry_id: UUID4) -> set[str]:
-        """Delete an entry's asset or resource links before a replace — except those to one in the Trash: no
-        editor sees it, so it is never in the new list, and its link must survive for a restore to put it back
-        (services/trash.py). Returns the ids kept, as strings."""
+    def _last_sort_order(self, collection_id: UUID4) -> int:
+        """The position after the collection's last entry, where a new membership goes."""
+        highest = self.session.query(func.max(EntryCollections.sort_order)).filter(EntryCollections.collection_id == collection_id).scalar()
+        return 0 if highest is None else highest + 1
+
+    def _replace_collections(self, entry_id: UUID4, collection_ids: list[UUID4]) -> None:
+        """Set the collections an entry is in. A membership that stays is not touched (position, role and
+        metadata); a new one goes to the end of its collection."""
+        members = self._remove_other_memberships(entry_id, {str(c) for c in collection_ids})
+        for collection_id in collection_ids:
+            if str(collection_id) not in members:
+                row = EntryCollections(entry_id=entry_id, collection_id=collection_id, sort_order=self._last_sort_order(collection_id))
+                self.session.add(row)
+                members[str(collection_id)] = row
+        self.session.flush()
+
+    def _pending_suggestions(self, entry_id: UUID4, listed: set[str]) -> list:
+        """The junction ids of AI-suggested assets still waiting for approval that a replace does not name.
+        The editor saves the confirmed assets only; approve and reject decide what happens to these."""
+        rows = self.session.query(EntryAssets).filter(EntryAssets.entry_id == entry_id).all()
+        return [r.id for r in rows if (r.metadata_json or {}).get("suggested") and str(r.asset_id) not in listed]
+
+    def _clear_links(self, junction, key: str, model, entry_id: UUID4, keep: list | None = None) -> set[str]:
+        """Delete an entry's asset or resource links before a replace — except the junction ids in ``keep`` and
+        those to one in the Trash: no editor sees it, so it is never in the new list, and its link must survive
+        for a restore to put it back (services/trash.py). Returns the trashed ids kept, as strings."""
         column = getattr(junction, key)
         kept = {
             str(row[0])
@@ -510,14 +533,15 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
             .all()
         }
         in_trash = self.session.query(model.id).filter(model.trashed_at.isnot(None))
-        self.session.query(junction).filter(junction.entry_id == entry_id, column.notin_(in_trash)).delete()
+        self.session.query(junction).filter(junction.entry_id == entry_id, column.notin_(in_trash), junction.id.notin_(keep or [])).delete()
         return kept
 
     def _replace_assets(self, entry_id: UUID4, asset_ids: list[UUID4]) -> None:
         """Replace all assets for an entry (links to trashed assets stay; see _clear_links)."""
         from marvin.db.models.platform import Assets
 
-        kept = self._clear_links(EntryAssets, "asset_id", Assets, entry_id)
+        pending = self._pending_suggestions(entry_id, {str(a) for a in asset_ids or []})
+        kept = self._clear_links(EntryAssets, "asset_id", Assets, entry_id, keep=pending)
         asset_ids = [a for a in asset_ids or [] if str(a) not in kept]
         if asset_ids:
             self._attach_assets(entry_id, asset_ids)
@@ -570,7 +594,8 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
         """Replace all asset attachments for an entry (links to trashed assets stay; see _clear_links)."""
         from marvin.db.models.platform import Assets
 
-        kept = self._clear_links(EntryAssets, "asset_id", Assets, entry_id)
+        listed = {str((a if isinstance(a, dict) else a.model_dump())["asset_id"]) for a in attachments or []}
+        kept = self._clear_links(EntryAssets, "asset_id", Assets, entry_id, keep=self._pending_suggestions(entry_id, listed))
         attachments = self._without(attachments, "asset_id", kept)
         if attachments:
             self._attach_asset_attachments(entry_id, attachments)
@@ -599,7 +624,17 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
         self.session.flush()
 
     def _replace_collection_attachments(self, entry_id: UUID4, attachments: list) -> None:
-        """Replace all collection attachments for an entry."""
-        self.session.query(EntryCollections).filter(EntryCollections.entry_id == entry_id).delete()
-        if attachments:
-            self._attach_collection_attachments(entry_id, attachments)
+        """Set the collections an entry is in, with the role and metadata given for each. A membership that
+        stays keeps its position in the collection; a new one goes to the end."""
+        attachments = [a if isinstance(a, dict) else a.model_dump() for a in attachments]
+        members = self._remove_other_memberships(entry_id, {str(a["collection_id"]) for a in attachments})
+        for att in attachments:
+            key = str(att["collection_id"])
+            if key not in members:
+                members[key] = EntryCollections(
+                    entry_id=entry_id, collection_id=att["collection_id"], sort_order=self._last_sort_order(att["collection_id"])
+                )
+                self.session.add(members[key])
+            members[key].role = att.get("role")
+            members[key].metadata_json = att.get("metadata")
+        self.session.flush()
