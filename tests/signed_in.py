@@ -17,7 +17,7 @@ from marvin.db.models.groups.ai_executions import AIExecutionModel
 from marvin.db.models.groups.ai_providers import AIModelModel, AIProviderModel
 from marvin.db.models.groups.mcp_servers import WorkspaceMcpServerModel
 from marvin.db.models.platform import Entries, EntryTypes
-from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
+from marvin.db.models.users.roles import PlatformRole, WorkspaceRole, workspace_role_has_higher_or_equal_privilege
 from marvin.db.models.users.users import Users
 from marvin.services.group.group_purge import purge_group_dependents
 
@@ -59,6 +59,7 @@ def team(db_session):
             platform_role=platform_role,
             workspace_memberships=[SimpleNamespace(group_id=gid, workspace_role=role)],
             get_workspace_role=lambda group_id: role if str(group_id) == str(gid) else None,
+            has_workspace_role=lambda group_id, required: str(group_id) == str(gid) and workspace_role_has_higher_or_equal_privilege(role, required),
         )
         return TestClient(app)
 
