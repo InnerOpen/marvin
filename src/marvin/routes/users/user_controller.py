@@ -23,7 +23,8 @@ from marvin.core.dependencies.dependencies import forbid_scoped_token_writes
 from marvin.core.security import hash_password  # , create_access_token # create_access_token not used in active code
 from marvin.core.security.providers.credentials_provider import CredentialsProvider  # For password verification
 from marvin.db.models.users.users import AuthMethod  # Enum for authentication methods
-from marvin.routes._base import BaseUserController, controller  # Base controller for user-auth routes
+from marvin.routes._base import controller
+from marvin.routes._base.base_controllers import BaseSelfController  # Base controller for self-service routes
 
 # from marvin.routes._base.mixins import HttpRepo # HttpRepo not directly used by UserController methods
 from marvin.routes._base.routers import UserAPIRouter  # Router for user-authenticated endpoints
@@ -67,7 +68,7 @@ user_router = UserAPIRouter(tags=["User: Self Service"], dependencies=[Depends(f
 
 
 @controller(user_router)  # Registers this class-based view with the user_router
-class UserController(BaseUserController):
+class UserController(BaseSelfController):
     """
     Controller for user self-service operations.
 
@@ -77,14 +78,14 @@ class UserController(BaseUserController):
     """
 
     @user_router.get("/self", response_model=UserRead, summary="Get Current User Profile")
-    def get_logged_in_user(self) -> PrivateUser:  # Return type from BaseUserController is PrivateUser
+    def get_logged_in_user(self) -> PrivateUser:  # Return type from BaseSelfController is PrivateUser
         """
         Retrieves the profile information of the currently authenticated user.
 
         Returns:
             PrivateUser: Pydantic schema containing the authenticated user's details.
         """
-        # `self.user` is injected by `BaseUserController` and contains the current user's data.
+        # `self.user` is injected by `BaseSelfController` and contains the current user's data.
         return self.user
 
     @user_router.put("/self/password", response_model=SuccessResponse, summary="Update Current User's Password")

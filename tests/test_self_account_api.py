@@ -128,11 +128,7 @@ def test_taking_another_users_email_is_a_client_error(people):
     assert 400 <= res.status_code < 500, res.text
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Bug: both handlers go through the workspace-scoped repos, so a user with no workspace (Admin-created, OIDC or "
-    "LDAP sign-up, fresh-install super admin) gets a 500",
-)
+# A user can be in no workspace (Admin-created, OIDC or LDAP sign-up, a fresh install's super admin): the account is still theirs.
 @pytest.mark.parametrize(
     "path, body",
     [("/api/self", {"fullName": "No Workspace"}), ("/api/self/password", {"currentPassword": OLD, "newPassword": NEW})],
