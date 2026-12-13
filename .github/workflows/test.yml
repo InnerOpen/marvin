@@ -2,7 +2,7 @@ name: Test Suite
 
 # The backend suite on both engines Marvin supports: SQLite (no services, a file per run; fresh installs and the
 # default) and PostgreSQL (real driver + service container, what the production clusters run; carries the coverage
-# report), plus the Vault, SDK and CLI jobs.
+# report), plus the Vault, SDK, CLI and frontend jobs.
 
 on:
   push:
@@ -333,7 +333,31 @@ jobs:
           name: cli-bundle
           path: dist/
 
-  # Test Summary — gates on the backend suites (SQLite + PostgreSQL + Vault).
+  # Job 6: Frontend unit tests (node --test). Lint, type check and build are pr-ci's; this one is here so a failing
+  # frontend test is part of the Test Suite promote waits on.
+  frontend-tests:
+    name: Frontend Tests
+    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend tests
+        working-directory: frontend
+        run: npm test
+
+  # Test Summary — gates on lint, the backend suites (SQLite + PostgreSQL + Vault) and the frontend tests.
   test-summary:
     name: Test Summary
     runs-on: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.CI_RUNNER || 'ubuntu-latest' }}
@@ -344,6 +368,7 @@ jobs:
       - vault-tests
       - sdk-tests
       - cli-tests
+      - frontend-tests
     if: always()
     steps:
       - name: Check results
@@ -356,6 +381,7 @@ jobs:
           echo "Backend (Vault):      ${{ needs.vault-tests.result }}"
           echo "SDK:                  ${{ needs.sdk-tests.result }}"
           echo "CLI:                  ${{ needs.cli-tests.result }}"
+          echo "Frontend:             ${{ needs.frontend-tests.result }}"
           echo ""
           if [[ "${{ needs.lint.result }}" != "success" ]]; then
             echo "Python lint or format check failed"; exit 1
@@ -368,5 +394,8 @@ jobs:
           fi
           if [[ "${{ needs.vault-tests.result }}" != "success" ]]; then
             echo "Backend (Vault) tests failed"; exit 1
+          fi
+          if [[ "${{ needs.frontend-tests.result }}" != "success" ]]; then
+            echo "Frontend tests failed"; exit 1
           fi
           echo "All critical tests passed"

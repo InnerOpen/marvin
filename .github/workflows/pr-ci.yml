@@ -166,7 +166,7 @@ jobs:
       - name: Template Helm chart
         run: helm template marvin marvin-chart/ --debug
 
-  # Job 7: Frontend Lint, Type Check & Build
+  # Job 7: Frontend Lint, Type Check, Test & Build
   frontend-quality:
     name: Frontend Lint & Build
     runs-on: ubuntu-latest
@@ -194,6 +194,10 @@ jobs:
         working-directory: frontend
         run: npm run check
         continue-on-error: true  # Non-blocking for now: pre-existing type errors to burn down
+
+      - name: Test
+        working-directory: frontend
+        run: npm test
 
       - name: Build
         working-directory: frontend
@@ -230,7 +234,7 @@ jobs:
             exit 1
           fi
           if [[ "${{ needs.frontend-quality.result }}" != "success" ]]; then
-            echo "❌ Frontend build failed"
+            echo "❌ Frontend test or build failed"
             exit 1
           fi
           echo "✅ All PR CI checks passed!"
