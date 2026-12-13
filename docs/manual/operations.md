@@ -38,9 +38,6 @@ The trade-off: a pod with a long run in flight takes that long to stop. Under th
 
 **Session signing key.** JWTs are signed with `DATA_DIR/.secret`, generated on first production start; the chart has no JWT setting. Keep `DATA_DIR` on a persistent volume or every restart invalidates sessions.
 
-!!! warning "Chart keys the app does not read"
-    `config.webhookRetryAttempts` and `config.webhookRetryDelay` land in the ConfigMap but nothing in `src/` reads them. `docs/manual/reference/helm-deployment-guide.md` predates this and is superseded on this point.
-
 ## Deploying
 
 The iwobble cluster runs two releases of the chart, both named `marvin`: `marvin-dev` (`values-dev.yaml`) and production in `marvin` (`values-iwobble.yaml`). Both pin `image.tag=develop-<7-char sha>`, the images CI built from one develop commit, and take the chart from that same commit.
