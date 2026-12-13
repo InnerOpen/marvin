@@ -62,7 +62,7 @@ def test_the_startup_log_carries_no_database_url_password(monkeypatch):
     lines: list[str] = []
     monkeypatch.setattr(app_module.logger, "info", lambda message, *args, **kwargs: lines.append(str(message)))
     monkeypatch.setattr(init_db, "main", lambda: None)
-    
+
     @contextlib.asynccontextmanager
     async def no_mcp():
         yield
