@@ -281,6 +281,7 @@ const emojiGroups = [
   <button type="button" class="emoji-trigger" data-emoji-trigger={inputId}>
     {value || '😀'}
   </button>
+  <button type="button" class="emoji-clear" data-emoji-clear={inputId} hidden={!value}>Remove</button>
 
   <div class="emoji-picker" data-emoji-picker={inputId} hidden>
     <div class="emoji-picker-header">
@@ -316,7 +317,18 @@ const emojiGroups = [
     const close = document.querySelector(`[data-emoji-close="${triggerId}"]`) as HTMLButtonElement;
     const input = document.getElementById(triggerId) as HTMLInputElement;
 
-    if (!trigger || !picker || !close || !input) return;
+    const clear = document.querySelector(`[data-emoji-clear="${triggerId}"]`) as HTMLButtonElement;
+
+    if (!trigger || !picker || !close || !input || !clear) return;
+
+    // Remove the icon: an empty value saves as no icon
+    clear.addEventListener('click', (e) => {
+      e.preventDefault();
+      input.value = '';
+      trigger.textContent = '😀';
+      clear.hidden = true;
+      picker.setAttribute('hidden', '');
+    });
 
     // Open picker
     trigger.addEventListener('click', (e) => {
@@ -338,6 +350,7 @@ const emojiGroups = [
         const emoji = btn.dataset.emoji!;
         input.value = emoji;
         trigger.textContent = emoji;
+        clear.hidden = false;
         picker.setAttribute('hidden', '');
       });
     });
@@ -398,6 +411,25 @@ const emojiGroups = [
   .emoji-trigger:hover {
     background: var(--panel-2);
     border-color: var(--accent);
+  }
+
+  .emoji-clear {
+    padding: 0 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+
+  .emoji-clear:hover {
+    color: var(--ink);
+    border-color: var(--accent);
+  }
+
+  .emoji-clear[hidden] {
+    display: none;
   }
 
   .emoji-picker {
