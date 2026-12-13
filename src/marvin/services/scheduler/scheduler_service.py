@@ -15,6 +15,8 @@ from collections.abc import Callable  # For type hinting callables
 from datetime import UTC, datetime, timedelta  # For time calculations
 from pathlib import Path  # For path operations (CWD)
 
+from starlette.concurrency import run_in_threadpool
+
 # Marvin core components and utilities
 from marvin.core import root_logger
 from marvin.core.config import get_app_settings
@@ -168,6 +170,16 @@ async def _scheduled_async_task_wrapper(task_callable) -> None:
         logger.error(f"Error in scheduled task func='{task_name}': exception='{e}'", exc_info=True)
 
 
+async def _run_callbacks(callbacks) -> None:
+    """A tick's callbacks, one after the other and off the event loop: they run whole pipelines (AI calls, HTTP,
+    renders), which would stall every API request meanwhile."""
+    for registered_func in callbacks:
+        if asyncio.iscoroutinefunction(registered_func):
+            await _scheduled_async_task_wrapper(registered_func)  # moves its own work off the loop
+        else:
+            await run_in_threadpool(_scheduled_task_wrapper, registered_func)
+
+
 @repeat_every(minutes=MINUTES_DAY, wait_first=False, logger=logger)  # Runs daily; first run is triggered by schedule_daily
 async def run_daily() -> None:  # Made async to align with await in schedule_daily
     """
@@ -189,8 +201,7 @@ async def run_daily() -> None:  # Made async to align with await in schedule_dai
         logger.debug("Not the scheduler leader — skipping daily callbacks.")
         return
 
-    for registered_func in SchedulerRegistry._daily:
-        _scheduled_task_wrapper(registered_func)
+    await _run_callbacks(SchedulerRegistry._daily)
     logger.info("Finished processing daily callbacks.")
 
 
@@ -213,8 +224,7 @@ async def run_hourly() -> None:  # Made async as repeat_every can handle it
         logger.debug("Not the scheduler leader — skipping hourly callbacks.")
         return
 
-    for registered_func in SchedulerRegistry._hourly:
-        _scheduled_task_wrapper(registered_func)
+    await _run_callbacks(SchedulerRegistry._hourly)
     logger.info("Finished processing hourly callbacks.")
 
 
@@ -238,9 +248,5 @@ async def run_minutely() -> None:  # Made async
         logger.debug("Not the scheduler leader — skipping minutely callbacks.")
         return
 
-    for registered_func in SchedulerRegistry._minutely:
-        if asyncio.iscoroutinefunction(registered_func):
-            await _scheduled_async_task_wrapper(registered_func)  # e.g. work it moves off the event loop itself
-        else:
-            _scheduled_task_wrapper(registered_func)
+    await _run_callbacks(SchedulerRegistry._minutely)
     logger.debug(f"Finished processing minutely (every {MINUTES} mins) callbacks.")
