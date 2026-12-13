@@ -121,7 +121,7 @@ def test_taking_another_users_email_changes_nothing(people):
     assert people.row(people.other).email == people.other.email
 
 
-@pytest.mark.xfail(strict=True, reason="Bug: a duplicate email or username answers 500 instead of saying it is taken")
+@pytest.mark.xfail(strict=True, reason="Bug: a duplicate email answers 500 instead of saying it is taken")
 def test_taking_another_users_email_is_a_client_error(people):
     res = people.client.put("/api/self", json={"email": people.other.email})
 
