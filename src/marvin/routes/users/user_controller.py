@@ -148,6 +148,14 @@ class UserController(BaseSelfController):
 
         return SuccessResponse.respond("User password updated successfully.")
 
+    def _refuse_taken_identity(self, new_data: UserProfileUpdate) -> None:
+        """409 when the new username or email is another user's: registration's rule, and its words."""
+        users = self.repos.users
+        if new_data.username and (owner := users.get_by_username(new_data.username)) and owner.id != self.user.id:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail=ErrorResponse.respond("Username already exists."))
+        if new_data.email and (owner := users.get_one(new_data.email, key="email")) and owner.id != self.user.id:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail=ErrorResponse.respond("Email address already registered."))
+
     @user_router.put("/self", response_model=SuccessResponse, summary="Update Current User Profile")
     def update_user(self, new_data: UserProfileUpdate) -> dict[str, Any]:
         """
@@ -169,6 +177,8 @@ class UserController(BaseSelfController):
                                          (e.g., changing permissions).
             HTTPException (400/500): If the update fails for other reasons.
         """
+        self._refuse_taken_identity(new_data)
+
         try:
             # Perform the update using the users repository.
             # `new_data.model_dump(exclude_unset=True)` ensures only provided fields are updated (PATCH behavior).

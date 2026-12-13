@@ -114,18 +114,26 @@ def test_a_profile_update_cannot_grant_a_platform_role(people):
     assert str(getattr(row.platform_role, "value", row.platform_role)) == "NONE"
 
 
-def test_taking_another_users_email_changes_nothing(people):
-    people.client.put("/api/self", json={"email": people.other.email})
+@pytest.mark.parametrize(
+    "field, message", [("email", "Email address already registered."), ("username", "Username already exists.")], ids=["email", "username"]
+)
+def test_taking_another_users_identity_is_a_conflict_that_changes_nothing(people, field, message):
+    res = people.client.put("/api/self", json={field: getattr(people.other, field), "fullName": "Impostor"})
 
-    assert people.row(people.me).email == people.me.email
-    assert people.row(people.other).email == people.other.email
+    assert res.status_code == 409, res.text
+    assert res.json()["detail"]["message"] == message
+    row = people.row(people.me)
+    assert (getattr(row, field), row.full_name) == (getattr(people.me, field), "Me")
+    assert getattr(people.row(people.other), field) == getattr(people.other, field)
 
 
-@pytest.mark.xfail(strict=True, reason="Bug: a duplicate email answers 500 instead of saying it is taken")
-def test_taking_another_users_email_is_a_client_error(people):
-    res = people.client.put("/api/self", json={"email": people.other.email})
+def test_saving_the_profile_with_your_own_username_and_email_is_accepted(people):
+    body = {"username": people.me.username, "email": people.me.email, "fullName": "Same Me"}
 
-    assert 400 <= res.status_code < 500, res.text
+    res = people.client.put("/api/self", json=body)
+
+    assert res.status_code == 200, res.text
+    assert people.row(people.me).full_name == "Same Me"
 
 
 # A user can be in no workspace (Admin-created, OIDC or LDAP sign-up, a fresh install's super admin): the account is still theirs.
