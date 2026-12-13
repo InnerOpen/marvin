@@ -7,6 +7,7 @@ falls back to the platform's storage; the provider is built from the connection'
 
 import io
 import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
@@ -254,4 +255,44 @@ def test_a_new_upload_joins_the_asset_smart_collections_it_matches(byo, db_sessi
         db_session.rollback()
         db_session.query(CollectionAssets).filter_by(collection_id=coll.id).delete()
         db_session.query(Collections).filter_by(id=coll.id).delete()
+        db_session.commit()
+
+
+def test_a_dev_refresh_leaves_no_way_to_write_to_or_delete_from_a_workspaces_bucket(byo, db_session, platform, monkeypatch):  # noqa: F811
+    from marvin.db.db_setup import engine
+    from marvin.db.models.groups.storage_settings import WorkspaceStorageConnectionModel
+    from marvin.db.models.platform.assets import Assets
+    from marvin.db.models.platform.deleted_workspace_storage import DeletedWorkspaceStorageModel
+    from marvin.scripts import refresh_dev
+
+    conn = _connect(db_session, byo.workspace.gid)
+    conn_id = conn.id
+    theirs = _upload(db_session, byo.workspace.gid, byo.workspace.uid)  # production's file, in production's bucket
+    deleted = DeletedWorkspaceStorageModel(
+        session=db_session, workspace_id=uuid.uuid4(), workspace_name="Gone", location=f"ws:{conn_id}", deleted_at=datetime.now(UTC),
+        connection={"plugin_slug": "bucket", "settings": {"B_BUCKET": "theirs"}, "secrets": {}},
+    )  # fmt: skip
+    db_session.add(deleted)
+    db_session.commit()
+    deleted_id = deleted.id
+    monkeypatch.setattr(refresh_dev, "pause_outbound", lambda c: {})  # Postgres-only SQL, covered in test_sqlite_to_postgres
+
+    with engine.begin() as connection:
+        refresh_dev.repause(connection)
+    db_session.expire_all()
+    ws_storage.reset_cache()
+
+    try:
+        row = db_session.get(Assets, theirs.id)
+        with pytest.raises(StorageConfigError):  # what a permanent delete or a purge would use
+            provider_factory.provider_for(row)
+        assert provider_factory.asset_public_url(row) == f"https://files.example.com/{row.storage_key}"  # still served
+        assert _upload(db_session, byo.workspace.gid, byo.workspace.uid, b"dev").storage_provider == "local"
+        assert list(BucketProvider.buckets["theirs"].iter_keys("")) == [row.storage_key]
+        connection_row = db_session.get(WorkspaceStorageConnectionModel, conn_id)
+        assert (connection_row.status, connection_row.secret_refs) == ("retired", {})
+        assert db_session.get(DeletedWorkspaceStorageModel, deleted_id).connection is None
+    finally:
+        db_session.rollback()
+        db_session.query(DeletedWorkspaceStorageModel).filter_by(id=deleted_id).delete()
         db_session.commit()

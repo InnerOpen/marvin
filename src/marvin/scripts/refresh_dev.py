@@ -11,7 +11,7 @@ one thing changed. Steps:
    is scaled to 0 meanwhile by the task, so nothing holds a lock or caches old rows);
 3. drop the previous refresh's pause records, then pause everything that reaches the outside world, in the
    copy only (sqlite_to_postgres.pause_outbound: webhooks, integrations, workflows, email subscriptions, SMTP,
-   MCP, scheduled tasks, auto rebuilds);
+   MCP, scheduled tasks, auto rebuilds), and unset every workspace's own bucket connection;
 4. copy every asset the copy's storage lacks from the source's asset mirror (`assets/`), so restored rows
    don't point at missing files. Nothing is deleted from the copy's storage.
 
@@ -94,7 +94,29 @@ def repause(conn) -> dict[str, int]:
     if sa.inspect(conn).has_table(PAUSE_TABLE):
         conn.exec_driver_sql(f"DELETE FROM {PAUSE_TABLE}")
     revoke_copied_mcp_grants(conn)
+    unset_copied_workspace_storage(conn)
     return pause_outbound(conn)
+
+
+def unset_copied_workspace_storage(conn) -> int:
+    """A copy of production carries each workspace's own bucket connection, and the secret that opens it: an upload, a
+    delete or a purge in the copy would reach production's bucket. Retire every connection and drop its key references,
+    put every workspace back on the copy's platform storage, and forget the buckets kept for deleted workspaces.
+    Returns the connections retired."""
+    inspector = sa.inspect(conn)
+    if not inspector.has_table("workspace_storage_connections"):
+        return 0
+    conn.exec_driver_sql(
+        "UPDATE workspace_storage_settings SET credential_mode = 'platform', active_connection_id = NULL, backup_connection_id = NULL"
+    )
+    retired = conn.execute(
+        sa.text("UPDATE workspace_storage_connections SET status = 'retired', secret_refs = '{}', retired_at = :now"),
+        {"now": datetime.now(UTC).replace(tzinfo=None)},  # the column holds naive UTC
+    ).rowcount
+    if inspector.has_table("deleted_workspace_storage"):
+        conn.exec_driver_sql("UPDATE deleted_workspace_storage SET connection = NULL")
+    log.info("storage: unset %d copied workspace bucket connection(s)", retired)
+    return retired
 
 
 def revoke_copied_mcp_grants(conn) -> int:
