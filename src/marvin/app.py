@@ -192,7 +192,8 @@ async def lifespan_fn(_app: FastAPI) -> AsyncGenerator[None, None]:  # Renamed a
     # Pydantic v2 uses model_dump_json
     loggable_settings = settings.model_dump_json(
         indent=2,
-        exclude={"theme", "SECRET", "ENV_SECRETS"},  # Exclude sensitive or verbose fields
+        # DB_PROVIDER holds the raw connection fields (POSTGRES_URL_OVERRIDE is a plain string with the password)
+        exclude={"theme", "SECRET", "ENV_SECRETS", "DB_PROVIDER"},
     )
     logger.info(loggable_settings)
     logger.info("------ SYSTEM STARTUP COMPLETE ------")

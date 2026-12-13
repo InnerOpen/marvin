@@ -13,8 +13,10 @@ from typing import Annotated  # For type hinting with FastAPI Header
 from fastapi import APIRouter, Depends, Header, HTTPException, status  # Core FastAPI components
 from fastapi.encoders import jsonable_encoder
 
-# Marvin core, schemas, services, and base controller
 from marvin.core.security import url_safe_token  # For generating secure tokens
+
+# Marvin core, schemas, services, and base controller
+from marvin.db.models.users.roles import PlatformRole, workspace_role_has_higher_or_equal_privilege
 from marvin.routes._base import BaseUserController, controller  # Base controller for user-authenticated routes
 from marvin.schemas.group.invite_token import (  # Pydantic schemas for invite tokens
     EmailInitationResponse,
@@ -69,6 +71,12 @@ class GroupInvitationsController(BaseUserController):
             pagination=q,
             override_schema=InviteTokenSummary,  # Serialize items using InviteTokenSummary
         )
+        # A listed token is usable by whoever reads it: none above the caller's own role (the rule for creating one).
+        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
+            role = self.user.get_workspace_role(self.group_id)
+            shown = [t for t in paginated_response.items if workspace_role_has_higher_or_equal_privilege(role, t.workspace_role)]
+            paginated_response.total -= len(paginated_response.items) - len(shown)
+            paginated_response.items = shown
         # Set HATEOAS pagination guide URLs
         paginated_response.set_pagination_guides(router.url_path_for("get_all"), q.model_dump())
         return paginated_response

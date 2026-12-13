@@ -150,19 +150,20 @@ def run_webhook(session, group_id, action, context, *, user_id=None, authorizer_
 def _send(method: str, url: str, body, headers: dict, action: dict, group_id, webhook_id) -> dict:
     import httpx
 
+    from marvin.schemas.group.webhook import private_destinations_blocked
+    from marvin.services.event_bus_service.publisher import send_public_only
+
     headers.update(_auth_header(action.get("secret_ref"), group_id, action.get("auth_scheme")))
     try:
-        resp = httpx.request(
-            method,
-            url,
-            json=None if method == "GET" else body,
-            headers=headers,
-            timeout=DEFAULT_TIMEOUT,
-        )
+        payload = None if method == "GET" else body
+        if private_destinations_blocked():  # no redirect is followed, as below
+            resp = send_public_only(method, url, json_body=payload, headers=headers, timeout=DEFAULT_TIMEOUT, follow_redirects=False)
+        else:
+            resp = httpx.request(method, url, json=payload, headers=headers, timeout=DEFAULT_TIMEOUT)
     except Exception as e:
         _log_delivery(webhook_id, group_id, "failed", None, str(e), body)
         raise AutomationActionError(f"webhook request failed: {e}") from e
-    if not resp.is_success:
+    if not 200 <= resp.status_code < 300:
         # A rejected call is a failed step, not a success with a status code nobody reads.
         # The response body (trimmed) is the only clue an operator gets — keep it.
         _log_delivery(webhook_id, group_id, "failed", resp.status_code, resp.text[:500], body, resp.text)

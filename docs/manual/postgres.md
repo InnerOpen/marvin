@@ -164,7 +164,7 @@ It scales dev's backend to 0, then runs `python -m marvin.scripts.refresh_dev` i
 
 1. fetches production's newest `postgres/` dump, checked against its sha256 (so data is at most an hour old);
 2. loads it with `pg_restore --clean --if-exists --no-owner --single-transaction` into `marvin-dev-pg` — it all lands or none of it does;
-3. pauses outbound activity in dev's copy (the same switches as `--pause-outbound` below: webhooks, integrations and their actions, workflows, email subscriptions, SMTP, MCP servers, scheduled tasks, auto rebuilds), recorded so `--unpause` can restore them;
+3. pauses outbound activity in dev's copy (the same switches as `--pause-outbound` below: webhooks, integrations and their actions, workflows, email subscriptions, SMTP, MCP servers, scheduled tasks, auto rebuilds), recorded so `--unpause` can restore them. It also retires every workspace's own bucket connection (assets and backups) and removes its key references, so the copy cannot write to or delete from production's buckets: files kept there are served only from their stored public URL, new uploads go to dev's storage, and this is not undone by `--unpause`;
 4. copies every asset file dev's storage (`marvin-assets-dev`) lacks from production's asset mirror (`assets/` in `marvin-backups`), so restored rows don't point at missing files. Nothing in dev's storage is overwritten or deleted.
 
 Then the script scales the backend back up (it does even if the Job fails) and waits for it. A failed Job is kept for its logs (`oc -n marvin-dev logs job/marvin-refresh-… -c backup`); it is never retried on its own. Production's `.secret` isn't copied: dev already holds it, so copied secrets decrypt.

@@ -135,7 +135,9 @@ class LDAPProvider(CredentialsProvider):
         """
 
         db = get_repositories(self.session, group_id=None)
-        if not self.data:
+        # A bind with a name and no password is an "unauthenticated bind" (RFC 4513 5.1.2), which some directories
+        # answer with success: it proves nothing, so it is never attempted.
+        if not self.data or not self.data.password:
             return None
         data = self.data
 

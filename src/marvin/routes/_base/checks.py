@@ -69,12 +69,13 @@ class OperationChecks:
 
     def can_manage_members(self, group_id: UUID4, granting: WorkspaceRole | None = None) -> bool:
         """
-        Workspace OWNERs and ADMINs (and platform super admins) may invite and remove members.
+        Workspace OWNERs and ADMINs (and platform super admins) may invite, change and remove members.
 
         Args:
             group_id: The workspace being managed.
-            granting: The role an invitation would grant. Nobody but a super admin may grant a
-                      role above their own, so an ADMIN cannot mint OWNER invitations.
+            granting: The role being given or taken away. Nobody but a super admin may grant, change
+                      or remove a role above their own, so an ADMIN cannot mint OWNER invitations or
+                      demote or remove an OWNER.
 
         Raises:
             HTTPException (403 Forbidden): If the user may not manage members of this workspace.
@@ -87,7 +88,7 @@ class OperationChecks:
         if granting is not None and not workspace_role_has_higher_or_equal_privilege(role, granting):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"You cannot invite someone as {granting.value}; your role is {role.value}.",
+                detail=f"The {granting.value} role is above yours ({role.value}), so you cannot give or take it.",
             )
         return True
 

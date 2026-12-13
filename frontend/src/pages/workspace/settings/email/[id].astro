@@ -181,8 +181,11 @@ for (const evtType of connectedEventTypes) {
               <small class="input-hint">Full Jinja2 HTML, bypasses the standard template entirely</small>
             </div>
             <div id="body-preview-field" style="display:none">
+              <!-- sandbox="": the template's HTML is shown, never run, and cannot reach the app. -->
               <iframe
                 id="body-preview-iframe"
+                title="Email preview"
+                sandbox=""
                 style="width:100%;height:400px;border:1px solid var(--line);border-radius:var(--radius);background:white;"
               ></iframe>
             </div>
@@ -463,9 +466,7 @@ for (const evtType of connectedEventTypes) {
           const html = activeBodyMode === 'html'
             ? (document.getElementById('tpl-custom-html').value || '<p style="color:#aaa;padding:24px">No HTML content</p>')
             : markdownToHtmlDocument(document.getElementById('tpl-body-markdown').value);
-          // contentDocument.write is more reliable than srcdoc for full documents
-          const doc = iframe.contentDocument || iframe.contentWindow?.document;
-          if (doc) { doc.open(); doc.write(html); doc.close(); }
+          iframe.srcdoc = html;
         }
       });
     });

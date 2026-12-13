@@ -1,5 +1,6 @@
 """Entry repositories."""
 
+import uuid
 from datetime import UTC
 from typing import Any
 
@@ -145,6 +146,7 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
             data_dict["slug"] = slugify(data_dict["title"])
 
         self._refuse_system_name(data_dict.get("entry_type_id"), data_dict.get("slug"))
+        self._refuse_foreign_links(data_dict.get("group_id"), data_dict)
 
         # Ensure slug uniqueness within the group (append -2, -3, … on collision) so
         # two entries with the same title don't violate the (group_id, slug) constraint.
@@ -284,6 +286,7 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
                 self._validate_content(entry_type_id, data_dict["data_json"], before=existing_entry.data_json if existing_entry else None)
 
         data_dict.pop("group_id", None)
+        self._refuse_foreign_links(self.group_id, data_dict)
 
         # Extract relationship IDs before updating entry
         collection_ids = data_dict.pop("collection_ids", None)
@@ -448,6 +451,32 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
         return junction
 
     # stage_suggestion / apply_suggestion / clear_suggestion come from SuggestionWritebackMixin.
+
+    def _refuse_foreign_links(self, group_id: UUID4 | None, data: dict) -> None:
+        """An entry links only its own workspace's assets, resources, collections and tags: the ids are the caller's.
+        Checked before anything is written. A repository bound to no workspace is system code, not a caller's request."""
+        from marvin.db.models.platform import Assets, Collections, Resources, Tags
+
+        if not group_id:
+            return
+
+        for model, ids_key, attachments_key, id_key in (
+            (Assets, "asset_ids", "asset_attachments", "asset_id"),
+            (Resources, "resource_ids", "resource_attachments", "resource_id"),
+            (Collections, "collection_ids", "collection_attachments", "collection_id"),
+            (Tags, "tag_ids", None, "tag_id"),
+        ):
+            attachments = [a if isinstance(a, dict) else a.model_dump() for a in data.get(attachments_key) or []]
+            wanted = {str(i) for i in data.get(ids_key) or []} | {str(a[id_key]) for a in attachments}
+            if not wanted:
+                continue
+            own = self.session.query(model.id).filter(model.group_id == group_id, model.id.in_([uuid.UUID(i) for i in wanted]))
+            missing = wanted - {str(row.id) for row in own}
+            if missing:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=f"{model.__name__[:-1]} not found in this workspace: {', '.join(sorted(missing))}",
+                )
 
     def _attach_collections(self, entry_id: UUID4, collection_ids: list[UUID4]) -> None:
         """Attach collections to an entry."""

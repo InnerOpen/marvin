@@ -16,6 +16,7 @@ from marvin.core.dependencies import get_current_user
 from marvin.db.models.groups import Groups
 from marvin.db.models.groups.secrets import WorkspaceSecret
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
+from marvin.services.secrets.backends.env import EnvSecretBackend
 from marvin.services.secrets.platform import (
     PlatformSecretReadOnly,
     delete_platform_secret,
@@ -175,3 +176,32 @@ def test_migration_d6896d6a5e2e_runs_on_sqlite_and_keeps_the_platform_scope_uniq
         assert conn.exec_driver_sql("SELECT id FROM workspace_secrets").fetchall() == [("a",)]
         with pytest.raises(sa.exc.IntegrityError):
             conn.exec_driver_sql("INSERT INTO workspace_secrets VALUES ('d', NULL, 'X')")
+
+
+def test_the_env_backend_gives_a_workspace_no_server_variable_outside_the_marvin_secret_prefix(monkeypatch, workspace, slug):
+    from marvin.services.secrets.backends.env import EnvSecretBackend
+
+    backend = EnvSecretBackend()
+    monkeypatch.setenv(slug, "the-servers-own")
+
+    assert backend.get(slug, workspace) is None
+    assert backend.get(slug, None) == "the-servers-own"  # a platform secret is still read by its bare name
+
+    monkeypatch.setenv(f"MARVIN_SECRET_{slug}", "shared")
+    assert backend.get(slug, workspace) == "shared"
+    monkeypatch.setenv(f"MARVIN_SECRET_{workspace.hex[:8].upper()}_{slug}", "its-own")
+    assert backend.get(slug, workspace) == "its-own"
+
+
+def test_env_backend_keeps_one_workspaces_variables_from_another(monkeypatch):
+    """The global fallback must not reach into another workspace's MARVIN_SECRET_<prefix>_ names."""
+    mine, theirs = uuid.UUID("11111111-0000-0000-0000-000000000000"), uuid.UUID("abcdef12-0000-0000-0000-000000000000")
+    monkeypatch.setenv("MARVIN_SECRET_ABCDEF12_API_KEY", "theirs-only")
+    monkeypatch.setenv("MARVIN_SECRET_SHARED_KEY", "for-everyone")
+    backend = EnvSecretBackend()
+
+    assert backend.get("ABCDEF12_API_KEY", mine) is None
+    assert "ABCDEF12_API_KEY" not in backend.list_slugs(mine)
+    assert backend.get("API_KEY", theirs) == "theirs-only"
+    assert backend.get("SHARED_KEY", mine) == "for-everyone"
+    assert "SHARED_KEY" in backend.list_slugs(mine)

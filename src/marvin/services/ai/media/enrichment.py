@@ -69,7 +69,8 @@ class MediaEnrichmentService:
         from marvin.schemas.platform.entry_type_recipe import EntryTypeRecipe
 
         entry = self.session.get(Entries, entry_id)
-        if entry is None or not entry.entry_type_id:
+        # The id can come from a scheduled task or a workflow step: only this workspace's entries.
+        if entry is None or entry.group_id != self.group_id or not entry.entry_type_id:
             return []
         entry_type = self.session.get(EntryTypes, entry.entry_type_id)
         if entry_type is None or not entry_type.recipe_json:
