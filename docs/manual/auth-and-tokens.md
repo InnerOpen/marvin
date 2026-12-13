@@ -21,9 +21,11 @@ Two external providers can replace the password check:
 
 Self-registration is off unless `ALLOW_SIGNUP=true` (OIDC has its own `OIDC_SIGNUP_ENABLED`, default on).
 
+**Admin groups.** With `OIDC_ADMIN_GROUP` or `LDAP_ADMIN_FILTER` set, membership decides the platform role at every sign-in through that provider: members become `SUPER_ADMIN`, everyone else becomes `NONE`, including an account that was made a super admin by hand. The last super admin is never demoted. With neither set, signing in changes no one's role.
+
 ## Roles
 
-A user has one platform role, `NONE` or `SUPER_ADMIN`, and one workspace role per membership. Super admins pass every workspace-role check by default (`require_workspace_role(…, allow_platform_admin=True)`), and the content and settings gates also pass legacy `admin` users.
+A user has one platform role, `NONE` or `SUPER_ADMIN`, and one workspace role per membership. Super admins pass every workspace-role check by default (`require_workspace_role(…, allow_platform_admin=True)`), The legacy `admin` and `is_superuser` flags grant nothing.
 
 | Workspace role | Rank | Can (from `roles.py` helpers) |
 |---|---|---|

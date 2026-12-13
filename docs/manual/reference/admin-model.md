@@ -438,7 +438,7 @@ The migration (`3dd1c8a4ed25_add_role_based_authorization.py`) automatically:
 
 ### Deprecated Fields
 
-These fields are deprecated but preserved for backward compatibility:
+These fields are deprecated. The columns stay, but none of them grants access: `platform_role` and workspace membership decide.
 
 | Field | Replacement | Status |
 |-------|------------|--------|

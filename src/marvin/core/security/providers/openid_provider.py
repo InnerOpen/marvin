@@ -3,7 +3,7 @@ This module provides an OpenID Connect (OIDC) authentication provider for Marvin
 
 It allows users to authenticate using an OIDC Identity Provider (IdP).
 It handles claim validation, user creation (if enabled), and synchronization
-of admin status based on group claims.
+of the platform role from the admin group claim.
 """
 
 from datetime import timedelta
@@ -15,6 +15,7 @@ from marvin.core import root_logger
 from marvin.core.config import get_app_settings
 from marvin.core.exceptions import MissingClaimException
 from marvin.core.security.providers.auth_providers import AuthProvider
+from marvin.db.models.users.roles import PlatformRole
 from marvin.db.models.users.users import AuthMethod
 from marvin.repos.all_repositories import get_repositories
 
@@ -44,7 +45,7 @@ class OpenIDProvider(AuthProvider[UserInfo]):
            the required groups.
         3. Tries to find an existing user based on the OIDC user claim.
         4. If the user doesn't exist and OIDC signup is enabled, creates a new user.
-        5. If the user exists, optionally updates their admin status based on group claims.
+        5. If the user exists and an admin group is configured, sets their platform role by their membership.
         6. Generates an access token if authentication is successful.
 
         Raises:
@@ -116,7 +117,7 @@ class OpenIDProvider(AuthProvider[UserInfo]):
                         "password": "OIDC",
                         "full_name": claims.get(settings.OIDC_NAME_CLAIM),
                         "email": claims.get("email"),
-                        "admin": is_admin,
+                        "platform_role": PlatformRole.SUPER_ADMIN if is_admin else PlatformRole.NONE,
                         "auth_method": AuthMethod.OIDC,
                     }
                 )
@@ -129,10 +130,8 @@ class OpenIDProvider(AuthProvider[UserInfo]):
             return self.get_access_token(user, settings.OIDC_REMEMBER_ME)  # type: ignore
 
         if user:
-            if settings.OIDC_ADMIN_GROUP and user.admin != is_admin:
-                self._logger.debug("[OIDC] %s user as admin", "Setting" if is_admin else "Removing")
-                user.admin = is_admin
-                repos.users.update(user.id, user)
+            if settings.OIDC_ADMIN_GROUP:
+                self.sync_platform_admin(user.id, is_admin)
             return self.get_access_token(user, settings.OIDC_REMEMBER_ME)
 
         self._logger.warning("[OIDC] Found user but their AuthMethod does not match OIDC")
@@ -149,7 +148,8 @@ class OpenIDProvider(AuthProvider[UserInfo]):
         Returns:
             set: A set of required OIDC claim names.
         """
-        claims = {self.settings.OIDC_NAME_CLAIM, "email", self.settings.OIDC_USER_CLAIM}
-        if self.settings.OIDC_REQUIRES_GROUP_CLAIM:
-            claims.add(self.settings.OIDC_GROUPS_CLAIM)
+        settings = get_app_settings()
+        claims = {settings.OIDC_NAME_CLAIM, "email", settings.OIDC_USER_CLAIM}
+        if settings.OIDC_REQUIRES_GROUP_CLAIM:
+            claims.add(settings.OIDC_GROUPS_CLAIM)
         return claims
