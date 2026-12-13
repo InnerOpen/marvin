@@ -102,8 +102,7 @@ jobs:
 
       - name: Type check SDK
         working-directory: marvin-sdk
-        run: npm run type-check || npx tsc --noEmit || true
-        continue-on-error: true
+        run: npm run type-check || npx tsc --noEmit
 
   # Job 5: CLI Build
   cli-build:
@@ -144,8 +143,7 @@ jobs:
 
       - name: Type check CLI
         working-directory: marvin-cli
-        run: npm run type-check || npx tsc --noEmit || true
-        continue-on-error: true
+        run: npm run type-check || npx tsc --noEmit
 
   # Job 6: Helm Lint
   helm-lint:

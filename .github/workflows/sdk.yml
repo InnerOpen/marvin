@@ -137,8 +137,7 @@ jobs:
         run: npm run type-check || npx tsc --noEmit
 
       - name: Run tests
-        run: npm test || echo "⚠️ Tests not yet configured"
-        continue-on-error: true
+        run: npm test
 
       - name: Build SDK
         run: npm run build

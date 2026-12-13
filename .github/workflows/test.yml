@@ -288,8 +288,7 @@ jobs:
         run: npm ci
 
       - name: Run SDK tests
-        run: npm test || true
-        continue-on-error: true
+        run: npm test
 
       - name: Build SDK
         run: npm run build
@@ -321,8 +320,7 @@ jobs:
         run: npm ci
 
       - name: Run CLI tests
-        run: npm test || true
-        continue-on-error: true
+        run: npm test
 
       - name: Build CLI
         run: npm run build
@@ -357,7 +355,7 @@ jobs:
         working-directory: frontend
         run: npm test
 
-  # Test Summary — gates on lint, the backend suites (SQLite + PostgreSQL + Vault) and the frontend tests.
+  # Test Summary — gates on every job above.
   test-summary:
     name: Test Summary
     runs-on: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.CI_RUNNER || 'ubuntu-latest' }}
@@ -394,6 +392,12 @@ jobs:
           fi
           if [[ "${{ needs.vault-tests.result }}" != "success" ]]; then
             echo "Backend (Vault) tests failed"; exit 1
+          fi
+          if [[ "${{ needs.sdk-tests.result }}" != "success" ]]; then
+            echo "SDK build or tests failed"; exit 1
+          fi
+          if [[ "${{ needs.cli-tests.result }}" != "success" ]]; then
+            echo "CLI build or tests failed"; exit 1
           fi
           if [[ "${{ needs.frontend-tests.result }}" != "success" ]]; then
             echo "Frontend tests failed"; exit 1
