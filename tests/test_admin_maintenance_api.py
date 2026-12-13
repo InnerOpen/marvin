@@ -5,7 +5,7 @@ import pytest
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
 from tests.signed_in import team  # noqa: F401 — fixture
 
-# path → a field of the answer and whether it is a size in words ("1.2 MB")
+# path → a field its answer must fill in
 ROUTES = {
     "/api/admin/maintenance": "dataDirSize",
     "/api/admin/maintenance/storage": "backupsDirSize",

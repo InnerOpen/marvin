@@ -114,12 +114,18 @@ def test_a_profile_update_cannot_grant_a_platform_role(people):
     assert str(getattr(row.platform_role, "value", row.platform_role)) == "NONE"
 
 
-def test_taking_another_users_email_is_refused(people):
-    res = people.client.put("/api/self", json={"email": people.other.email})
+def test_taking_another_users_email_changes_nothing(people):
+    people.client.put("/api/self", json={"email": people.other.email})
 
-    assert res.status_code >= 400, res.text
     assert people.row(people.me).email == people.me.email
     assert people.row(people.other).email == people.other.email
+
+
+@pytest.mark.xfail(strict=True, reason="Bug: a duplicate email or username answers 500 instead of saying it is taken")
+def test_taking_another_users_email_is_a_client_error(people):
+    res = people.client.put("/api/self", json={"email": people.other.email})
+
+    assert 400 <= res.status_code < 500, res.text
 
 
 @pytest.mark.xfail(
