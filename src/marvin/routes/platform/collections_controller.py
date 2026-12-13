@@ -372,6 +372,9 @@ class CollectionsController(BaseUserController):
     def update_entry_junction(self, item_id: UUID4, entry_id: UUID4, data: UpdateEntryCollectionRequest) -> dict:
         """Update role and metadata_json on a specific entry-collection junction record."""
         require_workspace_editor(self.user, self.group_id)
+        # The junction row carries no workspace of its own: the collection's is what says it is the caller's.
+        if not self.repos.collections.get_one(item_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Collection not found.")
         junction = (
             self.session.query(EntryCollections).filter(EntryCollections.collection_id == item_id, EntryCollections.entry_id == entry_id).first()
         )
