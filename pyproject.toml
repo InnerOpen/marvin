@@ -248,7 +248,6 @@ prerelease = true
 prerelease_token = "rc"
 
 [tool.semantic_release.changelog]
-template_dir = "templates"
 changelog_file = "CHANGELOG.md"
 exclude_commit_patterns = []
 
