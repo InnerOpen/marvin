@@ -11,9 +11,12 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
+from fastapi.testclient import TestClient
 from pytest import fixture
 
-from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
+from marvin.app import app
+from marvin.core.dependencies import get_current_user
+from marvin.db.models.users.roles import PlatformRole, WorkspaceRole, workspace_role_has_higher_or_equal_privilege
 from marvin.repos.all_repositories import get_repositories
 from marvin.routes._base.checks import OperationChecks
 from marvin.schemas.user import UserAdminUpdate
@@ -131,3 +134,119 @@ def test_invitation_role_is_applied_on_registration(db_session, workspace):
 
     membership = db_session.query(WorkspaceMembers).filter_by(user_id=user.id, group_id=workspace.id).one()
     assert membership.workspace_role == WorkspaceRole.ADMIN
+
+
+# ── Member management follows the same rank rule as invitations ──────────────
+
+
+@fixture
+def team(db_session):
+    """A workspace with two OWNERs, two ADMINs, an EDITOR and a user who is not yet a member."""
+    from marvin.db.models.groups import Groups
+    from marvin.db.models.users.users import Users
+    from marvin.db.models.users.workspace_members import WorkspaceMembers
+    from marvin.services.group.group_purge import purge_group_dependents
+
+    gid = uuid.uuid4()
+    marker = gid.hex[:8]
+    group = Groups(session=db_session, name=f"team-{marker}", slug=f"team-{marker}")
+    group.id = gid
+    db_session.add(group)
+    db_session.flush()
+    roles = {
+        "owner": WorkspaceRole.OWNER,
+        "owner2": WorkspaceRole.OWNER,
+        "admin": WorkspaceRole.ADMIN,
+        "admin2": WorkspaceRole.ADMIN,
+        "editor": WorkspaceRole.EDITOR,
+        "outsider": None,
+    }
+    ids = {name: uuid.uuid4() for name in roles}
+    for name, user_id in ids.items():
+        db_session.execute(
+            Users.__table__.insert().values(
+                id=user_id, group_id=gid, username=f"{name}-{marker}", email=f"{name}-{marker}@t.test", full_name=name, password="x",
+                is_superuser=False, platform_role="NONE", auth_method="MARVIN",
+            )
+        )  # fmt: skip
+        if roles[name]:
+            db_session.add(WorkspaceMembers(session=db_session, user_id=user_id, group_id=gid, workspace_role=roles[name]))
+    db_session.commit()
+
+    def role_of(name: str):
+        db_session.expire_all()
+        row = db_session.query(WorkspaceMembers).filter_by(user_id=ids[name], group_id=gid).one_or_none()
+        return row.workspace_role if row else None
+
+    def sign_in(name: str, platform_role=PlatformRole.NONE) -> TestClient:
+        role = roles[name]
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+            id=ids[name], group_id=gid, active_group_id=gid, admin=False, is_superuser=False, full_name=name, username=name,
+            platform_role=platform_role,
+            get_workspace_role=lambda group_id: role if str(group_id) == str(gid) else None,
+            has_workspace_role=lambda group_id, required: (
+                str(group_id) == str(gid) and role is not None and workspace_role_has_higher_or_equal_privilege(role, required)
+            ),
+        )  # fmt: skip
+        return TestClient(app)
+
+    yield SimpleNamespace(gid=gid, ids=ids, role_of=role_of, sign_in=sign_in, url=f"/api/platform/workspaces/{gid}/members")
+
+    app.dependency_overrides.pop(get_current_user, None)
+    db_session.rollback()
+    purge_group_dependents(db_session, gid)
+    db_session.query(WorkspaceMembers).filter(WorkspaceMembers.group_id == gid).delete()
+    db_session.query(Users).filter(Users.group_id == gid).delete()
+    db_session.query(Groups).filter(Groups.id == gid).delete()
+    db_session.commit()
+
+
+@pytest.mark.parametrize(
+    "method, target, body",
+    [
+        ("PUT", "owner", {"workspaceRole": "ADMIN"}),
+        ("DELETE", "owner", None),
+        ("PUT", "editor", {"workspaceRole": "OWNER"}),
+        ("PUT", "admin2", {"workspaceRole": "OWNER"}),
+        ("POST", "outsider", {"workspaceRole": "OWNER"}),
+    ],
+)
+def test_an_admin_cannot_demote_remove_or_make_an_owner(team, method, target, body):
+    client = team.sign_in("admin")
+    before = team.role_of(target)
+    if method == "POST":
+        res = client.post(team.url, json={"userId": str(team.ids[target]), **body})
+    else:
+        res = client.request(method, f"{team.url}/{team.ids[target]}", json=body)
+
+    assert res.status_code == 403, res.text
+    assert team.role_of(target) == before
+
+
+def test_an_admin_still_manages_admins_and_below(team):
+    client = team.sign_in("admin")
+
+    assert client.put(f"{team.url}/{team.ids['editor']}", json={"workspaceRole": "ADMIN"}).status_code == 200
+    assert client.put(f"{team.url}/{team.ids['admin2']}", json={"workspaceRole": "VIEWER"}).status_code == 200
+    assert client.delete(f"{team.url}/{team.ids['admin2']}").status_code == 200
+    assert client.post(team.url, json={"userId": str(team.ids["outsider"]), "workspaceRole": "ADMIN"}).status_code == 201
+    assert (team.role_of("editor"), team.role_of("admin2"), team.role_of("outsider")) == (WorkspaceRole.ADMIN, None, WorkspaceRole.ADMIN)
+
+
+@pytest.mark.parametrize("caller, platform_role", [("owner", PlatformRole.NONE), ("outsider", PlatformRole.SUPER_ADMIN)])
+def test_an_owner_or_a_super_admin_still_manages_owners(team, caller, platform_role):
+    client = team.sign_in(caller, platform_role)
+
+    assert client.put(f"{team.url}/{team.ids['editor']}", json={"workspaceRole": "OWNER"}).status_code == 200
+    assert client.put(f"{team.url}/{team.ids['owner2']}", json={"workspaceRole": "ADMIN"}).status_code == 200
+    assert client.delete(f"{team.url}/{team.ids['editor']}").status_code == 200
+    assert (team.role_of("owner2"), team.role_of("editor")) == (WorkspaceRole.ADMIN, None)
+
+
+def test_the_last_owner_stays_even_for_a_super_admin(team):
+    client = team.sign_in("outsider", PlatformRole.SUPER_ADMIN)
+    assert client.delete(f"{team.url}/{team.ids['owner2']}").status_code == 200
+
+    assert client.delete(f"{team.url}/{team.ids['owner']}").status_code == 403
+    assert client.put(f"{team.url}/{team.ids['owner']}", json={"workspaceRole": "ADMIN"}).status_code == 403
+    assert team.role_of("owner") == WorkspaceRole.OWNER
