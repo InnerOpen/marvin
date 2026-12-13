@@ -1,4 +1,5 @@
 ---
+import { editableSubscriptions } from "@/lib/emailSubscriptions";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { getBrowserFetchBaseUrl } from "@/lib/api/config";
@@ -14,6 +15,8 @@ const { id } = Astro.params;
 let template: any = null;
 let eventOptions: any[] = [];
 let subscriptions: any[] = [];
+// The events or their connections did not load: the checklist is left out, so a save can't remove what it doesn't show.
+let connectionsFailed = false;
 let systemEmails: any[] = [];
 let wsId: string | null = null;
 let error: string | null = null;
@@ -31,8 +34,8 @@ try {
     sdk.events
       .getOptions()
       .then((r: any) => (Array.isArray(r) ? r : (r?.items ?? [])))
-      .catch(() => []),
-    fetchApi<any[]>("/api/groups/email-event-subscriptions", {}, authToken).catch(() => []),
+      .catch(() => ((connectionsFailed = true), [])),
+    fetchApi<any[]>("/api/groups/email-event-subscriptions", {}, authToken).catch(() => ((connectionsFailed = true), [])),
     // Marvin's own emails a workspace template can replace, with their events' variables (from the catalog).
     fetchApi<any[]>(`/api/platform/workspaces/${wsId}/email-templates/system-emails`, {}, authToken).catch(() => []),
   ]);
@@ -65,12 +68,11 @@ const replaceRecipient = systemEmail
   ? { recipient_type: systemEmail.recipientType, recipient_field: systemEmail.recipientField }
   : null;
 
-// Sub ID map: event_type → subscription id (for deletes)
-const subIdMap: Record<string, string> = {};
-for (const s of mySubscriptions) {
-  const et = s.event_type ?? s.eventType;
-  if (et) subIdMap[et] = s.id;
-}
+// event_type → subscription id, for what a save may delete: the events with a box here, and the replacement switch's.
+const subIdMap = editableSubscriptions(mySubscriptions, [
+  ...(connectionsFailed ? [] : eventOptions.map((e: any) => e.value)),
+  ...(systemHardcodedEvent ? [systemHardcodedEvent] : []),
+]);
 
 // Collect event variables from connected events
 const connectedEventTypes = [
@@ -277,6 +279,8 @@ for (const evtType of connectedEventTypes) {
             </div>
           ) : isSystem ? (
             <p class="muted">No system event mapping for this template type.</p>
+          ) : connectionsFailed ? (
+            <p class="alert alert-error">The events could not be loaded. Saving leaves this template's connections as they are.</p>
           ) : (
             <>
               <div class="search-field">
@@ -574,17 +578,14 @@ for (const evtType of connectedEventTypes) {
         const toAdd = [...checked].filter(ev => !existing.has(ev));
         const toRemove = [...existing].filter(ev => !checked.has(ev));
 
-        await Promise.all(toRemove.map(eventType => {
-          const subId = SUB_ID_MAP[eventType];
-          return subId
-            ? fetch(`${apiUrl}/api/groups/email-event-subscriptions/${subId}`, {
-                method: 'DELETE',
-                credentials: 'include',
-              })
-            : Promise.resolve();
-        }));
+        const removed = await Promise.all(toRemove.map(eventType =>
+          fetch(`${apiUrl}/api/groups/email-event-subscriptions/${SUB_ID_MAP[eventType]}`, {
+            method: 'DELETE',
+            credentials: 'include',
+          })
+        ));
 
-        await Promise.all(toAdd.map(eventType =>
+        const added = await Promise.all(toAdd.map(eventType =>
           fetch(`${apiUrl}/api/groups/email-event-subscriptions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -597,6 +598,9 @@ for (const evtType of connectedEventTypes) {
             }),
           })
         ));
+
+        const failed = [...removed, ...added].filter(r => !r.ok);
+        if (failed.length) throw new Error(`The template was saved, but ${failed.length} event connection(s) weren't changed (${failed[0].status})`);
 
         showBanner('Changes saved');
         if (toAdd.length || toRemove.length) {
