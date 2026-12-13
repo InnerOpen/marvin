@@ -5,6 +5,10 @@ provider — e.g. Cloudflare Pages' Connect notifications needs the webhook's si
 Cloudflare's side — so nobody pastes a secret into a form or a workflow. Only a whole top-level
 string value that is exactly a reference is resolved, only from the action's own workspace, and the
 resolved value goes to the provider call only (never back into the stored workflow or the response).
+
+A workflow step's arguments also carry text from the run's data (a comment, a form message, a webhook
+payload). Whoever wrote that text must not be able to name a secret, so the step marks the references
+its author wrote (`mark_authored`) and resolves only those (`marked_only`).
 """
 
 import re
@@ -16,13 +20,26 @@ class MissingSecretError(ValueError):
     """An argument names a workspace secret that doesn't exist."""
 
 
-def resolve_arg_secrets(args: dict | None, group_id) -> dict:
+class SecretRef(str):
+    """A `{{SLUG}}` as the workflow's author wrote it."""
+
+
+def mark_authored(authored, filled):
+    """`filled` (the arguments after templating), with each reference that `authored` already held marked."""
+    if isinstance(filled, dict) and isinstance(authored, dict):
+        return {key: mark_authored(authored.get(key), value) for key, value in filled.items()}
+    if isinstance(authored, str) and authored == filled and _REFERENCE.match(authored.strip()):
+        return SecretRef(filled)
+    return filled
+
+
+def resolve_arg_secrets(args: dict | None, group_id, *, marked_only: bool = False) -> dict:
     from marvin.services.secrets.resolver import resolve_secret
 
     out = dict(args or {})
     for key, value in out.items():
         match = _REFERENCE.match(value.strip()) if isinstance(value, str) else None
-        if not match:
+        if not match or (marked_only and not isinstance(value, SecretRef)):
             continue
         resolved = resolve_secret(match.group(1), group_id)
         if resolved is None:
