@@ -9,6 +9,10 @@ from typing import BinaryIO
 from .base_provider import BaseStorageProvider, StorageMetadata
 
 
+class OutsideStorageRoot(FileNotFoundError):
+    """A key that does not name a file under the storage root (absolute, `..`, empty). There is no such file here."""
+
+
 class LocalStorageProvider(BaseStorageProvider):
     """
     Storage provider that stores files on local filesystem.
@@ -33,8 +37,15 @@ class LocalStorageProvider(BaseStorageProvider):
         self.root.mkdir(parents=True, exist_ok=True)
 
     def _get_file_path(self, storage_key: str) -> Path:
-        """Get absolute filesystem path from storage key."""
-        return self.root / storage_key
+        """The filesystem path of a storage key; raises `OutsideStorageRoot` for one that leaves the root.
+
+        The check is on the path as written, so a folder under the root that is itself a symlink still works.
+        """
+        root = os.path.normpath(self.root)
+        path = os.path.normpath(os.path.join(root, storage_key))
+        if not path.startswith(os.path.join(root, "")):
+            raise OutsideStorageRoot(f"Not a storage key: {storage_key!r}")
+        return Path(path)
 
     def put(
         self,
@@ -82,17 +93,18 @@ class LocalStorageProvider(BaseStorageProvider):
 
     def delete(self, storage_key: str) -> bool:
         """Delete a file from local filesystem."""
-        file_path = self._get_file_path(storage_key)
-
-        if not file_path.exists():
+        if not self.exists(storage_key):
             return False
 
-        file_path.unlink()
+        self._get_file_path(storage_key).unlink()
         return True
 
     def exists(self, storage_key: str) -> bool:
         """Check if a file exists on local filesystem."""
-        return self._get_file_path(storage_key).exists()
+        try:
+            return self._get_file_path(storage_key).exists()
+        except OutsideStorageRoot:
+            return False
 
     def get_public_url(self, storage_key: str) -> str:
         """Get public URL for accessing a file."""

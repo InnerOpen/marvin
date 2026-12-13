@@ -430,11 +430,10 @@ class AssetsController(BaseUserController):
 
         # For local storage, serve file directly
         if isinstance(storage_provider, LocalStorageProvider):
-            file_path = Path(storage_provider.root) / asset.storage_key
-
-            if not file_path.exists():
+            if not storage_provider.exists(asset.storage_key):  # also a key that leaves the storage root
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset file not found on disk.")
 
+            file_path = Path(storage_provider.root) / asset.storage_key
             # Inline, under the name it was uploaded with (keys carry no filename).
             disposition = content_disposition(asset.original_filename)
             return FileResponse(

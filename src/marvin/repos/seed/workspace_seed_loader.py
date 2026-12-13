@@ -301,6 +301,18 @@ class WorkspaceSeedLoader:
 
         return results
 
+    def _may_reference_key(self, key: str) -> bool:
+        """Whether an asset row may point at `key` without the bundle carrying its bytes: a plain relative key, not a
+        character-library file, and not one another workspace's asset already holds."""
+        from marvin.db.models.platform import Assets
+        from marvin.services.storage.keys import LIBRARY_CODE
+
+        parts = str(key).replace("\\", "/").split("/")
+        if any(part in ("", ".", "..") for part in parts) or parts[0] == LIBRARY_CODE:
+            return False
+        theirs = self.repos.session.query(Assets.id).filter(Assets.storage_key == key, Assets.group_id != self.repos.group_id)
+        return theirs.first() is None
+
     def _import_assets(self, assets_data: list[dict[str, Any]], zip_file: zipfile.ZipFile | None) -> int:
         """Import assets, uploading binaries from zip if available.
 
@@ -356,9 +368,13 @@ class WorkspaceSeedLoader:
                     self.logger.error(f"Failed to store binary for asset {slug}: {e}")
                     continue
             else:
-                if zip_file is not None:
-                    self.logger.warning(f"Asset binary not found in bundle, skipping: {slug}")
                 new_storage_key = asset.get("storageKey", "")
+                # The row keeps the key the bundle names, so the key decides which file this asset serves and deletes.
+                if not existing and not self._may_reference_key(new_storage_key):
+                    self.logger.warning(f"Asset file not in the bundle and its key is not this workspace's to use, skipping: {slug}")
+                    continue
+                if zip_file is not None:
+                    self.logger.warning(f"Asset binary not found in bundle, keeping the row without its file: {slug}")
                 new_public_url = None  # validator computes correct URL at read time
 
             if not user_id:
