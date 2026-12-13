@@ -87,6 +87,17 @@ class ScheduledTasksRepository(GroupRepositoryGeneric[ScheduledTaskRead, Schedul
             return cron.next_run(schedule_config.get("cron_expression"), schedule_config.get("timezone"))
         return None
 
+    @classmethod
+    def upcoming_run(cls, schedule_type: str | None, schedule_config: dict | None) -> datetime | None:
+        """The next run still to come: as `_compute_next_run`, except that a one-off whose time has passed has none
+        (that is its own `run_at`, which would make it due again)."""
+        next_run = cls._compute_next_run(schedule_type, schedule_config)
+        if schedule_type == "once" and next_run is not None:
+            aware = next_run if next_run.tzinfo else next_run.replace(tzinfo=UTC)
+            if aware <= datetime.now(UTC):
+                return None
+        return next_run
+
     def schedule_unscheduled_cron(self) -> int:
         """Give enabled cron tasks with no next_run_at their next run; returns how many were scheduled.
 

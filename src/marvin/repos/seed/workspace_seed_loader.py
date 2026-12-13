@@ -332,7 +332,7 @@ class WorkspaceSeedLoader:
         Returns:
             Count of assets imported
         """
-        from datetime import UTC, datetime
+        from datetime import datetime
 
         from marvin.services.assets.asset_storage_service import AssetStorageService
         from marvin.services.storage.keys import object_metadata
@@ -1387,13 +1387,10 @@ class WorkspaceSeedLoader:
         from marvin.repos.platform.scheduled_tasks import ScheduledTasksRepository
 
         try:
-            next_run = ScheduledTasksRepository._compute_next_run(schedule_type, schedule_config)
+            return ScheduledTasksRepository.upcoming_run(schedule_type, schedule_config)
         except (TypeError, ValueError) as e:
             self.logger.warning(f"Scheduled task has an unreadable schedule, restored without a next run: {e}")
             return None
-        if schedule_type == "once" and next_run is not None and next_run <= datetime.now(UTC).replace(tzinfo=None):
-            return None
-        return next_run
 
     def _import_forms(self, rows: list[dict[str, Any]]) -> int:
         from marvin.db.models.platform.forms import Forms

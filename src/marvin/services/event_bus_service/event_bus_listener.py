@@ -512,6 +512,7 @@ class ScheduledTaskListener(BuiltinReaction):
         import traceback
 
         from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
+        from marvin.repos.platform.scheduled_tasks import ScheduledTasksRepository
         from marvin.services.scheduled_tasks import TaskHandlerRegistry
 
         # Extract task data from event
@@ -589,12 +590,9 @@ class ScheduledTaskListener(BuiltinReaction):
                 )
 
                 # Recalculate next_run_at for recurring tasks
-                next_run = repos.scheduled_tasks._compute_next_run(task.schedule_type, task.schedule_config)
-                if next_run:
+                next_run = ScheduledTasksRepository.upcoming_run(task.schedule_type, task.schedule_config)
+                if next_run or task.schedule_type == "once":  # a one-off that has run: nothing left, so it isn't due again
                     repos.scheduled_tasks.update_next_run(task.id, next_run)
-                elif task.schedule_type == "once":
-                    # One-time task — clear next_run_at so scheduler won't re-fire it
-                    repos.scheduled_tasks.update_next_run(task.id, None)
 
                 if worth_recording:
                     event_bus.dispatch(
@@ -635,6 +633,7 @@ class ScheduledTaskListener(BuiltinReaction):
         exc: BaseException | None = None,
     ) -> None:
         """Helper to handle task execution failures."""
+        from marvin.repos.platform.scheduled_tasks import ScheduledTasksRepository
         from marvin.services.integrations.http_client import is_transient_network_error
         from marvin.services.scheduled_tasks.blips import defer_alert
 
@@ -669,9 +668,9 @@ class ScheduledTaskListener(BuiltinReaction):
             failure_count=in_a_row,
         )
 
-        # Still recalculate next_run_at so the task keeps retrying on schedule
-        next_run = repos.scheduled_tasks._compute_next_run(task.schedule_type, task.schedule_config)
-        if next_run:
+        # Still recalculate next_run_at so the task keeps retrying on schedule (a one-off has no other time to try)
+        next_run = ScheduledTasksRepository.upcoming_run(task.schedule_type, task.schedule_config)
+        if next_run or task.schedule_type == "once":
             repos.scheduled_tasks.update_next_run(task.id, next_run)
 
         # Emit failed event — saying how many runs in a row have failed and whether this was a network blip, so
