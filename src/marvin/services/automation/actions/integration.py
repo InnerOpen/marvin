@@ -376,9 +376,7 @@ def _call_provider(session, group_id, row, provider, key, args, src, keeps_image
     # A retry resumes from the provider's partial progress with the same idempotency seed (SDK 0.5.0+).
     resume, seed = errors.resume_state(session, group_id, row.id, key, context)
     http = build_http(max_bytes=max_video_bytes() if makes_video else None)  # a clip is bigger than an API answer
-    ctx = errors.build_context(
-        IntegrationContext, config=row.config or {}, secret=secret, logger=_logger(), http=http, resume=resume, idempotency_seed=seed
-    )
+    ctx = IntegrationContext(config=row.config or {}, secret=secret, logger=_logger(), http=http, resume=resume, idempotency_seed=seed)
     started = time.monotonic()
     try:
         result = provider.run_action(key, args, ctx)

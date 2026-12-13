@@ -6,7 +6,6 @@ Skipped when the installed SDK predates error policies (core then behaves exactl
 test_integration_error_handling.py for the engine side, which needs no SDK).
 """
 
-import dataclasses
 import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -186,18 +185,6 @@ def test_connection_overrides_adjust_review_and_notify_only():
     # "*" adjusts only codes the provider doesn't name — and only where a policy exists at all.
     assert errors.policy_for(provider, "create_listing", "invalid", {"*": {"review": False}})["review"] is True
     assert errors.policy_for(provider, "create_listing", "weird", {"*": {"notify": True}}) is None
-
-
-def test_the_context_gets_resume_and_seed_only_when_the_sdk_has_them():
-    @dataclasses.dataclass
-    class OldContext:  # what SDK 0.4.0's IntegrationContext accepts
-        config: dict
-        secret: str | None
-
-    old = errors.build_context(OldContext, config={}, secret=None, resume={"a": 1}, idempotency_seed="s")
-    assert old == OldContext(config={}, secret=None)
-    new = errors.build_context(sdk.IntegrationContext, config={}, secret=None, logger=None, http=None, resume={"a": 1}, idempotency_seed="s")
-    assert (new.resume, new.idempotency_seed) == ({"a": 1}, "s")
 
 
 def test_event_subscriptions_alert_but_never_about_alert_delivery(db_session, shop):
