@@ -109,7 +109,7 @@ class WebhookSave(WebhookCreate):
     @model_validator(mode="after")
     def _sync_headers_to_headers_json(self) -> "WebhookSave":
         """Copy headers → headers_json so auto_init finds the ORM column name."""
-        if self.headers is not None and self.headers_json is None:
+        if "headers" in self.model_fields_set and self.headers_json is None:
             self.headers_json = self.headers
         return self
 
