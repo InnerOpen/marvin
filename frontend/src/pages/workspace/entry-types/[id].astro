@@ -248,7 +248,7 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
                 </div>
               </div>
             </details>
-            <input type="hidden" name="rendering_json" id="rendering_json" />
+            <input type="hidden" name="rendering_json" id="rendering_json" value={entryType.renderingJson ? JSON.stringify(entryType.renderingJson) : ""} />
           </div>
 
           {/* Capabilities */}
@@ -1108,6 +1108,11 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
 <script>
   import { foldRecipe } from '@/lib/recipeForm';
   import { camelSettings } from '@/lib/submissionSettings';
+  import { renderingFromBoxes } from '@/lib/entryTypeForm';
+  import { parseJsonObject } from '@/lib/jsonField';
+
+  // Seeded with the stored rendering, so settings without a box (`config`) survive a save.
+  const storedRendering: Record<string, unknown> = JSON.parse((document.getElementById('rendering_json') as HTMLInputElement | null)?.value || '{}');
 
   function syncRenderingJson() {
     const name = (document.getElementById('renderer_name') as HTMLInputElement)?.value.trim();
@@ -1115,15 +1120,7 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
     const version = (document.getElementById('renderer_version') as HTMLInputElement)?.value.trim();
     const hidden = document.getElementById('rendering_json') as HTMLInputElement;
 
-    if (!name && !pkg && !version) {
-      hidden.value = '';
-      return;
-    }
-    hidden.value = JSON.stringify({
-      ...(name && { renderer: name }),
-      ...(pkg && { package: pkg }),
-      ...(version && { version }),
-    });
+    hidden.value = renderingFromBoxes(storedRendering, { renderer: name, package: pkg, version });
   }
 
   // The hidden input is seeded with the stored capabilities so anything this form doesn't edit
@@ -1178,7 +1175,15 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
     const folded = foldRecipe(jsonEl.value, instr, voice);
     if (folded !== null) jsonEl.value = folded;  // invalid JSON goes as typed, for the server to reject
   }
-  document.querySelector('form[action*="/update"]')?.addEventListener('submit', syncRecipeJson);
+  document.querySelector('form[action*="/update"]')?.addEventListener('submit', (event) => {
+    syncRecipeJson();
+    try {
+      parseJsonObject((document.getElementById('recipe_json') as HTMLTextAreaElement).value, 'Structured contract');
+    } catch (error) {
+      event.preventDefault(); // stay on the form with what was typed
+      alert(error instanceof Error ? error.message : String(error));
+    }
+  });
 
   document.getElementById('renderer_name')?.addEventListener('input', syncRenderingJson);
   document.getElementById('renderer_package')?.addEventListener('input', syncRenderingJson);

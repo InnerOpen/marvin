@@ -306,6 +306,7 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
 
 <script>
   import { foldRecipe } from '@/lib/recipeForm';
+  import { parseJsonObject } from '@/lib/jsonField';
 
   function syncRenderingJson() {
     const name = (document.getElementById('renderer_name') as HTMLInputElement).value.trim();
@@ -362,7 +363,15 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
     const folded = foldRecipe(jsonEl.value, null, voice);
     if (folded !== null) jsonEl.value = folded;  // invalid JSON goes as typed, as before
   }
-  document.querySelector('form[action="/api/entry-types/create"]')?.addEventListener('submit', syncRecipeJson);
+  document.querySelector('form[action="/api/entry-types/create"]')?.addEventListener('submit', (event) => {
+    syncRecipeJson();
+    try {
+      parseJsonObject((document.getElementById('recipe_json') as HTMLTextAreaElement).value, 'Structured contract');
+    } catch (error) {
+      event.preventDefault(); // stay on the form with what was typed
+      alert(error instanceof Error ? error.message : String(error));
+    }
+  });
 
   syncCapabilitiesJson();
 </script>
