@@ -209,6 +209,20 @@ class BaseUserController(BaseController):
         return self._checks
 
 
+class BaseSelfController(BaseUserController):
+    """
+    Base controller for the signed-in user's own things that need no workspace: their profile and password, and which
+    workspace they are in. These work for a user who is in none.
+    """
+
+    @property
+    def repos(self) -> AllRepositories:
+        """Unscoped: the workspace-scoped repositories answer 409 `no_workspace` for a user who has no workspace."""
+        if self._repos is None:
+            self._repos = AllRepositories(self.session, group_id=None)
+        return self._repos
+
+
 class BaseAdminController(BaseUserController):
     """
     Base controller for routes that require administrative privileges.

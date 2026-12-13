@@ -11,8 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from marvin.core.dependencies.dependencies import forbid_scoped_token_writes
 from marvin.db.models.users.roles import PlatformRole
-from marvin.repos.all_repositories import AllRepositories
-from marvin.routes._base.base_controllers import BaseUserController
+from marvin.routes._base.base_controllers import BaseSelfController
 from marvin.routes._base.controller import controller
 from marvin.schemas.group.group import GroupRead
 from marvin.schemas.workspace.workspace_activation import (
@@ -25,15 +24,8 @@ router = APIRouter(prefix="/self/workspaces", tags=["User: Self Service"], depen
 
 
 @controller(router)
-class WorkspaceActivationController(BaseUserController):
+class WorkspaceActivationController(BaseSelfController):
     """Controller for workspace activation operations."""
-
-    @property
-    def repos(self) -> AllRepositories:
-        """Unscoped: these routes are about which workspace to be in, so they work for a user who is in none."""
-        if self._repos is None:
-            self._repos = AllRepositories(self.session, group_id=None)
-        return self._repos
 
     @router.get("/current", response_model=GroupRead | None)
     def get_current_workspace(self) -> GroupRead | None:
