@@ -1,0 +1,146 @@
+"""A signed-in user's own account over HTTP: GET/PUT /api/self and PUT /api/self/password."""
+
+import uuid
+from types import SimpleNamespace
+
+import pytest
+from fastapi import Depends
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
+from marvin.app import app
+from marvin.core.dependencies import get_current_user
+from marvin.core.security import hash_password
+from marvin.db.db_setup import generate_session
+from marvin.db.models.groups import Groups
+from marvin.db.models.users.roles import WorkspaceRole
+from marvin.db.models.users.users import Users
+from marvin.db.models.users.workspace_members import WorkspaceMembers
+from marvin.repos.all_repositories import get_repositories
+from marvin.services.group.group_purge import purge_group_dependents
+
+OLD = "old-password-123"
+NEW = "new-password-456"
+
+
+@pytest.fixture
+def people(db_session):
+    """A workspace with two password users; `me` is signed in (loaded fresh per request)."""
+    tag = uuid.uuid4().hex[:8]
+    group = Groups(session=db_session, name=f"self-{tag}", slug=f"self-{tag}")
+    db_session.add(group)
+    db_session.commit()
+    made = {}
+    for name in ("me", "other"):
+        uid = uuid.uuid4()
+        made[name] = SimpleNamespace(id=uid, username=f"{name}-{tag}", email=f"{name}-{tag}@example.com")
+        db_session.execute(
+            Users.__table__.insert().values(
+                id=uid,
+                group_id=group.id,
+                username=made[name].username,
+                email=made[name].email,
+                full_name=name.title(),
+                password=hash_password(OLD),
+                is_superuser=False,
+                admin=False,
+                platform_role="NONE",
+                auth_method="MARVIN",
+            )
+        )
+        db_session.add(WorkspaceMembers(session=db_session, user_id=uid, group_id=group.id, workspace_role=WorkspaceRole.EDITOR))
+    db_session.commit()
+    me = made["me"]
+
+    def current(session: Session = Depends(generate_session)):
+        return get_repositories(session, group_id=None).users.get_one(me.id, "id", any_case=False)
+
+    app.dependency_overrides[get_current_user] = current
+
+    def row(user):
+        db_session.expire_all()
+        return db_session.query(Users).filter(Users.id == user.id).one()
+
+    def leave_workspace():
+        db_session.query(WorkspaceMembers).filter(WorkspaceMembers.user_id == me.id).delete(synchronize_session=False)
+        db_session.commit()
+
+    yield SimpleNamespace(me=me, other=made["other"], client=TestClient(app), row=row, leave_workspace=leave_workspace)
+
+    app.dependency_overrides.pop(get_current_user, None)
+    db_session.rollback()
+    purge_group_dependents(db_session, group.id)
+    db_session.query(WorkspaceMembers).filter(WorkspaceMembers.group_id == group.id).delete(synchronize_session=False)
+    db_session.query(Users).filter(Users.id.in_([u.id for u in made.values()])).delete(synchronize_session=False)
+    db_session.query(Groups).filter(Groups.id == group.id).delete(synchronize_session=False)
+    db_session.commit()
+
+
+def _sign_in_with(username: str, password: str) -> int:
+    return TestClient(app).post("/api/auth/token", data={"username": username, "password": password}).status_code
+
+
+def test_changing_the_password_replaces_the_one_that_signs_in(people):
+    res = people.client.put("/api/self/password", json={"currentPassword": OLD, "newPassword": NEW})
+
+    assert res.status_code == 200, res.text
+    assert _sign_in_with(people.me.username, NEW) == 200
+    assert _sign_in_with(people.me.username, OLD) == 401
+
+
+def test_a_wrong_current_password_changes_nothing(people):
+    before = people.row(people.me).password
+
+    res = people.client.put("/api/self/password", json={"currentPassword": "not-it-at-all", "newPassword": NEW})
+
+    assert res.status_code == 400, res.text
+    assert people.row(people.me).password == before
+
+
+def test_a_profile_update_changes_only_the_fields_sent(people):
+    res = people.client.put("/api/self", json={"fullName": "Renamed Person"})
+
+    assert res.status_code == 200, res.text
+    row = people.row(people.me)
+    assert (row.full_name, row.username, row.email) == ("Renamed Person", people.me.username, people.me.email)
+    assert people.client.get("/api/self").json()["fullName"] == "Renamed Person"
+
+
+def test_a_profile_update_cannot_grant_a_platform_role(people):
+    people.client.put("/api/self", json={"fullName": "Me", "admin": True, "platformRole": "SUPER_ADMIN", "isSuperuser": True})
+
+    row = people.row(people.me)
+    assert not row.admin and not row.is_superuser
+    assert str(getattr(row.platform_role, "value", row.platform_role)) == "NONE"
+
+
+def test_taking_another_users_email_is_refused(people):
+    res = people.client.put("/api/self", json={"email": people.other.email})
+
+    assert res.status_code >= 400, res.text
+    assert people.row(people.me).email == people.me.email
+    assert people.row(people.other).email == people.other.email
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="Bug: both handlers go through the workspace-scoped repos, so a user with no workspace (Admin-created, OIDC or "
+    "LDAP sign-up, fresh-install super admin) gets a 500",
+)
+@pytest.mark.parametrize(
+    "path, body",
+    [("/api/self", {"fullName": "No Workspace"}), ("/api/self/password", {"currentPassword": OLD, "newPassword": NEW})],
+    ids=["profile", "password"],
+)
+def test_a_user_with_no_workspace_can_still_update_their_account(people, path, body):
+    people.leave_workspace()
+
+    res = people.client.put(path, json=body)
+
+    assert res.status_code == 200, res.text
+
+
+@pytest.mark.parametrize("path, body", [("/api/self", {"fullName": "x"}), ("/api/self/password", {"newPassword": NEW})])
+def test_an_anonymous_caller_is_refused(path, body):
+    app.dependency_overrides.pop(get_current_user, None)
+    assert TestClient(app).put(path, json=body).status_code == 401
