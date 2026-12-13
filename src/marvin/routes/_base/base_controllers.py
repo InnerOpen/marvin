@@ -27,11 +27,6 @@ from marvin.routes._base.checks import OperationChecks  # Permission checks
 from marvin.schemas.group import GroupRead  # Pydantic schemas
 from marvin.schemas.user import PrivateUser
 from marvin.services.event_bus_service.event_bus_service import EventBusService
-from marvin.services.event_bus_service.event_types import (
-    INTERNAL_INTEGRATION_ID,  # Identifies internally-dispatched (non-integration) events
-    EventDocumentDataBase,  # Base for event data
-    EventTypes,  # Enum for event types
-)
 from marvin.services.workspace.current import NO_WORKSPACE, current_workspace_id
 
 
@@ -96,30 +91,6 @@ class BaseController(ABC):  # noqa: B024
         by a subclass (e.g., `BaseUserController` which gets it from the current user).
         """
         return NOT_SET
-
-    def publish_event(
-        self,
-        event_type: EventTypes,
-        document_data: EventDocumentDataBase,
-        message: str = "",
-    ) -> None:
-        """
-        Publishes an event to the application's event bus.
-
-        Args:
-            event_type (EventTypes): The type of event to publish (e.g., ITEM_CREATED).
-            document_data (EventDocumentDataBase): The data associated with the event,
-                                                   often the created/updated/deleted entity.
-            message (str, optional): An optional descriptive message for the event.
-                                     Defaults to "".
-        """
-        self.event_bus.dispatch(
-            integration_id=INTERNAL_INTEGRATION_ID,
-            group_id=self.group_id,
-            event_type=event_type,
-            document_data=document_data,  # This should be the Pydantic model of the entity
-            message=message,
-        )
 
     # Pydantic model configuration to allow arbitrary types for properties like `session`
     model_config = ConfigDict(arbitrary_types_allowed=True)
@@ -249,37 +220,3 @@ class BaseAdminController(BaseUserController):
             # Admin controllers operate with system-wide scope
             self._repos = AllRepositories(self.session, group_id=None)
         return self._repos
-
-
-# class BaseCrudController(BaseUserController):
-#     """
-#     Base controller for CRUD operations, extending `BaseUserController`.
-
-#     Provides an `EventBusService` dependency and a helper method `publish_event`
-#     for dispatching events related to CRUD actions.
-#     """
-
-#     # FastAPI dependency to inject the EventBusService
-#     event_bus: EventBusService = Depends(EventBusService.as_dependency)
-
-#     def publish_event(
-#         self,
-#         event_type: EventTypes,
-#         document_data: EventDocumentDataBase,
-#         message: str = "",
-#     ) -> None:
-#         """
-#         Publishes an event to the application's event bus.
-
-#         Args:
-#             event_type (EventTypes): The type of event to publish (e.g., ITEM_CREATED).
-#             document_data (EventDocumentDataBase): The data associated with the event,
-#                                                    often the created/updated/deleted entity.
-#             message (str, optional): An optional descriptive message for the event.
-#                                      Defaults to "".
-#         """
-#         self.event_bus.dispatch(
-#             event_type=event_type,
-#             document_data=document_data,  # This should be the Pydantic model of the entity
-#             message=message,
-#         )

@@ -175,9 +175,9 @@ def test_the_snapshot_diff_masks_below_admin(site, filled, role, seen):
 
 def test_the_publishing_api_never_carries_the_address(site, filled):
     entry = site.session.get(Entries, filled.testimonial.id)
-    assert pub._entry_to_read(entry, "ws").metadata["submission"].get("ip_address") is None
-    assert pub._entry_to_list_item(entry, "ws").metadata["submission"].get("ip_address") is None
-    assert pub._entry_to_read(entry, "ws").metadata["submission"]["user_agent"] == "pytest-agent"  # the rest of the block is unchanged
+    assert pub._entry_to_read(entry).metadata["submission"].get("ip_address") is None
+    assert pub._entry_to_list_item(entry).metadata["submission"].get("ip_address") is None
+    assert pub._entry_to_read(entry).metadata["submission"]["user_agent"] == "pytest-agent"  # the rest of the block is unchanged
 
 
 # ── the Event Log ───────────────────────────────────────────────────────────────────────────────────────────────

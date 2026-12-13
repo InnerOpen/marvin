@@ -327,15 +327,15 @@ def test_published_list_item_carries_url(db_session, gallery):
     from marvin.routes.publish.publishing_controller import _entry_to_list_item
 
     db_session.refresh(gallery.work)
-    assert _entry_to_list_item(gallery.work, "gallery", site_url=SITE).url == f"{SITE}/works/{gallery.work.slug}"
-    assert _entry_to_list_item(gallery.work, "gallery").url == f"/works/{gallery.work.slug}"
+    assert _entry_to_list_item(gallery.work, site_url=SITE).url == f"{SITE}/works/{gallery.work.slug}"
+    assert _entry_to_list_item(gallery.work).url == f"/works/{gallery.work.slug}"
 
 
 def test_published_list_item_url_is_null_without_pattern(db_session, gallery):
     from marvin.routes.publish.publishing_controller import _entry_to_list_item
 
     db_session.refresh(gallery.memo)
-    assert _entry_to_list_item(gallery.memo, "gallery", site_url=SITE).url is None
+    assert _entry_to_list_item(gallery.memo, site_url=SITE).url is None
 
 
 def test_search_content_entry_hits_include_url(db_session, gallery, monkeypatch):

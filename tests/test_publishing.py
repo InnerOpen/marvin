@@ -153,7 +153,7 @@ class TestPublishedEntryListItemCarriesData:
             tag_names=[],
         )
 
-        item = _entry_to_list_item(entry, "grace-martin-franklin")
+        item = _entry_to_list_item(entry)
 
         assert item.data == {"medium": "Acrylic on canvas", "status": "sold"}
         assert item.description == "Sold. 20 × 20 in."

@@ -5,66 +5,30 @@ It includes:
 - `UserController`: For operations that authenticated users can perform on their
   own profiles, such as retrieving their information, updating their profile,
   and changing their password.
-
-Note: This file contains commented-out sections for `AdminUserController` and
-`UserApiTokensController`. These functionalities might be handled in their
-dedicated controller files (e.g., `marvin/routes/admin/user_controller.py` and
-`marvin/routes/users/api_token_controller.py` respectively) or are pending
-implementation/refactoring.
 """
 
-# from datetime import timedelta # Imported but not used in active code
 from typing import Any
 
-from fastapi import Depends, HTTPException, status  # APIRouter for consistency
+from fastapi import Depends, HTTPException, status
 
-# Marvin core, schemas, services, and base controllers
 from marvin.core.dependencies.dependencies import forbid_scoped_token_writes
-from marvin.core.security import hash_password  # , create_access_token # create_access_token not used in active code
+from marvin.core.security import hash_password
 from marvin.core.security.providers.credentials_provider import CredentialsProvider  # For password verification
 from marvin.db.models.users.users import AuthMethod  # Enum for authentication methods
 from marvin.routes._base import controller
 from marvin.routes._base.base_controllers import BaseSelfController  # Base controller for self-service routes
-
-# from marvin.routes._base.mixins import HttpRepo # HttpRepo not directly used by UserController methods
 from marvin.routes._base.routers import UserAPIRouter  # Router for user-authenticated endpoints
-
-# from marvin.routes._base.routers import AdminAPIRouter # AdminAPIRouter not used for active UserController
 from marvin.schemas.response import ErrorResponse, SuccessResponse  # Standardized response schemas
-
-# from marvin.schemas.response.pagination import PaginationQuery # Not used in active UserController
 from marvin.schemas.user import (  # User Pydantic schemas
     ChangePassword,
     PrivateUser,  # Represents the authenticated user profile
-    # UserCreate, # Not used by active UserController endpoints for creation
     UserProfileUpdate,  # For updating user profile without password
     UserRead,  # Using UserUpdate for user profile updates
-    # Schemas related to API tokens, not used in active UserController:
-    # LongLiveTokenCreate,
-    # LongLiveTokenRead,
-    # TokenResponseDelete,
 )
-
-# from marvin.schemas.user.user import UserPagination # Not used in active UserController
 
 # Router for user-specific, self-service operations.
 # All routes here will be under /users (or a parent prefix if UserAPIRouter is included with one).
 user_router = UserAPIRouter(tags=["User: Self Service"], dependencies=[Depends(forbid_scoped_token_writes)])  # Renamed tag for clarity
-
-# Commented-out AdminAPIRouter. Admin user operations are likely in admin/user_controller.py.
-# admin_router = AdminAPIRouter(prefix="/users", tags=["Users: Admin CRUD"])
-
-# Commented-out EventBusService and related imports, not used in active UserController.
-# from marvin.services.event_bus_service.event_bus_service import EventBusService
-# from marvin.services.event_bus_service.event_types import EventTypes, EventUserSignupData
-# from marvin.services.user.registration_service import RegistrationService
-
-
-# Commented-out AdminUserController.
-# This functionality is expected to be in `marvin/routes/admin/user_controller.py`.
-# @controller(admin_router)
-# class AdminUserController(BaseAdminController):
-#     # ... (implementation omitted as it's commented out)
 
 
 @controller(user_router)  # Registers this class-based view with the user_router
@@ -192,10 +156,3 @@ class UserController(BaseSelfController):
             ) from e
 
         return SuccessResponse.respond("User profile updated successfully.")
-
-
-# Commented-out UserApiTokensController.
-# This functionality is now in `marvin/routes/users/api_token_controller.py`.
-# @controller(user_router)
-# class UserApiTokensController(BaseUserController):
-#     # ... (implementation omitted as it's commented out)
