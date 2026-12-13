@@ -9,6 +9,7 @@ A workspace's {{MY_SECRET}} reads MARVIN_SECRET_* variables only; the platform s
 """
 
 import os
+import re
 
 from pydantic import UUID4
 from sqlalchemy.orm import Session
@@ -16,6 +17,8 @@ from sqlalchemy.orm import Session
 from ..base import SecretBackend
 
 GLOBAL_PREFIX = "MARVIN_SECRET_"
+# MARVIN_SECRET_<8 hex>_ belongs to one workspace, so no global secret name may start that way.
+_WORKSPACE_NAME = re.compile(r"[0-9A-F]{8}_")
 
 
 def _workspace_prefix(group_id: UUID4 | None) -> str:
@@ -48,7 +51,9 @@ class EnvSecretBackend(SecretBackend):
 
     def get(self, slug: str, group_id: UUID4 | None = None) -> str | None:
         ws_prefix = _workspace_prefix(group_id)
-        value = os.environ.get(f"{ws_prefix}{slug}") or os.environ.get(f"{GLOBAL_PREFIX}{slug}")
+        value = os.environ.get(f"{ws_prefix}{slug}")
+        if not value and not _WORKSPACE_NAME.match(slug):
+            value = os.environ.get(f"{GLOBAL_PREFIX}{slug}")
         # A bare name is any variable of the server's process (database password, API keys): the platform's to read,
         # never a workspace's, which chooses the slug.
         if not value and group_id is None:
@@ -71,7 +76,7 @@ class EnvSecretBackend(SecretBackend):
         for key in os.environ:
             if key.startswith(ws_prefix):
                 slugs.add(key[len(ws_prefix) :])
-            elif key.startswith(GLOBAL_PREFIX):
+            elif key.startswith(GLOBAL_PREFIX) and not _WORKSPACE_NAME.match(key.removeprefix(GLOBAL_PREFIX)):
                 slugs.add(key[len(GLOBAL_PREFIX) :])
 
         return sorted(slugs)
