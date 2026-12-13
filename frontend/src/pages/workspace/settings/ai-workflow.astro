@@ -38,7 +38,8 @@ try {
   [settings, secrets, sources, characterCatalog, characterLibrary, tones, providerTypes] = await Promise.all([
     sdk.ai.settings.get(),
     // Admin-only (members read this page but can't save it): no picker options for them.
-    nullIfForbidden(sdk.secrets.list()).then((list) => list ?? []),
+    // A failure here costs only the options: the stored secret stays selected.
+    nullIfForbidden(sdk.secrets.list()).then((list) => list ?? []).catch(() => []),
     sdk.ai.settings.sources().catch(() => []), // catalog for the invocation-sources editor
     // The file names each bubble-character state picks up (services/ai/character.py) — upload hints.
     fetchApi<any[]>("/api/groups/ai-settings/character/catalog", {}, authToken).catch(() => []),
@@ -140,6 +141,8 @@ const modCfg = s.moderationConfig ?? {};
     <div class="alert alert-error"><strong>Error loading settings:</strong> {error}</div>
   )}
 
+  {/* No form without the stored settings: saving the defaults shown in their place would replace them. */}
+  {settings && (
   <form id="ai-settings-form" data-budget={JSON.stringify(budgetCfg)}>
     <!-- 1. Enable / Disable -->
     <div class="section-card">
@@ -569,6 +572,7 @@ const modCfg = s.moderationConfig ?? {};
       <span id="save-status" class="save-status"></span>
     </div>
   </form>
+  )}
 </AppLayout>
 
 <script>
