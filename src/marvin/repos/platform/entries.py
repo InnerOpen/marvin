@@ -498,7 +498,7 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
                 self.session.delete(row)
         return {str(row.collection_id): row for row in rows if str(row.collection_id) in wanted}
 
-    def _last_sort_order(self, collection_id: UUID4) -> int:
+    def next_sort_order(self, collection_id: UUID4) -> int:
         """The position after the collection's last entry, where a new membership goes."""
         highest = self.session.query(func.max(EntryCollections.sort_order)).filter(EntryCollections.collection_id == collection_id).scalar()
         return 0 if highest is None else highest + 1
@@ -509,7 +509,7 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
         members = self._remove_other_memberships(entry_id, {str(c) for c in collection_ids})
         for collection_id in collection_ids:
             if str(collection_id) not in members:
-                row = EntryCollections(entry_id=entry_id, collection_id=collection_id, sort_order=self._last_sort_order(collection_id))
+                row = EntryCollections(entry_id=entry_id, collection_id=collection_id, sort_order=self.next_sort_order(collection_id))
                 self.session.add(row)
                 members[str(collection_id)] = row
         self.session.flush()
@@ -632,7 +632,7 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
             key = str(att["collection_id"])
             if key not in members:
                 members[key] = EntryCollections(
-                    entry_id=entry_id, collection_id=att["collection_id"], sort_order=self._last_sort_order(att["collection_id"])
+                    entry_id=entry_id, collection_id=att["collection_id"], sort_order=self.next_sort_order(att["collection_id"])
                 )
                 self.session.add(members[key])
             members[key].role = att.get("role")
