@@ -68,6 +68,10 @@ class SocialEngagementHandler(ScheduledTaskHandler):
                 logger.info("social engagement: mapped the task's old rehearsal setting onto its networks")
             report = run_engagement(session, task.group_id, Settings.from_config(task.task_config), event_bus=event_bus)
         summary = report.summary()
+        # A network that can't be read is a failed run, not a success with the error inside: the task then alerts once
+        # and says when it works again. The other networks have already had their turn.
+        if report.unreachable is not None:
+            raise RuntimeError(summary) from report.unreachable
         # Quiet on a routine nothing-to-answer run (every 5 minutes): None means "not worth a row".
         if not report.worth_logging:
             logger.debug(summary)

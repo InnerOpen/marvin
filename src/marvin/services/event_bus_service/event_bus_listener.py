@@ -18,7 +18,7 @@ The module includes:
 import contextlib  # For contextmanager decorator
 from abc import ABC, abstractmethod  # For abstract base classes
 from collections.abc import Generator  # For generator type hints
-from datetime import UTC, datetime  # For datetime operations
+from datetime import UTC, datetime, timedelta  # For datetime operations
 from logging import Logger
 from typing import Any, ClassVar, cast  # For type casting
 
@@ -58,6 +58,10 @@ def _platform_event(event: Event) -> bool:
     from marvin.services.events.event_catalog import is_platform_event
 
     return is_platform_event(event.event_type.name)
+
+
+# A scheduled task that fails again within this long of its last run is logged once, not every run.
+REPEATED_FAILURE_WINDOW = timedelta(hours=23)
 
 
 class EventListenerBase(ABC):
@@ -635,6 +639,10 @@ class ScheduledTaskListener(BuiltinReaction):
         from marvin.services.scheduled_tasks.blips import defer_alert
 
         in_a_row = task.failure_count + 1  # read before the update below, which may change `task` in place
+        # A failure that repeats one from the last day is not news to the Event Log; the task's own runs keep every one.
+        by_hand = event.integration_id != "scheduled_tasks"
+        previous = task.last_run_at.replace(tzinfo=task.last_run_at.tzinfo or UTC) if task.last_run_at else None
+        is_repeat = not by_hand and in_a_row > 1 and previous is not None and start_time - previous < REPEATED_FAILURE_WINDOW
         # Decided before this failure is logged: the streak so far is the runs that failed before it.
         deferred = defer_alert(repos.session, task, exc)
 
@@ -685,6 +693,7 @@ class ScheduledTaskListener(BuiltinReaction):
             event_type=EventTypes.scheduled_task_failed,
             document_data=document_data,
             message=f"Scheduled task '{task.name}' failed: {error_message}",
+            covered_by=(EventTypes.scheduled_task_failed.name,) if is_repeat else (),
             entity_id=task.id,
             entity_type="scheduled_task",
         )
@@ -1447,6 +1456,8 @@ class AuditLogListener(EventListenerBase):
 
         if not is_audited(self.group_id, event.event_type.name):
             return []
+        if any(is_audited(self.group_id, name) for name in event.covered_by):
+            return []  # already in the log under that type
         return ["database"]
 
     def publish_to_subscribers(self, event: Event, subscribers: list[str]) -> None:

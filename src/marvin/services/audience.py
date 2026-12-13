@@ -467,21 +467,23 @@ def history(session, group_id, entry_id) -> list[dict]:
         .limit(HISTORY_LIMIT * 4)
         .all()
     )
-    out = []
+    out, seen = [], set()
     for row in rows:
         label = HISTORY_LABEL.get(row.event_type)
         if row.event_type == "entry_archived" and row.user_id is not None:
             label = HISTORY_ARCHIVED_BY_HAND
-        if label is None:  # an update: only a status change says anything
-            data = row.event_data if isinstance(row.event_data, dict) else {}
-            doc = data.get("documentData") or data.get("document_data") or {}
-            after = doc.get("after") if isinstance(doc, dict) else None
-            label = HISTORY_AFTER.get(after.get("status")) if isinstance(after, dict) else None
-        if label:
-            out.append({"label": label, "at": row.occurred_at})
-        if len(out) >= HISTORY_LIMIT:
-            break
-    return out
+        # The status a change left behind says something too. The row may be the transition's: `entry_updated` isn't
+        # logged beside one, though older entries have both.
+        data = row.event_data if isinstance(row.event_data, dict) else {}
+        doc = data.get("documentData") or data.get("document_data") or {}
+        after = doc.get("after") if isinstance(doc, dict) else None
+        left_at = HISTORY_AFTER.get(after.get("status")) if isinstance(after, dict) else None
+        for said in (label, left_at):
+            once = (said, row.correlation_id or row.id)
+            if said and once not in seen:
+                seen.add(once)
+                out.append({"label": said, "at": row.occurred_at})
+    return out[:HISTORY_LIMIT]
 
 
 def subscriber_detail(session, entry: Entries, entry_type: EntryTypes, *, full_ip: bool) -> dict:

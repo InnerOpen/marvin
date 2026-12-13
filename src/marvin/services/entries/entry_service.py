@@ -131,6 +131,49 @@ def _diff(old, new) -> tuple[list[str], dict, dict]:
     return changed, before, after
 
 
+def _job_events(entry, type_slug: str | None, changed: list[str], *, created: bool = False) -> list[tuple]:
+    """(event type, message) for a `job` entry made queued, or whose `data.status` just changed; empty otherwise."""
+    if type_slug != "job":
+        return []
+    status = str(_data_of(entry).get("status") or "")
+    if status not in _JOB_EVENTS or (not created and "data.status" not in changed):
+        return []
+    event_type, said = _JOB_EVENTS[status]
+    return [(event_type, f"Job '{entry.title}' {said}")]
+
+
+def _worker_events(old, entry, type_slug: str | None, changed: list[str]) -> list[tuple]:
+    """(event type, message) for a `worker` entry whose `data.offline_since` was just set or cleared."""
+    if type_slug != "worker" or "data.offline_since" not in changed:
+        return []
+    offline = bool(_data_of(entry).get("offline_since"))
+    if offline == bool(_data_of(old).get("offline_since")):
+        return []
+    event_type, said = _WORKER_EVENTS[offline]
+    return [(event_type, f"Worker '{entry.title}' {said}")]
+
+
+def _status_events(old_status: str | None, entry) -> list[tuple]:
+    """(event type, message) for each transition a change of `status` is."""
+    if old_status == entry.status:
+        return []
+    found = []
+    if entry.status == "published":
+        found.append((EventTypes.entry_published, f"Entry '{entry.title}' published"))
+    elif old_status == "published":
+        found.append((EventTypes.entry_unpublished, f"Entry '{entry.title}' unpublished"))
+    # Leaving the Trash is a restore whatever the status it returns to (even Archived).
+    if old_status == TRASHED:
+        found.append((EventTypes.entry_restored, f"Entry '{entry.title}' restored from the Trash"))
+    elif entry.status == "archived":
+        found.append((EventTypes.entry_archived, f"Entry '{entry.title}' archived"))
+    elif entry.status == TRASHED:
+        found.append((EventTypes.entry_trashed, f"Entry '{entry.title}' moved to the Trash"))
+    elif old_status == "archived":
+        found.append((EventTypes.entry_restored, f"Entry '{entry.title}' restored from archive"))
+    return found
+
+
 def count_by_status(session, group_id) -> dict[str, int]:
     """`{status: n}` for every known status (zero-filled) plus `total` — the sidebar's inbox badge.
     `trashed` is counted on its own and left out of `total`: the Trash is out of sight.
@@ -217,7 +260,8 @@ class EntryService:
         entry = self._sync_linked_fields(entry)
         names = self._names(entry)
         self._emit(entry, EventTypes.entry_created, EventOperation.create, f"Entry '{entry.title}' created", names, reaction_depth=reaction_depth)
-        self._emit_job_event(entry, names, None, reaction_depth, created=True)
+        for event_type, message in _job_events(entry, names[0], [], created=True):
+            self._emit(entry, event_type, EventOperation.create, message, names, reaction_depth=reaction_depth)
         return entry
 
     def update(self, entry_id, data, *, reaction_depth: int = 0):
@@ -786,41 +830,13 @@ class EntryService:
             logger.error(f"Failed to dispatch {getattr(event_type, 'name', event_type)} event: {e}", exc_info=True)
 
     # ── Emission ──────────────────────────────────────────────────────────────
-    def _emit_job_event(self, entry, names, diff, reaction_depth: int, *, created: bool = False) -> None:
-        """A `job` entry made queued, or whose `data.status` just changed, is also the job event for that status (queued, picked up,
-        started, done, failed). Any other entry type, or a job whose status did not change, sends nothing here."""
-        if names[0] != "job":
-            return
-        status = str(_data_of(entry).get("status") or "")
-        if status not in _JOB_EVENTS or (not created and "data.status" not in (diff[0] if diff else [])):
-            return
-        event_type, said = _JOB_EVENTS[status]
-        self._emit(
-            entry,
-            event_type,
-            EventOperation.create if created else EventOperation.update,
-            f"Job '{entry.title}' {said}",
-            names,
-            reaction_depth=reaction_depth,
-            diff=diff,
-        )
-
-    def _emit_worker_event(self, old, entry, names, diff, reaction_depth: int) -> None:
-        """A `worker` entry whose `data.offline_since` was just set or cleared is also worker_offline / worker_online."""
-        if names[0] != "worker" or "data.offline_since" not in diff[0]:
-            return
-        offline = bool(_data_of(entry).get("offline_since"))
-        if offline == bool(_data_of(old).get("offline_since")):
-            return
-        event_type, said = _WORKER_EVENTS[offline]
-        self._emit(entry, event_type, EventOperation.update, f"Worker '{entry.title}' {said}", names, reaction_depth=reaction_depth, diff=diff)
-
     def _emit_updated_and_transitions(self, old, entry, verb: str, reaction_depth: int) -> None:
-        """Emit `entry_updated` first, then any status-transition events (published/unpublished/
-        archived/trashed/restored). Each carries the scalar diff (changed_fields/before/after). The
-        updated-then-published ordering is relied on by the embedding reaction — keep it.
+        """Emit `entry_updated` first, then the more specific events the change also is (job, worker, status
+        transitions). Each carries the scalar diff (changed_fields/before/after). The updated-then-published ordering is
+        relied on by the embedding reaction — keep it.
 
-        Wrapped in one correlation scope so `entry_updated` and its transition event share a chain id
+        `entry_updated` is always dispatched, for whatever reacts to it, but is marked as covered by the specific events
+        so the Event Log records the change once. Wrapped in one correlation scope so they all share a chain id
         (inheriting the ambient id when this runs inside an automation, minting one from the controller).
         """
         from marvin.services.event_bus_service.correlation import correlation_scope
@@ -829,7 +845,11 @@ class EntryService:
         diff = _diff(old, entry)
         if names[0] == "worker" and diff[0] == _HEARTBEAT_ONLY:
             return
-        old_status = getattr(old, "status", None)
+        specific = [
+            *_job_events(entry, names[0], diff[0]),
+            *_worker_events(old, entry, names[0], diff[0]),
+            *_status_events(getattr(old, "status", None), entry),
+        ]
         with correlation_scope():
             self._emit(
                 entry,
@@ -839,72 +859,10 @@ class EntryService:
                 names,
                 reaction_depth=reaction_depth,
                 diff=diff,
+                covered_by=tuple(event_type.name for event_type, _ in specific),
             )
-            self._emit_job_event(entry, names, diff, reaction_depth)
-            self._emit_worker_event(old, entry, names, diff, reaction_depth)
-            if old_status == entry.status:
-                return
-            if entry.status == "published":
-                self._emit(
-                    entry,
-                    EventTypes.entry_published,
-                    EventOperation.update,
-                    f"Entry '{entry.title}' published",
-                    names,
-                    reaction_depth=reaction_depth,
-                    diff=diff,
-                )
-            elif old_status == "published":
-                self._emit(
-                    entry,
-                    EventTypes.entry_unpublished,
-                    EventOperation.update,
-                    f"Entry '{entry.title}' unpublished",
-                    names,
-                    reaction_depth=reaction_depth,
-                    diff=diff,
-                )
-            # Leaving the Trash is a restore whatever the status it returns to (even Archived).
-            if old_status == TRASHED:
-                self._emit(
-                    entry,
-                    EventTypes.entry_restored,
-                    EventOperation.update,
-                    f"Entry '{entry.title}' restored from the Trash",
-                    names,
-                    reaction_depth=reaction_depth,
-                    diff=diff,
-                )
-            elif entry.status == "archived":
-                self._emit(
-                    entry,
-                    EventTypes.entry_archived,
-                    EventOperation.update,
-                    f"Entry '{entry.title}' archived",
-                    names,
-                    reaction_depth=reaction_depth,
-                    diff=diff,
-                )
-            elif entry.status == TRASHED:
-                self._emit(
-                    entry,
-                    EventTypes.entry_trashed,
-                    EventOperation.update,
-                    f"Entry '{entry.title}' moved to the Trash",
-                    names,
-                    reaction_depth=reaction_depth,
-                    diff=diff,
-                )
-            elif old_status == "archived":
-                self._emit(
-                    entry,
-                    EventTypes.entry_restored,
-                    EventOperation.update,
-                    f"Entry '{entry.title}' restored from archive",
-                    names,
-                    reaction_depth=reaction_depth,
-                    diff=diff,
-                )
+            for event_type, message in specific:
+                self._emit(entry, event_type, EventOperation.update, message, names, reaction_depth=reaction_depth, diff=diff)
 
     def _names(self, entry) -> tuple[str | None, str | None, str | None]:
         """(entry_type_slug, workspace_name, author_name) for the event payload."""
@@ -933,6 +891,7 @@ class EntryService:
         names: tuple[str | None, str | None, str | None],
         *,
         reaction_depth: int = 0,
+        covered_by: tuple[str, ...] = (),
         diff: tuple[list[str], dict, dict] | None = None,
         data_cls=EventEntryData,
         **extra,
@@ -949,6 +908,7 @@ class EntryService:
                 entity_id=entry.id,
                 entity_type="entry",
                 reaction_depth=reaction_depth,
+                covered_by=covered_by,
             )
         except Exception as e:  # noqa: BLE001 — event dispatch is best-effort
             logger.error(f"Failed to dispatch {getattr(event_type, 'name', event_type)} event: {e}", exc_info=True)

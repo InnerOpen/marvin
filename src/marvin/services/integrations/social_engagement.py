@@ -175,6 +175,8 @@ class Report:
     failed: int = 0
     message: str | None = None
     """Why the run did nothing at all."""
+    unreachable: Exception | None = None
+    """What stopped the first network that could not be read, if one could not."""
 
     def note(self, text: str) -> None:
         self.notes.append(text)
@@ -816,8 +818,11 @@ def run_engagement(session, group_id, settings: Settings | None = None, *, now: 
         if not net.has(SOCIAL_COMMENTS):
             continue
         one = _Pass(row, net, _state(row), {})
-        if _guard(run, row, _read_once, run, net, row, one.state.get("events_cursor"), poll_kinds(provider), one.cache):
+        error = _guard(run, row, _read_once, run, net, row, one.state.get("events_cursor"), poll_kinds(provider), one.cache)
+        if error is None:
             passes.append(one)
+        else:
+            report.unreachable = report.unreachable or error
     if settings.ai_sort:
         _sort_with_ai(run)
     for one in passes:
@@ -835,17 +840,17 @@ class _Pass:
     cache: dict
 
 
-def _guard(run: _Run, row, work, *args) -> bool:
-    """``work(*args)`` for one integration; a failure is that network's alone (counted, noted, rolled back). True when it worked."""
+def _guard(run: _Run, row, work, *args) -> Exception | None:
+    """``work(*args)`` for one integration; a failure is that network's alone (counted, noted, rolled back) and returned."""
     try:
         work(*args)
-        return True
+        return None
     except Exception as e:  # noqa: BLE001 — one network failing never stops the others
         run.session.rollback()
         run.report.failed += 1
         run.report.note(str(e) or f"{row.slug}: {type(e).__name__}")
         logger.warning("social engagement: %s failed: %s", row.slug, e)
-        return False
+        return e
 
 
 def _sort_with_ai(run: _Run) -> None:

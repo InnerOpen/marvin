@@ -2,7 +2,7 @@
 heartbeat is older than ``QUIET_AFTER`` has stopped or lost its connection.
 
 ``check`` (a scheduler task, every minute) marks it: ``data.offline_since`` is set once per outage and cleared when the heartbeat is fresh
-again. Each of those changes is the ``worker_offline`` / ``worker_online`` event (``EntryService._emit_worker_event``), so the check itself
+again. Each of those changes is the ``worker_offline`` / ``worker_online`` event (``entry_service._worker_events``), so the check itself
 dispatches nothing and cannot repeat itself: a worker already marked is left alone until it returns.
 """
 

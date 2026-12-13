@@ -864,3 +864,14 @@ def test_the_window_counts_an_unreadable_time_as_fresh_and_reads_z_suffixed_time
 
     assert too_old({"created_at": "2026-10-10T00:00:00Z"}, NOW) and not too_old({"created_at": "2026-10-19T00:00:00Z"}, NOW)
     assert not too_old({"created_at": "garbage"}, NOW) and not too_old({}, NOW)
+
+
+def test_a_network_that_cannot_be_read_fails_the_task_after_the_others_had_their_turn(ws):
+    rule(ws)
+    ws.nets["bluesky"].fail_comments = "bluesky is down"
+    ws.nets["mastodon"].feed = [item("c2")]
+    task = _task(ws, {})
+    with pytest.raises(RuntimeError, match="bluesky is down") as failed:
+        _execute(task)
+    assert isinstance(failed.value.__cause__, Exception)  # so a network blip is still recognised as one
+    assert [a["comment_id"] for a in ws.nets["mastodon"].sent()] == ["c2"]

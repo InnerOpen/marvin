@@ -161,6 +161,7 @@ class EventBusService(BaseService):
         entity_id: UUID4 | None = None,  # Primary entity the event is about
         entity_type: str | None = None,  # Type of the primary entity
         reaction_depth: int = 0,  # Automation/reaction hop count (loop-guard); 0 for user/system actions
+        covered_by: tuple[str, ...] = (),
         correlation_id: str | None = None,  # Causal-chain id; inherits the ambient scope when omitted
         title: str | None = None,  # The message title when the catalog has none (a workspace's own custom event)
         caused_by_workflows: list[str] | None = None,  # Workflows to name as the cause besides the runs on the stack
@@ -217,6 +218,7 @@ class EventBusService(BaseService):
             reaction_depth=max(reaction_depth, reaction_depth_floor.get()),
             correlation_id=resolved_correlation_id,
             caused_by_workflows=causes,
+            covered_by=covered_by,
         )
 
         event_name = event_type.name if hasattr(event_type, "name") else str(event_type)

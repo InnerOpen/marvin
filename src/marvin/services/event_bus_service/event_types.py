@@ -1960,6 +1960,9 @@ class Event(_MarvinModel):
     """
 
     # Fields automatically set at instantiation
+    covered_by: tuple[str, ...] = Field(default=(), exclude=True)
+    """Event types that already put this in the Event Log. The event is still dispatched to everything that reacts; the
+    log skips it when the workspace records any of these. Not part of the payload."""
     event_id: UUID4 = Field(default_factory=uuid.uuid4)
     """A unique identifier for this specific event instance."""
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
