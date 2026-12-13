@@ -347,19 +347,9 @@ async def start_scheduler() -> None:
     """
     Registers scheduled tasks with the `SchedulerRegistry` and starts the `SchedulerService`.
 
-    This function defines which tasks run at daily, minutely, and hourly intervals.
-    Commented-out tasks indicate potential future or optional scheduled jobs.
+    This function defines which tasks run at minutely and hourly intervals.
     """
     logger.info("Registering scheduled tasks...")
-    # Register daily tasks
-    SchedulerRegistry.register_daily(
-        # scheduler_tasks.purge_expired_tokens,
-        # scheduler_tasks.purge_group_registration,
-        # scheduler_tasks.purge_password_reset_tokens,
-        # scheduler_tasks.purge_group_data_exports,
-        # scheduler_tasks.delete_old_checked_list_items,
-    )
-
     # Register minutely tasks (ping, webhooks, and scheduled tasks checker)
     SchedulerRegistry.register_minutely(
         scheduler_tasks.ping,
@@ -379,7 +369,6 @@ async def start_scheduler() -> None:
         scheduler_tasks.empty_expired_trash,
         scheduler_tasks.remind_trash_auto_empty,
         scheduler_tasks.check_unpriced_models,
-        # scheduler_tasks.locked_user_reset,
     )
 
     # Print all registered jobs to the debug log for verification

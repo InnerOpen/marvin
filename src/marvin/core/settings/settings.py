@@ -11,31 +11,16 @@ import logging
 import os
 import secrets
 from collections import OrderedDict
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, NamedTuple
 from urllib.parse import urlparse
 
-from dateutil.tz import tzlocal
 from dotenv import dotenv_values
 from pydantic import PlainSerializer, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .db_providers import SQLITE, AbstractDBProvider, db_provider_factory, engine_is_explicit, resolve_engine
 from .theme import Theme
-
-
-class ScheduleTime(NamedTuple):
-    """
-    Represents a specific time for scheduled tasks.
-
-    Attributes:
-        hour (int): The hour of the day (0-23).
-        minute (int): The minute of the hour (0-59).
-    """
-
-    hour: int
-    minute: int
 
 
 class FeatureDetails(NamedTuple):
@@ -395,9 +380,6 @@ class AppSettings(BaseSettings):
 
     _logger: logging.Logger | None = None
 
-    DAILY_SCHEDULE_TIME: str = "23:47"
-    """Local server time, in HH:MM format. See `DAILY_SCHEDULE_TIME_UTC` for the parsed UTC equivalent"""
-
     GITHUB_VERSION_URL: str = "https://api.github.com/repos/InnerOpen/marvin/tags"
 
     DOCS_BASE_URL: str = "https://inneropen.github.io/marvin/"
@@ -435,37 +417,6 @@ class AppSettings(BaseSettings):
 
         return self._logger
 
-    @property
-    def DAILY_SCHEDULE_TIME_UTC(self) -> ScheduleTime:
-        """
-        The `DAILY_SCHEDULE_TIME` converted to UTC and parsed into hours and minutes.
-
-        The `DAILY_SCHEDULE_TIME` setting is expected to be in local server time.
-        This property handles the conversion to UTC.
-
-        Returns:
-            ScheduleTime: The scheduled time in UTC.
-        """
-
-        # parse DAILY_SCHEDULE_TIME into hours and minutes
-        try:
-            hour_str, minute_str = self.DAILY_SCHEDULE_TIME.split(":")
-            local_hour = int(hour_str)
-            local_minute = int(minute_str)
-        except ValueError:
-            local_hour = 23
-            local_minute = 45
-            self.logger.exception(f"Unable to parse {self.DAILY_SCHEDULE_TIME=} as HH:MM; defaulting to {local_hour}:{local_minute}")
-
-        # DAILY_SCHEDULE_TIME is in local time, so we convert it to UTC
-        local_tz = tzlocal()
-
-        now = datetime.now(local_tz)
-        local_time = now.replace(hour=local_hour, minute=local_minute)
-        utc_time = local_time.astimezone(UTC)
-
-        self.logger.debug(f"Local time: {local_hour}:{local_minute} | UTC time: {utc_time.hour}:{utc_time.minute}")
-        return ScheduleTime(utc_time.hour, utc_time.minute)
         # ===============================================
 
     # Security Configuration

@@ -12,11 +12,11 @@ class _TickDone(Exception):
     pass
 
 
-TICKS = [("run_minutely", "_minutely", True), ("run_hourly", "_hourly", True), ("run_daily", "_daily", False)]
+TICKS = [("run_minutely", "_minutely"), ("run_hourly", "_hourly")]
 
 
-@pytest.mark.parametrize(("tick", "registry", "waits_first"), TICKS)
-def test_a_callback_of_each_tick_runs_off_the_event_loop(monkeypatch, tick, registry, waits_first):
+@pytest.mark.parametrize(("tick", "registry"), TICKS)
+def test_a_callback_of_each_tick_runs_off_the_event_loop(monkeypatch, tick, registry):
     ran_on_the_loop: list[bool] = []
 
     def callback() -> None:
@@ -33,7 +33,7 @@ def test_a_callback_of_each_tick_runs_off_the_event_loop(monkeypatch, tick, regi
         """Return at once for the wait before the first run; stop at the wait for the next one."""
         nonlocal sleeps
         sleeps += 1
-        if sleeps > int(waits_first):
+        if sleeps > 1:
             raise _TickDone
 
     async def one_tick() -> None:
