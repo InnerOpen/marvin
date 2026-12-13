@@ -129,13 +129,15 @@ class OpenIDProvider(AuthProvider[UserInfo]):
 
             return self.get_access_token(user, settings.OIDC_REMEMBER_ME)  # type: ignore
 
-        if user:
-            if settings.OIDC_ADMIN_GROUP:
-                self.sync_platform_admin(user.id, is_admin)
-            return self.get_access_token(user, settings.OIDC_REMEMBER_ME)
+        # The match is by username or email, which the identity provider asserts: never let it into an account that signs
+        # in another way.
+        if user.auth_method != AuthMethod.OIDC:
+            self._logger.warning("[OIDC] Found user but their AuthMethod does not match OIDC")
+            return None
 
-        self._logger.warning("[OIDC] Found user but their AuthMethod does not match OIDC")
-        return None
+        if settings.OIDC_ADMIN_GROUP:
+            self.sync_platform_admin(user.id, is_admin)
+        return self.get_access_token(user, settings.OIDC_REMEMBER_ME)
 
     @property
     def required_claims(self):

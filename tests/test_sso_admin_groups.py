@@ -151,3 +151,15 @@ def test_with_no_admin_group_configured_a_sign_in_changes_no_role(directory, bef
     directory.sign_in(configured=False, in_group=False)
 
     assert directory.role() == before
+
+
+@pytest.mark.parametrize("directory", [(_oidc_sign_in, AuthMethod.OIDC)], indirect=True, ids=["oidc"])
+def test_oidc_never_signs_into_an_account_that_signs_in_another_way(directory):
+    """An identity provider that hands out a matching email must not take over a password account."""
+    directory.add(SUPER, auth_method=AuthMethod.MARVIN)
+    directory.another_super_admin()
+
+    with pytest.raises(AssertionError, match="sign-in refused"):
+        directory.sign_in(in_group=False)
+
+    assert directory.role() == SUPER

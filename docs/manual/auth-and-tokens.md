@@ -21,7 +21,7 @@ Two external providers can replace the password check:
 
 Self-registration is off unless `ALLOW_SIGNUP=true` (OIDC has its own `OIDC_SIGNUP_ENABLED`, default on).
 
-**Admin groups.** With `OIDC_ADMIN_GROUP` or `LDAP_ADMIN_FILTER` set, membership decides the platform role at every sign-in through that provider: members become `SUPER_ADMIN`, everyone else becomes `NONE`, including an account that was made a super admin by hand. The last super admin is never demoted. With neither set, signing in changes no one's role.
+**Admin groups.** With `OIDC_ADMIN_GROUP` or `LDAP_ADMIN_FILTER` set, membership decides the platform role at every sign-in through that provider: members become `SUPER_ADMIN`, everyone else becomes `NONE`, including an account that was made a super admin by hand. The last super admin is never demoted. With neither set, signing in changes no one's role. OIDC signs in only accounts whose sign-in method is OIDC: a matching username or email on any other account is refused.
 
 ## Roles
 
