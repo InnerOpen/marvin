@@ -230,7 +230,6 @@ class Builder:
         self.frame_size, self.ground = recipe["frame"], recipe["ground"]
         if tiles is None:
             tiles = pose_tiles(key_background(sheet), recipe)
-        self.drawn = tiles  # as drawn, full size: what a reference shows
         self.scale = recipe["height"] / next(iter(tiles.values())).shape[0]
         self.pose = {pid: self._sized(t) for pid, t in tiles.items()}
 
@@ -494,7 +493,6 @@ class BuiltSheet:
     height: int
     animations: dict[str, Animation]
     warnings: list[str] = field(default_factory=list)
-    drawn: dict[str, np.ndarray] = field(default_factory=dict)  # a pose sheet's poses as drawn (the kit's reference)
 
 
 def _fit(make: Callable[[int], _Pack], height: int | None, start: int) -> tuple[dict[str, Animation], list[str], int]:
@@ -511,14 +509,9 @@ def _fit(make: Callable[[int], _Pack], height: int | None, start: int) -> tuple[
         tried -= HEIGHT_STEP
 
 
-def build_poses(rgba: np.ndarray, recipe: dict, height: int | None = None) -> BuiltSheet:
-    """A 16-pose sheet's pack (`rgba` keyed); fitted unless `height` is given. SheetError when it isn't 16 poses."""
-    return _poses_pack(pose_tiles(rgba, recipe), recipe, height)
-
-
 def _poses_pack(tiles: dict[str, np.ndarray], recipe: dict, height: int | None = None) -> BuiltSheet:
     pack, warnings, used = _fit(lambda h: Builder(None, {**recipe, "height": h}, tiles=tiles), height, recipe["height"])
-    return BuiltSheet(POSE_SHEET, used, pack, warnings, drawn=tiles)
+    return BuiltSheet(POSE_SHEET, used, pack, warnings)
 
 
 def build_pet(rgba: np.ndarray, recipe: dict, height: int | None = None) -> BuiltSheet:

@@ -1,6 +1,6 @@
 """Unit tests for the smart-collection rule evaluator.
 
-`entry_matches_rules` decides whether an entry belongs in a smart collection. It's the pure
+`matches_rules` decides whether an entry belongs in a smart collection. It's the pure
 core of the materialized-membership machinery; the reaction listener and the sync helpers all
 delegate to it.
 """
@@ -8,7 +8,7 @@ delegate to it.
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
-from marvin.services.collections.smart_collections import entry_matches_rules, has_rules, ignored_keys, matches_rules
+from marvin.services.collections.smart_collections import has_rules, ignored_keys, matches_rules
 
 
 def _ago(days, aware=False):
@@ -32,56 +32,56 @@ def _entry(type_slug="bench-note", status="published", tag_names=None, published
 
 
 def test_empty_rules_match_nothing():
-    assert entry_matches_rules(_entry(), None) is False
-    assert entry_matches_rules(_entry(), {}) is False
+    assert matches_rules(_entry(), None, "entry") is False
+    assert matches_rules(_entry(), {}, "entry") is False
 
 
 def test_rules_with_no_recognized_dimension_match_nothing():
     # A non-empty rule dict with only `match` (no constraints) must not match everything.
-    assert entry_matches_rules(_entry(), {"match": "all"}) is False
+    assert matches_rules(_entry(), {"match": "all"}, "entry") is False
 
 
 def test_entry_type_match():
-    assert entry_matches_rules(_entry(type_slug="article"), {"entry_types": ["article"]}) is True
-    assert entry_matches_rules(_entry(type_slug="bench-note"), {"entry_types": ["article"]}) is False
+    assert matches_rules(_entry(type_slug="article"), {"entry_types": ["article"]}, "entry") is True
+    assert matches_rules(_entry(type_slug="bench-note"), {"entry_types": ["article"]}, "entry") is False
 
 
 def test_status_match():
-    assert entry_matches_rules(_entry(status="published"), {"statuses": ["published"]}) is True
-    assert entry_matches_rules(_entry(status="inbox"), {"statuses": ["published"]}) is False
+    assert matches_rules(_entry(status="published"), {"statuses": ["published"]}, "entry") is True
+    assert matches_rules(_entry(status="inbox"), {"statuses": ["published"]}, "entry") is False
 
 
 def test_match_all_requires_every_dimension():
     rules = {"entry_types": ["bench-note"], "statuses": ["published"]}
-    assert entry_matches_rules(_entry("bench-note", "published"), rules) is True
-    assert entry_matches_rules(_entry("bench-note", "inbox"), rules) is False  # wrong status
-    assert entry_matches_rules(_entry("article", "published"), rules) is False  # wrong type
+    assert matches_rules(_entry("bench-note", "published"), rules, "entry") is True
+    assert matches_rules(_entry("bench-note", "inbox"), rules, "entry") is False  # wrong status
+    assert matches_rules(_entry("article", "published"), rules, "entry") is False  # wrong type
 
 
 def test_match_any_requires_only_one_dimension():
     rules = {"entry_types": ["bench-note"], "statuses": ["published"], "match": "any"}
-    assert entry_matches_rules(_entry("bench-note", "inbox"), rules) is True  # type matches
-    assert entry_matches_rules(_entry("article", "published"), rules) is True  # status matches
-    assert entry_matches_rules(_entry("article", "inbox"), rules) is False  # neither
+    assert matches_rules(_entry("bench-note", "inbox"), rules, "entry") is True  # type matches
+    assert matches_rules(_entry("article", "published"), rules, "entry") is True  # status matches
+    assert matches_rules(_entry("article", "inbox"), rules, "entry") is False  # neither
 
 
 def test_tags_dimension_matches_on_slug_overlap():
     # entry carrying tags → matches on overlap
-    assert entry_matches_rules(_entry(tag_names=["leather", "waxed"]), {"tags": ["waxed"]}) is True
-    assert entry_matches_rules(_entry(tag_names=["leather"]), {"tags": ["waxed"]}) is False
+    assert matches_rules(_entry(tag_names=["leather", "waxed"]), {"tags": ["waxed"]}, "entry") is True
+    assert matches_rules(_entry(tag_names=["leather"]), {"tags": ["waxed"]}, "entry") is False
     # entry with no tags → inert, no crash
-    assert entry_matches_rules(_entry(tag_names=None), {"tags": ["waxed"]}) is False
+    assert matches_rules(_entry(tag_names=None), {"tags": ["waxed"]}, "entry") is False
 
 
 def test_tags_rule_is_slugified_so_display_names_match():
     # A rule may store the display name ("Waxed Canvas"); the entry carries the slug. They must match.
-    assert entry_matches_rules(_entry(tag_names=["waxed-canvas"]), {"tags": ["Waxed Canvas"]}) is True
-    assert entry_matches_rules(_entry(tag_names=["waxed-canvas"]), {"tags": ["waxed canvas"]}) is True
+    assert matches_rules(_entry(tag_names=["waxed-canvas"]), {"tags": ["Waxed Canvas"]}, "entry") is True
+    assert matches_rules(_entry(tag_names=["waxed-canvas"]), {"tags": ["waxed canvas"]}, "entry") is True
 
 
 def test_entry_without_entry_type_relationship_does_not_crash():
     entry = SimpleNamespace(status="published", entry_type=None, tag_names=None)
-    assert entry_matches_rules(entry, {"entry_types": ["article"]}) is False
+    assert matches_rules(entry, {"entry_types": ["article"]}, "entry") is False
 
 
 # ── asset / resource target types (Phase: smart collections of assets/resources) ──────────────
@@ -133,33 +133,33 @@ def test_target_type_dimensions_are_isolated():
 
 def test_published_within_days_matches_only_inside_the_window():
     rules = {"published_within_days": 30}
-    assert entry_matches_rules(_entry(published_at=_ago(2)), rules) is True
-    assert entry_matches_rules(_entry(published_at=_ago(29)), rules) is True
-    assert entry_matches_rules(_entry(published_at=_ago(31)), rules) is False
+    assert matches_rules(_entry(published_at=_ago(2)), rules, "entry") is True
+    assert matches_rules(_entry(published_at=_ago(29)), rules, "entry") is True
+    assert matches_rules(_entry(published_at=_ago(31)), rules, "entry") is False
 
 
 def test_published_within_days_reads_naive_dates_as_utc():
     # Columns are NaiveDateTime storing UTC; a naive value must not be read as local time.
     rules = {"published_within_days": 1}
-    assert entry_matches_rules(_entry(published_at=_ago(0.25)), rules) is True
-    assert entry_matches_rules(_entry(published_at=_ago(0.25, aware=True)), rules) is True
+    assert matches_rules(_entry(published_at=_ago(0.25)), rules, "entry") is True
+    assert matches_rules(_entry(published_at=_ago(0.25, aware=True)), rules, "entry") is True
 
 
 def test_never_published_entry_is_outside_any_window():
-    assert entry_matches_rules(_entry(status="draft", published_at=None), {"published_within_days": 30}) is False
+    assert matches_rules(_entry(status="draft", published_at=None), {"published_within_days": 30}, "entry") is False
 
 
 def test_a_broken_window_matches_nothing_rather_than_widening():
     # A misconfigured window must fail closed — never drop the constraint and swallow the workspace.
     for bad in (0, -5, "soon", None):
-        assert entry_matches_rules(_entry(published_at=_ago(1)), {"published_within_days": bad}) is False
+        assert matches_rules(_entry(published_at=_ago(1)), {"published_within_days": bad}, "entry") is False
 
 
 def test_window_combines_with_status_under_match_all():
     rules = {"statuses": ["published"], "published_within_days": 30}
-    assert entry_matches_rules(_entry(status="published", published_at=_ago(3)), rules) is True
-    assert entry_matches_rules(_entry(status="draft", published_at=_ago(3)), rules) is False
-    assert entry_matches_rules(_entry(status="published", published_at=_ago(90)), rules) is False
+    assert matches_rules(_entry(status="published", published_at=_ago(3)), rules, "entry") is True
+    assert matches_rules(_entry(status="draft", published_at=_ago(3)), rules, "entry") is False
+    assert matches_rules(_entry(status="published", published_at=_ago(90)), rules, "entry") is False
 
 
 def test_created_within_days_is_universal_across_target_types():
@@ -183,33 +183,33 @@ def test_bootstrap_ships_no_recent_collection():
 
 def test_a_recent_style_rule_still_works_for_anyone_who_wants_one():
     rules = {"statuses": ["published"], "published_within_days": 30, "match": "all"}
-    assert entry_matches_rules(_entry(status="published", published_at=_ago(1)), rules) is True
-    assert entry_matches_rules(_entry(status="published", published_at=_ago(400)), rules) is False
-    assert entry_matches_rules(_entry(status="draft", published_at=None), rules) is False
+    assert matches_rules(_entry(status="published", published_at=_ago(1)), rules, "entry") is True
+    assert matches_rules(_entry(status="published", published_at=_ago(400)), rules, "entry") is False
+    assert matches_rules(_entry(status="draft", published_at=None), rules, "entry") is False
 
 
 # ── where: the workflow entry query's field conditions, one dimension each ────
 def test_where_condition_reads_number_like_field_text():
     rules = {"where": [{"field": "price", "op": "gte", "value": 100}]}
-    assert entry_matches_rules(_entry(data={"price": "$1,170"}), rules) is True
-    assert entry_matches_rules(_entry(data={"price": "$45"}), rules) is False
+    assert matches_rules(_entry(data={"price": "$1,170"}), rules, "entry") is True
+    assert matches_rules(_entry(data={"price": "$45"}), rules, "entry") is False
 
 
 def test_where_reads_metadata_and_combines_under_match_all():
     rules = {"statuses": ["published"], "where": [{"field": "metadata.featured", "op": "eq", "value": "true"}]}
-    assert entry_matches_rules(_entry(metadata={"featured": True}), rules) is True
-    assert entry_matches_rules(_entry(status="draft", metadata={"featured": True}), rules) is False
+    assert matches_rules(_entry(metadata={"featured": True}), rules, "entry") is True
+    assert matches_rules(_entry(status="draft", metadata={"featured": True}), rules, "entry") is False
 
 
 def test_each_where_condition_is_its_own_dimension_under_match_any():
     rules = {"match": "any", "where": [{"field": "a", "op": "exists"}, {"field": "b", "op": "exists"}]}
-    assert entry_matches_rules(_entry(data={"b": "x"}), rules) is True
-    assert entry_matches_rules(_entry(data={}), rules) is False
+    assert matches_rules(_entry(data={"b": "x"}), rules, "entry") is True
+    assert matches_rules(_entry(data={}), rules, "entry") is False
 
 
 def test_an_unknown_where_op_never_holds_rather_than_widening():
     rules = {"match": "any", "where": [{"field": "price", "op": "greater", "value": 1}]}
-    assert entry_matches_rules(_entry(data={"price": 5}), rules) is False
+    assert matches_rules(_entry(data={"price": 5}), rules, "entry") is False
 
 
 def test_where_is_entry_only():
@@ -220,7 +220,7 @@ def test_where_is_entry_only():
 def test_workflow_query_keys_are_reported_as_ignored_not_matched():
     rules = {"entry_type": "recipe", "status": "published", "tags": ["x"]}
     assert ignored_keys(rules, "entry") == ["entry_type", "status"]
-    assert entry_matches_rules(_entry(type_slug="recipe"), {"entry_type": "recipe"}) is False
+    assert matches_rules(_entry(type_slug="recipe"), {"entry_type": "recipe"}, "entry") is False
 
 
 def test_match_alone_is_not_a_rule():

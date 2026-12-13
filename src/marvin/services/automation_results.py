@@ -94,11 +94,6 @@ def is_no_reply(row: Result, now: datetime | None = None) -> bool:
     return row.status == IN_FLIGHT and row.dismissed_at is None and _aware(row.sent_at) < (now or _now()) - NO_REPLY_AFTER
 
 
-def needs_attention(row: Result, now: datetime | None = None) -> bool:
-    """What the dashboard counts: a failure nobody has dismissed, or a hand-off nobody has heard back about."""
-    return (row.status == FAILED and row.dismissed_at is None) or is_no_reply(row, now)
-
-
 # --- recording a hand-off (the engine's hook) ---
 
 

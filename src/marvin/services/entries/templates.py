@@ -44,7 +44,6 @@ from marvin.core.root_logger import get_logger
 logger = get_logger(__name__)
 
 VARIABLES = ("asset.name", "asset.filename", "n", "date")
-ASSET_VARIABLES = ("asset.name", "asset.filename")
 _VARIABLE = re.compile(r"\{([^{}]*)\}")
 MAX_ROWS = 200
 """At most this many pictures or entries at once."""

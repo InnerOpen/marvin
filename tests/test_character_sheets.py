@@ -181,20 +181,23 @@ def _wide_sheet() -> Image.Image:
     return img
 
 
+def _build_poses(rgba, recipe, height=None):
+    return sheets._poses_pack(sheets.pose_tiles(rgba, recipe), recipe, height)
+
+
 def test_too_wide_a_character_at_full_height_is_cut_off_and_a_fitted_one_is_not():
     recipe = sheets.load_recipe()
     builder = sheets.Builder(_wide_sheet(), recipe)
     assert any("cut off" in w for w in builder.clip_warnings(builder.build()))
     rgba = sheets.key_background(_wide_sheet())
-    assert sheets.build_poses(rgba, recipe, height=recipe["height"]).warnings  # a height given is kept
-    fitted = sheets.build_poses(rgba, recipe)
+    assert _build_poses(rgba, recipe, height=recipe["height"]).warnings  # a height given is kept
+    fitted = _build_poses(rgba, recipe)
     assert fitted.warnings == [] and sheets.MIN_HEIGHT <= fitted.height < recipe["height"]
-    assert len(fitted.drawn) == 16  # the poses as drawn, for the kit's reference sheet
 
 
 def test_a_character_that_fits_is_built_at_the_recipes_height():
     recipe = sheets.load_recipe()
-    built = sheets.build_poses(sheets.key_background(pose_sheet()), recipe)
+    built = _build_poses(sheets.key_background(pose_sheet()), recipe)
     assert (built.kind, built.height, built.warnings) == (sheets.POSE_SHEET, recipe["height"], [])
 
 

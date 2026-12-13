@@ -46,7 +46,7 @@ def _service(ctx: ToolContext):
 
     if ctx.provider is None:
         return None, json.dumps({"error": "authoring requires an AI provider (none configured for this workspace)"})
-    model = default_authoring_model(ctx.session, ctx.group_id, ctx.provider)
+    model = default_authoring_model(ctx.session, ctx.group_id)
     if not model:
         return None, json.dumps({"error": "no AI model configured for this workspace"})
     return AuthoringService(ctx.session, ctx.group_id, ctx.user, ctx.provider, model), None

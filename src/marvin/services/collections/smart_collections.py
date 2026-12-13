@@ -223,11 +223,6 @@ def _where_dimensions(entry, where) -> list[bool]:
     return [(c.get("op") or "eq") in WHERE_OPS and condition_matches(entry, c) for c in conditions]
 
 
-def entry_matches_rules(entry, rules: dict | None) -> bool:
-    """Back-compat shim — entry-target matching. Prefer ``matches_rules(item, rules, target_type)``."""
-    return matches_rules(entry, rules, "entry")
-
-
 def _membership(target_type: str):
     """(model, junction, fk_field) for a target type's membership junction."""
     from marvin.db.models.platform import (
