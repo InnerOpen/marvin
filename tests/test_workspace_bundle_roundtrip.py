@@ -389,9 +389,7 @@ def _restore(session, people, overwrite=False):
 
     target = _workspace(session, "rt-target")
     made.append(target)
-    results = WorkspaceSeedLoader(get_repositories(session, group_id=None))._load_data(
-        data, target_group_id=str(target), overwrite=overwrite
-    )
+    results = WorkspaceSeedLoader(get_repositories(session, group_id=None))._load_data(data, target_group_id=str(target), overwrite=overwrite)
     session.rollback()  # what the import did not commit is gone, as it is when a request's session closes
     session.expire_all()
     return target, before, links, results, data
