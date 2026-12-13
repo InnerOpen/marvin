@@ -17,6 +17,7 @@ from marvin.db.models.groups.groups import Groups
 from marvin.db.models.groups.packages import WorkspacePackageModel
 from marvin.db.models.platform.collections import Collections
 from marvin.db.models.platform.entry_types import EntryTypes
+from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
 from marvin.schemas.platform.packages import PackageExportRequest, PackageManifest
 from marvin.services.blueprints import packages as service
 from marvin.services.blueprints.packages import PackageError
@@ -205,6 +206,42 @@ def test_a_preview_says_what_would_happen_and_leaves_nothing_behind(db_session, 
     assert [r.slug for r in _workflows(db_session, workspace.id)] == ["kit-other"]
     assert db_session.query(EntryTypes).filter_by(group_id=workspace.id, slug="beat").count() == 0
     assert db_session.query(WorkspacePackageModel).filter_by(group_id=workspace.id, slug="other").count() == 0
+
+
+TASK = {
+    "kind": "scheduled_task",
+    "slug": "kit-sweep",
+    "name": "Kit: sweep",
+    "payload": {
+        "name": "Kit: sweep",
+        "task_type": "remove_orphaned_assets",
+        "schedule_type": "interval",
+        "schedule_config": {"interval_seconds": 3600},
+    },
+}
+
+
+def test_a_preview_of_a_package_with_a_scheduled_task_writes_nothing(db_session, workspace):
+    manifest = service.parse_manifest(_manifest(blueprints=[*_manifest()["blueprints"], TASK]))
+
+    result = service.preview(db_session, workspace.id, manifest, actor_id=workspace.user_id)
+    db_session.rollback()  # as the request's session closing does
+
+    assert {i.slug: i.status for i in result.items}["kit-sweep"] == "create"
+    assert db_session.query(ScheduledTaskModel).filter_by(group_id=workspace.id).count() == 0
+    assert db_session.query(EntryTypes).filter_by(group_id=workspace.id, slug="beat").count() == 0
+    assert _workflows(db_session, workspace.id) == []
+
+
+def test_installing_a_scheduled_task_gives_it_its_next_run(db_session, workspace):
+    manifest = service.parse_manifest(_manifest(blueprints=[TASK]))
+
+    service.install(db_session, workspace.id, manifest, actor_id=workspace.user_id)
+    db_session.commit()
+
+    task = db_session.query(ScheduledTaskModel).filter_by(group_id=workspace.id).one()
+    assert (task.slug, task.source_package) == ("kit-sweep", "story-kit")
+    assert task.next_run_at is not None
 
 
 def test_a_workflow_that_fails_validation_is_blocked_not_half_installed(db_session, workspace):
