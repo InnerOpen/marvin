@@ -421,27 +421,6 @@ select {
   min-width: 0;
 }
 
-.segmented {
-  display: inline-flex;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
-}
-
-.segmented a {
-  min-height: 34px;
-  padding: 7px 12px;
-  border-radius: 6px;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.segmented a[aria-current="page"] {
-  background: var(--accent);
-  color: white;
-}
-
 .button {
   display: inline-flex;
   align-items: center;
@@ -489,25 +468,6 @@ select {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
-}
-
-.stat {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 16px;
-}
-
-.stat span {
-  display: block;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.stat strong {
-  display: block;
-  margin-top: 8px;
-  font-size: 28px;
 }
 
 .grid {
@@ -657,21 +617,6 @@ code {
   font-size: 0.875em;
 }
 
-/* Card title links */
-.card-title-link {
-  text-decoration: none;
-  color: inherit;
-  transition: color 0.2s;
-}
-
-.card-title-link:hover {
-  color: var(--accent);
-}
-
-.card-title-link h2 {
-  margin: 0;
-}
-
 /* ── Compact navigation: the sidebar becomes an off-canvas drawer ──────────────
    NavDrawerToggle (in the top bar) opens it by putting .nav-open on <html>. */
 .nav-toggle {
@@ -783,9 +728,8 @@ code {
   }
 }
 
-/* A list table that stacks on a phone (.table.stacks: Assets, Resources): the header goes, each row becomes a small
-   card — a lead cell (the preview) down the left, the rest under each other on the right, the secondary columns
-   (type, size, alt text…) dropped — so the Actions column is in reach instead of off-screen to the right. */
+/* A list table that stacks on a phone (.table.stacks): the header goes, each row becomes a small card with its cells
+   under each other, so the Actions column is in reach instead of off-screen to the right. */
 @media (max-width: 640px) {
   .table.stacks,
   .table.stacks tbody {
@@ -810,13 +754,6 @@ code {
     grid-column: 2;
     padding: 0;
     border: 0;
-  }
-  .table.stacks td.stack-lead {
-    grid-column: 1;
-    grid-row: 1 / span 3;
-  }
-  .table.stacks td.stack-hide {
-    display: none;
   }
 }
 

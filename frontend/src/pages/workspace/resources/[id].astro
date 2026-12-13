@@ -215,15 +215,11 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
   import { bindMetadataPreview } from '@/lib/metadataPreview';
   import { isForbidden } from '@/lib/workspaceRole';
 
-  console.log('[Resources] Script loading...');
-
   const sdk = createSdkClient();
   const form = document.getElementById('resource-form') as HTMLFormElement;
   const metadataField = document.getElementById('metadata_') as HTMLTextAreaElement;
   const submitButton = form?.querySelector('button[type="submit"]') as HTMLButtonElement;
   const deleteButton = document.getElementById('delete-button') as HTMLButtonElement;
-
-  console.log('[Resources] Elements:', { form, deleteButton, submitButton });
 
   // Move to Trash (reversible: restore it from the Trash until the Trash is emptied).
   if (deleteButton) {

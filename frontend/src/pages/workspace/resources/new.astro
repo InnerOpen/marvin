@@ -21,9 +21,7 @@ if (Astro.request.method === "POST") {
   try {
     const data = newResourcePayload(await Astro.request.formData()) as any;
 
-    console.log("[NewResource] Creating resource with data:", data);
     const resource = await createResource(data, authToken);
-    console.log("[NewResource] Resource created:", resource);
     return Astro.redirect(`/workspace/resources/${resource.id}`);
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);

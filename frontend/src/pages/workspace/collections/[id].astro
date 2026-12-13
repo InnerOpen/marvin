@@ -328,7 +328,6 @@ const headerCount = isTrash ? collectionTotal + trashedAssets.length + trashedRe
     background: var(--muted);
   }
 
-
   .inbox-main {
     flex: 1 1 auto;
     min-width: 0;
@@ -361,38 +360,10 @@ const headerCount = isTrash ? collectionTotal + trashedAssets.length + trashedRe
     font-size: 0.75rem;
     color: var(--muted);
   }
-  .inbox-date {
-    font-size: 0.75rem;
-    color: var(--muted);
-    min-width: 3rem;
-    text-align: right;
-  }
 
-  .status-pill {
-    font-size: 0.7rem;
-    font-weight: 600;
-    padding: 0.1rem 0.5rem;
-    border-radius: 10px;
-    background: var(--panel-2);
-    color: var(--muted);
-    white-space: nowrap;
-  }
-
-  /* status colors (dot + pill tint) */
-  .s-inbox { --sc: #6b7280; }
-  .s-processing { --sc: #8b5cf6; }
-  .s-draft { --sc: #d97706; }
-  .s-review { --sc: #2563eb; }
-  .s-approved { --sc: #059669; }
   .s-published { --sc: #16a34a; }
-  .s-archived { --sc: #9ca3af; }
-  .s-default { --sc: var(--muted); }
 
   .status-dot { background: var(--sc, var(--muted)); }
-  .status-pill {
-    color: var(--sc, var(--muted));
-    background: color-mix(in srgb, var(--sc, var(--muted)) 14%, transparent);
-  }
 
   .empty-icon {
     font-size: 3rem;
