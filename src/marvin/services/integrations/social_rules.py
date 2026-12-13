@@ -223,11 +223,6 @@ def in_buckets(rule: SocialRule, item: dict) -> bool:
     return not rule.buckets or str(item.get("bucket") or "") in rule.buckets
 
 
-def rule_covers_integration(rule: SocialRule, slug: str, provider: str) -> bool:
-    """Whether a rule applies on this integration: it names no network, or names the integration's slug or its network."""
-    return not rule.networks or bool(rule.networks & {slug.lower(), provider.lower()})
-
-
 def parse_time(value) -> datetime | None:
     """An item's ``created_at`` (ISO 8601, UTC) as an aware datetime; None when absent or unreadable."""
     if isinstance(value, datetime):

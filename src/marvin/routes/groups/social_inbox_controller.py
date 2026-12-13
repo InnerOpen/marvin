@@ -366,7 +366,6 @@ class SocialInboxController(BaseUserController):
                 text=data.text,
                 private=data.private,
                 user_id=self.user.id,
-                user_name=getattr(self.user, "full_name", None) or getattr(self.user, "email", None),
             )
         except InboxError as e:
             raise _refuse(e) from e

@@ -899,10 +899,6 @@ def _index(session, group_id) -> dict:
     }
 
 
-def guide_size(guide: dict) -> int:
-    return len(json.dumps(guide))
-
-
 # ── Reading what a model passed ──────────────────────────────────────────────
 @dataclass
 class ParsedWorkflow:

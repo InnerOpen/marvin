@@ -261,10 +261,6 @@ def set_engine_option(session, group_id, key: str, enabled: bool) -> bool:
     return True
 
 
-def ai_sort_enabled(session, group_id) -> bool:
-    return engine_option(session, group_id, "ai_sort")
-
-
 def set_ai_sort(session, group_id, enabled: bool) -> bool:
     return set_engine_option(session, group_id, "ai_sort", enabled)
 

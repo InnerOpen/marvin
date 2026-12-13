@@ -21,7 +21,6 @@ from marvin.services.secrets.platform import (
     PlatformSecretReadOnly,
     delete_platform_secret,
     get_platform_secret,
-    platform_secret_set,
     set_platform_secret,
 )
 from marvin.services.secrets.resolver import resolve, resolve_secret
@@ -73,10 +72,10 @@ def _rows(db_session, slug):
 
 
 def test_a_platform_secret_round_trips_and_is_stored_without_a_workspace(db_session, slug):
-    assert get_platform_secret(slug) is None and not platform_secret_set(slug)
+    assert get_platform_secret(slug) is None
 
     set_platform_secret(slug, "hunter2")
-    assert get_platform_secret(slug) == "hunter2" and platform_secret_set(slug)
+    assert get_platform_secret(slug) == "hunter2"
     [row] = _rows(db_session, slug)
     assert row.group_id is None and "hunter2" not in row.encrypted_value  # encrypted at rest
 

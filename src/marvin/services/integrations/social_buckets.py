@@ -25,7 +25,6 @@ BUCKETS = (KEYWORD, LEAD, QUESTION, FEEDBACK, SUPPORT, NOISE)
 RULE_BUCKETS = (LEAD, QUESTION, FEEDBACK, SUPPORT, NOISE)
 """What a rule may limit itself to: ``keyword`` is the rules' own match, never a condition on one."""
 SOURCE_RULE, SOURCE_HEURISTIC, SOURCE_AI, SOURCE_PERSON = "rule", "heuristic", "ai", "person"
-SOURCES = (SOURCE_RULE, SOURCE_HEURISTIC, SOURCE_AI, SOURCE_PERSON)
 
 SUPPORT_MAX_WORDS = 4
 """Longer than this, kind words usually carry something worth reading: left for AI or a person."""

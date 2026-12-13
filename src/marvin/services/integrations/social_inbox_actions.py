@@ -192,7 +192,7 @@ def mark_seen(session, group_id, *, ids: list | None = None, integration: str | 
     return changed
 
 
-def reply(session, group_id, item: Item, *, text: str, private: bool, user_id, user_name: str | None = None) -> dict:
+def reply(session, group_id, item: Item, *, text: str, private: bool, user_id) -> dict:
     """Send a reply to the item as ``user_id`` (their click is the approval) and record it on the item (live, by that user, so the
     engine never answers this comment, and the item becomes replied). A second reply to the same item replaces the record.
     ``{replied, private, reply_id, url}``."""
