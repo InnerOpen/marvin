@@ -12,7 +12,6 @@
 #   backup target. Only that PV, by name; `create` can't be limited by name, so a PV a values change adds must be
 #   created by an admin first (`helm template ... | oc apply` of that one object) or the upgrade fails on it. List the
 #   names with:  helm template marvin marvin-chart -n <ns> -f marvin-chart/values-<env>.yaml | grep -A3 'kind: PersistentVolume$'
-# The manual Redeploy workflow keeps its own narrower Role (redeploy-rbac.yaml).
 #
 # GitHub settings, once:
 # - Repository secret OPENSHIFT_CA: the CA bundle that signs the API server's certificate (public certificates):
