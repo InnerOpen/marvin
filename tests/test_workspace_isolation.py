@@ -17,8 +17,10 @@ from marvin.db.models.platform import (
     EntryAssets,
     EntryCollections,
     EntryResources,
+    EntryTags,
     EntryTypes,
     Resources,
+    Tags,
 )
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.db.models.users.users import Users
@@ -72,10 +74,10 @@ def _workspace(session, name: str) -> SimpleNamespace:
 
 def _remove(session, ws) -> None:
     entry_ids = [row.id for row in session.query(Entries.id).filter(Entries.group_id == ws.gid)]
-    for junction in (EntryAssets, EntryResources, EntryCollections):
+    for junction in (EntryAssets, EntryResources, EntryCollections, EntryTags):
         session.query(junction).filter(junction.entry_id.in_(entry_ids)).delete()
     purge_group_dependents(session, ws.gid)  # what writing through the API leaves behind (events, versions)
-    for model in (Entries, Assets, Resources, Collections, EntryTypes):
+    for model in (Entries, Assets, Resources, Collections, Tags, EntryTypes):
         session.query(model).filter(model.group_id == ws.gid).delete()
     session.query(Users).filter(Users.id == ws.uid).delete()
     session.query(Groups).filter(Groups.id == ws.gid).delete()
@@ -212,6 +214,53 @@ def test_an_entry_cannot_be_created_linking_another_workspaces_rows(two, field):
 
     assert res.status_code == 400, res.text
     assert two.session.query(Entries).filter_by(group_id=two.a.gid, title="Borrowed").count() == 0
+
+
+def test_an_entry_cannot_be_placed_in_another_workspaces_collection(two):
+    def placed():
+        two.session.expire_all()
+        return {row.entry_id for row in two.session.query(EntryCollections).filter_by(collection_id=two.b.collection_id)}
+
+    client = _editor_of(two.a)
+    bodies = [{"collectionIds": [str(two.b.collection_id)]}, {"collectionAttachments": [{"collection_id": str(two.b.collection_id)}]}]
+    for body in bodies:
+        res = client.patch(f"/api/platform/entries/{two.a.entry_id}", json=body)
+        assert res.status_code == 400, res.text
+        res = client.post("/api/platform/entries", json={"entryTypeId": str(two.a.entry_type_id), "title": "Placed", **body})
+        assert res.status_code == 400, res.text
+
+    assert placed() == {two.b.entry_id}
+
+
+def test_a_collection_cannot_take_another_workspaces_entry(two):
+    def held_by_others():
+        two.session.expire_all()
+        return two.session.query(EntryCollections).filter(EntryCollections.entry_id == two.b.entry_id).count()
+
+    client = _editor_of(two.a)
+    body = {"entryIds": [str(two.b.entry_id)]}
+
+    res = client.patch(f"/api/platform/collections/{two.a.collection_id}", json=body)
+    assert res.status_code == 400, res.text
+    res = client.post("/api/platform/collections", json={"name": "Borrowed", **body})
+    assert res.status_code == 400, res.text
+
+    assert held_by_others() == 1  # its own workspace's collection only
+    assert two.session.query(Collections).filter_by(group_id=two.a.gid, name="Borrowed").count() == 0
+    assert client.patch(f"/api/platform/collections/{two.a.collection_id}", json={"entryIds": [str(two.a.entry_id)]}).status_code == 200
+
+
+def test_an_entry_cannot_take_another_workspaces_tag(two):
+    tag = Tags(session=two.session, group_id=two.b.gid, name="Theirs", slug="theirs")
+    two.session.add(tag)
+    two.session.commit()
+    tag_id = tag.id
+
+    res = _editor_of(two.a).patch(f"/api/platform/entries/{two.a.entry_id}", json={"tagIds": [str(tag_id)]})
+
+    two.session.expire_all()
+    assert res.status_code == 400, res.text
+    assert two.session.query(EntryTags).filter_by(tag_id=tag_id).count() == 0
 
 
 def test_an_entry_still_links_its_own_workspaces_rows(two):

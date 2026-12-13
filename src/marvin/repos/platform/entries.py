@@ -453,9 +453,9 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
     # stage_suggestion / apply_suggestion / clear_suggestion come from SuggestionWritebackMixin.
 
     def _refuse_foreign_links(self, group_id: UUID4 | None, data: dict) -> None:
-        """An entry links only its own workspace's assets and resources: the ids are the caller's. Checked before
-        anything is written. A repository bound to no workspace is system code, not a caller's request."""
-        from marvin.db.models.platform import Assets, Resources
+        """An entry links only its own workspace's assets, resources, collections and tags: the ids are the caller's.
+        Checked before anything is written. A repository bound to no workspace is system code, not a caller's request."""
+        from marvin.db.models.platform import Assets, Collections, Resources, Tags
 
         if not group_id:
             return
@@ -463,6 +463,8 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
         for model, ids_key, attachments_key, id_key in (
             (Assets, "asset_ids", "asset_attachments", "asset_id"),
             (Resources, "resource_ids", "resource_attachments", "resource_id"),
+            (Collections, "collection_ids", "collection_attachments", "collection_id"),
+            (Tags, "tag_ids", None, "tag_id"),
         ):
             attachments = [a if isinstance(a, dict) else a.model_dump() for a in data.get(attachments_key) or []]
             wanted = {str(i) for i in data.get(ids_key) or []} | {str(a[id_key]) for a in attachments}
