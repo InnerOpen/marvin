@@ -6,6 +6,7 @@
 // page (/workspace/social) and by each network's Inbox tab (/workspace/social/<integration>).
 // Backend: routes/groups/social_inbox_controller.py. Pure logic: lib/socialInbox.ts (socialInbox.test.mjs).
 import type { InboxList } from "@/lib/api/socialInbox";
+import { jsonScript } from "@/lib/jsonScript";
 import {
   bucketChips,
   emptyNotice,
@@ -31,7 +32,7 @@ interface Props {
 const { summary, list, filters, basePath, network = null } = Astro.props;
 const options = summary ? integrationOptions(summary.integrations) : [];
 const empty = emptyNotice(summary, hasFilters({ ...filters, integration: "" }), network);
-const data = JSON.stringify({ summary, list, filters, basePath, network }).replace(/</g, "\u003c");
+const data = jsonScript({ summary, list, filters, basePath, network });
 const chips = bucketChips(list?.buckets, filters.bucket);
 const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuery({ ...filters, bucket: active ? "" : value })}`;
 ---
