@@ -15,9 +15,6 @@ config:
   allowSignup: false  # Restrict signups in production
   logLevel: INFO  # Production logging level
 
-  # Tighter webhook timeouts for production
-  webhookTimeout: 20
-
 # Production routes with real domains.
 route:
   tls:

@@ -32,18 +32,10 @@ App version: {{ .Chart.AppVersion }}
 {{- end }}
 
 📊 To check the status of your deployment:
-{{- if .Capabilities.APIVersions.Has "apps.openshift.io/v1" }}
-   oc rollout status dc/{{ include "marvin.fullname" . }}
-{{- else }}
-   kubectl rollout status deployment/{{ include "marvin.fullname" . }}
-{{- end }}
+   kubectl rollout status deployment/{{ include "marvin.fullname" . }}{{- if eq .Values.mode "split" }}-backend{{- end }}
 
 📝 To view application logs:
-{{- if .Capabilities.APIVersions.Has "apps.openshift.io/v1" }}
-   oc logs -f dc/{{ include "marvin.fullname" . }}
-{{- else }}
-   kubectl logs -f deployment/{{ include "marvin.fullname" . }}
-{{- end }}
+   kubectl logs -f deployment/{{ include "marvin.fullname" . }}{{- if eq .Values.mode "split" }}-backend{{- end }}
 
 🔍 Database migrations run automatically on startup — watch for them in the pod log above.
 
@@ -96,9 +88,9 @@ App version: {{ .Chart.AppVersion }}
 {{- if not .Values.config.production }}
    - This deployment is in DEVELOPMENT mode
    - Secrets are using default/example values
-   - For production, use values-production.yaml with sealed-secrets
+   - For production, use values-production.yaml
 {{- end }}
 {{- if eq (int .Values.replicaCount) 1 }}
    - Running with 1 replica (no high availability)
-   - For production, set replicaCount >= 2 in values-production.yaml
+   - More replicas need Postgres (config.dbEngine=postgres); SQLite allows one
 {{- end }}
