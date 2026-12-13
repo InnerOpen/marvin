@@ -29,8 +29,6 @@ export const getSummary = (authToken?: string) => fetchApi<ResultsSummary>(`${BA
 
 export const listResults = (query: string, authToken?: string) => fetchApi<ResultList>(`${BASE}?${query}`, {}, authToken);
 
-export const getResult = (id: string) => fetchApi<ResultOne>(`${BASE}/${id}`);
-
 /** Run the hand-off step again. 409 (an ApiRequestError whose message is the reason) when it can't be done honestly. */
 export const retry = (id: string) => fetchApi<ResultOne>(`${BASE}/${id}/retry`, { method: "POST" });
 
