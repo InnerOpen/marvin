@@ -67,6 +67,10 @@ _JOB_EVENTS = {
 # and clears it when the heartbeat is back, so each change of it is the event.
 _WORKER_EVENTS = {True: (EventTypes.worker_offline, "went offline"), False: (EventTypes.worker_online, "is back online")}
 
+# The whole diff of a worker's routine check-in. Each dispatcher and runner rewrites it about once a minute, so sending
+# `entry_updated` for it buries the real edits. worker_health reads the field itself and needs no event.
+_HEARTBEAT_ONLY = [f"{DATA_DIFF_PREFIX}last_seen"]
+
 # The status-transition events: each one is a change of `status`, so its diff always names it.
 _TRANSITION_EVENTS = (
     EventTypes.entry_published,
@@ -823,6 +827,8 @@ class EntryService:
 
         names = self._names(entry)
         diff = _diff(old, entry)
+        if names[0] == "worker" and diff[0] == _HEARTBEAT_ONLY:
+            return
         old_status = getattr(old, "status", None)
         with correlation_scope():
             self._emit(

@@ -78,7 +78,7 @@ def test_a_heartbeat_alone_and_other_entry_types_send_no_worker_event():
     svc.update(state["id"], EntryUpdate(data_json={"last_seen": "b"}))
     other, other_bus, other_state = _service("beat", {})
     other.update(other_state["id"], EntryUpdate(data_json={"offline_since": "x"}))
-    assert _names(bus) == ["entry_updated"] and _names(other_bus) == ["entry_updated"]
+    assert _names(bus) == [] and _names(other_bus) == ["entry_updated"]
 
 
 def test_the_worker_events_are_catalogued_under_workers():
@@ -143,3 +143,22 @@ def test_check_marks_a_quiet_worker_once_and_clears_it_when_it_is_back(workers, 
     back = worker_health.check(db_session, NOW + timedelta(minutes=2), event_bus=bus)
     assert back.online == ["quiet"]
     assert [n for n in _names(bus) if n.startswith("worker_")] == ["worker_offline", "worker_online"]
+
+
+def test_a_heartbeat_that_only_moves_last_seen_sends_nothing():
+    svc, bus, state = _service("worker", {"last_seen": "x", "status": "idle"})
+    svc.update(state["id"], EntryUpdate(data_json={"last_seen": "y", "status": "idle"}))
+    assert _names(bus) == []
+    assert state["data_json"]["last_seen"] == "y"
+
+
+def test_a_heartbeat_that_also_changes_something_still_sends_entry_updated():
+    svc, bus, state = _service("worker", {"last_seen": "x", "status": "idle"})
+    svc.update(state["id"], EntryUpdate(data_json={"last_seen": "y", "status": "busy"}))
+    assert _names(bus) == ["entry_updated"]
+
+
+def test_last_seen_on_another_entry_type_still_sends_entry_updated():
+    svc, bus, state = _service("page", {"last_seen": "x"})
+    svc.update(state["id"], EntryUpdate(data_json={"last_seen": "y"}))
+    assert _names(bus) == ["entry_updated"]
