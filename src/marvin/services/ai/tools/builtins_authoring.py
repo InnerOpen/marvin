@@ -46,7 +46,7 @@ def _service(ctx: ToolContext):
 
     if ctx.provider is None:
         return None, json.dumps({"error": "authoring requires an AI provider (none configured for this workspace)"})
-    model = default_authoring_model(ctx.session, ctx.group_id, ctx.provider)
+    model = default_authoring_model(ctx.session, ctx.group_id)
     if not model:
         return None, json.dumps({"error": "no AI model configured for this workspace"})
     return AuthoringService(ctx.session, ctx.group_id, ctx.user, ctx.provider, model), None
@@ -260,6 +260,8 @@ def _picture(ctx: ToolContext, entry_type, asset_ids: list, fields: dict):
     read_only=False,
 )
 def create_draft(ctx: ToolContext, args: dict) -> str:
+    from marvin.db.models.platform.assets import Assets
+
     ref = str(args.get("entry_type") or "").strip()
     et = _entry_type(ctx, ref)
     if et is None:
@@ -267,7 +269,8 @@ def create_draft(ctx: ToolContext, args: dict) -> str:
     asset_ids = []
     for a in args.get("assets") or []:
         aid = resolve_entity_id(ctx.session, ctx.group_id, "asset", a)
-        if not isinstance(aid, _uuid.UUID):
+        # A UUID comes back as written, whoever's it is: this workspace's is what counts.
+        if not isinstance(aid, _uuid.UUID) or getattr(ctx.session.get(Assets, aid), "group_id", None) != ctx.group_id:
             return json.dumps({"error": f"asset '{a}' not found in this workspace (list_assets, or import_asset to add it)"})
         asset_ids.append(str(aid))
     svc = _draft_service(ctx)

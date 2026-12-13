@@ -5,7 +5,6 @@
 import type { WorkspaceWithMembership } from "@inneropen/marvin-sdk/platform";
 
 interface CallerFlags {
-  admin?: boolean | null;
   platformRole?: string | null;
 }
 
@@ -17,17 +16,17 @@ const RANK: Record<WorkspaceRoleName, number> = { VIEWER: 1, AUTHOR: 2, EDITOR: 
 
 /**
  * True when the caller holds `minimum` or a higher role in their active workspace, or is a platform
- * super admin or legacy `admin` (who pass every workspace gate) — the same set the backend lets through.
+ * super admin (who passes every workspace gate) — the same set the backend lets through.
  *
  * @param memberships - from `listWorkspaces()`; the active entry carries the caller's role
- * @param user - the caller's profile, for the super-admin and legacy-admin bypasses
+ * @param user - the caller's profile, for the super-admin bypass
  */
 function hasWorkspaceRole(
   memberships: Memberships,
   user: CallerFlags | null | undefined,
   minimum: WorkspaceRoleName,
 ): boolean {
-  if (user?.admin === true || user?.platformRole === "SUPER_ADMIN") return true;
+  if (user?.platformRole === "SUPER_ADMIN") return true;
   const role = memberships.find((m) => m.isActive)?.role as WorkspaceRoleName | undefined;
   return role !== undefined && (RANK[role] ?? 0) >= RANK[minimum];
 }

@@ -52,12 +52,13 @@ Recognized commit types:
 
 ### `develop` branch
 - Development/preview releases
-- Tagged as `v1.0.0-next.1`, `v1.1.0-next.2`, etc.
-- Includes `-next` prerelease suffix
+- Tagged as `v1.0.0-rc.1`, `v1.1.0-rc.2`, etc.
+- Includes `-rc` prerelease suffix (it must be a PEP 440 marker; `next` breaks the build)
+- Cut on demand, not on push: `gh workflow run release.yml --ref develop`
 
 ## Automated Release Workflow
 
-When you push to `main` or `develop`, GitHub Actions automatically:
+When you push to `main` (or run the workflow on `develop`), GitHub Actions automatically:
 
 1. **Analyzes commits** since the last release
 2. **Determines version bump** based on commit types
@@ -65,7 +66,7 @@ When you push to `main` or `develop`, GitHub Actions automatically:
    - `pyproject.toml` (`project.version`)
    - `src/marvin/__init__.py` (`__version__`)
 4. **Generates/updates** `CHANGELOG.md`
-5. **Creates git tag** (e.g., `v1.2.0` or `v1.2.0-next.1`)
+5. **Creates git tag** (e.g., `v1.2.0` or `v1.2.0-rc.1`)
 6. **Creates GitHub Release** with release notes
 7. **Commits changes** back to the branch with `[skip ci]`
 
@@ -117,7 +118,9 @@ git add .
 git commit -m "feat: add user profile export feature"
 git push origin develop
 
-# → Auto-publishes v0.3.0-next.1 (or next increment)
+gh workflow run release.yml --ref develop
+
+# → Publishes v0.3.0-rc.1 (or next increment)
 ```
 
 ### Bug Fix
@@ -131,7 +134,9 @@ git add .
 git commit -m "fix: resolve workspace deletion cascade issue"
 git push origin develop
 
-# → Auto-publishes v0.2.1-next.1 (patch bump)
+gh workflow run release.yml --ref develop
+
+# → Publishes v0.2.1-rc.1 (patch bump)
 ```
 
 ### Promoting to Stable
@@ -160,7 +165,9 @@ granular permissions. Update your API calls to use the new permission
 system."
 git push origin develop
 
-# → Auto-publishes v1.0.0-next.1 (major bump)
+gh workflow run release.yml --ref develop
+
+# → Publishes v1.0.0-rc.1 (major bump)
 ```
 
 ## Checking Current Version

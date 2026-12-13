@@ -1,10 +1,8 @@
 /**
- * Admin About API - the embeddings status carried by GET /api/admin/about.
+ * The embeddings status carried by GET /api/admin/about.
  *
- * The SDK's AdminAboutInfo predates the `embeddings` object, so this reads it directly.
+ * The SDK's AdminAboutInfo predates the `embeddings` object, so it is typed here.
  */
-
-import { fetchApi } from "../client";
 
 interface IndexedEmbeddingModel {
   modelId: string;
@@ -24,12 +22,4 @@ export interface EmbeddingsInfo {
   onnxruntimeVersion: string | null;
   /** Platform-wide, most chunks first. A model other than `model` is a stale index awaiting a reindex. */
   indexedModels: IndexedEmbeddingModel[];
-}
-
-export interface AdminAbout {
-  embeddings?: EmbeddingsInfo | null;
-}
-
-export async function getAdminAbout(authToken?: string): Promise<AdminAbout> {
-  return fetchApi<AdminAbout>("/api/admin/about", { method: "GET" }, authToken);
 }

@@ -116,9 +116,3 @@ def _substitute(node: Any, values: dict[str, Any], variables: dict[str, dict]) -
     if isinstance(node, list):
         return [_substitute(item, values, variables) for item in node]
     return node
-
-
-def unresolved(node: Any) -> set[str]:
-    """Placeholders still present after configuring — a configured recipe must have none before it is
-    offered as runnable JSON."""
-    return placeholders(node)

@@ -296,7 +296,9 @@ class WebhookReadController(BaseUserController):  # Consider renaming to Webhook
         require_workspace_admin(self.user, self.group_id)
         _validate_webhook_mode(data)
         refuse_platform_events(data.subscribed_events)
-        save_data = cast(data, WebhookSave, group_id=self.group_id)
+        # Only what the caller sent: `cast` would mark every field as set, and a left-out list or payload
+        # would be saved as empty. An explicit null still clears.
+        save_data = WebhookSave(**data.model_dump(exclude_unset=True), group_id=self.group_id)
         updated = self.mixins.update_one(item_id=item_id, data=save_data)
         self._announce(EventOperation.update, updated)
         return updated

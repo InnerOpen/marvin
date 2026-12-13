@@ -314,7 +314,7 @@ def describe_event(ctx: ToolContext, args: dict) -> str:
     )
 
     user = ctx.user
-    super_admin = getattr(user, "platform_role", None) == PlatformRole.SUPER_ADMIN or bool(getattr(user, "is_superuser", False))
+    super_admin = getattr(user, "platform_role", None) == PlatformRole.SUPER_ADMIN
     # The workspace's own `custom.*` events come after Marvin's, with their fields.
     allowed = [e for e in CATALOG if not e.hidden and (e.scope == "workspace" or super_admin)]
     allowed += custom_events.catalog_entries(ctx.session, ctx.group_id)

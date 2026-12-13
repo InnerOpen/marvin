@@ -7,8 +7,6 @@ such as retrieving locked users, automatically resetting lockouts after a
 configured duration, and manually locking or unlocking user accounts.
 """
 
-from datetime import UTC, datetime  # For timestamping lock/unlock actions
-
 from marvin.repos.repository_factory import AllRepositories  # Central repository access
 from marvin.schemas.user.user import PrivateUser  # Pydantic schema for user data
 from marvin.services import BaseService  # Base service class
@@ -93,28 +91,6 @@ class UserService(BaseService):
 
         self.logger.info(f"Finished resetting locked users. Total unlocked: {unlocked_count}.")
         return unlocked_count
-
-    def lock_user(self, user_schema: PrivateUser) -> PrivateUser:  # Parameter is Pydantic schema
-        """
-        Locks a user's account by setting their `locked_at` timestamp to the current UTC time.
-
-        The user's `login_attemps` are typically *not* reset by this method, as it's
-        often called when login attempts have just reached a threshold.
-
-        Args:
-            user_schema (PrivateUser): The Pydantic schema of the user to lock.
-                                       This object will be modified and used for the update.
-
-        Returns:
-            PrivateUser: The updated Pydantic schema of the user, reflecting the locked status.
-        """
-        self.logger.info(f"Locking user account for '{user_schema.username}' (ID: {user_schema.id}).")
-        # Set the locked_at timestamp to current UTC time
-        user_schema.locked_at = datetime.now(UTC)
-        # Persist the changes using the user repository.
-        # The `update` method of the repository expects the user ID and the data to update.
-        # Pass the updated schema (or its dict representation) for the update.
-        return self.repos.users.update(user_schema.id, user_schema)  # Assumes repo.update takes schema/dict
 
     def unlock_user(self, user_schema: PrivateUser) -> PrivateUser:  # Parameter is Pydantic schema
         """

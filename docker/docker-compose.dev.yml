@@ -68,7 +68,6 @@ services:
     volumes:
       - openldap_data:/var/lib/ldap
       - openldap_config:/etc/ldap/slapd.d
-      #- ./ldap:/container/service/slapd/assets/config/bootstrap/ldif/custom
 
   # phpLDAPadmin - Web UI for OpenLDAP
   phpldapadmin:
@@ -105,42 +104,15 @@ services:
       timeout: 5s
       retries: 3
 
-  # Mock OAuth Server for testing OAuth client
-  mock-oauth:
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    container_name: mock-oauth
-    image: docker.io/wiremock/wiremock:latest
-    ports:
-      - "8082:8080"
-    environment:
-      - WIREMOCK_OPTIONS=--verbose --global-response-templating
-    volumes:
-      - ./wiremock/mappings:/home/wiremock/mappings
-      - ./wiremock/__files:/home/wiremock/__files
-    command:
-      - --verbose
-      - --global-response-templating
   webhook-tester:
     image: ghcr.io/tarampampam/webhook-tester:latest
     container_name: webhook-tester
     ports:
       - "8083:8080"
     restart: always
-  
-#  ollama:
-#    image: ollama/ollama:latest
-#    container_name: ollama
-#    ports:
-#      - "11434:11434"
-#    volumes:
-#      - ollama_data:/root/.ollama
-#    restart: unless-stopped
 
 volumes:
   postgres_data:
-    driver: local
-  ollama_data:
     driver: local
   openldap_data:
     driver: local

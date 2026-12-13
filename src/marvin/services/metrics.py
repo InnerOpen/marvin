@@ -36,9 +36,6 @@ GRANULARITIES = ("day", "week", "month")
 METRIC = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 MAX_LABEL = 100  # a variant or a subject
 MAX_UNIT = 16  # "cents", "kg", "%": short, so a panel can print it after the number
-# Units Marvin knows how to show (the frontend's lib/metricText.ts says the same, and its test uses the same examples). Any other
-# unit text simply follows the number.
-KNOWN_UNITS = ("cents", "dollars", "percent", "ratio", "seconds", "minutes", "hours", "bytes", "count")
 MAX_PER_WORKSPACE = 50_000  # rows; a workspace past it records no new windows (an existing one can still change)
 _DAY = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _WEEK = re.compile(r"^(\d{4})-W(\d{2})$")

@@ -103,7 +103,7 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
         )
         return query.filter(not_(and_(self.model.group_id.is_(None), shadowed_system)))
 
-    def page_all(self, pagination, override_schema=None, search=None):
+    def page_all(self, pagination, override_schema=None):
         """Override to add custom group_id filtering for system types."""
         # Get the base query from parent
         eff_schema = override_schema or self.schema
@@ -114,12 +114,8 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
         # Apply custom group_id filter: workspace types OR system types
         base_query = self._apply_group_filter(base_query)
 
-        # Apply text search if provided
-        if search:
-            base_query = self.add_search_to_query(base_query, eff_schema, search)
-
         # Default ordering
-        if not pagination_params.order_by and not search:
+        if not pagination_params.order_by:
             pagination_params.order_by = "sort_order"
 
         # Apply pagination

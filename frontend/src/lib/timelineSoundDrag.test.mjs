@@ -2,7 +2,7 @@
 // or before, its word). Positions are worked out by hand from layout() (lead 0.3).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { atAfterDrag, layout, nudgeAfterDrag, nudgeGhosts, pieceKey, stackRows, withListEntry } from "./timeline.ts";
+import { atAfterDrag, layout, nudgeAfterDrag, nudgeGhosts, stackRows, withListEntry } from "./timeline.ts";
 import { parseWordCues, serializeWordCues } from "./wordCues.ts";
 
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`);
@@ -147,7 +147,6 @@ test("a beat's placed sounds know their place in its list, so the same sound pla
     .sounds;
   assert.deepEqual(a.slot, { item: "b1", field: "sounds", index: 0, ref: "clang" });
   assert.deepEqual(b.slot, { item: "b1", field: "sounds", index: 2, ref: "clang" });
-  assert.notEqual(pieceKey(a), pieceKey(b));
 });
 
 test("a cue sound plays at its word plus its nudge; the ghost marks the word", () => {

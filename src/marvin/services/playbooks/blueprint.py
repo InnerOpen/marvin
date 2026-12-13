@@ -106,9 +106,5 @@ def playbook_hash(data: dict | None, file_shas: dict[str, str]) -> str:
     return sha(blob)
 
 
-def declared_data(package) -> dict:
-    return _content(package.doc.to_entry_data())
-
-
 def declared_hash(package) -> str:
     return playbook_hash(package.doc.to_entry_data(), declared_file_shas(package))

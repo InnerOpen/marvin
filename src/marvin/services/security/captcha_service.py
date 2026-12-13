@@ -9,16 +9,13 @@ class CaptchaService:
     HCAPTCHA_VERIFY_URL = "https://hcaptcha.com/siteverify"
     TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 
-    def __init__(self, secret_key: str | None = None) -> None:
-        self.secret_key = secret_key
-
     async def verify(self, token: str | None, provider: str = "hcaptcha", secret_key: str | None = None) -> bool:
         """Verify CAPTCHA token with provider.
 
         Args:
             token: CAPTCHA response token from frontend
             provider: CAPTCHA provider (hcaptcha | turnstile)
-            secret_key: Provider secret key (overrides instance secret_key)
+            secret_key: Provider secret key
 
         Returns:
             True if verification succeeds, False otherwise
@@ -26,7 +23,7 @@ class CaptchaService:
         if not token:
             return False
 
-        key = secret_key or self.secret_key
+        key = secret_key
         if not key:
             return False  # No secret key configured
 

@@ -20,7 +20,9 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import time
+from secrets import token_hex
 from urllib.parse import urlencode, urlparse, urlsplit, urlunsplit
 
 from ..matcher import interpolate
@@ -51,7 +53,8 @@ def run_request(session, group_id, action: dict, context: dict, *, user_id=None,
     if urlparse(url).scheme not in ("http", "https"):
         raise AutomationActionError(f"not a web address: {url!r} (it needs http:// or https://)")
 
-    configured = {str(k): "" if v is None else str(v) for k, v in (interpolate(action.get("headers") or {}, context) or {}).items()}
+    authored_headers = action.get("headers") or {}
+    configured = {str(k): "" if v is None else str(v) for k, v in (interpolate(authored_headers, context) or {}).items()}
     body_type = str(action.get("body_type") or "json")
     if body_type not in BODY_TYPES:
         raise AutomationActionError(f"body_type is one of {', '.join(BODY_TYPES)}, not {body_type}")
@@ -76,9 +79,8 @@ def run_request(session, group_id, action: dict, context: dict, *, user_id=None,
             return preview
         return gate.skipped(preview) if gate.duplicate else {**preview, **gate.preview()}
 
-    from marvin.services.secrets.resolver import resolve_dict
-
-    headers = {**({"Content-Type": content_type} if content_type else {}), **resolve_dict(configured, group_id)}
+    filled = _resolve_authored(authored_headers, configured, context, group_id)
+    headers = {**({"Content-Type": content_type} if content_type else {}), **filled}
     headers.update(_auth_header(action.get("secret_ref"), group_id, action.get("auth_scheme")))
     try:
         out = _call(method, url, data, headers, action)
@@ -88,6 +90,30 @@ def run_request(session, group_id, action: dict, context: dict, *, user_id=None,
         raise
     if gate is not None:
         gate.complete(out)
+    return out
+
+
+def _resolve_authored(authored, configured: dict, context: dict, group_id) -> dict:
+    """The headers to send: `{{SLUG}}` resolves where the step's author wrote it, never in text a template brought in
+    from the run's data. A header naming something that doesn't exist is dropped in production, as `resolve_dict` does."""
+    from marvin.services.secrets.resolver import SLUG_RE, UNRESOLVED_SENTINEL, resolve
+
+    if not isinstance(authored, dict):  # the whole header object came from a template: all of it is data
+        return configured
+    # The author's references are set aside under a mark the run's data cannot guess, the templates fill, and only the
+    # marks resolve.
+    mark = token_hex(8)
+    marked_ref = re.compile(rf"<{mark}:(\w+)>")
+    out = {}
+    for key, value in authored.items():
+        key, value = str(key), "" if value is None else str(value)
+        if not SLUG_RE.search(value):
+            out[key] = configured[key]
+            continue
+        filled = interpolate(SLUG_RE.sub(lambda m: f"<{mark}:{m.group(1)}>", value), context)
+        sent = marked_ref.sub(lambda m: resolve(f"{{{{{m.group(1)}}}}}", group_id), "" if filled is None else str(filled))
+        if UNRESOLVED_SENTINEL not in sent:
+            out[key] = sent
     return out
 
 

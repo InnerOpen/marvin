@@ -38,10 +38,10 @@ from marvin.db.models.users.workspace_members import WorkspaceMembers  # noqa: E
 from marvin.services.ai.media import render  # noqa: E402
 from marvin.services.ai.tools import get_tool  # noqa: E402
 from marvin.services.automation import recipes  # noqa: E402
-from marvin.services.automation.authoring import authoring_guide, draft_issues, guide_size, parse_workflow, workspace_refs  # noqa: E402
+from marvin.services.automation.authoring import authoring_guide, draft_issues, parse_workflow, workspace_refs  # noqa: E402
 from marvin.services.automation.context import event_context  # noqa: E402
 from marvin.services.automation.engine import run_automation_now, run_automations_for_event  # noqa: E402
-from marvin.services.automation.library import RecipeConfigError, configure, placeholders, unresolved  # noqa: E402
+from marvin.services.automation.library import RecipeConfigError, configure, placeholders  # noqa: E402
 from marvin.services.automation.recorder import ExecutionRecorder  # noqa: E402
 from marvin.services.email import email_senders  # noqa: E402
 from tests.test_workflow_fetch import _web  # noqa: E402
@@ -593,7 +593,7 @@ def _configured(ws, rid: str) -> dict:
     as a copy from the library would hand it to POST /api/automations."""
     doc, vars_ = _recipe(rid)
     configured = configure(doc, {k: ws.values[k] for k in placeholders(doc)}, vars_)
-    assert unresolved(configured) == set()
+    assert placeholders(configured) == set()
     before, after = json.dumps(doc).count("${"), json.dumps(configured).count("${")
     assert before == after, f"{rid}: setup substitution must leave every ${{…}} run-time template in place"
     parsed = parse_workflow(configured)
@@ -3590,7 +3590,7 @@ def test_guide_offers_the_recipes_this_workspace_can_run(ws):
     assert offered == set(WORKFLOW_RECIPES)  # the fixture has every connection and AI on
 
     section = authoring_guide(ws.session, ws.gid, "examples")
-    assert sorted(r["recipe"] for r in section["examples"]["recipes"]) == WORKFLOW_RECIPES and guide_size(section) < 17_500
+    assert sorted(r["recipe"] for r in section["examples"]["recipes"]) == WORKFLOW_RECIPES and len(json.dumps(section)) < 17_500
     one = authoring_guide(ws.session, ws.gid, "examples", "newsletter-delivery")["examples"]["newsletter-delivery"]
     assert one["definition"] == recipes.load_recipe("newsletter-delivery")["definition"] and "newsletter_integration" in one["setup_variables"]
     assert "{{" in json.dumps(one["definition"]) and "${entry.title}" in json.dumps(one["definition"])

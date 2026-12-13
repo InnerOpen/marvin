@@ -9,7 +9,6 @@ with their associated default preferences.
 from pydantic import UUID4  # For UUID type hinting
 
 # Marvin core and repository imports
-from marvin.core.config import get_app_settings  # Access application settings
 from marvin.repos.all_repositories import get_repositories  # Factory for AllRepositories
 from marvin.repos.repository_factory import AllRepositories  # Central repository access
 from marvin.schemas.group import GroupCreate, GroupRead  # Pydantic schemas for Group
@@ -91,9 +90,6 @@ class GroupService(BaseService):
 
         # Create the group preferences entry using the group-scoped repository
         created_group_preferences = group_specific_repos.group_preferences.create(final_prefs_data)
-
-        # Application settings might be used here for other default initializations if needed.
-        _ = get_app_settings()  # settings variable was initialized but not used further.
 
         # Attach the created preferences to the group schema to be returned.
         # The `new_group_schema` is a Pydantic model; direct attribute assignment works if configured.

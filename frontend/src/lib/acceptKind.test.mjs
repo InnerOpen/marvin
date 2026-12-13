@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { acceptKind, acceptsAudio, assetIsKind, isKind } from "./acceptKind.ts";
+import { acceptKind, assetIsKind, isKind } from "./acceptKind.ts";
 
 test("a MIME pattern names its kind", () => {
   assert.equal(acceptKind("audio/*"), "audio");
@@ -18,13 +18,6 @@ test("an empty or mixed accept is any file", () => {
   assert.equal(acceptKind(undefined), "file");
   assert.equal(acceptKind(""), "file");
   assert.equal(acceptKind("audio/*,image/*"), "file");
-});
-
-test("any audio part takes a recording", () => {
-  assert.equal(acceptsAudio("audio/*,image/*"), true);
-  assert.equal(acceptsAudio([".txt", ".mp3"]), true);
-  assert.equal(acceptsAudio("image/*"), false);
-  assert.equal(acceptsAudio(undefined), false);
 });
 
 test("a file is of a kind by its type or, when the type is vague, its name", () => {

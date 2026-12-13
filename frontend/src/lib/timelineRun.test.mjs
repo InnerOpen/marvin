@@ -1,15 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { followed, startedRun } from "./timelineRun.ts";
+import { followed } from "./timelineRun.ts";
 
 const run = (state, extra = {}) => ({ executionId: "run-1", automationSlug: "render-preview", state, stepsTotal: 3, stepsOk: 0, stepsFailed: 0, waitingOn: [], ...extra });
 const job = (status, finished = false) => ({ entryId: "e-1", slug: "job-1", kind: "render", status, finished });
-
-test("the run button follows the run its click started: the id the answer gave", () => {
-  assert.equal(startedRun({ status: "started", ok: true, execution_id: "run-1" }), "run-1");
-  assert.equal(startedRun({ status: "started", ok: true, execution_id: null }), null);
-  assert.equal(startedRun(undefined), null);
-});
 
 test("while the run or its job goes on, the words say where it is and the polling continues", () => {
   assert.deepEqual(followed(run("starting"), "Render"), { text: "Render: starting…", finished: false, url: null, ask: false });

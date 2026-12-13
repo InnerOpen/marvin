@@ -474,6 +474,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
     type PolicyValue,
   } from "@/lib/api/aiAgents";
   import { inheritedDefaults, inheritLabel, matrixCategories, matrixTools, policyFromChoices } from "@/lib/agentMatrix";
+  import { keepCurrentOption } from "@/lib/modelPicker";
   import { agentPreviewView, promptPreviewHtml, promptPreviewMessage } from "@/lib/promptPreview";
   import { type Tone, toneOptions } from "@/lib/tones";
   import { listPlaybooks, listSystemPlaybooks } from "@/lib/api/playbooks";
@@ -994,8 +995,9 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
           editBox.hidden = true;
           return;
         }
-        const modelOptions = Array.from(document.querySelectorAll<HTMLOptionElement>("#n-model option"))
-          .map((o) => `<option value="${esc(o.value)}"${o.value === (agent.modelOverride ?? "") ? " selected" : ""}>${esc(o.textContent)}</option>`)
+        const listed = Array.from(document.querySelectorAll<HTMLOptionElement>("#n-model option"), (o) => ({ value: o.value, label: o.textContent ?? "" }));
+        const modelOptions = keepCurrentOption(listed, agent.modelOverride)
+          .map((o) => `<option value="${esc(o.value)}"${o.value === (agent.modelOverride ?? "") ? " selected" : ""}>${esc(o.label)}</option>`)
           .join("");
         const roleOptions = [1, 2, 3, 4, 5]
           .map((v) => `<option value="${v}"${v === agent.minRole ? " selected" : ""}>${["", "Viewer", "Author", "Editor", "Admin", "Owner"][v]} and above</option>`)

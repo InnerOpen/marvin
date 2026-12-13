@@ -6,7 +6,7 @@ from pydantic import UUID4
 from marvin.db.models.groups.agents import WorkspaceAgentModel
 from marvin.db.models.groups.ai_executions import AIExecutionModel
 from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY
+from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY, PlatformRole
 from marvin.routes._base import MarvinCrudRoute
 from marvin.routes._base.base_controllers import BaseUserController
 from marvin.routes._base.controller import controller
@@ -173,7 +173,7 @@ class AIOperationsController(BaseUserController):
         """
         spec = self._agent_or_404(ROUTER_SLUG)
         catalog: list[dict] = []
-        for t in self._build_agent_tools(provider=None, agent=spec, role=self._user_role(), park_allowed=True):
+        for t in self._build_agent_tools(provider=None, agent=spec, park_allowed=True):
             external = t.name.startswith("mcp__")
             server = None
             if external:
@@ -222,7 +222,7 @@ class AIOperationsController(BaseUserController):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Operation '{slug}' not found.") from None
 
         # Permission check
-        if not self.user.admin:
+        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
             role = 0
             for m in self.user.workspace_memberships:
                 if m.group_id == self.group_id:
@@ -377,7 +377,7 @@ class AIOperationsController(BaseUserController):
 
     @router.delete("/executions/{execution_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete Execution")
     def delete_execution(self, execution_id: UUID4) -> None:
-        if not self.user.admin:
+        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
             for m in self.user.workspace_memberships:
                 if m.group_id == self.group_id and WORKSPACE_ROLE_HIERARCHY.get(m.workspace_role, 0) >= 4:
                     break
@@ -398,7 +398,7 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.operations.base import ROLE_EDITOR
 
         # Workspace maintenance — require EDITOR or higher.
-        if not self.user.admin:
+        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
             role = 0
             for m in self.user.workspace_memberships:
                 if m.group_id == self.group_id:
@@ -486,7 +486,7 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.operations.base import ROLE_AUTHOR
 
         # AUTHOR or higher — composing creates content.
-        if not self.user.admin:
+        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
             role = 0
             for m in self.user.workspace_memberships:
                 if m.group_id == self.group_id:
@@ -538,7 +538,6 @@ class AIOperationsController(BaseUserController):
         # Author through the shared service (same brain the agent's compose_entry tool uses).
         from marvin.services.ai.authoring import AuthoringService
 
-        assistant_name, persona_prompt = self._persona()
         log_inputs, log_outputs = self._logging_policy()
         service = AuthoringService(
             self.session,
@@ -556,8 +555,6 @@ class AIOperationsController(BaseUserController):
                 asset_ids=body.asset_ids or [],
                 asset_attachments=asset_attachments,
                 source=body.source,
-                assistant_name=assistant_name,
-                persona_prompt=persona_prompt,
                 register=body.tone_register,
                 log_inputs=log_inputs,
                 log_outputs=log_outputs,
@@ -597,7 +594,7 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.operations.base import ROLE_AUTHOR
 
         # AUTHOR or higher — revising mutates content.
-        if not self.user.admin:
+        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
             role = 0
             for m in self.user.workspace_memberships:
                 if m.group_id == self.group_id:
@@ -775,7 +772,7 @@ class AIOperationsController(BaseUserController):
         # through Marvin's permission matrix exactly as `/agents/marvin/run` does: "ask first" tools
         # park the run when there is a thread to park on, and are not bound without one.
         spec = self._agent_or_404(ROUTER_SLUG)
-        tools, ctx = self._bind_agent_tools(provider, agent=spec, role=self._user_role(), park_allowed=bool(body.thread_id))
+        tools, ctx = self._bind_agent_tools(provider, agent=spec, park_allowed=bool(body.thread_id))
         max_steps = self._agent_max_steps(body)
 
         assistant_name, persona_prompt = self._persona()
@@ -1183,7 +1180,7 @@ class AIOperationsController(BaseUserController):
         tools: list = []
         if spec.kind != "model":
             # No provider: binding only builds the tool list; nothing runs, so nothing reaches a model.
-            tools, _ = self._bind_agent_tools(None, agent=spec, role=self._user_role(), park_allowed=True)
+            tools, _ = self._bind_agent_tools(None, agent=spec, park_allowed=True)
             preamble, roster = self._system_frame({tool.name for tool in tools}, spec.slug, spec)
             playbooks_warning = _always_warning(self.session, self.group_id, spec)
             system = self._framed(system, preamble, roster)
@@ -1266,7 +1263,7 @@ class AIOperationsController(BaseUserController):
         entity_id = self._resolve_entity_id(body.entity_type, body.entity_id)
         # The agent's matrix decides per tool; a write still needs the caller to be AUTHOR+. "Ask first"
         # tools are bound only when there is a thread to park the run on (NEW_THREAD counts).
-        tools, ctx = self._bind_agent_tools(provider, agent=spec, role=role, park_allowed=bool(body.thread_id))
+        tools, ctx = self._bind_agent_tools(provider, agent=spec, park_allowed=bool(body.thread_id))
         ctx.tone_register = register
         max_steps = self._agent_max_steps(body)
         return self._run_agent_core(
@@ -1464,7 +1461,6 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.threads import clear_pending
 
         spec = self._agent_or_404(thread.agent_slug)
-        role = self._user_role()
         execution = execution_of(self.session, pending)
         if execution is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The paused run's execution record is gone; send a new message instead.")
@@ -1477,7 +1473,7 @@ class AIOperationsController(BaseUserController):
 
         # Rebound first, at the caller's current role: a hand-off this run may no longer make (its matrix now
         # blocks run_agent, or AI_HANDOFF_MAX_DEPTH was lowered) does not resume the specialist.
-        tools, ctx = self._bind_agent_tools(provider, agent=spec, role=role, depth=depth, park_allowed=True)
+        tools, ctx = self._bind_agent_tools(provider, agent=spec, depth=depth, park_allowed=True)
         may_hand_off = "run_agent" in {t.name for t in tools}
         calls = deserialize_pending(pending.get("calls"))
         outputs: dict[str, str] = {}
@@ -2550,9 +2546,7 @@ class AIOperationsController(BaseUserController):
                     self._require_tool_capable(provider, model)
                     entity_id = self._resolve_entity_id(child_body.entity_type, child_body.entity_id)
                     # The specialist may park only when there is a conversation to carry its ask up to.
-                    tools, child_ctx = self._bind_agent_tools(
-                        provider, agent=spec, role=role, depth=child_depth, park_allowed=parent_thread is not None
-                    )
+                    tools, child_ctx = self._bind_agent_tools(provider, agent=spec, depth=child_depth, park_allowed=parent_thread is not None)
                     child_ctx.tone_register = register
                     res = self._run_agent_core(
                         provider=provider,
@@ -2819,11 +2813,11 @@ class AIOperationsController(BaseUserController):
                 detail=f"Model '{model}' is configured as not supporting tools. Choose a tool-capable model.",
             )
 
-    def _build_agent_tools(self, provider, agent=None, role: int | None = None, *, park_allowed: bool = False) -> list:
+    def _build_agent_tools(self, provider, agent=None, *, park_allowed: bool = False) -> list:
         """The bound toolset alone (see `_bind_agent_tools`)."""
-        return self._bind_agent_tools(provider, agent=agent, role=role, park_allowed=park_allowed)[0]
+        return self._bind_agent_tools(provider, agent=agent, park_allowed=park_allowed)[0]
 
-    def _bind_agent_tools(self, provider, agent=None, role: int | None = None, *, depth: int = 0, park_allowed: bool = False) -> tuple:
+    def _bind_agent_tools(self, provider, agent=None, *, depth: int = 0, park_allowed: bool = False) -> tuple:
         """Bind the agent's in-process toolset: the core tool registry + the AI operations.
 
         Returns `(tools, ctx)` — the ToolContext is shared by every bound registry tool, so the run can
@@ -2938,7 +2932,7 @@ class AIOperationsController(BaseUserController):
         tools.extend(self._external_mcp_tools())
         if agent is None:
             return tools, ctx
-        return self._restrict_tools(tools, agent, role if role is not None else self._user_role(), park_allowed=can_park), ctx
+        return self._restrict_tools(tools, agent, role, park_allowed=can_park), ctx
 
     def _external_mcp_tools(self) -> list:
         """Load allowlisted tools from the workspace's ENABLED external MCP servers as AgentTools.
@@ -3411,7 +3405,7 @@ class AIOperationsController(BaseUserController):
         """The calling user's numeric workspace role for this group (platform admins → OWNER)."""
         from marvin.services.ai.operations.base import ROLE_OWNER
 
-        if self.user.admin:
+        if self.user.platform_role == PlatformRole.SUPER_ADMIN:
             return ROLE_OWNER
         for m in self.user.workspace_memberships:
             if m.group_id == self.group_id:

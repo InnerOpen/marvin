@@ -458,10 +458,15 @@ class IntegrationsController(BaseUserController):
         if provider is None:
             status_str, err = "unavailable", f"Provider '{row.provider}' is not installed."
         else:
+            secret = None
             try:
-                status_str, err = provider.check(self._context(row))
+                context = self._context(row)
+                secret = context.secret
+                status_str, err = provider.check(context)
             except Exception as e:  # noqa: BLE001 — a provider bug must not 500 the request
                 status_str, err = "error", str(e)
+            # A provider may quote the credential it could not use: scrubbed, as a failed run's error is.
+            err = errors.redact(err, errors.secret_values(secret)) if err else err
         row.status = status_str
         row.last_error = err
         row.last_checked_at = datetime.now(UTC)

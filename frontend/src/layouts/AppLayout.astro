@@ -36,7 +36,6 @@ import { getTheme } from "@/lib/api/theme";
 import { logoUrl } from "@/lib/integrationLogo";
 import { newMenuTypes } from "@/lib/entryTypeListing";
 import { isSubmissionsPath, showAudienceGroup, submissionsNav, subscribersNav } from "@/lib/audience";
-import { newBadgeText } from "@/lib/socialInbox";
 import { isSocialPath, socialNav } from "@/lib/socialSpace";
 import { ADMINS_ONLY } from "@/lib/workspaceRole";
 import Icon from "@/components/Icon.astro";
@@ -192,25 +191,13 @@ if (authToken) {
   }
 }
 const environmentLabel = await environmentLabelRead;
-let isAdmin = false;
 let isSuperAdmin = false;
 let currentUserId: string | null = null;
 // Not logged in or error: the profile is null.
 const currentUser = (await profileRead) as any;
 if (currentUser) {
   currentUserId = currentUser?.id ?? null;
-  isAdmin = currentUser?.admin === true;
   isSuperAdmin = currentUser?.platformRole === "SUPER_ADMIN";
-
-  if (import.meta.env.DEV) {
-    console.debug("[AppLayout] User role check:", {
-      admin: isAdmin,
-      superAdmin: isSuperAdmin,
-      platformRole: currentUser?.platformRole,
-      workspaceMemberships: currentUser?.workspaceMemberships,
-    });
-    console.debug("[AppLayout] Full user object:", currentUser);
-  }
 }
 const badge = await badgeRead;
 const inboxCount = badge ? Number(badge.inbox ?? 0) : 0;
@@ -304,34 +291,6 @@ const askPanelShown = askLinkShown && !!authToken && !embed && !onAskPage;
 const activeTab = SETTINGS_TABS.find((t) => t.paths.some((p) => Astro.url.pathname.startsWith(p)) && Astro.url.pathname !== ASK_PATH)?.tab
   ?? (Astro.url.pathname === "/workspace/settings" ? Astro.url.searchParams.get("tab") || "general" : null);
 const onSettings = activeTab !== null;
-// Simplified navigation following 80% rule
-
-// Primary sidebar contains only daily-use features
-const navGroups: { label: string | null; items: { href: string; label: string; icon: IconName; badge?: number }[] }[] = [
-  {
-    label: null,
-    items: [
-      { href: "/", label: "Dashboard", icon: "house" },
-      // Ask lives in the top bar now (a docked panel), not here.
-    ],
-  },
-];
-
-const finalNavGroups = [...navGroups];
-
-
-// Helper to check if path is active (exact or starts with for nested routes)
-function isActive(itemPath: string, currentPath: string): boolean {
-  if (itemPath === "/") {
-    return currentPath === "/";
-  }
-  // The Workspace "Settings" item lands on /workspace (dashboard) and owns the settings
-  // sections, but NOT sibling content routes like /workspace/entries or /workspace/assets.
-  if (itemPath === "/workspace") {
-    return currentPath === "/workspace" || (currentPath.startsWith("/workspace/settings") && currentPath !== ASK_PATH);
-  }
-  return currentPath === itemPath || currentPath.startsWith(`${itemPath}/`);
-}
 ---
 
 <!doctype html>
@@ -372,18 +331,14 @@ function isActive(itemPath: string, currentPath: string): boolean {
             </nav>
           </details>
         )}
-        {finalNavGroups.slice(0, 1).map((group) => (
-          <div class="nav-group">
-            <nav class="nav" aria-label="Primary">
-              {group.items.map((item) => (
-                <a href={item.href} aria-current={isActive(item.href, path) ? "page" : undefined}>
-                  <span aria-hidden="true"><Icon name={item.icon} /></span><span>{item.label}</span>
-                  {newBadgeText(item.badge) && <span class="nav-count attention" aria-label={`${item.badge} new`}>{newBadgeText(item.badge)}</span>}
-                </a>
-              ))}
-            </nav>
-          </div>
-        ))}
+        <div class="nav-group">
+          <nav class="nav" aria-label="Primary">
+            {/* Ask lives in the top bar (a docked panel), not here. */}
+            <a href="/" aria-current={path === "/" ? "page" : undefined}>
+              <span aria-hidden="true"><Icon name="house" /></span><span>Dashboard</span>
+            </a>
+          </nav>
+        </div>
         <div class="nav-group">
           <a class="nav-group-label nav-group-link" href="/workspace/entries" aria-current={onEntries ? "page" : undefined}>Entries</a>
           <nav class="nav" aria-label="Entries">
@@ -541,21 +496,6 @@ function isActive(itemPath: string, currentPath: string): boolean {
             </nav>
           </div>
         )}
-        {finalNavGroups.slice(1).map((group) => (
-          <div class="nav-group">
-            {group.label && (
-              <div class="nav-group-label">{group.label}</div>
-            )}
-            <nav class="nav" aria-label={group.label || "Primary"}>
-              {group.items.map((item) => (
-                <a href={item.href} aria-current={isActive(item.href, path) ? "page" : undefined}>
-                  <span aria-hidden="true"><Icon name={item.icon} /></span>
-                  <span>{item.label}</span>
-                </a>
-              ))}
-            </nav>
-          </div>
-        ))}
         <details class="nav-group nav-settings" id="nav-settings" open={onSettings} data-forced={onSettings ? "1" : undefined}>
           <summary class="nav-settings-row">
             <span aria-hidden="true"><Icon name="settings" /></span><span>Settings</span><span class="nav-chevron" aria-hidden="true">›</span>

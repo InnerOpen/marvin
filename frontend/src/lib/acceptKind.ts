@@ -1,6 +1,6 @@
 /**
  * What kind of file an upload asks for, read from its `accept`: MIME patterns ("audio/*", "image/png") or extensions (".mp3"), as the
- * input's comma-separated string or a list. A wizard's gallery upload and upload step, and the drop zone's Record button, go by it.
+ * input's comma-separated string or a list. A wizard's gallery upload and upload step go by it.
  */
 
 export type FileKind = "audio" | "image" | "file";
@@ -24,11 +24,6 @@ function partKind(part: string): FileKind {
 export function acceptKind(accept: string | string[] | null | undefined): FileKind {
   const kinds = new Set(partsOf(accept).map(partKind));
   return kinds.size === 1 ? [...kinds][0] : "file";
-}
-
-/** Whether any part of `accept` takes a sound (so a recording can stand in for a picked file). */
-export function acceptsAudio(accept: string | string[] | null | undefined): boolean {
-  return partsOf(accept).some((p) => partKind(p) === "audio");
 }
 
 /** Whether a file is of a kind: by its type, or by its name when the browser gave a vague type (a .webm sound reads as video/webm). */

@@ -303,7 +303,13 @@ def public_url_for(slug: str | None, storage_key: str, group_id: Any = None, pro
 def asset_public_url(asset: Any) -> str:
     """The URL an asset row (or anything with ``storage_provider``, ``storage_key`` and ``group_id``) is served at."""
     group_id = getattr(asset, "group_id", None) or getattr(asset, "_group_id", None)  # a row, or an AssetRead made from one
-    return public_url_for(getattr(asset, "storage_provider", None), asset.storage_key, group_id)
+    try:
+        return public_url_for(getattr(asset, "storage_provider", None), asset.storage_key, group_id)
+    except StorageConfigError:
+        # A workspace bucket whose connection can't be built (keys removed, as in a dev copy): the stored URL, as AssetRead does.
+        if stored := getattr(asset, "public_url", None):
+            return stored
+        raise
 
 
 def provider_slug(provider: BaseStorageProvider) -> str:

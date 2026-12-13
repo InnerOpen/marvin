@@ -595,15 +595,11 @@ const showAiPanel = aiEnabled && isImage;
   import { bindMetadataPreview } from '@/lib/metadataPreview';
   import { isForbidden } from '@/lib/workspaceRole';
 
-  console.log('[Asset Edit] Script loading...');
-
   const sdk = createSdkClient();
   const form = document.getElementById('asset-form') as HTMLFormElement;
   const metadataField = document.getElementById('metadata') as HTMLTextAreaElement;
   const submitButton = form?.querySelector('button[type="submit"]') as HTMLButtonElement;
   const deleteButton = document.getElementById('delete-button') as HTMLButtonElement;
-
-  console.log('[Asset Edit] Elements found:', { form, submitButton, deleteButton, metadataField });
 
   if (!form) {
     console.error('[Asset Edit] Form not found!');
@@ -648,7 +644,6 @@ const showAiPanel = aiEnabled && isImage;
   if (form) {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      console.log('[Asset Edit] Form submitted');
 
     const formData = new FormData(form);
     const name = formData.get('name') as string;
@@ -674,25 +669,20 @@ const showAiPanel = aiEnabled && isImage;
     try {
       const assetId = window.location.pathname.split('/').pop()!;
 
-      // Build update payload - always include metadata even if null/{}
+      // Build the update payload
       const updateData: any = {
         name,
         altText: altText?.trim() || null,
         description: description?.trim() || null,
       };
 
-      // Always send metadata field (can be null or object)
-      updateData.metadataJson = metadata;
+      // Metadata only when the box was edited: background work (transcripts, analysis) adds to it after the page
+      // loaded, and sending the old text back would drop that. An emptied box clears it.
+      if (metadataField.value !== metadataField.defaultValue) updateData.metadataJson = metadata;
       updateData.tag_ids = await resolveTagIds(document.getElementById('tags-payload') as HTMLInputElement | null);
 
-      console.log('Updating asset with data:', updateData);
       await sdk.assets.update(assetId, updateData);
-      console.log('Update successful');
-
-      // Redirect back to assets list after a brief delay to see logs
-      setTimeout(() => {
-        window.location.href = '/workspace/assets';
-      }, 500);
+      window.location.href = '/workspace/assets';
     } catch (error: any) {
       const message = isForbidden(error) ? "You don't have permission to do this." : error?.message || error?.detail || 'Failed to update asset';
       alert(message);

@@ -22,7 +22,7 @@ from starlette.datastructures import URLPath  # For constructing absolute URLs
 
 from marvin.core import root_logger, security
 from marvin.core.config import get_app_settings
-from marvin.core.dependencies import get_current_user  # Dependency for authenticated user
+from marvin.core.dependencies.dependencies import session_user  # A signed-in session, never an API token
 from marvin.core.exceptions import MissingClaimException  # Custom exceptions
 from marvin.core.security.providers.openid_provider import OpenIDProvider  # OIDC auth provider
 from marvin.core.security.security import get_auth_provider  # General auth provider factory
@@ -322,11 +322,12 @@ class PublicAuthenticiationController(BasePublicController):
 @controller(user_router)
 class UserAuthenticationController(BaseUserController):
     @user_router.get("/refresh", response_model=MarvinAuthToken, summary="Refresh Access Token")
-    async def refresh_token(self, current_user: PrivateUser = Depends(get_current_user)) -> dict[str, str]:
+    async def refresh_token(self, current_user: PrivateUser = Depends(session_user)) -> dict[str, str]:
         """
         Refreshes an access token for an currently authenticated user.
 
-        Requires a valid existing access token (either via cookie or Authorization header).
+        Requires a signed-in session (cookie or Authorization header). API tokens are refused: the new token is not
+        bound to a workspace and would outlive revoking them.
         Generates a new access token with a new expiration time.
         Also dispatches an event to the event bus upon successful token refresh.
 

@@ -149,7 +149,9 @@ def _run_on(session, group_id, row, action: dict, context: dict, *, user_id, dry
     except KeyError as e:
         raise AutomationActionError(f"provider '{row.provider}' is not installed") from e
 
-    args = interpolate(action.get("args") or {}, context)
+    from marvin.services.integrations.arg_secrets import mark_authored
+
+    args = mark_authored(action.get("args"), interpolate(action.get("args") or {}, context))
     if not isinstance(args, dict):
         raise AutomationActionError("integration action `args` must be an object")
     approved = approved_in_run(context, dry_run)
@@ -246,10 +248,12 @@ def _social_args(session, group_id, row, action: dict, args: dict, context: dict
     """A social.post call's arguments for this integration: the step's, with its `per_network` entry (matched by the
     provider's name, then the integration's slug) over them, `images` as public URLs, and `dry_run` set by the run alone
     (a `dry_run` typed into the arguments is ignored: it would make a real post a quiet no-op that an idempotency key then remembers)."""
+    from marvin.services.integrations.arg_secrets import mark_authored
     from marvin.services.integrations.social import SocialPostError, post_args
 
     try:
-        merged = post_args(session, group_id, args, interpolate(action.get("per_network"), context), row.provider, row.slug)
+        per_network = mark_authored(action.get("per_network"), interpolate(action.get("per_network"), context))
+        merged = post_args(session, group_id, args, per_network, row.provider, row.slug)
     except SocialPostError as e:
         raise AutomationActionError(f"{row.slug}: {e}") from e
     return {**merged, "dry_run": bool(dry_run)}
@@ -339,7 +343,8 @@ def _call_provider(session, group_id, row, provider, key, args, src, keeps_image
     from marvin.services.integrations.arg_secrets import MissingSecretError, resolve_arg_secrets
 
     try:
-        resolved = resolve_arg_secrets(args, group_id)  # {{SLUG}} → the secret, for this call only
+        # {{SLUG}} → the secret, for this call only, and only where the step's author wrote it
+        resolved = resolve_arg_secrets(args, group_id, marked_only=True)
     except MissingSecretError as e:
         raise AutomationActionError(str(e)) from e
     # The values {{SLUG}} resolved to — scrubbed from any error the provider raises, like its credential.
@@ -371,9 +376,7 @@ def _call_provider(session, group_id, row, provider, key, args, src, keeps_image
     # A retry resumes from the provider's partial progress with the same idempotency seed (SDK 0.5.0+).
     resume, seed = errors.resume_state(session, group_id, row.id, key, context)
     http = build_http(max_bytes=max_video_bytes() if makes_video else None)  # a clip is bigger than an API answer
-    ctx = errors.build_context(
-        IntegrationContext, config=row.config or {}, secret=secret, logger=_logger(), http=http, resume=resume, idempotency_seed=seed
-    )
+    ctx = IntegrationContext(config=row.config or {}, secret=secret, logger=_logger(), http=http, resume=resume, idempotency_seed=seed)
     started = time.monotonic()
     try:
         result = provider.run_action(key, args, ctx)

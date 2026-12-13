@@ -241,11 +241,6 @@ export function actionError(e: unknown): string {
   return message || "Something went wrong.";
 }
 
-export function errorMessage(e: unknown): string {
-  const message = e instanceof Error ? e.message : String(e ?? "");
-  return message.trim() || "Something went wrong.";
-}
-
 // ── filters ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface Filters {
@@ -257,8 +252,6 @@ export interface Filters {
   entry: string;
   q: string;
 }
-
-export const NO_FILTERS: Filters = { status: "", connection: "", entry: "", q: "" };
 
 const clean = (v: string | null | undefined) => (v ?? "").trim();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

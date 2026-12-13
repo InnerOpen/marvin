@@ -317,3 +317,23 @@ def test_an_idempotency_key_makes_the_call_once(db_session, group, send):
     first = _run(db_session, group, action)
     second = _run(db_session, group, action)
     assert len(recorder.calls) == 1 and first["json"] == second["json"] == {"id": 1} and second["idempotency"]["duplicate"]
+
+
+# ── secrets in headers: only the references the author wrote ─────────────────
+
+
+def test_request_header_from_outside_text_naming_a_secret_is_sent_as_text(monkeypatch):
+    from types import SimpleNamespace
+
+    from marvin.services.automation.actions import request as request_action
+
+    backend = SimpleNamespace(get=lambda slug, gid: "s3cret" if slug == "API_TOKEN" else None)
+    monkeypatch.setattr("marvin.services.secrets.resolver.get_secret_backend", lambda: backend)
+    sent: dict = {}
+    monkeypatch.setattr(request_action, "_call", lambda method, url, data, headers, action: sent.update(headers) or {})
+
+    headers = {"X-Token": "Bearer {{API_TOKEN}}", "X-Note": "${event.text}", "X-Both": "{{ API_TOKEN }} ${event.text}"}
+    action = {"url": "https://api.example.com/x", "headers": headers}
+    run_request(None, "G", action, {"event": {"text": "{{API_TOKEN}}"}})
+
+    assert sent == {"X-Token": "Bearer s3cret", "X-Note": "{{API_TOKEN}}", "X-Both": "s3cret {{API_TOKEN}}"}

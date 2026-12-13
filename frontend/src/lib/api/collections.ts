@@ -12,7 +12,6 @@ import type {
 import { type RequestScope, readOnce } from "../requestCache";
 import { createSdkClient } from "../sdk";
 import { fetchApi, fetchApiPage } from "./client";
-import { getApiUrl } from "./config";
 
 // Re-export SDK types with legacy names for backward compatibility
 export type CollectionRead = PlatformCollection;
@@ -87,7 +86,7 @@ export async function getCollectionEntriesPage(
   return fetchApiPage<EntryRead>(`/api/platform/collections/${collectionId}/entries?limit=${page.limit}&offset=${page.offset}`, authToken);
 }
 
-/** One page of a collection's members (`getCollectionMembers`'s list), and how many there are in all. */
+/** One page of a collection's members (entries, assets or resources), and how many there are in all. */
 export async function getCollectionMembersPage(
   collectionId: string,
   authToken: string,
@@ -101,18 +100,6 @@ export interface CollectionMember {
   label: string;
   slug: string;
   type: "entry" | "asset" | "resource";
-}
-
-/**
- * Get a collection's membership as a lightweight typed list (entries/assets/resources),
- * for uniformly displaying membership of asset/resource smart collections.
- */
-export async function getCollectionMembers(collectionId: string, authToken?: string): Promise<CollectionMember[]> {
-  const res = await fetch(getApiUrl(`/api/platform/collections/${collectionId}/members`), {
-    headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
-  });
-  if (!res.ok) throw new Error(`get members failed: ${res.status}`);
-  return res.json();
 }
 
 export interface SmartRulesPreview {

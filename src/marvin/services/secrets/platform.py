@@ -38,7 +38,3 @@ def delete_platform_secret(slug: str, session: Session | None = None) -> None:
         get_secret_backend().delete(slug, None, session)
     except NotImplementedError:
         return
-
-
-def platform_secret_set(slug: str) -> bool:
-    return get_platform_secret(slug) is not None

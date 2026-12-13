@@ -23,27 +23,6 @@ try {
 }
 
 const tab = Astro.url.searchParams.get("tab") || "variables";
-
-function fmtRelative(isoStr: string | null | undefined): string {
-  if (!isoStr) return "";
-  const normalized = isoStr.replace(/(\.\d{3})\d+/, "$1");
-  const d = new Date(normalized);
-  if (Number.isNaN(d.getTime())) return "";
-  const diffMs = Date.now() - d.getTime();
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return mins === 1 ? "1 minute ago" : `${mins} minutes ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return hrs === 1 ? "1 hour ago" : `${hrs} hours ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return days === 1 ? "Yesterday" : `${days} days ago`;
-  const weeks = Math.floor(days / 7);
-  if (weeks < 5) return weeks === 1 ? "1 week ago" : `${weeks} weeks ago`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return months === 1 ? "1 month ago" : `${months} months ago`;
-  const years = Math.floor(days / 365);
-  return years === 1 ? "1 year ago" : `${years} years ago`;
-}
 ---
 
 <AppLayout crumb="settings.environment" adminOnly={adminOnly}>
@@ -551,13 +530,6 @@ function fmtRelative(isoStr: string | null | undefined): string {
     align-items: center;
   }
 
-  .env-ts {
-    display: block;
-    font-size: 11px;
-    color: var(--muted);
-    margin-top: 3px;
-  }
-
   .env-slug {
     display: inline-block;
     font-size: 11px;
@@ -611,14 +583,6 @@ function fmtRelative(isoStr: string | null | undefined): string {
 
   .secret-value { gap: 10px; }
 
-  .env-desc {
-    font-size: 13px;
-    color: var(--muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .env-actions {
     display: flex;
     gap: 6px;
@@ -668,8 +632,6 @@ function fmtRelative(isoStr: string | null | undefined): string {
   #rotate-card { border-top-color: #d97706; }
 
   /* ── Misc ─────────────────────────────────────────────────────────────── */
-
-  .muted { color: var(--muted); }
 
   /* ── Slug copy button ─────────────────────────────────────────────────── */
 

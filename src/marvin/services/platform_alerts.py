@@ -110,7 +110,6 @@ KINDS: tuple[AlertKind, ...] = (
         "/admin/events",
     ),
 )
-KINDS_BY_KEY: dict[str, AlertKind] = {k.key: k for k in KINDS}
 ALERT_EVENT_TYPES: frozenset[str] = frozenset(k.event_type for k in KINDS)
 """What the listener looks at; any other event costs it nothing."""
 
@@ -235,16 +234,6 @@ def message_for(kind: AlertKind, event, data: dict) -> AlertMessage:
     summary = getattr(message, "body", None) or kind.description
     detail = data.get("error_message") if kind.event_type.startswith("backup_") else None
     return build_message(title=title, summary=summary, detail=detail, reason=PLATFORM.reason(kind), link_path=kind.link_path)
-
-
-def send_email(session: Session, settings: AlertSettings, message: AlertMessage) -> Delivery:
-    """Email through the platform SMTP settings, to the explicit list or every super admin."""
-    return alerting.send_email(PLATFORM, session, settings, message)
-
-
-def send_route(session: Session, route: Route, message: AlertMessage) -> Delivery:
-    """Run the route's action on its platform channel with the message filled in."""
-    return alerting.send_route(PLATFORM, session, route, message)
 
 
 def deliver(session: Session, event, data: dict | None = None) -> dict[str, dict]:

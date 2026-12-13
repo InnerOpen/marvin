@@ -38,7 +38,8 @@ try {
   [settings, secrets, sources, characterCatalog, characterLibrary, tones, providerTypes] = await Promise.all([
     sdk.ai.settings.get(),
     // Admin-only (members read this page but can't save it): no picker options for them.
-    nullIfForbidden(sdk.secrets.list()).then((list) => list ?? []),
+    // A failure here costs only the options: the stored secret stays selected.
+    nullIfForbidden(sdk.secrets.list()).then((list) => list ?? []).catch(() => []),
     sdk.ai.settings.sources().catch(() => []), // catalog for the invocation-sources editor
     // The file names each bubble-character state picks up (services/ai/character.py) — upload hints.
     fetchApi<any[]>("/api/groups/ai-settings/character/catalog", {}, authToken).catch(() => []),
@@ -140,6 +141,8 @@ const modCfg = s.moderationConfig ?? {};
     <div class="alert alert-error"><strong>Error loading settings:</strong> {error}</div>
   )}
 
+  {/* No form without the stored settings: saving the defaults shown in their place would replace them. */}
+  {settings && (
   <form id="ai-settings-form" data-budget={JSON.stringify(budgetCfg)}>
     <!-- 1. Enable / Disable -->
     <div class="section-card">
@@ -569,6 +572,7 @@ const modCfg = s.moderationConfig ?? {};
       <span id="save-status" class="save-status"></span>
     </div>
   </form>
+  )}
 </AppLayout>
 
 <script>
@@ -1069,7 +1073,6 @@ const modCfg = s.moderationConfig ?? {};
     gap: 16px;
   }
 
-
   .alert {
     padding: 14px 16px; margin-bottom: 20px; border-radius: var(--radius);
     background: var(--color-error-bg); color: var(--color-error);
@@ -1182,12 +1185,6 @@ const modCfg = s.moderationConfig ?? {};
     border-radius: var(--radius);
     padding: 12px 16px;
     font-size: 13px;
-    color: var(--ink);
-  }
-
-  .info-banner-warn {
-    background: rgba(234,179,8,0.08);
-    border-color: rgba(234,179,8,0.3);
     color: var(--ink);
   }
 
@@ -1330,8 +1327,6 @@ const modCfg = s.moderationConfig ?? {};
 
   .advanced-body { margin-top: 20px; display: flex; flex-direction: column; gap: 20px; }
 
-  .sub-section h4 { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--muted); }
-
   /* ── Save row ── */
   .form-actions {
     display: flex;
@@ -1349,7 +1344,6 @@ const modCfg = s.moderationConfig ?? {};
   /* ── workspace-creds inner spacing ── */
   #workspace-creds { display: flex; flex-direction: column; gap: 16px; }
   #workspace-creds .form-row { margin-bottom: 0; }
-  .subhead { margin: 18px 0 8px; font-size: 14px; }
   .checkbox-row { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; font-size: 14px; }
   .checkbox-row input { margin-top: 3px; }
   .checkbox-row .hint { display: block; font-size: 12px; color: var(--muted); }

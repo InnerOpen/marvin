@@ -443,8 +443,8 @@ class _RoleSession:
         return self._user
 
 
-def _fake_user(*, admin=False, role=None, group_id="G"):
-    return SimpleNamespace(admin=admin, get_workspace_role=lambda gid: role if str(gid) == str(group_id) else None)
+def _fake_user(*, platform_role=None, role=None, group_id="G"):
+    return SimpleNamespace(platform_role=platform_role, get_workspace_role=lambda gid: role if str(gid) == str(group_id) else None)
 
 
 class TestResolveAuthorizerRole:
@@ -461,9 +461,10 @@ class TestResolveAuthorizerRole:
         assert resolve_authorizer_role(_RoleSession(user=None), "G", uuid4()) == 0
 
     def test_platform_admin_is_owner(self):
+        from marvin.db.models.users.roles import PlatformRole
         from marvin.services.automation.authz import ROLE_OWNER, resolve_authorizer_role
 
-        s = _RoleSession(user=_fake_user(admin=True))
+        s = _RoleSession(user=_fake_user(platform_role=PlatformRole.SUPER_ADMIN))
         assert resolve_authorizer_role(s, "G", uuid4()) == ROLE_OWNER
 
     def test_member_gets_their_role_value(self):
@@ -649,6 +650,21 @@ class TestDefinitionSchema:
         from marvin.services.automation.actions import available_kinds
 
         assert set(ACTION_MODELS) == set(available_kinds()), "an action executor exists without a matching definition model (or vice versa)"
+
+    def test_every_action_model_can_be_saved_as_a_top_level_step(self):
+        from typing import get_args
+
+        from marvin.schemas.group.automation_definition import ACTION_MODELS, Action
+
+        union = get_args(get_args(Action)[0])
+        assert set(union) == set(ACTION_MODELS.values()), "a step model is missing from the Action union, so saving it is refused"
+
+    def test_a_request_step_passes_the_save_gate(self):
+        from marvin.services.automation.validation import structural_issues
+
+        definition = {"trigger": {"type": "manual"}, "actions": [{"kind": "request", "url": "https://api.example.test/items"}]}
+
+        assert structural_issues(definition) == []
 
     def test_trigger_models_match_validation_catalog(self):
         from marvin.schemas.group.automation_definition import TRIGGER_MODELS

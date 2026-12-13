@@ -115,19 +115,6 @@ function lexer(): Marked {
   return new Marked({ gfm: true });
 }
 
-/**
- * The bare URLs (as written) standing alone in a top-level paragraph of `markdown`, in order. These are
- * embed candidates; only those whose host is in a provider's `hosts` become players.
- */
-export function findEmbedCandidates(markdown: string): string[] {
-  const urls: string[] = [];
-  for (const token of lexer().lexer(markdown ?? "")) {
-    const url = bareUrlOfParagraph(token);
-    if (url) urls.push(url);
-  }
-  return urls;
-}
-
 /** Schemes a rendered markdown link or image may point at (relative URLs and #anchors pass too). */
 const SAFE_URL = /^(?:https?:|mailto:|tel:|[/#?.]|[^:/?#]*(?:[/?#]|$))/i;
 

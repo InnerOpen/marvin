@@ -276,13 +276,6 @@ export function groupByImage(workers: WorkerView[]): WorkerGroup[] {
   return groups.sort((a, b) => (a.key === "" ? 1 : 0) - (b.key === "" ? 1 : 0) || a.title.localeCompare(b.title));
 }
 
-/** The image a worker runs, in one phrase: "screenplay-studio-worker:v35 (1b702bf)", or "" when it did not say. */
-export function imageLabel(w: { image: string; version: string; revision: string }): string {
-  if (!w.image && !w.version) return w.revision ? `revision ${w.revision}` : "";
-  const name = w.image ? (w.version ? `${w.image}:${w.version}` : w.image) : w.version;
-  return w.revision ? `${name} (${w.revision})` : name;
-}
-
 /** "5 s", "3 min", "2 h", "4 d": how long ago, short. */
 export function ago(secs: number | null): string {
   if (secs === null) return "never";

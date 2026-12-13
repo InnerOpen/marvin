@@ -262,11 +262,6 @@ config:
   # start — set SCHEDULER_LEASE_TTL_SECONDS via extraEnv accordingly.
   schedulerInterval: 60
 
-  # Webhook configuration
-  webhookRetryAttempts: 3
-  webhookRetryDelay: 2
-  webhookTimeout: 30
-
 # Application secrets
 # In production, use sealed-secrets or external secret management
 secrets:
@@ -280,8 +275,6 @@ secrets:
   # Security
   # No JWT key here: the app signs sessions with DATA_DIR/.secret (generated on first start), so
   # keep config.dataDir on the persistent volume.
-  apiKey: ""
-
   # External services (if any)
   # Add your secrets here
 

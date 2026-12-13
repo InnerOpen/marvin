@@ -23,13 +23,8 @@ from marvin.db.models.groups import (
     GroupPreferencesModel,
     Groups,
     GroupWebhooksModel,
-    ReportEntryModel,
-    ReportModel,
 )
-from marvin.db.models.groups.agents import WorkspaceAgentModel
-from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
 from marvin.db.models.groups.email_event_subscriptions import EmailEventSubscriptionModel
-from marvin.db.models.groups.integration_event_subscriptions import IntegrationEventSubscriptionModel
 from marvin.db.models.groups.integrations import IntegrationModel
 from marvin.db.models.groups.secrets import WorkspaceSecret
 from marvin.db.models.groups.variables import WorkspaceVariable
@@ -39,13 +34,10 @@ from marvin.db.models.users.password_reset import PasswordResetModel
 
 # Import all necessary Pydantic schemas for repository typing
 from marvin.schemas.group import GroupRead
-from marvin.schemas.group.agent import AgentRead
-from marvin.schemas.group.ai_settings import WorkspaceAISettingsRead
 from marvin.schemas.group.email_event_subscription import EmailEventSubscriptionRead
-from marvin.schemas.group.integration import IntegrationEventSubscriptionRead, IntegrationRead
+from marvin.schemas.group.integration import IntegrationRead
 from marvin.schemas.group.invite_token import InviteTokenRead
 from marvin.schemas.group.preferences import GroupPreferencesRead
-from marvin.schemas.group.report import ReportEntryRead, ReportRead
 from marvin.schemas.group.secret import WorkspaceSecretRead
 from marvin.schemas.group.variable import WorkspaceVariableRead
 from marvin.schemas.group.webhook import WebhookExecutionLogRead, WebhookRead
@@ -175,11 +167,6 @@ class AllRepositories:
         return RepositoryGroup(self.session, PK_ID, Groups, GroupRead)
 
     @cached_property
-    def workspace_ai_settings(self) -> GroupRepositoryGeneric[WorkspaceAISettingsRead, WorkspaceAISettingsModel]:
-        """Provides access to workspace AI workflow policy settings."""
-        return GroupRepositoryGeneric(self.session, PK_GROUP_ID, WorkspaceAISettingsModel, WorkspaceAISettingsRead, group_id=self.group_id)
-
-    @cached_property
     def group_preferences(self) -> GroupRepositoryGeneric[GroupPreferencesRead, GroupPreferencesModel]:
         """
         Provides access to the repository for `GroupPreferencesModel` entities.
@@ -187,22 +174,6 @@ class AllRepositories:
         are fetched directly using the group's ID.
         """
         return GroupRepositoryGeneric(self.session, PK_GROUP_ID, GroupPreferencesModel, GroupPreferencesRead, group_id=self.group_id)
-
-    @cached_property
-    def group_reports(self) -> GroupRepositoryGeneric[ReportRead, ReportModel]:
-        """
-        Provides access to the repository for `ReportModel` entities (group reports).
-        Scoped by `group_id`.
-        """
-        return GroupRepositoryGeneric(self.session, PK_ID, ReportModel, ReportRead, group_id=self.group_id)
-
-    @cached_property
-    def group_report_entries(self) -> GroupRepositoryGeneric[ReportEntryRead, ReportEntryModel]:
-        """
-        Provides access to the repository for `ReportEntryModel` entities (entries within group reports).
-        Scoped by `group_id` (implicitly via the report it belongs to).
-        """
-        return GroupRepositoryGeneric(self.session, PK_ID, ReportEntryModel, ReportEntryRead, group_id=self.group_id)
 
     @cached_property
     def group_invite_tokens(self) -> GroupRepositoryGeneric[InviteTokenRead, GroupInviteToken]:
@@ -231,11 +202,6 @@ class AllRepositories:
         return GroupRepositoryGeneric(self.session, PK_ID, GroupWebhooksModel, WebhookRead, group_id=self.group_id)
 
     @cached_property
-    def agents(self) -> GroupRepositoryGeneric[AgentRead, WorkspaceAgentModel]:
-        """Workspace-defined AI agents (system agents are code, not rows), scoped by group."""
-        return GroupRepositoryGeneric(self.session, PK_ID, WorkspaceAgentModel, AgentRead, group_id=self.group_id)
-
-    @cached_property
     def email_event_subscriptions(self) -> GroupRepositoryGeneric[EmailEventSubscriptionRead, EmailEventSubscriptionModel]:
         """Provides access to email event subscription records scoped by group."""
         return GroupRepositoryGeneric(self.session, PK_ID, EmailEventSubscriptionModel, EmailEventSubscriptionRead, group_id=self.group_id)
@@ -251,14 +217,6 @@ class AllRepositories:
     def integrations(self) -> GroupRepositoryGeneric[IntegrationRead, IntegrationModel]:
         """Provides access to workspace-scoped external service integrations."""
         return GroupRepositoryGeneric(self.session, PK_ID, IntegrationModel, IntegrationRead, group_id=self.group_id)
-
-    def integration_event_subscriptions(
-        self,
-    ) -> GroupRepositoryGeneric[IntegrationEventSubscriptionRead, IntegrationEventSubscriptionModel]:
-        """Integration actions wired to event types."""
-        return GroupRepositoryGeneric(
-            self.session, PK_ID, IntegrationEventSubscriptionModel, IntegrationEventSubscriptionRead, group_id=self.group_id
-        )
 
     def webhook_logs(self) -> GroupRepositoryGeneric[WebhookExecutionLogRead, WebhookExecutionLogModel]:
         """Provides access to webhook execution logs scoped by group."""

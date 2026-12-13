@@ -71,6 +71,9 @@ class WorkspaceMembersController(BaseUserController):
         Returns:
             The created workspace membership
         """
+        # Nobody grants a role above their own (the invitation rule): an ADMIN cannot make an OWNER.
+        self.checks.can_manage_members(workspace_id, granting=data.workspace_role)
+
         # Verify user exists
         user = self.repos.users.get_one(data.user_id)
         if not user:
@@ -183,6 +186,10 @@ class WorkspaceMembersController(BaseUserController):
                 status_code=status.HTTP_403_FORBIDDEN, detail="You cannot change your own role. Ask another admin to update your permissions."
             )
 
+        # Neither the role the member holds nor the new one may be above the caller's: an ADMIN cannot touch an OWNER.
+        self.checks.can_manage_members(workspace_id, granting=membership.workspace_role)
+        self.checks.can_manage_members(workspace_id, granting=data.workspace_role)
+
         # If demoting an OWNER, check that there's at least one other OWNER
         if membership.workspace_role == WorkspaceRole.OWNER and data.workspace_role != WorkspaceRole.OWNER:
             owner_count = self.repos.workspace_members.count_workspace_owners(workspace_id)
@@ -262,6 +269,9 @@ class WorkspaceMembersController(BaseUserController):
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You cannot remove yourself from the workspace. Use the 'leave workspace' endpoint instead.",
             )
+
+        # Nobody removes a member who ranks above them: an ADMIN cannot remove an OWNER.
+        self.checks.can_manage_members(workspace_id, granting=membership.workspace_role)
 
         # If removing an OWNER, check that there's at least one other OWNER
         if membership.workspace_role == WorkspaceRole.OWNER:

@@ -23,7 +23,7 @@ class ResourceCreate(_MarvinModel):
     """External URL (supplier site, GitHub repo, API docs, etc)."""
     external_id: str | None = None
     """External identifier (supplier SKU, ISBN, repo path, etc)."""
-    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json"))
+    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json", "metadataJson"))
     """Optional metadata as JSON."""
     tag_ids: list[UUID4] | None = Field(default=None, validation_alias=AliasChoices("tag_ids", "tagIds"))
     """Existing tag IDs to apply to this resource (resolve typed names via POST /tags first)."""
@@ -46,7 +46,7 @@ class ResourceUpdate(_MarvinModel):
     """External URL (supplier site, GitHub repo, API docs, etc)."""
     external_id: str | None = None
     """External identifier (supplier SKU, ISBN, repo path, etc)."""
-    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json"))
+    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json", "metadataJson"))
     """Optional metadata for additional properties."""
     tag_ids: list[UUID4] | None = Field(default=None, validation_alias=AliasChoices("tag_ids", "tagIds"))
     """Existing tag IDs to replace this resource's tags (resolve typed names via POST /tags first)."""

@@ -8,7 +8,6 @@ from .api_clients import (
     APIClientWithToken,
 )
 from .assets import (
-    AssetCreate,
     AssetCreateInternal,
     AssetPlacement,
     AssetRead,
@@ -87,7 +86,6 @@ __all__ = [
     "APIClientSummary",
     "APIClientUpdate",
     "APIClientWithToken",
-    "AssetCreate",
     "AssetCreateInternal",
     "AssetPlacement",
     "AssetRead",

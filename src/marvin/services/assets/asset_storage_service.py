@@ -296,10 +296,7 @@ class AssetStorageService(BaseService):
         return provider_for(asset)  # the row itself: a workspace bucket is only read for its own workspace
 
     def read_bytes(self, asset) -> bytes:
-        """Read an asset's raw bytes (source for a derivation) from the provider it lives in. A bare
-        storage key reads from this service's provider."""
-        if isinstance(asset, str):
-            return self.storage.get(asset).read()
+        """Read an asset's raw bytes (source for a derivation) from the provider it lives in."""
         with self.storage_for(asset).get(asset.storage_key) as fh:
             return fh.read()
 

@@ -71,11 +71,11 @@ export async function enqueue(
   file: Blob,
   { id, now }: { id: string; now: number },
 ): Promise<QueuedUpload | null> {
-  const list = await store.readIndex();
-  if (list.length >= MAX_QUEUED) return null;
+  if ((await store.readIndex()).length >= MAX_QUEUED) return null;
   const item: QueuedUpload = { ...upload, id, queuedAt: now };
   await store.putFile(id, file);
-  await store.writeIndex([...list, item]);
+  // Read again: storing a large file takes a while, and a send may have finished meanwhile.
+  await store.writeIndex([...(await store.readIndex()), item]);
   return item;
 }
 
@@ -84,8 +84,14 @@ export async function discard(store: QueueStore, id?: string): Promise<number> {
   const list = await store.readIndex();
   const gone = id ? list.filter((u) => u.id === id) : list;
   await Promise.all(gone.map((u) => store.deleteFile(u.id)));
-  await store.writeIndex(list.filter((u) => !gone.includes(u)));
+  await removeFromIndex(store, gone);
   return gone.length;
+}
+
+/** Take `gone` off the index as it is now: it may have changed since `gone` was read. */
+async function removeFromIndex(store: QueueStore, gone: QueuedUpload[]): Promise<void> {
+  const ids = new Set(gone.map((u) => u.id));
+  await store.writeIndex((await store.readIndex()).filter((u) => !ids.has(u.id)));
 }
 
 export interface ReplayResult {
@@ -114,6 +120,7 @@ export async function replay(
     }
     const file = await store.getFile(item.id);
     if (!file) {
+      if (!(await store.readIndex()).some((u) => u.id === item.id)) continue; // discarded while we were sending
       result.failed.push({ upload: item, error: "the file is no longer on this device" });
       continue;
     }
@@ -127,7 +134,7 @@ export async function replay(
   }
   const done = [...result.sent, ...result.failed.map((f) => f.upload)];
   await Promise.all(done.map((u) => store.deleteFile(u.id)));
-  await store.writeIndex(list.filter((u) => !done.includes(u)));
+  await removeFromIndex(store, done);
   return result;
 }
 

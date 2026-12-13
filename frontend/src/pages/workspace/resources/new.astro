@@ -1,4 +1,5 @@
 ---
+import { newResourcePayload } from "@/lib/resourceForm";
 import SlugInput from "@/components/SlugInput.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
@@ -18,27 +19,9 @@ let error: string | null = null;
 // Handle form submission (server-side)
 if (Astro.request.method === "POST") {
   try {
-    const formData = await Astro.request.formData();
-    const data: Record<string, any> = {};
+    const data = newResourcePayload(await Astro.request.formData()) as any;
 
-    formData.forEach((value, key) => {
-      if (value !== "") {
-        // Handle JSON metadata field
-        if (key === "metadata_") {
-          try {
-            data[key] = JSON.parse(value as string);
-          } catch (e) {
-            // Invalid JSON, skip it
-          }
-        } else {
-          data[key] = value;
-        }
-      }
-    });
-
-    console.log("[NewResource] Creating resource with data:", data);
     const resource = await createResource(data, authToken);
-    console.log("[NewResource] Resource created:", resource);
     return Astro.redirect(`/workspace/resources/${resource.id}`);
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);

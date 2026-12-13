@@ -24,7 +24,7 @@ from typing import Any, ClassVar, cast  # For type casting
 
 from fastapi.encoders import jsonable_encoder  # For encoding Pydantic models to JSON-compatible dicts
 from pydantic import UUID4  # For UUID type hinting
-from sqlalchemy import select  # For SQLAlchemy select statements
+from sqlalchemy import or_, select  # For SQLAlchemy select statements
 
 # from sqlalchemy import func # `func` was imported but not used
 from sqlalchemy.orm.session import Session  # SQLAlchemy session type
@@ -231,6 +231,13 @@ def _resolve_webhook_headers(webhook_config: "WebhookRead", group_id) -> dict[st
     return resolve_dict(raw, group_id)
 
 
+def _daily_run_in(first: datetime, start: datetime, end: datetime) -> bool:
+    """Whether a run that repeats daily from `first` falls in [start, end)."""
+    first = first if first.tzinfo else first.replace(tzinfo=UTC)
+    days = max(0, -((first - start) // timedelta(days=1)))  # whole days from `first` to the first run not before `start`
+    return first + timedelta(days=days) < end
+
+
 class WebhookEventListener(EventListenerBase):
     """
     Event listener that handles events by triggering configured group webhooks.
@@ -424,11 +431,11 @@ class WebhookEventListener(EventListenerBase):
 
     def get_scheduled_webhooks(self, start_datetime: datetime, end_datetime: datetime) -> list[WebhookRead]:  # Renamed params
         """
-        Fetches all enabled webhooks for the listener's group that are scheduled
-        to run within the specified datetime window (inclusive of start, exclusive of end).
+        The enabled scheduled webhooks of the listener's group with a daily run in the window
+        (inclusive of start, exclusive of end).
 
-        The comparison is done on the `scheduled_time` field of the webhooks,
-        compared against the full datetime values (converted to UTC).
+        `scheduled_time` is the first run: the webhook fires then and at the same time of day (UTC) on every
+        day after. Event-driven and workflow webhooks have no schedule, whatever time their row still holds.
 
         Args:
             start_datetime (datetime): The start of the datetime window (inclusive).
@@ -437,19 +444,20 @@ class WebhookEventListener(EventListenerBase):
         Returns:
             list[WebhookRead]: A list of `WebhookRead` schemas for matching scheduled webhooks.
         """
+        start, end = start_datetime.astimezone(UTC), end_datetime.astimezone(UTC)
         with self.ensure_session() as session:
-            # Convert start/end datetimes to UTC for comparison with stored datetime values
-            # Build the query for fetching scheduled webhooks
-
             stmt = select(GroupWebhooksModel).where(
                 GroupWebhooksModel.enabled == True,  # noqa: E712 - SQLAlchemy specific comparison
-                GroupWebhooksModel.scheduled_time >= start_datetime.astimezone(UTC),  # Compare full datetime (inclusive)
-                GroupWebhooksModel.scheduled_time < end_datetime.astimezone(UTC),  # Compare full datetime (exclusive end)
+                or_(
+                    GroupWebhooksModel.webhook_type.is_(None),
+                    GroupWebhooksModel.webhook_type.notin_((WebhookMode.event_driven, WebhookMode.workflow)),
+                ),
+                GroupWebhooksModel.scheduled_time < end,  # its first run has come
                 GroupWebhooksModel.group_id == self.group_id,  # Scope to listener's group
             )
-            # Execute query and convert SQLAlchemy models to Pydantic schemas
             db_webhooks = session.execute(stmt).scalars().all()
-            return [WebhookRead.model_validate(db_webhook) for db_webhook in db_webhooks]
+            # Today's occurrence is worked out here: date arithmetic in SQL differs between SQLite and Postgres.
+            return [WebhookRead.model_validate(w) for w in db_webhooks if _daily_run_in(w.scheduled_time, start, end)]
 
 
 class BuiltinReaction(EventListenerBase):
@@ -512,6 +520,7 @@ class ScheduledTaskListener(BuiltinReaction):
         import traceback
 
         from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
+        from marvin.repos.platform.scheduled_tasks import ScheduledTasksRepository
         from marvin.services.scheduled_tasks import TaskHandlerRegistry
 
         # Extract task data from event
@@ -589,12 +598,9 @@ class ScheduledTaskListener(BuiltinReaction):
                 )
 
                 # Recalculate next_run_at for recurring tasks
-                next_run = repos.scheduled_tasks._compute_next_run(task.schedule_type, task.schedule_config)
-                if next_run:
+                next_run = ScheduledTasksRepository.upcoming_run(task.schedule_type, task.schedule_config)
+                if next_run or task.schedule_type == "once":  # a one-off that has run: nothing left, so it isn't due again
                     repos.scheduled_tasks.update_next_run(task.id, next_run)
-                elif task.schedule_type == "once":
-                    # One-time task — clear next_run_at so scheduler won't re-fire it
-                    repos.scheduled_tasks.update_next_run(task.id, None)
 
                 if worth_recording:
                     event_bus.dispatch(
@@ -635,6 +641,7 @@ class ScheduledTaskListener(BuiltinReaction):
         exc: BaseException | None = None,
     ) -> None:
         """Helper to handle task execution failures."""
+        from marvin.repos.platform.scheduled_tasks import ScheduledTasksRepository
         from marvin.services.integrations.http_client import is_transient_network_error
         from marvin.services.scheduled_tasks.blips import defer_alert
 
@@ -669,9 +676,9 @@ class ScheduledTaskListener(BuiltinReaction):
             failure_count=in_a_row,
         )
 
-        # Still recalculate next_run_at so the task keeps retrying on schedule
-        next_run = repos.scheduled_tasks._compute_next_run(task.schedule_type, task.schedule_config)
-        if next_run:
+        # Still recalculate next_run_at so the task keeps retrying on schedule (a one-off has no other time to try)
+        next_run = ScheduledTasksRepository.upcoming_run(task.schedule_type, task.schedule_config)
+        if next_run or task.schedule_type == "once":
             repos.scheduled_tasks.update_next_run(task.id, next_run)
 
         # Emit failed event — saying how many runs in a row have failed and whether this was a network blip, so

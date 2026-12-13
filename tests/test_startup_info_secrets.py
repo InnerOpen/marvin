@@ -47,3 +47,38 @@ def test_startup_info_carries_no_default_password_or_db_provider(sign_in, path, 
     assert not leaked
     assert res.json().get("defaultPassword") in (None, "*****")
     assert "dbProvider" not in res.json()
+
+
+def test_the_startup_log_carries_no_database_url_password(monkeypatch):
+    """The settings the server logs as it starts, on an install that configures Postgres by URL."""
+    import asyncio
+    import contextlib
+
+    from marvin import app as app_module
+    from marvin.core.settings.db_providers import PostgresProvider
+    from marvin.db import init_db
+    from marvin.services.mcp_remote.transport import transport
+
+    lines: list[str] = []
+    monkeypatch.setattr(app_module.logger, "info", lambda message, *args, **kwargs: lines.append(str(message)))
+    monkeypatch.setattr(init_db, "main", lambda: None)
+
+    @contextlib.asynccontextmanager
+    async def no_mcp():
+        yield
+
+    monkeypatch.setattr(transport, "running", no_mcp)
+    monkeypatch.setattr(app_module, "_start_interrupted_run_sweep", lambda started_at: None)
+    monkeypatch.setattr(app_module.settings, "SCHEDULER_ENABLED", False)
+    url = "postgresql://marvin:url-password-marker@db.internal:5432/marvin"
+    monkeypatch.setattr(app_module.settings, "DB_PROVIDER", PostgresProvider(POSTGRES_URL_OVERRIDE=url))
+
+    async def start_and_stop():
+        async with app_module.lifespan_fn(app_module.app):
+            pass
+
+    asyncio.run(start_and_stop())
+
+    assert any('"PRODUCTION"' in line for line in lines)  # the settings dump was logged
+    leaked = any("url-password-marker" in line for line in lines)  # not asserted directly, so a failure doesn't print it
+    assert not leaked

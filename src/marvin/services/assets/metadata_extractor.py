@@ -6,15 +6,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, cast
 
+from PIL import Image
+from PIL.ExifTags import TAGS
+
 AssetType = Literal["image", "document", "video", "audio", "archive", "svg", "other"]
-
-try:
-    from PIL import Image
-    from PIL.ExifTags import TAGS
-
-    PILLOW_AVAILABLE = True
-except ImportError:
-    PILLOW_AVAILABLE = False
 
 
 @dataclass
@@ -206,9 +201,6 @@ class AssetMetadataExtractor:
 
     def _extract_image_metadata(self, file_path: Path) -> tuple[int | None, int | None, int | None]:
         """Extract width, height, and orientation from image files."""
-        if not PILLOW_AVAILABLE:
-            return None, None, None
-
         try:
             with Image.open(file_path) as img:
                 width, height = img.size

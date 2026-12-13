@@ -135,7 +135,9 @@ class LDAPProvider(CredentialsProvider):
         """
 
         db = get_repositories(self.session, group_id=None)
-        if not self.data:
+        # A bind with a name and no password is an "unauthenticated bind" (RFC 4513 5.1.2), which some directories
+        # answer with success: it proves nothing, so it is never attempted.
+        if not self.data or not self.data.password:
             return None
         data = self.data
 
@@ -206,10 +208,8 @@ class LDAPProvider(CredentialsProvider):
 
         if self.settings.LDAP_ADMIN_FILTER:
             should_be_admin = len(conn.search_s(user_dn, ldap.SCOPE_BASE, self.settings.LDAP_ADMIN_FILTER, [])) > 0
-            if user.admin != should_be_admin:
-                self.logger.debug(f"[LDAP] {'Setting' if should_be_admin else 'Removing'} user as admin")
-                user.admin = should_be_admin
-                db.users.update(user.id, user)
+            self.sync_platform_admin(user.id, should_be_admin)
+            user = db.users.get_one(user.id)
 
         conn.unbind_s()
         return user

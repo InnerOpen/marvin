@@ -29,11 +29,9 @@ T = TypeVar("T")
 
 # Internal keys used to store metadata on CBV classes
 CBV_CLASS_KEY = "__cbv_class__"  # Marks a class as a CBV
-INCLUDE_INIT_PARAMS_KEY = "__include_init_params__"  # Controls if __init__ params are included in DI
-RETURN_TYPES_FUNC_KEY = "__return_types_func__"  # Stores a function that provides return type hints
 
 
-def controller(router: APIRouter, *urls: str) -> Callable[[type[T]], type[T]]:
+def controller(router: APIRouter) -> Callable[[type[T]], type[T]]:
     """
     A decorator to register a class as a controller (Class-Based View) with a FastAPI router.
 
@@ -49,15 +47,6 @@ def controller(router: APIRouter, *urls: str) -> Callable[[type[T]], type[T]]:
     Args:
         router (APIRouter): The FastAPI router instance to which the controller's
                             routes will be added.
-        *urls (str): One or more URL prefixes for the routes defined in this controller.
-                     These are applied in addition to any prefix on the main `router`.
-                     If multiple URLs are provided, routes might be duplicated under
-                     each prefix, or specific methods might map to specific URLs if
-                     the `_allocate_routes_by_method_name` logic handles it.
-                     (Note: The original `fastapi-utils` behavior with multiple `*urls`
-                     might lead to routes being registered under each specified URL prefix.
-                     If specific method-to-URL mapping is needed, it's often handled by
-                     decorating methods directly with full paths.)
 
     Returns:
         Callable[[type[T]], type[T]]: A decorator function that takes the class
@@ -70,12 +59,12 @@ def controller(router: APIRouter, *urls: str) -> Callable[[type[T]], type[T]]:
         It calls `_cbv` to perform the actual registration and modification.
         """
         # Mark the class as a CBV and process its routes
-        return _cbv(router, cls, *urls)
+        return _cbv(router, cls)
 
     return decorator
 
 
-def _cbv(router: APIRouter, cls: type[T], *urls: str, instance: Any | None = None) -> type[T]:
+def _cbv(router: APIRouter, cls: type[T]) -> type[T]:
     """
     Core logic for converting a class to a Class-Based View (CBV).
 
@@ -85,15 +74,12 @@ def _cbv(router: APIRouter, cls: type[T], *urls: str, instance: Any | None = Non
     Args:
         router (APIRouter): The FastAPI router.
         cls (type[T]): The class to convert to a CBV.
-        *urls (str): URL prefixes for the controller's routes.
-        instance (Any | None, optional): An existing instance to use. If provided,
-            the class's DI behavior might change. Defaults to None.
 
     Returns:
         type[T]: The modified class, now acting as a CBV.
     """
-    _init_cbv(cls, instance)  # Prepare the class for dependency injection
-    _register_endpoints(router, cls, *urls)  # Find and register endpoint methods
+    _init_cbv(cls)  # Prepare the class for dependency injection
+    _register_endpoints(router, cls)  # Find and register endpoint methods
     return cls
 
 
@@ -127,7 +113,7 @@ def _is_classvar(ann_type: type[Any]) -> bool:
     return False
 
 
-def _init_cbv(cls: type[Any], instance: Any | None = None) -> None:
+def _init_cbv(cls: type[Any]) -> None:
     """
     Initializes a class for CBV usage (called by `_cbv`).
 
@@ -140,8 +126,6 @@ def _init_cbv(cls: type[Any], instance: Any | None = None) -> None:
 
     Args:
         cls (type[Any]): The class to initialize.
-        instance (Any | None): If an instance is provided, the DI behavior for
-                               `__init__` might be altered based on `INCLUDE_INIT_PARAMS_KEY`.
     """
     if getattr(cls, CBV_CLASS_KEY, False):  # Check if already initialized
         return
@@ -176,11 +160,7 @@ def _init_cbv(cls: type[Any], instance: Any | None = None) -> None:
         new_init_signature_params.append(inspect.Parameter(name=name, kind=inspect.Parameter.KEYWORD_ONLY, annotation=hint, **param_kwargs))
 
     # Create the new signature for __init__
-    # If no instance is provided OR if the class explicitly wants init params included for DI
-    if not instance or hasattr(cls, INCLUDE_INIT_PARAMS_KEY):
-        final_signature = original_signature.replace(parameters=new_init_signature_params)
-    else:  # If an instance is provided and init params are not explicitly included
-        final_signature = inspect.Signature(())  # Empty signature, DI won't call __init__ with class vars
+    final_signature = original_signature.replace(parameters=new_init_signature_params)
 
     # Define the new __init__ method
     def new_init(self: Any, *args: Any, **kwargs: Any) -> None:
@@ -190,16 +170,8 @@ def _init_cbv(cls: type[Any], instance: Any | None = None) -> None:
                 setattr(self, dep_name, kwargs.pop(dep_name))
             # If not in kwargs, it might have a default value from class or be an error (FastAPI handles missing DI)
 
-        # If an instance is provided and we are not including init params,
-        # effectively make `self` become that `instance`.
-        if instance and not hasattr(cls, INCLUDE_INIT_PARAMS_KEY):
-            # This is a more complex scenario, potentially for singleton-like behavior or pre-configured instances.
-            # It replaces the newly created `self`'s state with that of the provided `instance`.
-            self.__class__ = instance.__class__  #
-            self.__dict__ = instance.__dict__
-        else:
-            # Call the original __init__ with its original args and remaining kwargs
-            original_init(self, *args, **kwargs)
+        # Call the original __init__ with its original args and remaining kwargs
+        original_init(self, *args, **kwargs)
 
     # Replace original __init__ and __signature__
     cls.__signature__ = final_signature
@@ -213,7 +185,7 @@ def _init_cbv(cls: type[Any], instance: Any | None = None) -> None:
             setattr(cls, name, None)
 
 
-def _register_endpoints(router: APIRouter, cls: type[Any], *urls: str) -> None:
+def _register_endpoints(router: APIRouter, cls: type[Any]) -> None:
     """
     Registers methods of the CBV class as route endpoints on the router.
 
@@ -222,25 +194,14 @@ def _register_endpoints(router: APIRouter, cls: type[Any], *urls: str) -> None:
     updated for CBV dependency injection, and it's re-added to a temporary
     `cbv_router`. This `cbv_router` is then included in the original `router`.
 
-    The `*urls` parameter seems to be intended for prefixing or specific URL allocation,
-    handled by `_allocate_routes_by_method_name`.
-
     Args:
         router (APIRouter): The main FastAPI router.
         cls (type[Any]): The CBV class.
-        *urls (str): URL prefixes.
     """
     cbv_specific_router = APIRouter()  # Temporary router for CBV methods
     function_members = inspect.getmembers(cls, inspect.isfunction)
 
-    # This function seems to handle cases where routes are defined by method names (e.g. def get(): ...).
-    # It allocates routes on the main `router` based on method names for each specified URL.
-    for url_prefix in urls:
-        _allocate_routes_by_method_name(router, url_prefix, function_members)
-
     # Check for duplicate route definitions (path + method) on the main router
-    # This can happen if multiple URLs in *urls lead to the same effective route definition.
-    # Or if _allocate_routes_by_method_name adds routes that conflict.
     router_path_methods = []
     for r in router.routes:
         if isinstance(r, APIRoute):
@@ -300,70 +261,6 @@ def _register_endpoints(router: APIRouter, cls: type[Any], *urls: str) -> None:
     original_main_router_prefix = router.prefix
     router.prefix = ""  # Temporarily clear prefix
     router.include_router(cbv_specific_router, prefix=original_main_router_prefix)  # Re-apply prefix here
-
-
-def _allocate_routes_by_method_name(router: APIRouter, url: str, function_members: list[tuple[str, Any]]) -> None:
-    """
-    Automatically creates routes for methods in a CBV based on their names (e.g., `get`, `post`).
-
-    If a method name matches a standard HTTP verb (e.g., 'get', 'post', 'put', 'delete'),
-    and it's not already explicitly routed for the given `url`, this function
-    will attempt to register it as an API route on the `router`.
-
-    This supports a convention-over-configuration approach where method names
-    imply their HTTP method.
-
-    Args:
-        router (APIRouter): The router to add routes to.
-        url (str): The URL path for these routes.
-        function_members (list[tuple[str, Any]]): A list of (name, function_object)
-                                                 pairs from the CBV class.
-    """
-    # sourcery skip: merge-nested-ifs (original skip comment from source)
-
-    # Get endpoints and paths of routes already registered on the router
-    # to avoid duplicating route registrations for the same (function, url) pair.
-    existing_routes_info: list[tuple[Any, str]] = []
-    for r in router.routes:
-        if isinstance(r, APIRoute):  # Only consider APIRoutes
-            existing_routes_info.append((r.endpoint, r.path))
-
-    for method_name, func_obj in function_members:
-        # Check if method_name corresponds to a router method (like 'get', 'post')
-        # and is a public method (not starting/ending with dunder).
-        if hasattr(router, method_name) and not method_name.startswith("__") and not method_name.endswith("__"):
-            # Check if this specific function for this URL isn't already registered
-            if (func_obj, url) not in existing_routes_info:
-                # Default FastAPI route parameters
-                response_model = None
-                responses = None
-                kwargs_for_route = {}  # Additional kwargs for router.api_route
-                status_code = 200  # Default HTTP 200 OK
-
-                # Check if the function has stored return type metadata (set by another decorator perhaps)
-                # This allows fine-tuning response_model, status_code, etc., on a per-method basis.
-                if return_types_provider_func := getattr(func_obj, RETURN_TYPES_FUNC_KEY, None):
-                    # Call the stored function to get route-specific parameters
-                    response_model, status_code, responses, kwargs_for_route = return_types_provider_func()
-
-                # Dynamically get the router's HTTP method (e.g., router.get, router.post)
-                # This part was originally router.api_route with methods=[name.capitalize()].
-                # Using getattr(router, method_name) is more direct if method_name is 'get', 'post', etc.
-                # However, api_route is more general. The original capitalized method might be a convention.
-                # Sticking to `api_route` with capitalized method for closer adherence if that was intended.
-                http_method_registrar = router.api_route
-
-                # Register the function as an API route for the given URL and HTTP method
-                # The HTTP method is derived from the function's name (e.g., 'get' -> 'GET')
-                route_decorator = http_method_registrar(
-                    url,
-                    methods=[method_name.upper()],  # HTTP method (e.g., GET, POST)
-                    response_model=response_model,
-                    status_code=status_code,
-                    responses=responses,
-                    **kwargs_for_route,
-                )
-                route_decorator(func_obj)  # Apply the route decorator to the function
 
 
 def _update_cbv_route_endpoint_signature(cls: type[Any], route: Route | WebSocketRoute) -> None:

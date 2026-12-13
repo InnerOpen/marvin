@@ -41,7 +41,7 @@ helm upgrade --install marvin ./marvin-chart \
   --namespace marvin-prod \
   --create-namespace \
   --values marvin-chart/values-production.yaml \
-  --set image.tag=$(git rev-parse --short HEAD) \
+  --set image.tag=develop-$(git rev-parse --short=7 HEAD) \
   --wait \
   --timeout 15m \
   --atomic
@@ -78,8 +78,6 @@ config:
   dbEngine: sqlite           # sqlite (default: one replica, Recreate deploys) or postgres (set postgres.cluster.enabled too)
   dataDir: /app/data         # Data directory (SQLite file, assets, .secret)
   apiPort: 8080              # API server port
-  webhookRetryAttempts: 3    # Webhook retry count
-  webhookTimeout: 30         # Webhook timeout in seconds
 ```
 
 `config.environmentLabel` marks a non-production instance so nobody mistakes it for production: the app
@@ -182,7 +180,11 @@ runbook: [docs/manual/app-and-push.md](../docs/manual/app-and-push.md).
 ```yaml
 route:
   enabled: true
-  host: ""                   # Auto-generated if empty
+  ui:
+    host: ""                 # Auto-generated if empty
+  api:
+    enabled: false           # the API is internal unless this is on
+    host: ""
   tls:
     enabled: true
     termination: edge
@@ -192,19 +194,8 @@ route:
 
 **Development:** Secrets can be specified in values.yaml
 
-**Production:** Use sealed-secrets or external secret management:
-
-```bash
-# Create sealed secret
-kubectl create secret generic marvin-secrets \
-  --from-literal=SMTP_HOST=smtp.example.com \
-  --from-literal=SMTP_PORT=587 \
-  --dry-run=client -o yaml | \
-  kubeseal -o yaml > marvin-chart/templates/sealed-secret.yaml
-
-# Then disable default secret in values-production.yaml
-# and reference the sealed secret in deployment
-```
+The chart renders its own Secret from `secrets.*` (keys `smtpHost`, `smtpPort`, `smtpUser`, `smtpPassword`,
+`smtpFromEmail`); no value points the app at a different Secret.
 
 ## Deployment Modes
 
@@ -361,7 +352,7 @@ your package index; swap in a PVC if you would rather do it once.
 helm upgrade marvin ./marvin-chart \
   --namespace marvin-prod \
   --values marvin-chart/values-production.yaml \
-  --set image.tag=$(git rev-parse --short HEAD) \
+  --set image.tag=develop-$(git rev-parse --short=7 HEAD) \
   --wait \
   --timeout 15m \
   --atomic

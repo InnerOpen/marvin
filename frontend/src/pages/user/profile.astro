@@ -242,7 +242,7 @@ try {
             </div>
             <div class="info-item">
               <span class="info-label">Account Type</span>
-              <span class="info-value">{userProfile.admin ? 'Administrator' : 'Standard User'}</span>
+              <span class="info-value">{userProfile.platformRole === 'SUPER_ADMIN' ? 'Administrator' : 'Standard User'}</span>
             </div>
           </div>
         </section>

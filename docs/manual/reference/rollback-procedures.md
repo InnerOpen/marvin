@@ -143,13 +143,12 @@ spec:
             - -c
             - |
               set -e
-              cd /app/src/marvin
               echo "Current migration:"
-              uv run alembic current
+              alembic -c /app/.venv/lib/python3.12/site-packages/marvin/alembic.ini current
               echo "Downgrading one revision..."
-              uv run alembic downgrade -1
+              alembic -c /app/.venv/lib/python3.12/site-packages/marvin/alembic.ini downgrade -1
               echo "New migration status:"
-              uv run alembic current
+              alembic -c /app/.venv/lib/python3.12/site-packages/marvin/alembic.ini current
           volumeMounts:
             - name: data
               mountPath: /app/data
@@ -172,7 +171,7 @@ oc scale deployment/marvin --replicas=2
 # 6. Verify
 oc get pods
 POD=$(oc get pods -l app.kubernetes.io/name=marvin -o jsonpath='{.items[0].metadata.name}')
-oc exec $POD -- bash -c 'cd /app/src/marvin && uv run alembic current'
+oc exec $POD -- alembic -c /app/.venv/lib/python3.12/site-packages/marvin/alembic.ini current
 ```
 
 ---
@@ -319,10 +318,10 @@ POD=$(oc get pods -l app.kubernetes.io/name=marvin -o jsonpath='{.items[0].metad
 oc logs $POD --tail=100
 
 # 3. Verify migration version
-oc exec $POD -- bash -c 'cd /app/src/marvin && uv run alembic current'
+oc exec $POD -- alembic -c /app/.venv/lib/python3.12/site-packages/marvin/alembic.ini current
 
 # 4. Verify database integrity
-oc exec $POD -- bash -c 'cd /app && uv run python -c "
+oc exec $POD -- bash -c 'cd /app && python -c "
 from marvin.db.db_setup import session_context
 from marvin.db.models.groups import GroupWebhooksModel
 with session_context() as session:
@@ -471,7 +470,7 @@ helm rollback marvin -n marvin-prod
 # 5. Verify recovery
 oc get pods
 POD=$(oc get pods -l app.kubernetes.io/name=marvin -o jsonpath='{.items[0].metadata.name}')
-oc exec $POD -- bash -c 'cd /app/src/marvin && uv run alembic current'
+oc exec $POD -- alembic -c /app/.venv/lib/python3.12/site-packages/marvin/alembic.ini current
 ```
 
 ### Scenario 2: Data Corruption Detected After Deployment
@@ -492,7 +491,7 @@ Additionally:
 POD=$(oc get pods -l app.kubernetes.io/name=marvin -o jsonpath='{.items[0].metadata.name}')
 
 # Check webhooks table
-oc exec $POD -- bash -c 'cd /app && uv run python -c "
+oc exec $POD -- bash -c 'cd /app && python -c "
 from marvin.db.db_setup import session_context
 from marvin.db.models.groups import GroupWebhooksModel
 with session_context() as session:

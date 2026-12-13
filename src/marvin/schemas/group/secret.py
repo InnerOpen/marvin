@@ -28,11 +28,6 @@ class WorkspaceSecretUpdate(_MarvinModel):
     description: str | None = None
     value: str | None = None
 
-    @field_validator("slug", mode="before", check_fields=False)
-    @classmethod
-    def slug_uppercase(cls, v: str) -> str:
-        return v.strip().upper().replace(" ", "_").replace("-", "_")
-
 
 class WorkspaceSecretRead(_MarvinModel):
     """Read schema — value is intentionally excluded (write-only like GitHub Secrets)."""

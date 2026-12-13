@@ -73,28 +73,6 @@ Create the name of the persistent volume claim
 {{- end }}
 
 {{/*
-Return the appropriate apiVersion for deployment
-*/}}
-{{- define "marvin.deployment.apiVersion" -}}
-{{- if .Capabilities.APIVersions.Has "apps.openshift.io/v1" -}}
-apps.openshift.io/v1
-{{- else -}}
-apps/v1
-{{- end -}}
-{{- end -}}
-
-{{/*
-Return the appropriate kind for deployment
-*/}}
-{{- define "marvin.deployment.kind" -}}
-{{- if .Capabilities.APIVersions.Has "apps.openshift.io/v1" -}}
-DeploymentConfig
-{{- else -}}
-Deployment
-{{- end -}}
-{{- end -}}
-
-{{/*
 Split-mode image references. Backend/frontend default to <image.repository>-backend / -frontend at
 image.tag (falling back to the chart appVersion), and can be overridden via split.<component>.image.
 */}}

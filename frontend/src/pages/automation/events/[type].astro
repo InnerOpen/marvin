@@ -292,9 +292,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
                     data-template-id={t.id}
                     data-template-name={t.name}
                     data-event-type={type}
-                    data-subscription-id=""
                     data-is-connected="false"
-                    data-is-edit="false"
                   >
                     Connect
                   </button>
@@ -579,7 +577,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
 
 <script type="application/json" id="int-data" set:html={JSON.stringify({ integrations, providers: integrationProviders, eventType: type }).replace(/</g, "\\u003c")}></script>
 
-<script define:vars={{ type, apiUrl, examplePayload, eventVariables: eventInfo?.variables ?? [], wsId: wsId ?? null }}>
+<script define:vars={{ type, apiUrl, examplePayload, eventVariables: eventInfo?.variables ?? [] }}>
   // Webhook modal
   const modal = document.getElementById('webhook-modal');
   const whTitle = document.getElementById('wh-title');
@@ -629,7 +627,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
 
   document.getElementById('wh-close')?.addEventListener('click', closeModal);
   document.getElementById('wh-cancel')?.addEventListener('click', closeModal);
-  document.getElementById('wh-overlay')?.addEventListener('click', closeModal);
   document.querySelector('.wh-overlay')?.addEventListener('click', closeModal);
 
   whConfirm?.addEventListener('click', async () => {
@@ -640,16 +637,12 @@ const openTemplates = emailTemplates.filter((t: any) => {
       const res = await fetch(`${apiUrl}/api/groups/webhooks/${activeWebhookId}`, { credentials: 'include' });
       if (!res.ok) throw new Error(`GET failed: ${res.status}`);
       const webhook = await res.json();
-      console.debug('[webhook-connect] GET response:', webhook);
       const current = webhook.subscribedEvents ?? webhook.subscribed_events ?? [];
-      console.debug('[webhook-connect] current subscribed_events:', current);
       const updated = activeIsConnected
         ? current.filter(e => e !== type)
         : [...new Set([...current, type])];
-      console.debug('[webhook-connect] updated subscribed_events:', updated);
       // Use camelCase key to match Pydantic alias — snake_case gets overridden by the spread
       const body = { ...webhook, subscribedEvents: updated, subscribed_events: updated };
-      console.debug('[webhook-connect] PUT body:', body);
       const putRes = await fetch(`${apiUrl}/api/groups/webhooks/${activeWebhookId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -657,7 +650,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
         body: JSON.stringify(body),
       });
       const putData = await putRes.json().catch(() => ({}));
-      console.debug('[webhook-connect] PUT response:', putRes.status, putData);
       if (!putRes.ok) {
         console.error('[webhook-connect] PUT failed:', putRes.status, putData);
         throw new Error(putData.detail || `PUT failed: ${putRes.status}`);
@@ -741,10 +733,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
     return (!md || !md.trim()) ? '<span class="em-md-empty">Nothing to preview</span>' : _mdConvert(md);
   }
 
-  function markdownToHtml(md) {
-    return _mdConvert(md);
-  }
-
   // ── Email modal ──────────────────────────────────────────────────────────
   const emailModal = document.getElementById('email-modal');
   const emTitle = document.getElementById('em-title');
@@ -755,9 +743,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
   const emSpecificEmail = document.getElementById('em-specific-email');
 
   let emTemplateId = null;
-  let emSubscriptionId = null;
-  let emIsEdit = false;
-  let emIsSystemTemplate = false;
 
   // Populate email field dropdown from catalog
   const emailVars = (eventVariables || []).filter(v => v.type === 'email');
@@ -858,21 +843,16 @@ const openTemplates = emailTemplates.filter((t: any) => {
 
   async function openEmailModal(btn) {
     emTemplateId = btn.dataset.templateId;
-    emSubscriptionId = btn.dataset.subscriptionId || '';
-    emIsEdit = btn.dataset.isEdit === 'true';
     const name = btn.dataset.templateName || 'Template';
 
-    if (emTitle) emTitle.textContent = (emIsEdit ? 'Edit: ' : 'Connect: ') + name;
+    if (emTitle) emTitle.textContent = 'Connect: ' + name;
     if (emTemplateName) emTemplateName.textContent = name;
     if (emNote) emNote.innerHTML = `Fires on every <strong>${type}</strong> event.`;
-    if (emConfirm) { emConfirm.textContent = emIsEdit ? 'Save' : 'Connect'; emConfirm.disabled = false; emConfirm.className = 'button'; }
+    if (emConfirm) { emConfirm.textContent = 'Connect'; emConfirm.disabled = false; emConfirm.className = 'button'; }
 
-    // Pre-fill recipient — default admins for new, stored value for edit
-    const rt = emIsEdit ? (btn.dataset.recipientType || 'admins') : 'admins';
-    const radio = document.querySelector(`input[name="em-recipient-type"][value="${rt}"]`);
+    // Pre-fill recipient: admins
+    const radio = document.querySelector('input[name="em-recipient-type"][value="admins"]');
     if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change')); }
-    if (rt === 'event_field' && emEventField) emEventField.value = btn.dataset.recipientField || '';
-    if (rt === 'specific' && emSpecificEmail) emSpecificEmail.value = btn.dataset.recipientEmail || '';
 
     if (emailModal) { emailModal.style.display = 'flex'; document.body.style.overflow = 'hidden'; }
 
@@ -882,12 +862,10 @@ const openTemplates = emailTemplates.filter((t: any) => {
     if (emMdPreview) { emMdPreview.style.display = 'none'; }
 
     // Fetch and pre-fill template
-    emIsSystemTemplate = false;
     try {
       const res = await fetch(`${apiUrl}/api/platform/email/templates/${emTemplateId}`, { credentials: 'include' });
       if (res.ok) {
         const tpl = await res.json();
-        emIsSystemTemplate = !(tpl.groupId || tpl.group_id);
         const f = (c, s) => tpl[c] ?? tpl[s] ?? '';
         const subj = document.getElementById('em-subject');
         // Use message_top as the markdown source (saved there on previous edits),
@@ -920,7 +898,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
   function closeEmailModal() {
     if (emailModal) emailModal.style.display = 'none';
     document.body.style.overflow = '';
-    emTemplateId = null; emSubscriptionId = null;
+    emTemplateId = null;
     const subj = document.getElementById('em-subject');
     if (subj) subj.value = '';
     if (emMdBody) emMdBody.value = '';
@@ -970,47 +948,26 @@ const openTemplates = emailTemplates.filter((t: any) => {
     emConfirm.textContent = 'Saving…';
 
     try {
-      // 1. Save template edits
+      // 1. Save template edits (only workspace templates are offered; the API refuses a system one)
       const subject = document.getElementById('em-subject')?.value?.trim();
       const markdownBody = emMdBody?.value?.trim() || '';
-      let finalTemplateId = emTemplateId;
-
-      const tplBody = {
-        subject,
-        body_markdown: markdownBody || null,
-      };
-      // Safety: system templates must never be PATCHed directly — this path
-      // should no longer be reachable since we only show workspace templates,
-      // but guard anyway.
-      if (emIsSystemTemplate) {
-        const res = await fetch(`${apiUrl}/api/platform/workspaces/${wsId}/email-templates`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-          body: JSON.stringify({ template_type: 'custom', name: document.getElementById('em-template-name')?.textContent || 'Custom', enabled: true, ...tplBody }),
-        });
-        if (res.ok) { const t = await res.json().catch(() => null); if (t?.id) finalTemplateId = t.id; }
-      } else {
-        const patchRes = await fetch(`${apiUrl}/api/platform/email/templates/${emTemplateId}`, {
-          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-          body: JSON.stringify(tplBody),
-        });
-        if (!patchRes.ok) {
-          const d = await patchRes.json().catch(() => ({}));
-          throw new Error(d.detail || `Template update failed: ${patchRes.status}`);
-        }
+      const templateId = emTemplateId; // closing the modal clears emTemplateId while these requests run
+      const patchRes = await fetch(`${apiUrl}/api/platform/email/templates/${templateId}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ subject, body_markdown: markdownBody || null }),
+      });
+      if (!patchRes.ok) {
+        const d = await patchRes.json().catch(() => ({}));
+        throw new Error(d.detail || `Template update failed: ${patchRes.status}`);
       }
 
-      // 2. Delete old subscription if editing
-      if (emIsEdit && emSubscriptionId) {
-        await fetch(`${apiUrl}/api/groups/email-event-subscriptions/${emSubscriptionId}`, { method: 'DELETE', credentials: 'include' }).catch(() => {});
-      }
-
-      // 3. Create new subscription
+      // 2. Create new subscription
       const rawEmails = recipientType === 'specific' ? emSpecificEmail?.value?.trim() : null;
       const emails = rawEmails ? rawEmails.split(/[,\n]+/).map(s => s.trim()).filter(Boolean) : null;
       const res = await fetch(`${apiUrl}/api/groups/email-event-subscriptions`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
         body: JSON.stringify({
-          template_id: finalTemplateId,
+          template_id: templateId,
           event_type: type,
           recipient_type: recipientType,
           recipient_field: recipientType === 'event_field' ? emEventField?.value : null,
@@ -1024,7 +981,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
     } catch (e) {
       alert('Error: ' + e.message);
       emConfirm.disabled = false;
-      emConfirm.textContent = emIsEdit ? 'Save' : 'Connect';
+      emConfirm.textContent = 'Connect';
     }
   });
 </script>
@@ -1489,7 +1446,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
 
   .em-email-input { min-width: 220px; }
 
-  .em-template-section { border-top: 1px solid var(--line); padding-top: 16px; }
 
   .em-section-divider {
     font-size: 11px;

@@ -555,14 +555,6 @@ def resolve_agent(session, group_id, slug: str) -> AgentSpec | None:
     return spec_from_row(row) if row else None
 
 
-def filter_tools(tools: list, allowlist: tuple[str, ...] | list[str] | None) -> list:
-    """Keep only the bound tools an agent may use. None = no restriction."""
-    if allowlist is None:
-        return list(tools)
-    allowed = set(allowlist)
-    return [t for t in tools if t.name in allowed]
-
-
 def may_talk(spec: AgentSpec, role: int, source: str) -> tuple[bool, str]:
     """Gate a run: enabled, caller's role, invocation surface. Returns (ok, reason)."""
     if not spec.enabled:

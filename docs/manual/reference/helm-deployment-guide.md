@@ -278,7 +278,7 @@ ls -lh marvin-backup-$TIMESTAMP.tar.gz
 tar tzf marvin-backup-$TIMESTAMP.tar.gz | head -10
 
 # Document current migration version
-oc exec $POD -- bash -c 'cd /app/src/marvin && uv run alembic current'
+oc exec $POD -- alembic -c /app/.venv/lib/python3.12/site-packages/marvin/alembic.ini current
 ```
 
 #### Step 2: Build and Push Image
@@ -374,7 +374,7 @@ POD=$(oc get pods -l app.kubernetes.io/name=marvin -o jsonpath='{.items[0].metad
 oc logs $POD --tail=50
 
 # Verify migration status
-oc exec $POD -- bash -c 'cd /app/src/marvin && uv run alembic current'
+oc exec $POD -- alembic -c /app/.venv/lib/python3.12/site-packages/marvin/alembic.ini current
 
 # Check state file
 oc exec $POD -- cat /app/data/scheduler_state.json
@@ -420,7 +420,7 @@ echo ""
 
 # 2. Migration status
 echo "2. Migration Status:"
-oc exec $POD -- bash -c 'cd /app/src/marvin && uv run alembic current'
+oc exec $POD -- alembic -c /app/.venv/lib/python3.12/site-packages/marvin/alembic.ini current
 echo ""
 
 # 3. State file
@@ -441,7 +441,7 @@ echo ""
 
 # 6. Execution logs table
 echo "6. Webhook Execution Logs Table:"
-oc exec $POD -- bash -c 'cd /app && uv run python -c "
+oc exec $POD -- bash -c 'cd /app && python -c "
 from marvin.db.db_setup import session_context
 from marvin.db.models.groups import WebhookExecutionLogModel
 with session_context() as session:

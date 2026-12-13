@@ -100,7 +100,7 @@ def test_a_task_that_keeps_failing_is_logged_when_it_starts(monkeypatch, failure
     repos = SimpleNamespace(
         session=None,
         scheduled_task_executions=SimpleNamespace(log_execution=nothing),
-        scheduled_tasks=SimpleNamespace(update_execution_state=nothing, _compute_next_run=lambda *_: None),
+        scheduled_tasks=SimpleNamespace(update_execution_state=nothing, update_next_run=lambda *_: None),
     )
     sent = []
     bus = SimpleNamespace(dispatch=lambda **kw: sent.append(kw))

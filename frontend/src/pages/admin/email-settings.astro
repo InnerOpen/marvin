@@ -219,7 +219,7 @@ try {
                 <div class="template-info">
                   <div class="template-header">
                     <strong>{template.name}</strong>
-                    <span class="badge badge-type">{template.template_type}</span>
+                    <span class="badge badge-type">{template.templateType}</span>
                     {template.enabled ? (
                       <span class="badge badge-active">Active</span>
                     ) : (
@@ -309,54 +309,25 @@ try {
           <h4 class="section-label">Template Content</h4>
 
           <div class="template-mode-tabs">
-            <button type="button" class="mode-tab active" data-mode="structured">
-              <span><Icon name="file-text" /> Structured Template</span>
+            <button type="button" class="mode-tab active" data-mode="markdown">
+              <span><Icon name="file-text" /> Markdown</span>
               <small>Use the default email layout</small>
             </button>
-            <button type="button" class="mode-tab" data-mode="custom">
+            <button type="button" class="mode-tab" data-mode="html">
               <span><Icon name="code" /> Custom HTML</span>
               <small>Full control over design</small>
             </button>
           </div>
 
-          <div id="structured-fields" class="template-mode-content">
+          <div id="markdown-field" class="template-mode-content">
             <div class="form-group">
-              <label for="template-header">Header Text</label>
-              <input
-                type="text"
-                id="template-header"
-                placeholder="e.g., You're Invited!"
-              />
-              <small>Large heading at the top of the email</small>
-            </div>
-
-            <div class="form-group">
-              <label for="template-message-top">Message Top</label>
+              <label for="template-body-markdown">Body (Markdown)</label>
               <textarea
-                id="template-message-top"
-                rows="4"
-                placeholder="Main message content (supports {{ variables }})"
+                id="template-body-markdown"
+                rows="14"
+                placeholder="Write in Markdown. Use &#123;&#123; variable &#125;&#125; for dynamic values"
               ></textarea>
-              <small>Primary message shown above the button</small>
-            </div>
-
-            <div class="form-group">
-              <label for="template-button-text">Button Text</label>
-              <input
-                type="text"
-                id="template-button-text"
-                placeholder="e.g., Accept Invitation"
-              />
-            </div>
-
-            <div class="form-group">
-              <label for="template-message-bottom">Message Bottom</label>
-              <textarea
-                id="template-message-bottom"
-                rows="3"
-                placeholder="Additional message content"
-              ></textarea>
-              <small>Secondary message shown below the button</small>
+              <small>Rendered to HTML and placed in the standard email layout</small>
             </div>
           </div>
 
@@ -432,6 +403,7 @@ try {
       deleteSystemEmailTemplate,
       sendSystemTemplateTestEmail,
     } from '@/lib/api/admin/emailTemplates';
+    import { bodyFields, bodyPayload } from '@/lib/emailTemplateForm';
 
     // Slugify function
     function slugify(text: string): string {
@@ -469,13 +441,8 @@ try {
         document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
         tab.classList.add('active');
 
-        if (mode === 'structured') {
-          (document.getElementById('structured-fields') as HTMLElement).style.display = 'block';
-          (document.getElementById('custom-html-field') as HTMLElement).style.display = 'none';
-        } else {
-          (document.getElementById('structured-fields') as HTMLElement).style.display = 'none';
-          (document.getElementById('custom-html-field') as HTMLElement).style.display = 'block';
-        }
+        (document.getElementById('markdown-field') as HTMLElement).style.display = mode === 'markdown' ? 'block' : 'none';
+        (document.getElementById('custom-html-field') as HTMLElement).style.display = mode === 'html' ? 'block' : 'none';
       });
     });
 
@@ -493,6 +460,7 @@ try {
       isEditMode = false;
       document.getElementById('modal-title')!.textContent = 'Create System Email Template';
       templateForm.reset();
+      (document.querySelector('[data-mode="markdown"]') as HTMLElement).click();
       (document.getElementById('template-id') as HTMLInputElement).value = '';
       (document.getElementById('template-type') as HTMLInputElement).value = '';
       showModal(templateModal);
@@ -508,22 +476,16 @@ try {
           isEditMode = true;
           document.getElementById('modal-title')!.textContent = 'Edit System Email Template';
           (document.getElementById('template-id') as HTMLInputElement).value = template.id as unknown as string;
-          (document.getElementById('template-type') as HTMLInputElement).value = template.template_type;
+          (document.getElementById('template-type') as HTMLInputElement).value = template.templateType;
           (document.getElementById('template-name') as HTMLInputElement).value = template.name;
           (document.getElementById('template-description') as HTMLInputElement).value = template.description || '';
           (document.getElementById('template-subject') as HTMLInputElement).value = template.subject;
-          (document.getElementById('template-header') as HTMLInputElement).value = template.header_text || '';
-          (document.getElementById('template-message-top') as HTMLTextAreaElement).value = template.message_top || '';
-          (document.getElementById('template-message-bottom') as HTMLTextAreaElement).value = template.message_bottom || '';
-          (document.getElementById('template-button-text') as HTMLInputElement).value = template.button_text || '';
-          (document.getElementById('template-custom-html') as HTMLTextAreaElement).value = template.custom_html || '';
+          const body = bodyFields(template);
+          (document.getElementById('template-body-markdown') as HTMLTextAreaElement).value = body.markdown;
+          (document.getElementById('template-custom-html') as HTMLTextAreaElement).value = body.html;
           (document.getElementById('template-enabled') as HTMLInputElement).checked = template.enabled;
 
-          if (template.custom_html) {
-            (document.querySelector('[data-mode="custom"]') as HTMLElement).click();
-          } else {
-            (document.querySelector('[data-mode="structured"]') as HTMLElement).click();
-          }
+          (document.querySelector(`[data-mode="${body.mode}"]`) as HTMLElement).click();
 
           showModal(templateModal);
         } catch (error) {
@@ -538,7 +500,7 @@ try {
       e.preventDefault();
 
       const templateId = (document.getElementById('template-id') as HTMLInputElement).value;
-      const isCustomMode = document.querySelector('[data-mode="custom"]')!.classList.contains('active');
+      const mode = document.querySelector('[data-mode="html"]')!.classList.contains('active') ? 'html' : 'markdown';
 
       const baseData = {
         template_type: (document.getElementById('template-type') as HTMLInputElement).value,
@@ -548,15 +510,14 @@ try {
         enabled: (document.getElementById('template-enabled') as HTMLInputElement).checked,
       };
 
-      const data = isCustomMode
-        ? { ...baseData, custom_html: (document.getElementById('template-custom-html') as HTMLTextAreaElement).value }
-        : {
-            ...baseData,
-            header_text: (document.getElementById('template-header') as HTMLInputElement).value,
-            message_top: (document.getElementById('template-message-top') as HTMLTextAreaElement).value,
-            message_bottom: (document.getElementById('template-message-bottom') as HTMLTextAreaElement).value,
-            button_text: (document.getElementById('template-button-text') as HTMLInputElement).value,
-          };
+      const data = {
+        ...baseData,
+        ...bodyPayload(
+          mode,
+          (document.getElementById('template-body-markdown') as HTMLTextAreaElement).value,
+          (document.getElementById('template-custom-html') as HTMLTextAreaElement).value,
+        ),
+      };
 
       try {
         if (templateId) {
@@ -931,41 +892,6 @@ try {
     color: var(--muted);
   }
 
-  .settings-display {
-    display: grid;
-    gap: 12px;
-    margin-bottom: 24px;
-  }
-
-  .setting-item {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 10px 14px;
-    background: var(--panel-2);
-    border-radius: var(--radius);
-  }
-
-  .setting-label {
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--muted);
-  }
-
-  .setting-value {
-    font-size: 14px;
-    font-family: ui-monospace, monospace;
-    color: var(--text);
-  }
-
-  .restart-note {
-    margin-top: 12px;
-    font-size: 12px;
-    color: var(--muted);
-    font-style: italic;
-  }
-
   .test-form {
     display: grid;
     gap: 16px;
@@ -1027,25 +953,6 @@ try {
     background: var(--color-error-bg);
     color: var(--color-error);
     border: 1px solid var(--color-error);
-  }
-
-  .coming-soon {
-    padding: 40px 24px;
-    text-align: center;
-    background: var(--panel-2);
-    border-radius: var(--radius);
-  }
-
-  .coming-soon p {
-    margin: 0 0 8px;
-    font-size: 16px;
-  }
-
-  .coming-soon .hint {
-    font-size: 14px;
-    color: var(--muted);
-    max-width: 400px;
-    margin: 0 auto;
   }
 
   /* Email Templates Section */
@@ -1141,7 +1048,6 @@ try {
   .button.danger:hover {
     background: var(--color-error-dark);
   }
-
 
   .empty-state p {
     margin: 0 0 8px;
@@ -1410,14 +1316,6 @@ try {
     .card-header {
       flex-wrap: wrap;
       gap: 12px;
-    }
-
-    .setting-item {
-      flex-wrap: wrap;
-    }
-
-    .setting-value {
-      overflow-wrap: anywhere;
     }
 
     .template-card {

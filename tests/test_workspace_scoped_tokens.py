@@ -127,3 +127,21 @@ def test_a_pinned_token_cannot_create_a_workspace(pins):
     api = _as(_mint(pins.boss, groupId=str(pins.alpha.id)))
     res = api.post("/api/admin/groups", json={"name": "Elsewhere"})
     assert res.status_code == 403, res.text
+
+
+def test_refresh_with_an_api_token_is_refused_so_it_cannot_become_a_session(pins):
+    for token in (_mint(pins.me, groupId=str(pins.alpha.id)), _mint(pins.me)):
+        assert _as(token).get("/api/auth/refresh").status_code == 403
+
+
+def test_refresh_with_a_signed_in_session_returns_a_new_one(pins):
+    res = pins.me.get("/api/auth/refresh")
+
+    assert res.status_code == 200, res.text
+    assert res.json()["access_token"]
+
+
+def test_a_pinned_token_cannot_disconnect_an_mcp_app(pins):
+    api = _as(_mint(pins.me, groupId=str(pins.alpha.id)))
+
+    assert api.post(f"/api/users/self/connected-apps/{uuid.uuid4()}/revoke").status_code == 403

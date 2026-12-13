@@ -39,8 +39,8 @@ describe("canManageWorkspace", () => {
     assert.equal(canManageWorkspace([], { platformRole: "SUPER_ADMIN" }), true);
   });
 
-  test("legacy admin flag can manage", () => {
-    assert.equal(canManageWorkspace(active("VIEWER"), { admin: true }), true);
+  test("the legacy admin flag grants nothing", () => {
+    assert.equal(canManageWorkspace(active("VIEWER"), { admin: true }), false);
   });
 });
 

@@ -11,7 +11,7 @@ from functools import cached_property
 from fastapi import APIRouter, HTTPException, status
 from pydantic import UUID4
 
-from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY
+from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY, PlatformRole
 from marvin.routes._base import MarvinCrudRoute
 from marvin.routes._base.base_controllers import BaseUserController
 from marvin.routes._base.controller import controller
@@ -266,7 +266,7 @@ class GroupPreferencesController(BaseUserController):
             bool: True if user has access, False otherwise
         """
         # SUPER_ADMIN has access to all workspaces
-        if self.user.admin:
+        if self.user.platform_role == PlatformRole.SUPER_ADMIN:
             return True
 
         # Check if user is a member of this workspace
@@ -289,7 +289,7 @@ class GroupPreferencesController(BaseUserController):
             bool: True if user has admin access, False otherwise
         """
         # SUPER_ADMIN has access to all workspaces
-        if self.user.admin:
+        if self.user.platform_role == PlatformRole.SUPER_ADMIN:
             return True
 
         # Check if user is an ADMIN or OWNER of this workspace

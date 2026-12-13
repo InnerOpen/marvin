@@ -71,7 +71,6 @@ CATEGORIES: tuple[PushCategory, ...] = (
     ),
     PushCategory(PLATFORM_ALERTS, "Platform alerts", "Admin → Platform alerts, such as a failed backup.", super_admin_only=True),
 )
-CATEGORY_KEYS = frozenset(c.key for c in CATEGORIES)
 
 
 # --------------------------------------------------------------------------------------------------

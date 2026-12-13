@@ -500,7 +500,6 @@ const prefill: Record<string, unknown> = fromAsset && assetField ? { [assetField
 
     if (entryTypeSelect && schemaContainer) {
       entryTypeSelect.addEventListener('change', () => {
-        console.log('[NewEntry] Entry type changed:', entryTypeSelect.value);
         const selectedTypeId = entryTypeSelect.value;
         const dataJsonGroup = document.getElementById('data-json-group');
         const dataJsonEditor = document.getElementById('data_json_editor');
@@ -513,7 +512,6 @@ const prefill: Record<string, unknown> = fromAsset && assetField ? { [assetField
 
         // Find the selected entry type
         const selectedType = entryTypes.find(t => t.id === selectedTypeId);
-        console.log('[NewEntry] Selected type:', selectedType);
 
         if (!selectedType || !selectedType.schemaJson || !selectedType.schemaJson.fields?.length) {
           schemaContainer.replaceChildren();
@@ -536,12 +534,10 @@ const prefill: Record<string, unknown> = fromAsset && assetField ? { [assetField
 
           // Create template with all field keys and null/default values
           const template = {};
-          console.log('[NewEntry] Schema fields:', selectedType.schemaJson.fields);
           selectedType.schemaJson.fields.forEach(field => {
             template[field.key] = field.defaultValue ?? null;
           });
 
-          console.log('[NewEntry] Data JSON template:', template);
           if (dataJsonEditor) {
             dataJsonEditor.value = JSON.stringify(template, null, 2);
           }
@@ -654,8 +650,6 @@ const prefill: Record<string, unknown> = fromAsset && assetField ? { [assetField
 
           if (fieldsUpdated === 0) {
             alert('No matching form fields found. Make sure you have selected an entry type first.');
-          } else {
-            console.log(`[NewEntry] Applied JSON to ${fieldsUpdated} form fields`);
           }
         } catch (e) {
           alert('Invalid JSON. Please check your syntax and try again.');

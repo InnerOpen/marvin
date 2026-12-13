@@ -20,11 +20,6 @@ export function matchesAccept(accept: string | null | undefined, asset: { mimeTy
   });
 }
 
-/** What a field's upload dialog lets the person pick: its own `accept`, else the usual kinds of file. */
-export function uploadAccept(accept: string | null | undefined, fallback = "image/*,video/*,audio/*,.pdf,.doc,.docx,.svg"): string {
-  return acceptTokens(accept).length ? acceptTokens(accept).join(",") : fallback;
-}
-
 /** What kind of file a field takes, from its `accept`: sounds only, pictures only, video only, or "any" (several kinds, documents, nothing said).
  *  The upload dialog words itself by it (a sound field is not a picture field). */
 export type AcceptKind = "audio" | "image" | "video" | "any";

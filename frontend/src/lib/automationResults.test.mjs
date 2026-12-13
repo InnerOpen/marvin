@@ -15,7 +15,6 @@ import {
   entryLine,
   filtersToQuery,
   hasFilters,
-  NO_FILTERS,
   openEntryHref,
   parseFilters,
   resultRow,
@@ -47,6 +46,8 @@ const result = (extra = {}) => ({
   canRetry: false,
   ...extra,
 });
+
+const NO_FILTERS = { status: "", connection: "", entry: "", q: "" };
 
 describe("the Automation hub's link", () => {
   test("Results is listed only once a hand-off has been kept", () => {

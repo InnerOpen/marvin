@@ -53,7 +53,6 @@ EVENT_SEEN, EVENT_LIKED, EVENT_REPLIED, EVENT_HIDDEN, EVENT_UNHIDDEN = "seen", "
 LIKED_KINDS = ("comment", "reply")
 """What the engine may like: comments and replies on the account's own posts (not mentions elsewhere, not DMs)."""
 HELD_COOLDOWN, HELD_REFUSED, HELD_BUCKET = "cooldown", "refused", "bucket"
-HELD_REASONS = (HELD_COOLDOWN, HELD_REFUSED, HELD_BUCKET)
 """Why a matched item wasn't answered (``hold``): the rule's cool-down for that person, the network refused, or the rule's
 keywords hit but its buckets kept the item out (unsorted, or sorted elsewhere)."""
 TEXT_MAX = 5000
@@ -325,7 +324,7 @@ def last_direct_reply_at(session, row, author: dict, since: datetime, *, rehears
 
 
 def hold(session, row, item_id: str, *, reason: str, rule: str, until: datetime | None = None, note: str | None = None, now: datetime) -> bool:
-    """Record on a stored item why a rule that matched it didn't answer (``HELD_REASONS``). Written once: the same reason, rule and
+    """Record on a stored item why a rule that matched it didn't answer (``HELD_*``). Written once: the same reason, rule and
     ``until`` again (every run re-checks an unanswered direct message) changes nothing. True when it wrote; an item that isn't
     stored is left alone. The caller commits."""
     stored = session.query(Item).filter(Item.integration_id == row.id, Item.item_id == str(item_id)).one_or_none()

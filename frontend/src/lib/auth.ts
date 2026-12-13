@@ -90,9 +90,9 @@ export async function requireAdmin(
 ): Promise<User> {
   const user = await requireAuth(cookies, redirect, currentPath, scope);
 
-  // Platform admin section = the SUPER_ADMIN platform role, NOT the legacy `admin` boolean
-  // (which marks workspace-level admins). A workspace ADMIN administers its workspace, not the platform.
-  if (user.platformRole !== "SUPER_ADMIN" && !user.isSuperuser) {
+  // Platform admin section = the SUPER_ADMIN platform role; the legacy `admin` and `isSuperuser` flags grant
+  // nothing. A workspace ADMIN administers its workspace, not the platform.
+  if (user.platformRole !== "SUPER_ADMIN") {
     throw redirect("/");
   }
 

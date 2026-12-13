@@ -14,7 +14,6 @@ from marvin.schemas.group.agent import SYSTEM_AGENT_SLUGS, AgentCreate, AgentRea
 from marvin.services.ai.agents import (
     SYSTEM_AGENTS,
     AgentSpec,
-    filter_tools,
     list_agents,
     may_talk,
     resolve_agent,
@@ -136,17 +135,6 @@ def test_list_agents_puts_system_agents_first():
 
 
 # ── Tool filtering + gates ───────────────────────────────────────────────────
-
-
-def _tool(name):
-    return SimpleNamespace(name=name)
-
-
-def test_filter_tools_none_means_everything_and_a_list_restricts():
-    tools = [_tool("search_content"), _tool("compose_entry"), _tool("get_entry")]
-    assert [t.name for t in filter_tools(tools, None)] == ["search_content", "compose_entry", "get_entry"]
-    assert [t.name for t in filter_tools(tools, ("get_entry", "search_content"))] == ["search_content", "get_entry"]
-    assert filter_tools(tools, ()) == []
 
 
 def test_may_talk_gates_on_enabled_role_and_source():

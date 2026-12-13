@@ -20,9 +20,11 @@ interface Props {
   checked?: boolean;
   rules?: Record<string, unknown> | null;
   targetType?: string;
+  /** The rules box as typed, for a form that re-renders after a failed save; else `rules` is written out. */
+  text?: string;
 }
-const { checked = false, rules = null, targetType = "entry" } = Astro.props;
-const rulesText = rules && Object.keys(rules).length ? JSON.stringify(rules, null, 2) : "";
+const { checked = false, rules = null, targetType = "entry", text } = Astro.props;
+const rulesText = text ?? (rules && Object.keys(rules).length ? JSON.stringify(rules, null, 2) : "");
 
 // The builder's vocabularies. Soft-fail: without them the chips are empty and the JSON tab still works.
 type SchemaField = { key?: string; label?: string };

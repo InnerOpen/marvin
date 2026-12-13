@@ -22,11 +22,6 @@ export interface RunState {
   ask: boolean;
 }
 
-/** The run a click started: the id in the answer of `POST /api/automations/{id}/run?background=true` (null when it named none). */
-export function startedRun(answer: { execution_id?: string | null } | null | undefined): string | null {
-  return answer?.execution_id || null;
-}
-
 /** What to tell the person from where the run stands. `job` is the worker's job entry, given once the run is over. */
 export function followed(run: WorkflowRunState | null, label: string, job: JobRow | null = null): RunState {
   if (!run) return { text: `${label}: started, but its run is not on record. Look under Workers.`, finished: true, url: null, ask: false };

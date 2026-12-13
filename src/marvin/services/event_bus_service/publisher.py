@@ -8,6 +8,8 @@ to external services or URLs. It includes:
 - `WebhookPublisher`: Publishes events to specified URLs via HTTP requests (e.g., POST, GET).
 """
 
+import http.client
+import json
 import re
 import time
 from datetime import UTC, datetime
@@ -20,6 +22,7 @@ from marvin.core.root_logger import get_logger
 from marvin.db.db_setup import session_context
 from marvin.db.models._model_utils.guid import GUID
 from marvin.db.models.groups.webhook_execution_logs import WebhookExecutionLogModel
+from marvin.schemas.group.webhook import private_destinations_blocked
 from marvin.services.event_bus_service.event_types import Event, event_entity  # Core Event model
 
 # from marvin.db.models.groups import Method # Method enum was imported but not used directly by string comparison in WebhookPublisher.
@@ -95,6 +98,25 @@ def _log_webhook_execution(
 def _calculate_retry_delay(attempt: int) -> float:
     """Calculate exponential backoff: 2^attempt seconds, capped at 60."""
     return min(RETRY_BACKOFF_BASE**attempt, RETRY_BACKOFF_MAX)
+
+
+def send_public_only(method: str, url: str, *, json_body: Any, headers: dict | None, timeout: float, follow_redirects: bool = True):
+    """A webhook sent through the guarded client, as production sends every one: each connection, a redirect's
+    included, goes to a public address only. The URL is read the way ``requests`` reads it (quoting, credentials)."""
+    from marvin.services.integrations.http_client import MarvinHttpHelper
+
+    headers = dict(headers or {})
+    url = requests.utils.requote_uri(url)
+    username, password = requests.utils.get_auth_from_url(url)
+    if username or password:
+        headers["Authorization"] = requests.auth._basic_auth_str(username, password)
+        url = requests.utils.urldefragauth(url)
+    data = None
+    if json_body is not None:
+        data = json.dumps(json_body).encode()
+        if not any(name.lower() == "content-type" for name in headers):
+            headers["Content-Type"] = "application/json"
+    return MarvinHttpHelper(follow_redirects=follow_redirects).request(method, url, data=data, headers=headers, timeout=timeout)
 
 
 def _delivery_error(error: Exception, response: requests.Response | None) -> str:
@@ -288,7 +310,10 @@ class WebhookPublisher:
             for attempt in range(MAX_RETRY_ATTEMPTS):
                 try:
                     response: requests.Response | None = None
-                    if http_method == "GET":
+                    if private_destinations_blocked() and http_method in ("GET", "POST", "PUT", "DELETE"):
+                        body = event_payload if http_method in ("POST", "PUT") else None
+                        response = send_public_only(http_method, url, json_body=body, headers=headers, timeout=DEFAULT_WEBHOOK_TIMEOUT)
+                    elif http_method == "GET":
                         response = requests.get(url, headers=headers, timeout=DEFAULT_WEBHOOK_TIMEOUT)
                     elif http_method == "POST":
                         response = requests.post(url, json=event_payload, headers=headers, timeout=DEFAULT_WEBHOOK_TIMEOUT)
@@ -321,7 +346,8 @@ class WebhookPublisher:
                             # Non-200 status code
                             raise requests.exceptions.HTTPError(f"HTTP {response.status_code}", response=response)
 
-                except (requests.exceptions.RequestException, ValueError) as e:
+                # OSError covers requests' own errors and the guarded client's (refused, reset, timed out, TLS)
+                except (OSError, http.client.HTTPException, ValueError) as e:
                     is_last_attempt = attempt == MAX_RETRY_ATTEMPTS - 1
                     failed_response = getattr(e, "response", None)
 

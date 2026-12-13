@@ -103,7 +103,6 @@ DEFAULT_LIMIT = 50
 MAX_ATTEMPTS = 3
 MAX_PENDING = 200
 STATE_KEY = "social"
-SOURCE_TAG = "social_engagement"
 TASK_TYPE = "social_engagement"
 """The engine's scheduled task type (``scheduled_tasks/handlers/social.py``)."""
 CODES_NO_RETRY = frozenset({"unsupported", "refused"})
@@ -487,7 +486,7 @@ def _reply(run: _Run, net: _Network, row, state: dict, cache: dict, *, rehearsal
             run.budget -= 1
             if str(item.get("kind") or "") in DIRECT_KINDS:
                 people.add(_person_key(item))  # one direct reply per person per run: the newest message's
-            if _answer(run, net, row, item, *hit, rehearsal=rehearsal):
+            if _answer(run, net, row, item, hit[0], rehearsal=rehearsal):
                 tries = attempts.get(cid, 0) + 1
                 if tries < MAX_ATTEMPTS:
                     keep.append({"item": item, "attempts": tries})
@@ -679,7 +678,7 @@ def _answer_direct(run: _Run, net: _Network, row, item: dict, rule: SocialRule, 
     return False
 
 
-def _answer(run: _Run, net: _Network, row, item: dict, rule: SocialRule, keyword: str, *, rehearsal: bool) -> bool:
+def _answer(run: _Run, net: _Network, row, item: dict, rule: SocialRule, *, rehearsal: bool) -> bool:
     """Reply to one matched item in the rule's mode (a dry run when the network is rehearsing). True when it should be retried next run."""
     report = run.report
     if not rehearsal and not _still_published(run.session, run.group_id, rule):

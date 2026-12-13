@@ -114,47 +114,4 @@ const turnsOf = (key: string) => (pairStates[key] ? { field: pairFields.find((f)
     gap: 1.5rem;
   }
 
-  .field-group {
-    display: grid;
-    gap: 0.5rem;
-  }
-
-  .field-group label {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: var(--ink);
-  }
-
-  .required {
-    color: var(--color-error);
-    margin-left: 2px;
-  }
-
-  .unsupported-message,
-  .error-message {
-    padding: 1rem;
-    background: var(--muted-bg);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-  }
-
-  .unsupported-message p,
-  .error-message p {
-    margin: 0;
-    font-size: 0.875rem;
-  }
-
-  .unsupported-message p + p {
-    margin-top: 0.5rem;
-  }
-
-  .muted {
-    color: var(--muted);
-  }
-
-  .error-message {
-    background: var(--color-error-bg);
-    border-color: var(--color-error);
-    color: var(--color-error);
-  }
 </style>

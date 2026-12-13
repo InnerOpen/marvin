@@ -262,7 +262,6 @@ def update(
     Nothing with a row of its own is ever removed (a workflow, an entry type, a field, a Playbook). A guided setup or a view is only data in the
     stored file, so one this file no longer lists is gone once the file is kept: how a package folds two setups into one. A preview applies
     everything inside the transaction and rolls it back, except a Playbook (whose writers commit): that one is only compared."""
-    from marvin.schemas.platform.blueprints import BlueprintApplyResult as Result
 
     from .apply import _existing, update_blueprint, update_entry_type
     from .playbook_apply import applied_row, state_of, update_playbook
@@ -301,7 +300,7 @@ def update(
             )
         elif preview_only:  # a Playbook's update commits, so a preview only compares
             state = state_of(session, row, blueprint)
-            found = Result(slug=blueprint.slug, kind="playbook", created=False, name=blueprint.name)
+            found = BlueprintApplyResult(slug=blueprint.slug, kind="playbook", created=False, name=blueprint.name)
             if state == "current":
                 found.detail = "already up to date"
             elif state in ("update",):
@@ -402,7 +401,6 @@ def set_sidebar(session, group_id, slug: str, place: SidebarPlace) -> PackageRea
 def _playbooks_of(session, group_id, package_slug: str) -> list:
     """The Playbook entries this package made here: they carry its slug in their install record, a person's own Playbook of that name does not."""
     from marvin.services.playbooks import all_playbooks
-    from marvin.services.playbooks.blueprint import PROVENANCE_KEY
 
     return [e for e in all_playbooks(session, group_id) if ((e.metadata_json or {}).get(PROVENANCE_KEY) or {}).get("package") == package_slug]
 

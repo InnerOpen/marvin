@@ -390,16 +390,15 @@ def _create(
     payload.setdefault("name", name)
 
     if blueprint.kind == "scheduled_task":
-        # Through the repository: it computes next_run_at, which a raw insert would leave null and
-        # the scheduler would then never pick the task up.
         from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
-        from marvin.repos.repository_factory import AllRepositories
+        from marvin.repos.platform.scheduled_tasks import ScheduledTasksRepository
         from marvin.schemas.platform.scheduled_tasks import ScheduledTaskCreate
 
-        created = AllRepositories(session, group_id=group_id).scheduled_tasks.create(ScheduledTaskCreate(**payload))
-        task = session.get(ScheduledTaskModel, created.id)
-        for column, value in provenance.items():  # not part of the API's create schema
-            setattr(task, column, value)
+        # Added and flushed like the rest, not through the repository, whose create commits: a preview rolls back.
+        task = ScheduledTaskCreate(**payload).model_dump()
+        # The repository would compute this; left null, the scheduler never picks the task up.
+        next_run = ScheduledTasksRepository._compute_next_run(task["schedule_type"], task["schedule_config"])
+        session.add(ScheduledTaskModel(session=session, group_id=group_id, next_run_at=next_run, **task, **provenance))
         session.flush()
         return
 

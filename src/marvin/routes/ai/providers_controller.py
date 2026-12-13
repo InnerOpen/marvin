@@ -56,7 +56,7 @@ def _check_structured(session, group_id, row, provider, message: str) -> tuple[b
     settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
     if not (row.is_default or (settings and settings.provider == row.provider_type)) or not getattr(provider, "supports_structured_output", True):
         return True, message
-    model = default_authoring_model(session, group_id, provider)
+    model = default_authoring_model(session, group_id)
     if not model:
         return True, message
     try:

@@ -2,12 +2,14 @@
 
 import json
 import zipfile
+from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from marvin.core.root_logger import get_logger
 from marvin.repos.repository_factory import AllRepositories
+from marvin.repos.seed.bundle_columns import import_columns, parse_datetime
 
 if TYPE_CHECKING:
     from marvin.schemas.group.group import GroupRead
@@ -136,6 +138,7 @@ class WorkspaceSeedLoader:
             "email_subscriptions": 0,
             "integration_subscriptions": 0,
             "notifications": 0,
+            "packages": 0,
             "errors": 0,
         }
 
@@ -172,6 +175,7 @@ class WorkspaceSeedLoader:
                     self._create_collection(coll_data)
                     results["collections"] += 1
                 except Exception as e:
+                    self.repos.session.rollback()
                     self.logger.error(f"Failed to create collection {coll_data.get('slug')}: {e}")
                     results["errors"] += 1
 
@@ -185,6 +189,7 @@ class WorkspaceSeedLoader:
                     self._create_tag(tag_data)
                     results["tags"] += 1
                 except Exception as e:
+                    self.repos.session.rollback()
                     self.logger.error(f"Failed to create tag {tag_data.get('slug')}: {e}")
                     results["errors"] += 1
 
@@ -197,6 +202,7 @@ class WorkspaceSeedLoader:
                     self._create_entry_type(et_data)
                     results["entry_types"] += 1
                 except Exception as e:
+                    self.repos.session.rollback()
                     self.logger.error(f"Failed to create entry type {et_data.get('slug')}: {e}")
                     results["errors"] += 1
 
@@ -209,6 +215,7 @@ class WorkspaceSeedLoader:
                     self._create_resource(res_data)
                     results["resources"] += 1
                 except Exception as e:
+                    self.repos.session.rollback()
                     self.logger.error(f"Failed to create resource {res_data.get('slug')}: {e}")
                     results["errors"] += 1
 
@@ -227,6 +234,7 @@ class WorkspaceSeedLoader:
                     self._create_entry(entry_data)
                     results["entries"] += 1
                 except Exception as e:
+                    self.repos.session.rollback()
                     self.logger.error(f"Failed to create entry {entry_data.get('slug')}: {e}")
                     results["errors"] += 1
 
@@ -263,6 +271,7 @@ class WorkspaceSeedLoader:
             results["automations"] = self._import_automations(data.get("automations", []))
             results["scheduled_tasks"] = self._import_scheduled_tasks(data.get("scheduled_tasks", []))
             results["forms"] = self._import_forms(data.get("forms", []))
+            results["packages"] = self._import_packages(data.get("packages", []))
 
         self.logger.info(
             f"Seed loaded: {results['collections']} collections, "
@@ -301,6 +310,18 @@ class WorkspaceSeedLoader:
 
         return results
 
+    def _may_reference_key(self, key: str) -> bool:
+        """Whether an asset row may point at `key` without the bundle carrying its bytes: a plain relative key, not a
+        character-library file, and not one another workspace's asset already holds."""
+        from marvin.db.models.platform import Assets
+        from marvin.services.storage.keys import LIBRARY_CODE
+
+        parts = str(key).replace("\\", "/").split("/")
+        if any(part in ("", ".", "..") for part in parts) or parts[0] == LIBRARY_CODE:
+            return False
+        theirs = self.repos.session.query(Assets.id).filter(Assets.storage_key == key, Assets.group_id != self.repos.group_id)
+        return theirs.first() is None
+
     def _import_assets(self, assets_data: list[dict[str, Any]], zip_file: zipfile.ZipFile | None) -> int:
         """Import assets, uploading binaries from zip if available.
 
@@ -311,7 +332,7 @@ class WorkspaceSeedLoader:
         Returns:
             Count of assets imported
         """
-        from datetime import UTC, datetime
+        from datetime import datetime
 
         from marvin.services.assets.asset_storage_service import AssetStorageService
         from marvin.services.storage.keys import object_metadata
@@ -356,9 +377,13 @@ class WorkspaceSeedLoader:
                     self.logger.error(f"Failed to store binary for asset {slug}: {e}")
                     continue
             else:
-                if zip_file is not None:
-                    self.logger.warning(f"Asset binary not found in bundle, skipping: {slug}")
                 new_storage_key = asset.get("storageKey", "")
+                # The row keeps the key the bundle names, so the key decides which file this asset serves and deletes.
+                if not existing and not self._may_reference_key(new_storage_key):
+                    self.logger.warning(f"Asset file not in the bundle and its key is not this workspace's to use, skipping: {slug}")
+                    continue
+                if zip_file is not None:
+                    self.logger.warning(f"Asset binary not found in bundle, keeping the row without its file: {slug}")
                 new_public_url = None  # validator computes correct URL at read time
 
             if not user_id:
@@ -390,6 +415,7 @@ class WorkspaceSeedLoader:
                 "height": asset.get("height"),
                 "metadata_json": asset.get("metadataJson"),
                 "uploaded_by": user_id,
+                **import_columns(asset, "assets"),
             }
             create_data = {k: v for k, v in create_data.items() if v is not None}
 
@@ -417,6 +443,7 @@ class WorkspaceSeedLoader:
                             "description": asset.get("description"),
                             "metadata_json": asset.get("metadataJson"),
                         }
+                    update_data.update(import_columns(asset, "assets"))
                     update_data = {k: v for k, v in update_data.items() if v is not None}
                     self.repos.assets.update(existing[0].id, update_data)
                     self.logger.info(f"Overwrote asset: {slug}")
@@ -431,9 +458,23 @@ class WorkspaceSeedLoader:
                     self._link_tags(AssetTags, "asset_id", asset_id, tag_slugs)
                 count += 1
             except Exception as e:
+                self.repos.session.rollback()
                 self.logger.error(f"Failed to create asset record {slug}: {e}")
 
+        self._link_asset_sources(assets_data)
         return count
+
+    def _link_asset_sources(self, assets_data: list[dict[str, Any]]) -> None:
+        """Which picture each was made from, once all of them have their new ids."""
+        from marvin.db.models.platform import Assets
+
+        rows = self.repos.session.query(Assets).filter(Assets.group_id == self.repos.group_id).all()
+        by_slug = {row.slug: row for row in rows}
+        for data in assets_data:
+            child, source = by_slug.get(data["slug"]), by_slug.get(data.get("sourceAssetSlug"))
+            if child is not None and source is not None and (self._overwrite or child.source_asset_id is None):
+                child.source_asset_id = source.id
+        self.repos.session.commit()
 
     def _ensure_workspace(self, data: dict[str, Any]) -> "GroupRead":
         """Create workspace if it doesn't exist, or return existing one.
@@ -514,6 +555,22 @@ class WorkspaceSeedLoader:
             else:
                 self.logger.warning("Group preferences not found - cannot update site settings")
 
+        self._restore_settings(import_columns(data, "site"))
+
+    def _restore_settings(self, values: dict[str, Any]) -> None:
+        """Workspace settings beyond the site's own. A setting already changed here is replaced only with overwrite."""
+        from marvin.db.models.groups.preferences import GroupPreferencesModel
+
+        prefs = self.repos.session.query(GroupPreferencesModel).filter_by(group_id=self.repos.group_id).first()
+        if prefs is None:
+            return
+        for column, value in values.items():
+            default = GroupPreferencesModel.__table__.c[column].default
+            untouched = getattr(prefs, column) in (None, default.arg if default is not None else None)
+            if value is not None and (self._overwrite or untouched):
+                setattr(prefs, column, value)
+        self.repos.session.commit()
+
     def _create_collection(self, data: dict[str, Any]) -> None:
         """Create a collection if it doesn't exist, or update it when overwrite is enabled.
 
@@ -540,6 +597,7 @@ class WorkspaceSeedLoader:
             "icon": data.get("icon"),
             "color": data.get("color"),
             "metadata_json": data.get("metadataJson"),
+            **import_columns(data, "collections"),
         }
 
         if existing:
@@ -571,6 +629,7 @@ class WorkspaceSeedLoader:
             "sort_order": data.get("sortOrder", 0),
             "content_schema": data.get("schemaJson", {}),
         }
+        create_data.update({k: v for k, v in import_columns(data, "entry_types").items() if v is not None})
         # Only when the file carries it: an older export without the key must not clear a pattern on overwrite.
         if "pageUrlPattern" in data:
             create_data["page_url_pattern"] = data["pageUrlPattern"]
@@ -613,6 +672,10 @@ class WorkspaceSeedLoader:
             raise ValueError(f"Entry type not found: {entry_type_slug}{scope_msg}")
 
         entry_type = entry_types[0]
+        dates = {"publish_at": parse_datetime(data.get("publishAt")), "expire_at": parse_datetime(data.get("expireAt"))}
+        # Without it the repository stamps "now" on a published entry, re-dating the site.
+        if data.get("publishedAt"):
+            dates["published_at"] = parse_datetime(data["publishedAt"])
 
         if existing_list:
             if not self._overwrite:
@@ -630,8 +693,7 @@ class WorkspaceSeedLoader:
                 "description": data.get("description"),
                 "data_json": data.get("data", {}),
                 "metadata_json": data.get("metadataJson"),
-                "publish_at": data.get("publishAt"),
-                "expire_at": data.get("expireAt"),
+                **dates,
             }
             self.repos.entries.update(existing.id, update_data)
             self.logger.info(f"Overwrote entry: {data['slug']}")
@@ -656,8 +718,7 @@ class WorkspaceSeedLoader:
                 "description": data.get("description"),
                 "data_json": data.get("data", {}),
                 "metadata_json": data.get("metadataJson"),
-                "publish_at": data.get("publishAt"),
-                "expire_at": data.get("expireAt"),
+                **dates,
             }
 
             entry = self.repos.entries.create(create_data)
@@ -726,6 +787,7 @@ class WorkspaceSeedLoader:
             "external_id": data.get("externalId"),
             "metadata_json": data.get("metadataJson"),
             "created_by": user_id,
+            **import_columns(data, "resources"),
         }
 
         from marvin.db.models.platform import ResourceTags
@@ -859,6 +921,7 @@ class WorkspaceSeedLoader:
             "bubbleLines": "bubble_lines",
             "bubbleLinesSource": "bubble_lines_source",
             "defaultRegister": "default_register",
+            "moodEnabled": "mood_enabled",
             "mood": "mood",
         }
 
@@ -874,6 +937,8 @@ class WorkspaceSeedLoader:
             for json_key, attr in field_map.items():
                 if json_key in ai_data and hasattr(row, attr):
                     setattr(row, attr, ai_data[json_key])
+            if "assistantCharacter" in ai_data:
+                row.assistant_character = self._restore_character(ai_data["assistantCharacter"])
             self._import_tones(row, ai_data)
             if "agentToolPolicies" in ai_data:  # built-in agents' matrices, re-validated like a save
                 from marvin.services.ai.agents import clean_builtin_policies
@@ -889,6 +954,24 @@ class WorkspaceSeedLoader:
             self.repos.session.rollback()
             self.logger.error(f"Failed to import AI settings: {e}")
             return False
+
+    def _restore_character(self, character: dict | None) -> dict | None:
+        """Point a character of the workspace's own files at the restored assets; a file that did not come back is
+        dropped. A library pack reference is kept as it is."""
+        if not (character or {}).get("files"):
+            return character
+        from marvin.db.models.platform import Assets
+
+        urls: dict[str, str] = {}
+        files = []
+        for file in character["files"]:
+            row = self.repos.session.query(Assets.id).filter(Assets.group_id == self.repos.group_id, Assets.slug == file.get("assetSlug")).first()
+            if row is None:
+                continue
+            urls[file.get("url")] = url = self.repos.assets.get_one(row.id).public_url
+            files.append({**{k: v for k, v in file.items() if k != "assetSlug"}, "assetId": str(row.id), "url": url})
+        states = {state: urls[url] for state, url in (character.get("states") or {}).items() if url in urls}
+        return {**character, "states": states, "files": files} if files else None
 
     def _import_tones(self, row, ai_data: dict[str, Any]) -> None:
         """Custom tones + hidden list, re-validated like a save. A bundle that fails validation keeps the
@@ -1043,6 +1126,7 @@ class WorkspaceSeedLoader:
                     "enabled": d.get("enabled", True),
                     "config": d.get("config"),
                     "secret_ref": d.get("secretRef"),
+                    **import_columns(d, "integrations"),
                 },
             ),
         )
@@ -1153,18 +1237,14 @@ class WorkspaceSeedLoader:
 
     def _import_agents(self, rows: list[dict[str, Any]]) -> int:
         """Upsert workspace agents by slug (system slugs are skipped — they are code)."""
-        if not self.repos.group_id or not rows:
-            return 0
         from marvin.db.models.groups.agents import WorkspaceAgentModel
         from marvin.schemas.group.agent import RESERVED_AGENT_SLUGS
 
-        session = self.repos.session
-        n = 0
-        for d in rows:
+        def build(d):
             slug = (d.get("slug") or "").strip().lower()
             if not slug or slug in RESERVED_AGENT_SLUGS or not d.get("name"):
-                continue
-            fields = {
+                return None, None
+            values = {
                 "name": d.get("name"),
                 "description": d.get("description"),
                 "kind": d.get("kind") or "persona",
@@ -1184,16 +1264,13 @@ class WorkspaceSeedLoader:
                 "bubble_lines": d.get("bubbleLines"),
                 "bubble_lines_source": d.get("bubbleLinesSource"),
                 "mood": d.get("mood"),
+                **import_columns(d, "agents"),
             }
-            existing = session.query(WorkspaceAgentModel).filter_by(group_id=self.repos.group_id, slug=slug).first()
-            if existing:
-                for k, v in fields.items():
-                    setattr(existing, k, v)
-            else:
-                session.add(WorkspaceAgentModel(session=session, group_id=self.repos.group_id, slug=slug, **fields))
-            n += 1
-        session.flush()
-        return n
+            if "character" in d:
+                values["character"] = self._restore_character(d["character"])
+            return slug, values
+
+        return self._import_simple(WorkspaceAgentModel, "slug", rows, build)
 
     def _import_webhooks(self, rows: list[dict[str, Any]]) -> int:
         if not self.repos.group_id or not rows:
@@ -1232,6 +1309,7 @@ class WorkspaceSeedLoader:
                 "headers_json": d.get("headersJson"),
                 "custom_payload": d.get("customPayload"),
                 "scheduled_time": st,
+                **import_columns(d, "webhooks"),
             }
 
         return self._import_simple(GroupWebhooksModel, "url", rows, build)
@@ -1258,6 +1336,7 @@ class WorkspaceSeedLoader:
                 "description": d.get("description"),
                 "enabled": d.get("enabled", False),
                 "token": token,
+                **import_columns(d, "incoming_webhooks"),
             }
 
         return self._import_simple(WorkspaceIncomingWebhookModel, "slug", rows, build)
@@ -1277,6 +1356,7 @@ class WorkspaceSeedLoader:
                     "enabled": d.get("enabled", True),
                     "definition": d.get("definition"),
                     "created_by": seed_user,
+                    **import_columns(d, "automations"),
                 },
             ),
         )
@@ -1284,24 +1364,33 @@ class WorkspaceSeedLoader:
     def _import_scheduled_tasks(self, rows: list[dict[str, Any]]) -> int:
         from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
 
-        return self._import_simple(
-            ScheduledTaskModel,
-            "slug",
-            rows,
-            lambda d: (
-                d.get("slug"),
-                {
-                    "name": d.get("name", d.get("slug")),
-                    "description": d.get("description"),
-                    "enabled": d.get("enabled", True),
-                    "schedule_type": d.get("scheduleType"),
-                    "schedule_config": d.get("scheduleConfig") or {},
-                    "task_type": d.get("taskType"),
-                    "task_config": d.get("taskConfig") or {},
-                    "retry_policy": d.get("retryPolicy"),
-                },
-            ),
-        )
+        def build(d):
+            values = {
+                "name": d.get("name", d.get("slug")),
+                "description": d.get("description"),
+                "enabled": d.get("enabled", True),
+                "schedule_type": d.get("scheduleType"),
+                "schedule_config": d.get("scheduleConfig") or {},
+                "task_type": d.get("taskType"),
+                "task_config": d.get("taskConfig") or {},
+                "retry_policy": d.get("retryPolicy"),
+                **import_columns(d, "scheduled_tasks"),
+            }
+            # The scheduler only picks up a task with a next run, and a row added here gets none by itself.
+            values["next_run_at"] = self._first_run(values["schedule_type"], values["schedule_config"])
+            return d.get("slug"), values
+
+        return self._import_simple(ScheduledTaskModel, "slug", rows, build)
+
+    def _first_run(self, schedule_type: str | None, schedule_config: dict) -> datetime | None:
+        """When a restored task runs next. A one-off whose time has passed gets no run: it is not replayed."""
+        from marvin.repos.platform.scheduled_tasks import ScheduledTasksRepository
+
+        try:
+            return ScheduledTasksRepository.upcoming_run(schedule_type, schedule_config)
+        except (TypeError, ValueError) as e:
+            self.logger.warning(f"Scheduled task has an unreadable schedule, restored without a next run: {e}")
+            return None
 
     def _import_forms(self, rows: list[dict[str, Any]]) -> int:
         from marvin.db.models.platform.forms import Forms
@@ -1484,6 +1573,8 @@ class WorkspaceSeedLoader:
                         continue
                     existing.args = d.get("args")
                     existing.enabled = d.get("enabled", True)
+                    for column, value in import_columns(d, "integration_subscriptions").items():
+                        setattr(existing, column, value)
                 else:
                     self.repos.session.add(
                         IntegrationEventSubscriptionModel(
@@ -1494,6 +1585,7 @@ class WorkspaceSeedLoader:
                             action=d.get("action"),
                             args=d.get("args"),
                             enabled=d.get("enabled", True),
+                            **import_columns(d, "integration_subscriptions"),
                         )
                     )
                 self.repos.session.commit()
@@ -1501,6 +1593,35 @@ class WorkspaceSeedLoader:
             except Exception as e:
                 self.repos.session.rollback()
                 self.logger.error(f"Failed to import integration subscription: {e}")
+        return count
+
+    def _import_packages(self, rows: list[dict[str, Any]]) -> int:
+        """Installed packages by slug. Their manifests are where the workspace's wizards and views are defined."""
+        if not self.repos.group_id or not rows:
+            return 0
+        from marvin.db.models.groups.packages import WorkspacePackageModel
+
+        seed_user = self._get_seed_user_id()
+        count = 0
+        for d in rows:
+            try:
+                slug = d["slug"]
+                row = self.repos.session.query(WorkspacePackageModel).filter_by(group_id=self.repos.group_id, slug=slug).first()
+                if row is not None and not self._overwrite:
+                    continue
+                if row is None:
+                    row = WorkspacePackageModel(group_id=self.repos.group_id, slug=slug, created_by=seed_user)
+                    self.repos.session.add(row)
+                row.name = d.get("name", slug)
+                row.description = d.get("description") or ""
+                row.version = d.get("version") or "1"
+                row.manifest = d.get("manifest") or {}
+                row.sidebar = d.get("sidebar") or "collections"
+                self.repos.session.commit()
+                count += 1
+            except Exception as e:
+                self.repos.session.rollback()
+                self.logger.error(f"Failed to import package {d.get('slug')}: {e}")
         return count
 
     def _link_tags(self, junction_cls, fk_field: str, entity_id: str, tag_slugs: list[str]) -> None:
@@ -1559,6 +1680,8 @@ class WorkspaceSeedLoader:
                     entry_id=entry_id,
                     collection_id=collection.id,
                     sort_order=order,
+                    role=assignment.get("role"),
+                    metadata_json=assignment.get("metadataJson"),
                 )
                 self.repos.session.add(junction)
                 self.repos.session.commit()

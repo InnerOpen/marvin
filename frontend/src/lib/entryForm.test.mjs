@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { viewOnSite, withSubmittedValues } from "./entryForm.ts";
+import { parseAttachments, slugIsCustom, viewOnSite, withSubmittedValues } from "./entryForm.ts";
 
 const stored = {
   id: "e1",
@@ -167,5 +167,55 @@ describe("viewOnSite", () => {
   test("is absent without a page URL", () => {
     assert.equal(viewOnSite(null, "published"), null);
     assert.equal(viewOnSite("", "draft"), null);
+  });
+});
+
+describe("parseAttachments", () => {
+  const form = (fields) => {
+    const data = new FormData();
+    for (const [key, value] of Object.entries(fields)) data.set(key, value);
+    return data;
+  };
+
+  test("reads each card in order, with its position where the list has one", () => {
+    const data = form({
+      "asset_attachments[0].asset_id": "a",
+      "asset_attachments[0].role": "hero",
+      "asset_attachments[0].metadata": '{"focal": 1}',
+      "asset_attachments[1].asset_id": "b",
+      "asset_attachments[1].metadata": "  ",
+    });
+    assert.deepEqual(parseAttachments(data, "asset_attachments", "asset_id", { positioned: true }), {
+      rows: [
+        { asset_id: "a", role: "hero", metadata: { focal: 1 }, position: 0 },
+        { asset_id: "b", role: null, metadata: null, position: 1 },
+      ],
+      error: null,
+    });
+  });
+
+  test("a metadata box that doesn't parse is an error that keeps what was typed, not an empty value", () => {
+    const data = form({ "collection_attachments[0].collection_id": "c", "collection_attachments[0].metadata": '{"a": 1' });
+    const { rows, error } = parseAttachments(data, "collection_attachments", "collection_id");
+    assert.match(error, /collection 1/);
+    assert.equal(rows[0].metadataText, '{"a": 1');
+  });
+
+  test("the failed form shows the box as typed", () => {
+    const entry = { id: "e", collections: [{ id: "c", name: "C", placementMetadata: { old: 1 } }] };
+    const out = withSubmittedValues(
+      entry,
+      { collection_attachments: [{ collection_id: "c", role: null, metadata: null, metadataText: "{oops" }] },
+      { collections: [], assets: [], resources: [], tags: [] },
+    );
+    assert.equal(out.collections[0].metadataText, "{oops");
+  });
+});
+
+describe("slugIsCustom", () => {
+  test("a slug that isn't the title's was chosen by hand", () => {
+    assert.equal(slugIsCustom("spring", "Spring catalogue 2026"), true);
+    assert.equal(slugIsCustom("spring-catalogue-2026", "Spring catalogue 2026"), false);
+    assert.equal(slugIsCustom("", "Anything"), false);
   });
 });

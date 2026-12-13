@@ -92,17 +92,6 @@ export function isSubmissionsPath(path: string): boolean {
   return path === SUBMISSIONS_PATH || path.startsWith(`${SUBMISSIONS_PATH}/`);
 }
 
-/** The form a submissions page path names, or null on the all-forms page. */
-export function formOfPath(path: string): string | null {
-  if (!path.startsWith(`${SUBMISSIONS_PATH}/`)) return null;
-  const slug = path.slice(SUBMISSIONS_PATH.length + 1).split(/[/?#]/)[0] ?? "";
-  try {
-    return decodeURIComponent(slug) || null;
-  } catch {
-    return null;
-  }
-}
-
 // ── the sidebar ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 export interface SubmissionsNavChild {
@@ -297,8 +286,6 @@ export interface Filters {
   q: string;
 }
 
-export const NO_FILTERS: Filters = { form: "", status: "", q: "" };
-
 export const STATES: { value: SubmissionState; label: string }[] = [
   { value: "new", label: "New" },
   { value: "suspicious", label: "Suspicious" },
@@ -369,11 +356,6 @@ export function emptyNotice(summary: AudienceSummary | null, filtered: boolean, 
     return { title: `No ${form.name} submissions yet`, body: `When someone sends the ${form.name} form, it shows here, newest first.` };
   }
   return { title: "Nothing here yet", body: "When someone sends one of your forms, it shows here, newest first." };
-}
-
-export function errorMessage(e: unknown): string {
-  const message = e instanceof Error ? e.message : String(e ?? "");
-  return message.trim() || "Something went wrong.";
 }
 
 
@@ -503,8 +485,6 @@ export interface SubscriberFilters {
   from: string;
   to: string;
 }
-
-export const NO_SUBSCRIBER_FILTERS: SubscriberFilters = { form: "", status: "", q: "", from: "", to: "" };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const day = (v: string | null | undefined) => (DAY.test(clean(v)) ? clean(v) : "");

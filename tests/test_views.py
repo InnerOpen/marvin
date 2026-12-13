@@ -7,10 +7,15 @@ wizard's end button may open the entry in a view, as long as the same package br
 """
 
 import copy
+import json
 
 import pytest
 
+from marvin.db.models.groups.packages import WorkspacePackageModel
 from marvin.db.models.platform.entry_types import EntryTypes
+from marvin.repos.all_repositories import get_repositories
+from marvin.repos.seed.workspace_exporter import WorkspaceExporter
+from marvin.repos.seed.workspace_seed_loader import WorkspaceSeedLoader
 from marvin.schemas.platform.blueprints import Blueprint
 from marvin.schemas.platform.views import ViewRead
 from marvin.services.blueprints import packages as service
@@ -487,6 +492,20 @@ def test_a_view_is_not_applied_on_its_own(db_session, workspace):  # noqa: F811
 
     assert result.created is False and "with its package" in result.detail
     assert db_session.query(EntryTypes).filter_by(group_id=workspace.id, slug="story-timeline").count() == 0
+
+
+def test_a_restored_package_brings_back_its_views_and_wizards(db_session, workspace):  # noqa: F811
+    service.install(db_session, workspace.id, service.parse_manifest(_with_view()), actor_id=workspace.user_id)
+    db_session.commit()
+    repos = get_repositories(db_session, group_id=workspace.id)
+    bundle = json.loads(json.dumps(WorkspaceExporter(repos)._export_packages()))
+    db_session.query(WorkspacePackageModel).filter_by(group_id=workspace.id).delete()
+    db_session.commit()
+
+    WorkspaceSeedLoader(get_repositories(db_session, group_id=None))._load_data({"packages": bundle}, target_group_id=str(workspace.id))
+
+    assert [v.slug for v in service.list_views(db_session, workspace.id)] == ["story-timeline"]
+    assert [w.slug for w in service.list_wizards(db_session, workspace.id)] == ["narrate"]
 
 
 def test_a_view_is_read_by_slug_and_by_entry_type(db_session, workspace):  # noqa: F811

@@ -53,7 +53,7 @@ def closest_field(key: str, fields) -> str | None:
     return by_lower[near[0]] if near else None
 
 
-def default_authoring_model(session, group_id, provider=None) -> str | None:
+def default_authoring_model(session, group_id) -> str | None:
     """The workspace's default model id (settings → default provider/model → platform app default).
 
     Shared by the agent's authoring tools so they use the same model the compose endpoint would.
@@ -152,8 +152,6 @@ class AuthoringService:
         asset_ids: list | None = None,
         asset_attachments: list | None = None,
         source: str = "api",
-        assistant_name: str = "Marvin",
-        persona_prompt: str = "",
         parent_execution_id: str | None = None,
         register: str | None = None,
         log_inputs: bool = False,

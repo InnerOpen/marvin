@@ -26,7 +26,7 @@ try {
     status = sp;
     const me = members.find((m) => (m as any).userId === currentUser.id || (m as any).user_id === currentUser.id);
     currentUserRole = (me as any)?.workspaceRole || (me as any)?.workspace_role || null;
-    if (!currentUserRole && currentUser.admin === true) currentUserRole = "ADMIN" as WorkspaceRole;
+    if (!currentUserRole && currentUser.platformRole === "SUPER_ADMIN") currentUserRole = "ADMIN" as WorkspaceRole;
   }
 } catch (e) {
   console.error("[settings/submission-protection] Error loading:", e);

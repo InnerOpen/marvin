@@ -6,6 +6,7 @@
  * holds the collection's own chip: it is always part of the search, never shown as a row, and Clear keeps it.
  */
 import { type Cond, condsHref, STATUSES, toggleValue } from "@/lib/entryQuery";
+import { jsonScript } from "@/lib/jsonScript";
 
 export interface Props {
   /** The conditions in effect, the pinned ones included. */
@@ -55,7 +56,7 @@ const data = { ...builderData, conds: own, pinned, path };
     <button type="submit" class="button">Search</button>
   </div>
 </form>
-<script type="application/json" id="query-data" set:html={JSON.stringify(data)} />
+<script type="application/json" id="query-data" set:html={jsonScript(data)} />
 {total != null && <p class="search-count">Entries ({total})</p>}
 {note && <p class="query-note">{note}</p>}
 

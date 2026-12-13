@@ -18,8 +18,9 @@ Steps (each has ``id``, ``title`` and optional ``help`` and ``when``):
   the new one from a file: the picture (or sound) goes into the asset ``field`` and the entry is named for what the person typed, or for
   the file when they typed nothing, so a wizard can start from "upload, or choose one".
   ``multiple: true`` makes it a multi-select: the cards get a checkbox each, "Select all on this page" and "Clear", and Continue sets
-  ``as`` to the LIST of what was picked: the slugs (of entries) or ids (of assets) joined with commas, at most ``MAX_PICKS``. The cards
-  come a page at a time and the picks ride in the address, so they survive a page move and going back and forth between steps. A list
+  ``as`` to the LIST of what was picked: the slugs (of entries) or ids (of assets) joined with commas, at most the frontend's
+  ``MAX_PICKS`` (frontend/src/lib/wizard.ts). The cards come a page at a time and the picks ride in
+  the address, so they survive a page move and going back and forth between steps. A list
   key is no single entry: a run step's ``inputs`` and a review check's query may use ``${key}`` (an entry query's ``entries`` takes the
   comma-separated text), and ``selection: key`` on any later step shows the picks as cards; a scope, ``create.data``, ``entry``,
   ``parent``, ``show`` and the like may not. Instead of ``entry_type`` (with ``scope``, ``picture``, ``subtitle``, ``sort``) a multi-select
@@ -106,7 +107,6 @@ MAX_APPROVE = 6  # workflows whose approvals a gallery shows: a sound's two ways
 MAX_SCRIPT = 3  # fields of the add form the recorder shows to read from
 # Address parameters the page uses for itself: never a context key (``back`` is the way back to another setup's step, ``see_also``).
 RESERVED_KEYS = ("step", "notice", "run", "page", "per", "q", "filter", "facet", "back")
-MAX_PICKS = 100  # a multi-select step's picks: the address carries them all (frontend/src/lib/wizard.ts MAX_PICKS)
 # The Assets library's filters a multi-select step over assets may use (GET /api/platform/assets takes them as they are).
 ASSET_FILTERS = ("q", "asset_type", "tag", "collection", "unattached", "unused", "origin")
 _STEP_ID = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")

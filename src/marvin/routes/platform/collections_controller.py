@@ -372,6 +372,9 @@ class CollectionsController(BaseUserController):
     def update_entry_junction(self, item_id: UUID4, entry_id: UUID4, data: UpdateEntryCollectionRequest) -> dict:
         """Update role and metadata_json on a specific entry-collection junction record."""
         require_workspace_editor(self.user, self.group_id)
+        # The junction row carries no workspace of its own: the collection's is what says it is the caller's.
+        if not self.repos.collections.get_one(item_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Collection not found.")
         junction = (
             self.session.query(EntryCollections).filter(EntryCollections.collection_id == item_id, EntryCollections.entry_id == entry_id).first()
         )
@@ -381,9 +384,10 @@ class CollectionsController(BaseUserController):
                 detail="Entry is not in this collection.",
             )
 
-        if data.role is not None:
+        # What is sent is set, null included (an emptied box clears); what is left out stays.
+        if "role" in data.model_fields_set:
             junction.role = data.role
-        if data.metadata_json is not None:
+        if "metadata_json" in data.model_fields_set:
             junction.metadata_json = data.metadata_json
         junction.update_at = sa.func.now()
 

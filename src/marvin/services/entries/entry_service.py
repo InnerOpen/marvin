@@ -553,7 +553,6 @@ class EntryService:
         """Add an entry to a collection (idempotent). Returns ``"added"`` (newly added, emits
         `entry_added_to_collection`), ``"exists"`` (already a member — no-op, no event), or ``None``
         (entry or collection not found in this workspace)."""
-        import sqlalchemy as sa
 
         from marvin.db.models.platform.entry_collections import EntryCollections
 
@@ -572,8 +571,8 @@ class EntryService:
         if existing:
             return "exists"
 
-        max_sort = self.session.query(sa.func.max(EntryCollections.sort_order)).filter(EntryCollections.collection_id == collection.id).scalar()
-        self.session.add(EntryCollections(entry_id=entry.id, collection_id=collection.id, sort_order=(max_sort or -1) + 1))
+        position = self.repos.entries.next_sort_order(collection.id)
+        self.session.add(EntryCollections(entry_id=entry.id, collection_id=collection.id, sort_order=position))
         self.session.commit()
         self._emit(
             entry,

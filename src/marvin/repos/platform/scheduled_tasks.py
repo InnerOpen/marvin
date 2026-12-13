@@ -60,7 +60,16 @@ class ScheduledTasksRepository(GroupRepositoryGeneric[ScheduledTaskRead, Schedul
             existing = self.get_one(match_value)
             schedule_type = data_dict.get("schedule_type") or (existing.schedule_type if existing else None)
             schedule_config = data_dict.get("schedule_config") or (existing.schedule_config if existing else None)
-            data_dict["next_run_at"] = self._compute_next_run(schedule_type, schedule_config)
+            next_run = self._compute_next_run(schedule_type, schedule_config)
+            # A one-off is armed by giving it a time. The task editor and a workflow save send the schedule every
+            # time, so the same time again must not run it again.
+            same_one_off = (
+                existing is not None
+                and schedule_type == existing.schedule_type == "once"
+                and next_run == self._compute_next_run("once", existing.schedule_config)
+            )
+            if not same_one_off:
+                data_dict["next_run_at"] = next_run
 
         return super().update(match_value, data_dict, match_key=match_key)
 
@@ -86,6 +95,17 @@ class ScheduledTasksRepository(GroupRepositoryGeneric[ScheduledTaskRead, Schedul
 
             return cron.next_run(schedule_config.get("cron_expression"), schedule_config.get("timezone"))
         return None
+
+    @classmethod
+    def upcoming_run(cls, schedule_type: str | None, schedule_config: dict | None) -> datetime | None:
+        """The next run still to come: as `_compute_next_run`, except that a one-off whose time has passed has none
+        (that is its own `run_at`, which would make it due again)."""
+        next_run = cls._compute_next_run(schedule_type, schedule_config)
+        if schedule_type == "once" and next_run is not None:
+            aware = next_run if next_run.tzinfo else next_run.replace(tzinfo=UTC)
+            if aware <= datetime.now(UTC):
+                return None
+        return next_run
 
     def schedule_unscheduled_cron(self) -> int:
         """Give enabled cron tasks with no next_run_at their next run; returns how many were scheduled.
@@ -289,41 +309,6 @@ class ScheduledTaskExecutionLogRepository(GroupRepositoryGeneric[ScheduledTaskEx
         When group_id is None (admin context), returns logs across all workspaces.
         """
         stmt = select(ScheduledTaskExecutionLogModel).order_by(ScheduledTaskExecutionLogModel.executed_at.desc()).limit(limit).offset(offset)
-
-        if self.group_id:
-            stmt = stmt.where(ScheduledTaskExecutionLogModel.group_id == self.group_id)
-
-        results = self.session.execute(stmt).scalars().all()
-        return [ScheduledTaskExecutionLogRead.model_validate(r) for r in results]
-
-    def get_recent_failures(
-        self,
-        limit: int = 20,
-        hours: int = 24,
-    ) -> list[ScheduledTaskExecutionLogRead]:
-        """
-        Get recent failed executions across all tasks.
-
-        Args:
-            limit: Maximum number of failures to return
-            hours: Number of hours to look back
-
-        Returns:
-            List of failed execution logs, ordered by executed_at descending
-        """
-        cutoff = datetime.now(UTC) - timedelta(hours=hours)
-
-        stmt = (
-            select(ScheduledTaskExecutionLogModel)
-            .where(
-                and_(
-                    ScheduledTaskExecutionLogModel.status == "failed",
-                    ScheduledTaskExecutionLogModel.executed_at >= cutoff,
-                )
-            )
-            .order_by(ScheduledTaskExecutionLogModel.executed_at.desc())
-            .limit(limit)
-        )
 
         if self.group_id:
             stmt = stmt.where(ScheduledTaskExecutionLogModel.group_id == self.group_id)

@@ -21,9 +21,11 @@ Two external providers can replace the password check:
 
 Self-registration is off unless `ALLOW_SIGNUP=true` (OIDC has its own `OIDC_SIGNUP_ENABLED`, default on).
 
+**Admin groups.** With `OIDC_ADMIN_GROUP` or `LDAP_ADMIN_FILTER` set, membership decides the platform role at every sign-in through that provider: members become `SUPER_ADMIN`, everyone else becomes `NONE`, including an account that was made a super admin by hand. The last super admin is never demoted. With neither set, signing in changes no one's role. OIDC signs in only accounts whose sign-in method is OIDC: a matching username or email on any other account is refused.
+
 ## Roles
 
-A user has one platform role, `NONE` or `SUPER_ADMIN`, and one workspace role per membership. Super admins pass every workspace-role check by default (`require_workspace_role(…, allow_platform_admin=True)`), and the content and settings gates also pass legacy `admin` users.
+A user has one platform role, `NONE` or `SUPER_ADMIN`, and one workspace role per membership. Super admins pass every workspace-role check by default (`require_workspace_role(…, allow_platform_admin=True)`), The legacy `admin` and `is_superuser` flags grant nothing.
 
 | Workspace role | Rank | Can (from `roles.py` helpers) |
 |---|---|---|
@@ -32,6 +34,8 @@ A user has one platform role, `NONE` or `SUPER_ADMIN`, and one workspace role pe
 | `EDITOR` | 3 | create, edit, approve, publish and delete (move to the Trash, restore, delete forever) any entry; manage assets, resources (deleting moves them to the Trash too), collections and tags; read form submissions; AI write tools |
 | `AUTHOR` | 2 | create entries and edit or delete their own until approved or published (never approve, publish or schedule one), upload assets, add tags |
 | `VIEWER` | 1 | read; every content write answers 403 |
+
+Managing members follows rank, as invitations do: nobody gives, changes or removes a role above their own, so an `ADMIN` cannot make someone `OWNER`, or demote or remove one. Owners and super admins can, and the last owner can never be removed or demoted.
 
 The content routes enforce these with the helpers in `marvin.routes._base.checks` (`require_workspace_role`, `require_workspace_editor`, `require_workspace_admin`, `require_can_create_entry`, `require_can_edit_entry`), before anything is looked up, so a member below the gate gets 403 rather than a 404 that confirms an id exists. Reads of content (lists, gets, counts, collection members) are open to every member. The admin hides the create, edit and delete controls a role can't use and shows a read-only note instead. The full route table is in [Roles and permissions](reference/admin-model.md) (Content route gates).
 
@@ -70,6 +74,8 @@ The create and edit forms group the keys the routes check under **Content** and 
 Workspace **secrets** (`/api/groups/secrets`) never come back in a list or a read; **variables** (`/api/groups/variables`) are readable plain text. Creating, changing, deleting and revealing a secret (`POST /api/groups/secrets/{id}/reveal`, API only) are for workspace OWNERs and ADMINs and platform super admins, and so is the secret list (`GET /api/groups/secrets`: names, descriptions, dates). Other members can still list the slugs (`GET /api/groups/secrets/slugs`), which workflow and webhook forms offer, but never the values or the full list. Before rc.182 any member could create, overwrite or delete a secret, and before rc.183 reveal checked the legacy platform admin flag instead of the workspace role. Both are managed under **Settings → General → Environment** (`/workspace/settings/environment`). Both are referenced as `{{SLUG}}` in outgoing-webhook headers and bodies, workflow webhook steps, incoming-webhook `signing_secret_ref`, CAPTCHA settings, an integration's credential field and email templates. `services/secrets/resolver.py` resolves a secret first, then a variable. An unresolved slug is left as `{{SLUG}}` when `PRODUCTION=false` and replaced with a sentinel that drops the containing header when `PRODUCTION=true`.
 
 `SECRET_BACKEND` selects where secret values live: `database` (default), `disk` (`SECRETS_DIR`, default `DATA_DIR/secrets/`), `env`, `vault` (`VAULT_ADDR`, `VAULT_TOKEN`, `VAULT_MOUNT`, `VAULT_PATH_PREFIX`) or `bitwarden` (`BITWARDEN_ACCESS_TOKEN`, `BITWARDEN_PROJECT_ID`, `BITWARDEN_API_URL`, `BITWARDEN_IDENTITY_URL`).
+
+With `SECRET_BACKEND=env`, a workspace's `{{SLUG}}` reads `MARVIN_SECRET_<first 8 hex of the workspace id>_SLUG`, then `MARVIN_SECRET_SLUG`. It never reads a variable named just `SLUG`: rename any a workspace relied on. Platform secrets still read the bare name.
 
 ## Token security settings
 

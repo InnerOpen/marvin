@@ -102,6 +102,23 @@ async def get_current_user(
     return user
 
 
+async def session_user(request: Request, token: str | None = Depends(oauth2_scheme_soft_fail), session=Depends(generate_session)):
+    """The signed-in user, from a session (the browser's JWT), refusing personal API tokens and long-lived JWTs.
+
+    For what a token must not do with its owner's account: minting a session, approving an app.
+    """
+    raw = token or request.cookies.get(settings.AUTH_COOKIE_NAME, "") or ""
+    refused = HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This needs a signed-in session, not an API token.")
+    if raw.startswith(settings.SECURITY_TOKEN_PREFIX_USER):
+        raise refused
+    try:
+        if jwt.decode(raw, settings.SECRET, algorithms=[ALGORITHM]).get("long_token") is not None:
+            raise refused
+    except PyJWTError:
+        pass  # get_current_user answers 401
+    return await get_current_user(request, token, session)
+
+
 def scoped_view(user, group_id: UUID4) -> PrivateUser:
     """The person as a workspace-pinned token sees them: a copy (never the stored row) with that one workspace, no platform-admin
     rights and that workspace as the active one, so every existing check and "current workspace" lookup is already bounded.
@@ -151,8 +168,7 @@ async def get_current_superuser(current_user: PrivateUser = Depends(get_current_
     - Can manage workspace settings for any workspace
     - Can perform platform-level operations
 
-    Regular admins (admin=True, is_superuser=False) are workspace-level admins
-    scoped to their own group_id.
+    Only `platform_role` counts: the legacy `admin` and `is_superuser` flags grant nothing.
 
     Args:
         current_user (PrivateUser): The current authenticated user.
@@ -163,8 +179,7 @@ async def get_current_superuser(current_user: PrivateUser = Depends(get_current_
     Returns:
         PrivateUser: The super admin user.
     """
-    # Use platform_role for authorization (preferred), with fallback to deprecated is_superuser
-    if current_user.platform_role != PlatformRole.SUPER_ADMIN and not current_user.is_superuser:
+    if current_user.platform_role != PlatformRole.SUPER_ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Super admin privileges required. This operation requires platform-level access.",
