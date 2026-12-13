@@ -381,9 +381,10 @@ class CollectionsController(BaseUserController):
                 detail="Entry is not in this collection.",
             )
 
-        if data.role is not None:
+        # What is sent is set, null included (an emptied box clears); what is left out stays.
+        if "role" in data.model_fields_set:
             junction.role = data.role
-        if data.metadata_json is not None:
+        if "metadata_json" in data.model_fields_set:
             junction.metadata_json = data.metadata_json
         junction.update_at = sa.func.now()
 

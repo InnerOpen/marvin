@@ -264,3 +264,51 @@ def test_a_webhook_read_sent_back_keeps_its_headers(db_session, workspace):
     hook = _stored_hook(db_session, hook_id)
     assert hook.headers_json == {"Authorization": "Bearer keep-me"}
     assert hook.subscribed_events == []
+
+
+# ── F3-11: emptying a role or placement metadata box clears it ──
+
+
+def test_updating_a_placement_clears_what_is_sent_as_null_and_keeps_what_is_left_out(db_session, workspace):
+    entry_id, coll_id = _entry(db_session, workspace), _collection(db_session, workspace, "featured")
+    _join(db_session, entry_id, coll_id, 0, role="featured", metadata={"badge": "new"})
+    client = workspace.client()
+    url = f"/api/platform/collections/{coll_id}/entries/{entry_id}"
+
+    assert client.patch(url, json={"role": "hero"}).status_code == 200
+    row = _membership(db_session, entry_id, coll_id)
+    assert (row.role, row.metadata_json) == ("hero", {"badge": "new"})
+
+    assert client.patch(url, json={"role": None, "metadataJson": None}).status_code == 200
+    row = _membership(db_session, entry_id, coll_id)
+    assert (row.role, row.metadata_json) == (None, None)
+
+
+# ── F3-04: metadata sent under the key the pages use is stored ──
+
+
+def test_asset_metadata_sent_as_metadata_json_is_stored(db_session, workspace):
+    asset_id = _asset(db_session, workspace, "pic")
+
+    res = workspace.client().patch(f"/api/platform/assets/{asset_id}", json={"metadataJson": {"credit": "A"}})
+
+    assert res.status_code == 200, res.text
+    db_session.expire_all()
+    assert db_session.get(Assets, asset_id).metadata_json == {"credit": "A"}
+
+
+def test_resource_metadata_sent_as_metadata_json_is_stored_on_create_and_update(db_session, workspace):
+    from marvin.db.models.platform import Resources
+
+    client = workspace.client()
+    res = client.post("/api/platform/resources", json={"name": "Tool", "slug": "tool", "resource_type": "tool", "metadataJson": {"a": 1}})
+    assert res.status_code == 201, res.text
+    resource_id = uuid.UUID(res.json()["id"])
+    try:
+        assert db_session.get(Resources, resource_id).metadata_json == {"a": 1}
+        assert client.patch(f"/api/platform/resources/{resource_id}", json={"metadataJson": {"a": 2}}).status_code == 200
+        db_session.expire_all()
+        assert db_session.get(Resources, resource_id).metadata_json == {"a": 2}
+    finally:
+        db_session.query(Resources).filter(Resources.id == resource_id).delete()
+        db_session.commit()

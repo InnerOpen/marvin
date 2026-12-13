@@ -38,7 +38,7 @@ class AssetUploadRequest(_MarvinModel):
     """Alt text for accessibility."""
     description: str | None = None
     """Optional description of the asset."""
-    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json"))
+    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json", "metadataJson"))
     """Optional asset metadata."""
     scope: str = "library"
     """'library', or 'ask' for a file attached to a chat question (services/assets/scope.py)."""
@@ -72,7 +72,7 @@ class AssetCreateInternal(_MarvinModel):
 
     alt_text: str | None = None
     description: str | None = None
-    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json"))
+    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json", "metadataJson"))
 
     scope: str = "library"
     origin: Literal["upload", "derived", "generated"] = "upload"
@@ -88,7 +88,7 @@ class AssetUpdate(_MarvinModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
     alt_text: str | None = Field(default=None, validation_alias=AliasChoices("alt_text", "altText"))
     description: str | None = None
-    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json"))
+    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json", "metadataJson"))
     tag_ids: list[UUID4] | None = Field(default=None, validation_alias=AliasChoices("tag_ids", "tagIds"))
     """Existing tag IDs to replace this asset's tags (resolve typed names via POST /tags first)."""
 
@@ -116,7 +116,7 @@ class AssetCreate(_MarvinModel):
     """Alt text for accessibility."""
     description: str | None = None
     """Optional description of the asset."""
-    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json"))
+    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json", "metadataJson"))
     """Optional asset metadata."""
 
     model_config = ConfigDict(from_attributes=True)

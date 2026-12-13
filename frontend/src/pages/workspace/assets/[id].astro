@@ -674,15 +674,16 @@ const showAiPanel = aiEnabled && isImage;
     try {
       const assetId = window.location.pathname.split('/').pop()!;
 
-      // Build update payload - always include metadata even if null/{}
+      // Build the update payload
       const updateData: any = {
         name,
         altText: altText?.trim() || null,
         description: description?.trim() || null,
       };
 
-      // Always send metadata field (can be null or object)
-      updateData.metadataJson = metadata;
+      // Metadata only when the box was edited: background work (transcripts, analysis) adds to it after the page
+      // loaded, and sending the old text back would drop that. An emptied box clears it.
+      if (metadataField.value !== metadataField.defaultValue) updateData.metadataJson = metadata;
       updateData.tag_ids = await resolveTagIds(document.getElementById('tags-payload') as HTMLInputElement | null);
 
       console.log('Updating asset with data:', updateData);

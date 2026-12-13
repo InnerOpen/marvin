@@ -296,7 +296,8 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
           url: url?.trim() || null,
           externalId: externalId?.trim() || null,
           description: description?.trim() || null,
-          metadataJson: metadata,
+          // Only when the box was edited, so what was added since the page loaded survives. An emptied box clears it.
+          ...(metadataField.value !== metadataField.defaultValue && { metadataJson: metadata }),
           tag_ids: tagIds,
         });
 
