@@ -84,10 +84,14 @@ jobs:
             --namespace cnpg-system --create-namespace \
             --wait --timeout 5m
 
-      # Build the same `production` target that docker.yml and the Taskfile build.
+      # Build the same `production` target that docker.yml and the Taskfile build. Some plugin repos are private, so
+      # the build needs the token docker.yml passes; a fork's pull request has no secrets and fails here.
       - name: Build Docker image for testing
+        env:
+          PLUGIN_GIT_TOKEN: ${{ secrets.PLUGIN_GIT_TOKEN }}
         run: |
-          docker build -t marvin:test -f docker/Dockerfile --target production .
+          docker build --secret id=plugin_git_token,env=PLUGIN_GIT_TOKEN \
+            -t marvin:test -f docker/Dockerfile --target production .
 
       - name: Load image into Kind
         run: |
