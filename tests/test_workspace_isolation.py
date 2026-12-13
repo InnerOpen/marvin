@@ -22,6 +22,7 @@ from marvin.db.models.platform import (
 )
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.db.models.users.users import Users
+from marvin.services.group.group_purge import purge_group_dependents
 from tests._users import member_of
 
 RECIPE = {"assets": {"roles": [{"role": "hero", "derive": ["grade:warm"]}]}}
@@ -73,6 +74,7 @@ def _remove(session, ws) -> None:
     entry_ids = [row.id for row in session.query(Entries.id).filter(Entries.group_id == ws.gid)]
     for junction in (EntryAssets, EntryResources, EntryCollections):
         session.query(junction).filter(junction.entry_id.in_(entry_ids)).delete()
+    purge_group_dependents(session, ws.gid)  # what writing through the API leaves behind (events, versions)
     for model in (Entries, Assets, Resources, Collections, EntryTypes):
         session.query(model).filter(model.group_id == ws.gid).delete()
     session.query(Users).filter(Users.id == ws.uid).delete()
@@ -155,3 +157,67 @@ def test_media_enrichment_ignores_another_workspaces_entry(two, monkeypatch):
 
     run(two.a.entry_id)  # its own entry is still worked on
     assert made == [two.a.asset_id]
+
+
+# ── Assets and resources in AI prompts and on drafts ────────────────────────
+
+
+def test_the_ai_context_never_loads_another_workspaces_assets_or_resources(two):
+    from marvin.services.ai.context import ContextBuilder
+
+    def context(entry_id):
+        builder = ContextBuilder(two.session, two.a.gid)
+        return builder.with_entry(entry_id).with_assets(entry_id).with_resources(entry_id).build()
+
+    foreign = context(two.b.entry_id)
+    assert (foreign.entry, foreign.assets, foreign.resources) == (None, [], [])
+
+    own = context(two.a.entry_id)
+    assert [a["id"] for a in own.assets] == [str(two.a.asset_id)]
+    assert [r["id"] for r in own.resources] == [str(two.a.resource_id)]
+
+
+def _links(two, entry_id):
+    two.session.expire_all()
+    return (
+        {row.asset_id for row in two.session.query(EntryAssets).filter_by(entry_id=entry_id)},
+        {row.resource_id for row in two.session.query(EntryResources).filter_by(entry_id=entry_id)},
+    )
+
+
+FOREIGN_LINKS = {
+    "assetIds": lambda b: [str(b.asset_id)],
+    "assetAttachments": lambda b: [{"asset_id": str(b.asset_id), "role": "hero"}],
+    "resourceIds": lambda b: [str(b.resource_id)],
+    "resourceAttachments": lambda b: [{"resource_id": str(b.resource_id)}],
+}
+
+
+@pytest.mark.parametrize("field", FOREIGN_LINKS)
+def test_an_entry_cannot_be_updated_to_link_another_workspaces_rows(two, field):
+    before = _links(two, two.a.entry_id)
+
+    res = _editor_of(two.a).patch(f"/api/platform/entries/{two.a.entry_id}", json={"title": "New", field: FOREIGN_LINKS[field](two.b)})
+
+    assert res.status_code == 400, res.text
+    assert _links(two, two.a.entry_id) == before
+    assert two.session.get(Entries, two.a.entry_id).title == "mine entry"  # refused before anything is written
+
+
+@pytest.mark.parametrize("field", FOREIGN_LINKS)
+def test_an_entry_cannot_be_created_linking_another_workspaces_rows(two, field):
+    body = {"entryTypeId": str(two.a.entry_type_id), "title": "Borrowed", field: FOREIGN_LINKS[field](two.b)}
+
+    res = _editor_of(two.a).post("/api/platform/entries", json=body)
+
+    assert res.status_code == 400, res.text
+    assert two.session.query(Entries).filter_by(group_id=two.a.gid, title="Borrowed").count() == 0
+
+
+def test_an_entry_still_links_its_own_workspaces_rows(two):
+    body = {"assetIds": [str(two.a.asset_id)], "resourceIds": [str(two.a.resource_id)]}
+
+    res = _editor_of(two.a).patch(f"/api/platform/entries/{two.a.entry_id}", json=body)
+
+    assert res.status_code == 200, res.text
+    assert _links(two, two.a.entry_id) == ({two.a.asset_id}, {two.a.resource_id})

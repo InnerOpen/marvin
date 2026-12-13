@@ -157,7 +157,8 @@ class ContextBuilder:
 
             asset_ids = self._session.execute(select(EntryAssets.asset_id).where(EntryAssets.entry_id == entry_id)).scalars().all()
             assets = [self._session.get(Assets, aid) for aid in asset_ids]
-            assets = [a for a in assets if a and a.trashed_at is None]  # the Trash is out of sight
+            # Another workspace's are never loaded (the entry id may be a caller's); the Trash is out of sight.
+            assets = [a for a in assets if a and a.group_id == self._group_id and a.trashed_at is None]
         else:
             assets = self._session.query(Assets).filter_by(group_id=self._group_id, trashed_at=None, scope="library").limit(10).all()
 
@@ -200,7 +201,7 @@ class ContextBuilder:
 
             resource_ids = self._session.execute(select(EntryResources.resource_id).where(EntryResources.entry_id == entry_id)).scalars().all()
             resources = [self._session.get(Resources, rid) for rid in resource_ids]
-            resources = [r for r in resources if r and r.trashed_at is None]
+            resources = [r for r in resources if r and r.group_id == self._group_id and r.trashed_at is None]
         else:
             resources = self._session.query(Resources).filter_by(group_id=self._group_id, trashed_at=None).limit(10).all()
 

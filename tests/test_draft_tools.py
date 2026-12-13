@@ -168,3 +168,25 @@ def test_a_viewer_cannot_create_drafts(db_session, ws, events):
     with pytest.raises(HTTPException) as refused:
         _invoke(db_session, viewer, "create_draft", {"entry_type": "bench-note", "title": "X"})
     assert refused.value.status_code == 403
+
+
+def test_create_draft_refuses_another_workspaces_asset(db_session, ws, bench):
+    from marvin.db.models.platform import Assets, Entries
+
+    other = ws(role=WorkspaceRole.EDITOR)
+    theirs = Assets(
+        session=db_session, group_id=other.gid, slug="theirs", name="theirs", original_filename="p.png", filename="p.png",
+        extension="png", file_size=1, mime_type="image/png", asset_type="image", checksum="c", storage_provider="local",
+        storage_key=f"{other.gid}/p.png", uploaded_by=other.uid,
+    )  # fmt: skip
+    db_session.add(theirs)
+    db_session.commit()
+    try:
+        out = _invoke(db_session, bench, "create_draft", {"entry_type": "bench-note", "title": "X", "assets": [str(theirs.id)]})
+
+        assert "not found in this workspace" in out.get("error", "")
+        assert db_session.query(Entries).filter(Entries.group_id == bench.gid).count() == 0
+    finally:
+        db_session.rollback()
+        db_session.query(Assets).filter(Assets.group_id == other.gid).delete()
+        db_session.commit()
