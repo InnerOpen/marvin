@@ -264,14 +264,15 @@ class ContextBuilder:
 def resolve_prompt_messages(messages, group_id: UUID4, runtime: dict | None = None) -> list:
     """
     Run resolve() over every message's string content to interpolate {{SLUG}} references.
-    Secrets, workspace variables, and runtime context all resolve in one pass.
+    Workspace variables and runtime context resolve in one pass. Secrets never do: the text holds briefs, inputs and
+    content, and whatever a prompt carries goes to the model provider.
     """
     from marvin.services.secrets.resolver import resolve
 
     resolved = []
     for msg in messages:
         if isinstance(msg.content, str):
-            content = resolve(msg.content, group_id=group_id, context=runtime or {})
+            content = resolve(msg.content, group_id=group_id, context=runtime or {}, allow_secrets=False)
         else:
             content = msg.content  # multimodal list — skip interpolation
         from marvin.services.ai.base import Message
