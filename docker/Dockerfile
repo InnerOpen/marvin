@@ -44,23 +44,8 @@ RUN useradd -U -d $MARVIN_HOME -s /bin/bash app && \
     mkdir $MARVIN_HOME
 
 ##################################
-# Base Image - Packages
-##################################
-
-FROM python-base AS builder-base
-
-RUN apt-get update \
-    && apt-get install --no-install-recommends -y \
-    curl \
-    build-essential \
-    libsasl2-dev libldap2-dev libssl-dev \
-    gnupg gnupg2 gnupg1 \
-    && apt-get clean
-
-##################################
 # Base Image - uv
 ##################################
-#FROM builder-base AS uv-base
 FROM ${UV_IMAGE}:${UV_VARIENT} AS uv-base
 
 # Install the project into `/app`
@@ -135,7 +120,7 @@ RUN /app/.venv/bin/python -c "from fastembed import TextEmbedding; TextEmbedding
 # The base for both the standalone backend (split mode) and the combined production image below.
 FROM build-base AS backend
 
-# pg_dump/pg_restore for the off-site backup's Postgres dump (marvin.scripts.offsite_backup). Debian's
+# pg_dump/pg_restore for the off-site backup's Postgres dump (marvin.scripts.backup). Debian's
 # client is the newest major (17 on trixie), which dumps any older server.
 RUN apt-get update && apt-get install --no-install-recommends -y postgresql-client && rm -rf /var/lib/apt/lists/*
 
@@ -237,17 +222,3 @@ EXPOSE ${API_PORT} 4322
 COPY --chown=app:app docker/start.sh /app/start.sh
 RUN chmod +x /app/start.sh
 ENTRYPOINT ["/app/start.sh"]
-
-
-
-# # ##################################
-# # Testing Image
-# # ##################################
-# FROM build-base AS test
-
-# ENV PRODUCTION=false
-# ENV TESTING=true
-
-# ENV PATH="/app/.venv/bin:$PATH"
-
-# CMD ["marvin"]

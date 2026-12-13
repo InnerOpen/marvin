@@ -168,11 +168,6 @@ jobs:
           echo "=== Pod Describe ==="
           kubectl describe pods -n marvin-test
 
-      - name: Helm test (if tests defined)
-        run: |
-          helm test marvin --namespace marvin-test || echo "No Helm tests defined"
-        continue-on-error: true
-
       - name: Uninstall Helm chart
         if: always()
         run: |
@@ -201,30 +196,3 @@ jobs:
           docker run --rm -v "$PWD/marvin-chart:/chart:ro" bridgecrew/checkov:2.0.930 \
             -d /chart --framework helm --output cli --soft-fail --compact --quiet
         continue-on-error: true
-
-  package:
-    name: Package Helm Chart
-    runs-on: ubuntu-latest
-    needs:
-      - lint
-      - integration-test
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Helm
-        uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
-        with:
-          version: 'v3.14.0'
-
-      - name: Package Helm chart
-        run: |
-          mkdir -p .helm-packages
-          helm package marvin-chart/ --destination .helm-packages/
-
-      - name: Upload Helm package
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: helm-chart-package
-          path: .helm-packages/*.tgz
