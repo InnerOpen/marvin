@@ -250,3 +250,23 @@ def test_the_last_owner_stays_even_for_a_super_admin(team):
     assert client.delete(f"{team.url}/{team.ids['owner']}").status_code == 403
     assert client.put(f"{team.url}/{team.ids['owner']}", json={"workspaceRole": "ADMIN"}).status_code == 403
     assert team.role_of("owner") == WorkspaceRole.OWNER
+
+
+@pytest.mark.parametrize("caller, seen", [("admin", {"ADMIN", "EDITOR"}), ("owner", {"OWNER", "ADMIN", "EDITOR"})])
+def test_the_invitation_list_shows_no_token_above_the_callers_role(team, db_session, caller, seen):
+    """A listed token is usable by whoever reads it, so an ADMIN must not be shown an OWNER one."""
+    from marvin.db.models.groups.invite_tokens import GroupInviteToken
+    from marvin.schemas.group.invite_token import InviteTokenSave
+
+    invites = get_repositories(db_session, group_id=team.gid).group_invite_tokens
+    for role in (WorkspaceRole.OWNER, WorkspaceRole.ADMIN, WorkspaceRole.EDITOR):
+        invites.create(InviteTokenSave(token=uuid.uuid4().hex, uses_left=1, workspace_role=role, group_id=team.gid))
+    try:
+        res = team.sign_in(caller).get("/api/groups/invitations")
+
+        assert res.status_code == 200, res.text
+        assert {item["workspaceRole"] for item in res.json()["items"]} == seen
+    finally:
+        db_session.rollback()
+        db_session.query(GroupInviteToken).filter(GroupInviteToken.group_id == team.gid).delete()
+        db_session.commit()
