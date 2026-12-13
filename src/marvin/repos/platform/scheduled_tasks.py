@@ -315,38 +315,3 @@ class ScheduledTaskExecutionLogRepository(GroupRepositoryGeneric[ScheduledTaskEx
 
         results = self.session.execute(stmt).scalars().all()
         return [ScheduledTaskExecutionLogRead.model_validate(r) for r in results]
-
-    def get_recent_failures(
-        self,
-        limit: int = 20,
-        hours: int = 24,
-    ) -> list[ScheduledTaskExecutionLogRead]:
-        """
-        Get recent failed executions across all tasks.
-
-        Args:
-            limit: Maximum number of failures to return
-            hours: Number of hours to look back
-
-        Returns:
-            List of failed execution logs, ordered by executed_at descending
-        """
-        cutoff = datetime.now(UTC) - timedelta(hours=hours)
-
-        stmt = (
-            select(ScheduledTaskExecutionLogModel)
-            .where(
-                and_(
-                    ScheduledTaskExecutionLogModel.status == "failed",
-                    ScheduledTaskExecutionLogModel.executed_at >= cutoff,
-                )
-            )
-            .order_by(ScheduledTaskExecutionLogModel.executed_at.desc())
-            .limit(limit)
-        )
-
-        if self.group_id:
-            stmt = stmt.where(ScheduledTaskExecutionLogModel.group_id == self.group_id)
-
-        results = self.session.execute(stmt).scalars().all()
-        return [ScheduledTaskExecutionLogRead.model_validate(r) for r in results]
