@@ -29,7 +29,7 @@ import { listResources } from "@/lib/api/resources";
 import { createTag, listTags, type TagRead } from "@/lib/api/tags";
 import { keysHint } from "@/lib/disclosure";
 import { ENTRIES_PATH, entryBackPath, returnPathOf } from "@/lib/entryBack";
-import { viewOnSite, withSubmittedValues } from "@/lib/entryForm";
+import { parseAttachments, viewOnSite, withSubmittedValues } from "@/lib/entryForm";
 import { editorPath } from "@/lib/playbooks";
 import { integrationErrors, reviewReasons } from "@/lib/reviewReasons";
 import { shareLinks } from "@/lib/shareLinks";
@@ -58,70 +58,10 @@ if (Astro.request.method === "POST" && id && authToken) {
   try {
     const formData = await Astro.request.formData();
 
-    // Parse structured collection attachments
-    const collectionAttachments: Array<Record<string, any>> = [];
-    let collIdx = 0;
-    while (formData.has(`collection_attachments[${collIdx}].collection_id`)) {
-      let collMeta = null;
-      const collMetaStr = (formData.get(`collection_attachments[${collIdx}].metadata`) as string) || "";
-      if (collMetaStr.trim()) {
-        try {
-          collMeta = JSON.parse(collMetaStr);
-        } catch {
-          /* ignore invalid JSON */
-        }
-      }
-      collectionAttachments.push({
-        collection_id: formData.get(`collection_attachments[${collIdx}].collection_id`) as string,
-        role: (formData.get(`collection_attachments[${collIdx}].role`) as string) || null,
-        metadata: collMeta,
-      });
-      collIdx++;
-    }
-
-    // Parse structured asset attachments
-    const assetAttachments: Array<Record<string, any>> = [];
-    let assetIdx = 0;
-    while (formData.has(`asset_attachments[${assetIdx}].asset_id`)) {
-      let assetMeta = null;
-      const assetMetaStr = (formData.get(`asset_attachments[${assetIdx}].metadata`) as string) || "";
-      if (assetMetaStr.trim()) {
-        try {
-          assetMeta = JSON.parse(assetMetaStr);
-        } catch {
-          /* ignore invalid JSON */
-        }
-      }
-      assetAttachments.push({
-        asset_id: formData.get(`asset_attachments[${assetIdx}].asset_id`) as string,
-        role: (formData.get(`asset_attachments[${assetIdx}].role`) as string) || null,
-        metadata: assetMeta,
-        position: assetIdx,
-      });
-      assetIdx++;
-    }
-
-    // Parse structured resource attachments
-    const resourceAttachments: Array<Record<string, any>> = [];
-    let resIdx = 0;
-    while (formData.has(`resource_attachments[${resIdx}].resource_id`)) {
-      let resMeta = null;
-      const resMetaStr = (formData.get(`resource_attachments[${resIdx}].metadata`) as string) || "";
-      if (resMetaStr.trim()) {
-        try {
-          resMeta = JSON.parse(resMetaStr);
-        } catch {
-          /* ignore invalid JSON */
-        }
-      }
-      resourceAttachments.push({
-        resource_id: formData.get(`resource_attachments[${resIdx}].resource_id`) as string,
-        role: (formData.get(`resource_attachments[${resIdx}].role`) as string) || null,
-        metadata: resMeta,
-        position: resIdx,
-      });
-      resIdx++;
-    }
+    // Parse the structured attachments (their metadata boxes are checked below, once the form can re-render).
+    const collections = parseAttachments(formData, "collection_attachments", "collection_id");
+    const assets = parseAttachments(formData, "asset_attachments", "asset_id", { positioned: true });
+    const resources = parseAttachments(formData, "resource_attachments", "resource_id", { positioned: true });
 
     // Parse dataJson from schema fields (dataJson.fieldKey format). FormData is all strings, so
     // coerce each value to its declared schema type — a `number` field like "order" must be sent
@@ -152,9 +92,9 @@ if (Astro.request.method === "POST" && id && authToken) {
       description: (formData.get("description") as string) || null,
       data_json: Object.keys(dataJson).length > 0 ? dataJson : null,
       status: formData.get("status") as string,
-      collection_attachments: collectionAttachments,
-      asset_attachments: assetAttachments,
-      resource_attachments: resourceAttachments,
+      collection_attachments: collections.rows,
+      asset_attachments: assets.rows,
+      resource_attachments: resources.rows,
     };
     // Schedule fields come from hidden inputs the page script fills with UTC ISO strings (the
     // datetime-local pickers carry no zone). Sent whenever present, so clearing one clears it.
@@ -178,6 +118,9 @@ if (Astro.request.method === "POST" && id && authToken) {
       }
     }
     updateData.metadata_json = metadataJson;
+
+    const attachmentError = collections.error ?? assets.error ?? resources.error;
+    if (attachmentError) throw new Error(attachmentError);
 
     // Resolve the tag chips → tag_ids. Each chip is {name, id?}: an id means an existing tag
     // (use it directly); a bare name is create-on-type — POST /tags is find-or-create by slug,
@@ -813,7 +756,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 id="slug"
                 name="slug"
                 value={entry.slug}
-                disabled={storedStatus === "published"}
+                readonly={storedStatus === "published"}
                 style={storedStatus === "published" ? "background: var(--panel-2); color: var(--muted);" : ""}
                 form="entry-form"
               />
@@ -975,8 +918,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                       <span class="picker-meta">{coll.slug}</span>
                     </div>
                     <div class="attachment-actions">
-                      <button type="button" class="move-up-btn icon-btn" title="Move up">↑</button>
-                      <button type="button" class="move-down-btn icon-btn" title="Move down">↓</button>
                       <button type="button" class="remove-btn icon-btn" title="Remove">×</button>
                     </div>
                   </div>
@@ -986,9 +927,9 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                       <label>Role</label>
                       <input type="text" name={`collection_attachments[${idx}].role`} value={coll.role || ''} placeholder="e.g. primary, featured" form="entry-form" />
                     </div>
-                    <details class="json-disclosure attachment-meta-disclosure">
-                      <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{keysHint(coll.placementMetadata) || "none set"}</span></summary>
-                      <textarea name={`collection_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"featured": true}' form="entry-form" class="attachment-metadata">{coll.placementMetadata ? JSON.stringify(coll.placementMetadata, null, 2) : ''}</textarea>
+                    <details class="json-disclosure attachment-meta-disclosure" open={coll.metadataText !== undefined}>
+                      <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{coll.metadataText !== undefined ? "not valid JSON; fix it to save" : (keysHint(coll.placementMetadata) || "none set")}</span></summary>
+                      <textarea name={`collection_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"featured": true}' form="entry-form" class="attachment-metadata">{coll.metadataText ?? (coll.placementMetadata ? JSON.stringify(coll.placementMetadata, null, 2) : '')}</textarea>
                     </details>
                   </div>
                 </div>
@@ -1107,9 +1048,9 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                       <label>Role</label>
                       <input type="text" name={`asset_attachments[${idx}].role`} value={asset.role || ''} placeholder="e.g. hero, thumbnail" form="entry-form" />
                     </div>
-                    <details class="json-disclosure attachment-meta-disclosure">
-                      <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{keysHint(asset.placementMetadata) || "none set"}</span></summary>
-                      <textarea name={`asset_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"focal_point": "50% 30%"}' form="entry-form" class="attachment-metadata">{asset.placementMetadata ? JSON.stringify(asset.placementMetadata, null, 2) : ''}</textarea>
+                    <details class="json-disclosure attachment-meta-disclosure" open={asset.metadataText !== undefined}>
+                      <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{asset.metadataText !== undefined ? "not valid JSON; fix it to save" : (keysHint(asset.placementMetadata) || "none set")}</span></summary>
+                      <textarea name={`asset_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"focal_point": "50% 30%"}' form="entry-form" class="attachment-metadata">{asset.metadataText ?? (asset.placementMetadata ? JSON.stringify(asset.placementMetadata, null, 2) : '')}</textarea>
                     </details>
                   </div>
                 </div>
@@ -1175,9 +1116,9 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                       <label>Role</label>
                       <input type="text" name={`resource_attachments[${idx}].role`} value={resource.role || ''} placeholder="e.g. primary, accent" form="entry-form" />
                     </div>
-                    <details class="json-disclosure attachment-meta-disclosure">
-                      <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{keysHint(resource.placementMetadata) || "none set"}</span></summary>
-                      <textarea name={`resource_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"quantity": "2.5", "unit": "yards"}' form="entry-form" class="attachment-metadata">{resource.placementMetadata ? JSON.stringify(resource.placementMetadata, null, 2) : ''}</textarea>
+                    <details class="json-disclosure attachment-meta-disclosure" open={resource.metadataText !== undefined}>
+                      <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{resource.metadataText !== undefined ? "not valid JSON; fix it to save" : (keysHint(resource.placementMetadata) || "none set")}</span></summary>
+                      <textarea name={`resource_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"quantity": "2.5", "unit": "yards"}' form="entry-form" class="attachment-metadata">{resource.metadataText ?? (resource.placementMetadata ? JSON.stringify(resource.placementMetadata, null, 2) : '')}</textarea>
                     </details>
                   </div>
                 </div>
@@ -2260,6 +2201,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
 </style>
 
 <script>
+  import { slugIsCustom } from '@/lib/entryForm';
   import { iconSvg } from '@/lib/icons';
   import { rememberDisclosures } from '@/lib/disclosure';
   import { formatLocalDateTime, fromDatetimeLocalValue, hasPassed, toDatetimeLocalValue } from '@/lib/localDatetime';
@@ -2447,7 +2389,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   function updateSlugField() {
     const isPublished = statusSelect?.value === 'published';
     if (slugInput) {
-      slugInput.disabled = isPublished;
+      slugInput.readOnly = isPublished; // not disabled: a disabled field isn't submitted
       slugInput.style.background = isPublished ? 'var(--panel-2)' : '';
       slugInput.style.color = isPublished ? 'var(--muted)' : '';
     }
@@ -2463,6 +2405,9 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
 
   // Auto-generate slug as user types title (only if not published)
   if (titleInput && slugInput && statusSelect) {
+    // A slug chosen earlier stays; only one that follows the title keeps following it.
+    if (slugIsCustom(slugInput.value, titleInput.value)) slugInput.dataset.manuallyEdited = 'true';
+
     titleInput.addEventListener('input', () => {
       if (statusSelect.value !== 'published' && !slugInput.dataset.manuallyEdited) {
         const slug = titleInput.value
@@ -2808,8 +2753,10 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     meta: string;
     rolePlaceholder: string;
     metadataPlaceholder: string;
+    /** Whether the order of the cards is saved, so they get move buttons. */
+    reorderable?: boolean;
   }): HTMLElement {
-    const { prefix, idx, idField, id, preview, name, meta, rolePlaceholder, metadataPlaceholder } = opts;
+    const { prefix, idx, idField, id, preview, name, meta, rolePlaceholder, metadataPlaceholder, reorderable = true } = opts;
     const field = <K extends keyof HTMLElementTagNameMap>(tag: K, suffix: string, props: Partial<HTMLElementTagNameMap[K]>) => {
       const node = el(tag, { name: `${prefix}[${idx}].${suffix}`, ...props } as Partial<HTMLElementTagNameMap[K]>);
       node.setAttribute('form', 'entry-form');
@@ -2834,8 +2781,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       el(
         'div',
         { className: 'attachment-actions' },
-        actionBtn('move-up-btn', 'Move up', '↑'),
-        actionBtn('move-down-btn', 'Move down', '↓'),
+        ...(reorderable ? [actionBtn('move-up-btn', 'Move up', '↑'), actionBtn('move-down-btn', 'Move down', '↓')] : []),
         actionBtn('remove-btn', 'Remove', '×'),
       ),
     );
@@ -2883,6 +2829,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
         meta: item.dataset.collectionSlug || '',
         rolePlaceholder: 'e.g. primary, featured',
         metadataPlaceholder: '{"featured": true}',
+        reorderable: false,
       });
       card.dataset.collectionId = id;
 
