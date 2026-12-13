@@ -205,3 +205,23 @@ def test_a_capability_is_what_the_library_matches_a_notify_recipe_against(db_ses
     assert recipes.missing_prerequisites(item, refs) == []  # Slack-shaped is enough: no Apprise needed
     refs.integrations = [i for i in refs.integrations if i["slug"] != "chat"]
     assert recipes.missing_prerequisites(item, refs) == ["needs a connection that can send notifications (Slack or Apprise)"]
+
+
+# ── secrets in arguments: only the references the step's author wrote ────────
+
+
+@pytest.mark.parametrize(
+    ("authored", "context"),
+    [
+        ("${event.text}", {"event": {"text": "{{SHOP_KEY}}"}}),  # a comment or form message naming a secret
+        ("{{GREETING}}", {"vars": {"GREETING": "{{SHOP_KEY}}"}}),  # a workspace Variable holding a reference
+    ],
+)
+def test_integration_step_with_a_reference_from_the_runs_data_sends_it_as_text(db_session, workspace, shop, authored, context):
+    action = {"kind": "integration", "integration": "shop", "action": "create_listing"}
+    action["args"] = {"slug": "x", "note": authored, "key": "{{SHOP_KEY}}"}
+
+    run_integration_action(db_session, workspace, action, {"steps": {}, "depth": 0, **context}, authorizer_role=ROLE_ADMIN)
+
+    _, args, _ = shop.calls[0]
+    assert (args["note"], args["key"]) == ("{{SHOP_KEY}}", "tok")

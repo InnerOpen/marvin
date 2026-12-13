@@ -36,7 +36,7 @@ class LocalStorageProvider(BaseStorageProvider):
         # Ensure root directory exists
         self.root.mkdir(parents=True, exist_ok=True)
 
-    def _get_file_path(self, storage_key: str) -> Path:
+    def path_for(self, storage_key: str) -> Path:
         """The filesystem path of a storage key; raises `OutsideStorageRoot` for one that leaves the root.
 
         The check is on the path as written, so a folder under the root that is itself a symlink still works.
@@ -55,7 +55,7 @@ class LocalStorageProvider(BaseStorageProvider):
         metadata: dict | None = None,
     ) -> StorageMetadata:
         """Store a file on local filesystem."""
-        file_path = self._get_file_path(storage_key)
+        file_path = self.path_for(storage_key)
 
         # Create parent directories
         file_path.parent.mkdir(parents=True, exist_ok=True)
@@ -84,7 +84,7 @@ class LocalStorageProvider(BaseStorageProvider):
 
     def get(self, storage_key: str) -> BinaryIO:
         """Retrieve a file from local filesystem."""
-        file_path = self._get_file_path(storage_key)
+        file_path = self.path_for(storage_key)
 
         if not file_path.exists():
             raise FileNotFoundError(f"File not found: {storage_key}")
@@ -96,13 +96,13 @@ class LocalStorageProvider(BaseStorageProvider):
         if not self.exists(storage_key):
             return False
 
-        self._get_file_path(storage_key).unlink()
+        self.path_for(storage_key).unlink()
         return True
 
     def exists(self, storage_key: str) -> bool:
         """Check if a file exists on local filesystem."""
         try:
-            return self._get_file_path(storage_key).exists()
+            return self.path_for(storage_key).exists()
         except OutsideStorageRoot:
             return False
 
@@ -112,7 +112,7 @@ class LocalStorageProvider(BaseStorageProvider):
 
     def get_metadata(self, storage_key: str) -> StorageMetadata:
         """Get metadata about a stored file."""
-        file_path = self._get_file_path(storage_key)
+        file_path = self.path_for(storage_key)
 
         if not file_path.exists():
             raise FileNotFoundError(f"File not found: {storage_key}")
@@ -135,7 +135,7 @@ class LocalStorageProvider(BaseStorageProvider):
 
     def checksum(self, storage_key: str, algorithm: str = "sha256") -> str | None:
         """The file's digest in ``algorithm`` (read from disk)."""
-        file_path = self._get_file_path(storage_key)
+        file_path = self.path_for(storage_key)
         if not file_path.is_file():
             raise FileNotFoundError(f"File not found: {storage_key}")
         hasher = hashlib.new(algorithm)

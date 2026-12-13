@@ -411,7 +411,6 @@ class AssetsController(BaseUserController):
         For local storage, serves the file from disk.
         For S3 storage, redirects to the public URL or signed URL.
         """
-        from pathlib import Path
 
         from fastapi.responses import FileResponse, RedirectResponse
 
@@ -433,7 +432,7 @@ class AssetsController(BaseUserController):
             if not storage_provider.exists(asset.storage_key):  # also a key that leaves the storage root
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset file not found on disk.")
 
-            file_path = Path(storage_provider.root) / asset.storage_key
+            file_path = storage_provider.path_for(asset.storage_key)
             # Inline, under the name it was uploaded with (keys carry no filename).
             disposition = content_disposition(asset.original_filename)
             return FileResponse(
