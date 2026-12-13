@@ -659,6 +659,7 @@ const noPattern = (siteLinks?.problems ?? [])
 
 <script>
   import { bindMetadataPreview } from '@/lib/metadataPreview';
+  import { siteMetadataPatch } from '@/lib/siteMetadata';
   import { probeSiteLinks } from '@/lib/api/siteLinks';
 
   // The zones this browser knows, as suggestions for the free-text Timezone field: a mistyped zone falls back to the
@@ -784,38 +785,14 @@ const noPattern = (siteLinks?.problems ?? [])
         return;
       }
 
-      // Parse the raw metadata editor (everything except seo, privacy and embeds, which the sections above own).
-      let metadataObj: Record<string, any> = {};
-      const rawMeta = formData.get('siteMetadataJson') as string | null;
-      if (rawMeta) {
-        try {
-          metadataObj = JSON.parse(rawMeta) || {};
-        } catch {
-          metadataObj = {};
-        }
+      // The raw metadata editor (everything except seo, privacy and embeds, which the sections above own).
+      // A box that doesn't parse stops the save: sending it as empty would erase what is stored.
+      try {
+        Object.assign(data, siteMetadataPatch(formData.get('siteMetadataJson') as string | null, { seo, privacy, embeds }));
+      } catch (err) {
+        alert(err instanceof Error ? err.message : String(err));
+        return;
       }
-
-      // social is persisted separately for backward compatibility.
-      if (metadataObj.social) {
-        data['siteSocialJson'] = metadataObj.social;
-        delete metadataObj.social;
-      } else {
-        data['siteSocialJson'] = null;
-      }
-
-      // Fold structured SEO back into metadata (drop it entirely when empty).
-      if (Object.keys(seo).length > 0) {
-        metadataObj.seo = seo;
-      } else {
-        delete metadataObj.seo;
-      }
-      if (privacy) {
-        metadataObj.privacy = privacy;
-      } else {
-        delete metadataObj.privacy;
-      }
-      metadataObj.embeds = embeds;
-      data['siteMetadataJson'] = Object.keys(metadataObj).length > 0 ? metadataObj : null;
 
       // Remaining simple string fields.
       formData.forEach((value, key) => {
