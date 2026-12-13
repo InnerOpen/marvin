@@ -138,8 +138,10 @@ def post_group_webhooks(start_dt: datetime | None = None, group_id: UUID4 | None
             message=f"Scheduled webhook processing for group {current_group_id}",  # Descriptive message
         )
 
-    # Persist the current run time after successful dispatch to all groups
-    _save_last_ran(current_run_time)
+    # Persist the current run time after successful dispatch to all groups. A single workspace's rerun must not move
+    # the scheduler's cursor past what the others have due.
+    if group_id is None:
+        _save_last_ran(current_run_time)
 
 
 def post_single_webhook(webhook_config: WebhookRead, message: str = "Test Webhook Event", user_id=None) -> None:
