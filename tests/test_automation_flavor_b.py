@@ -443,8 +443,8 @@ class _RoleSession:
         return self._user
 
 
-def _fake_user(*, admin=False, role=None, group_id="G"):
-    return SimpleNamespace(admin=admin, get_workspace_role=lambda gid: role if str(gid) == str(group_id) else None)
+def _fake_user(*, platform_role=None, role=None, group_id="G"):
+    return SimpleNamespace(platform_role=platform_role, get_workspace_role=lambda gid: role if str(gid) == str(group_id) else None)
 
 
 class TestResolveAuthorizerRole:
@@ -461,9 +461,10 @@ class TestResolveAuthorizerRole:
         assert resolve_authorizer_role(_RoleSession(user=None), "G", uuid4()) == 0
 
     def test_platform_admin_is_owner(self):
+        from marvin.db.models.users.roles import PlatformRole
         from marvin.services.automation.authz import ROLE_OWNER, resolve_authorizer_role
 
-        s = _RoleSession(user=_fake_user(admin=True))
+        s = _RoleSession(user=_fake_user(platform_role=PlatformRole.SUPER_ADMIN))
         assert resolve_authorizer_role(s, "G", uuid4()) == ROLE_OWNER
 
     def test_member_gets_their_role_value(self):

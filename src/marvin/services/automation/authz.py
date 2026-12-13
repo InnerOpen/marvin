@@ -83,9 +83,10 @@ def resolve_authorizer_role(session, group_id, author_id) -> int:
     author = session.get(Users, author_id)
     if author is None:
         return 0
-    if getattr(author, "admin", False):
+    from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY, PlatformRole
+
+    if author.platform_role == PlatformRole.SUPER_ADMIN:
         return ROLE_OWNER
-    from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY
 
     # A WorkspaceRole's value is its name ("ADMIN"); the number the gates compare is its rank.
     return WORKSPACE_ROLE_HIERARCHY.get(author.get_workspace_role(group_id), 0)

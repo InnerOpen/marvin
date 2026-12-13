@@ -20,9 +20,8 @@ try {
 
 // Role options
 const platformRoles = [
-  { value: "USER", label: "User" },
-  { value: "ADMIN", label: "Admin" },
-  { value: "SUPER_ADMIN", label: "Super Admin" },
+  { value: "NONE", label: "User" },
+  { value: "SUPER_ADMIN", label: "Super admin" },
 ];
 ---
 
@@ -96,10 +95,10 @@ const platformRoles = [
           <h3>Platform Role</h3>
 
           <div class="form-group">
-            <label for="admin">Role</label>
-            <select id="admin" name="admin">
+            <label for="platform_role">Role</label>
+            <select id="platform_role" name="platform_role">
               {platformRoles.map((role) => (
-                <option value={role.value} selected={role.value === 'USER'}>
+                <option value={role.value} selected={role.value === 'NONE'}>
                   {role.label}
                 </option>
               ))}
@@ -137,12 +136,7 @@ const platformRoles = [
     formData.forEach((value, key) => {
       if (key === 'password_confirm') return; // Don't send confirmation
 
-      if (key === 'admin') {
-        // Convert role to admin boolean
-        data.admin = value === 'ADMIN' || value === 'SUPER_ADMIN';
-      } else {
-        data[key] = value || null;
-      }
+      data[key] = value || null;
     });
 
     try {

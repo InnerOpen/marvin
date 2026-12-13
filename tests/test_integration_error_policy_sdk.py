@@ -20,6 +20,7 @@ if not hasattr(sdk, "resolve_policy"):
 
 from marvin_integration_sdk import INTEGRATION_REGISTRY, Handle, IntegrationError, IntegrationProvider, ProviderAction, Retry  # noqa: E402
 
+from marvin.db.models.users.roles import WorkspaceRole  # noqa: E402
 from marvin.services.automation.engine import run_automations_for_event, run_retry  # noqa: E402
 from marvin.services.automation.recorder import ExecutionRecorder  # noqa: E402
 from marvin.services.integrations import errors  # noqa: E402
@@ -244,8 +245,9 @@ def test_the_catalog_carries_the_policy_table():
 def _controller(db_session, shop, *, admin=True):
     from marvin.routes.groups.integrations_controller import IntegrationsController
 
+    role = WorkspaceRole.ADMIN if admin else None
     ctrl = SimpleNamespace(
-        session=db_session, group_id=shop.gid, user=SimpleNamespace(admin=admin, platform_role=None, id=None, get_workspace_role=lambda gid: None)
+        session=db_session, group_id=shop.gid, user=SimpleNamespace(platform_role=None, id=None, get_workspace_role=lambda gid: role)
     )
     ctrl._get_or_404 = lambda iid: IntegrationsController._get_or_404(ctrl, iid)
     ctrl._provider_or_none = lambda slug: IntegrationsController._provider_or_none(ctrl, slug)

@@ -6,7 +6,7 @@ from pydantic import UUID4
 from marvin.db.models.groups.agents import WorkspaceAgentModel
 from marvin.db.models.groups.ai_executions import AIExecutionModel
 from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY
+from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY, PlatformRole
 from marvin.routes._base import MarvinCrudRoute
 from marvin.routes._base.base_controllers import BaseUserController
 from marvin.routes._base.controller import controller
@@ -222,7 +222,7 @@ class AIOperationsController(BaseUserController):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Operation '{slug}' not found.") from None
 
         # Permission check
-        if not self.user.admin:
+        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
             role = 0
             for m in self.user.workspace_memberships:
                 if m.group_id == self.group_id:
@@ -377,7 +377,7 @@ class AIOperationsController(BaseUserController):
 
     @router.delete("/executions/{execution_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete Execution")
     def delete_execution(self, execution_id: UUID4) -> None:
-        if not self.user.admin:
+        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
             for m in self.user.workspace_memberships:
                 if m.group_id == self.group_id and WORKSPACE_ROLE_HIERARCHY.get(m.workspace_role, 0) >= 4:
                     break
@@ -398,7 +398,7 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.operations.base import ROLE_EDITOR
 
         # Workspace maintenance — require EDITOR or higher.
-        if not self.user.admin:
+        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
             role = 0
             for m in self.user.workspace_memberships:
                 if m.group_id == self.group_id:
@@ -486,7 +486,7 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.operations.base import ROLE_AUTHOR
 
         # AUTHOR or higher — composing creates content.
-        if not self.user.admin:
+        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
             role = 0
             for m in self.user.workspace_memberships:
                 if m.group_id == self.group_id:
@@ -597,7 +597,7 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.operations.base import ROLE_AUTHOR
 
         # AUTHOR or higher — revising mutates content.
-        if not self.user.admin:
+        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
             role = 0
             for m in self.user.workspace_memberships:
                 if m.group_id == self.group_id:
@@ -3411,7 +3411,7 @@ class AIOperationsController(BaseUserController):
         """The calling user's numeric workspace role for this group (platform admins → OWNER)."""
         from marvin.services.ai.operations.base import ROLE_OWNER
 
-        if self.user.admin:
+        if self.user.platform_role == PlatformRole.SUPER_ADMIN:
             return ROLE_OWNER
         for m in self.user.workspace_memberships:
             if m.group_id == self.group_id:

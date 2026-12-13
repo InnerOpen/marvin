@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
+from marvin.db.models.users.roles import PlatformRole
 from marvin.services.ai import tones as t
 from marvin.services.ai.tones import ToneError, ToneSpec, WorkspaceTones
 
@@ -389,7 +390,8 @@ def workspace(db_session):
 def ctrl(db_session, workspace):
     from marvin.routes.groups.ai_settings_controller import AISettingsController as C
 
-    c = SimpleNamespace(session=db_session, group_id=workspace, user=SimpleNamespace(id=None, admin=True), logger=logging.getLogger("test"))
+    boss = SimpleNamespace(id=None, platform_role=PlatformRole.SUPER_ADMIN)
+    c = SimpleNamespace(session=db_session, group_id=workspace, user=boss, logger=logging.getLogger("test"))
     for name in ("_settings_row", "_usable_default_tone", "_agents_by_tone", "_tones_state", "_require_admin", "_allow_workspace_credentials"):
         setattr(c, name, getattr(C, name).__get__(c))
     c._effective_character = lambda row: None
@@ -551,7 +553,7 @@ def test_preview_of_a_cleared_character_follows_the_unsaved_assistant_name(ctrl)
 
 
 def test_preview_requires_a_workspace_admin(ctrl):
-    ctrl.user = SimpleNamespace(id=None, admin=False, workspace_memberships=[])
+    ctrl.user = SimpleNamespace(id=None, platform_role=None, workspace_memberships=[])
     assert _status(ctrl.preview, slug="auto").status_code == 403
 
 

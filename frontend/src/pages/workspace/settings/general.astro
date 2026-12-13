@@ -38,7 +38,7 @@ try {
       (m) => (m as any).userId === currentUser.id || (m as any).user_id === currentUser.id,
     );
     currentUserRole = (currentMembership as any)?.workspaceRole || (currentMembership as any)?.workspace_role || null;
-    isPlatformAdmin = currentUser.admin === true;
+    isPlatformAdmin = currentUser.platformRole === "SUPER_ADMIN";
     if (!currentUserRole && isPlatformAdmin) {
       currentUserRole = "ADMIN" as WorkspaceRole;
     }

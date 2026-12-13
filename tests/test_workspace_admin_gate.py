@@ -34,8 +34,10 @@ def test_platform_super_admin_passes_without_membership():
     require_workspace_admin(_user(platform_role=PlatformRole.SUPER_ADMIN), GROUP)
 
 
-def test_legacy_admin_flag_still_passes():
-    require_workspace_admin(_user(admin=True), GROUP)
+def test_legacy_admin_flag_no_longer_passes():
+    with pytest.raises(HTTPException) as exc:
+        require_workspace_admin(_user(admin=True), GROUP)
+    assert exc.value.status_code == 403
 
 
 def test_the_five_controllers_use_the_shared_gate():

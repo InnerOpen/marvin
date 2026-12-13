@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, status
 from pydantic import UUID4, BaseModel, EmailStr
 
 from marvin.db.models.groups import Groups
-from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY
+from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY, PlatformRole
 from marvin.routes._base import MarvinCrudRoute
 from marvin.routes._base.base_controllers import BaseUserController
 from marvin.routes._base.controller import controller
@@ -501,7 +501,7 @@ class EmailTemplateController(BaseUserController):
 
     def _check_workspace_access(self, group_id: UUID4) -> bool:
         """Check if user has access to workspace."""
-        if self.user.admin:
+        if self.user.platform_role == PlatformRole.SUPER_ADMIN:
             return True
 
         has_access = any(m.group_id == group_id for m in self.user.workspace_memberships)
@@ -514,7 +514,7 @@ class EmailTemplateController(BaseUserController):
 
     def _check_admin_access(self, group_id: UUID4) -> bool:
         """Check if user has admin access to workspace."""
-        if self.user.admin:
+        if self.user.platform_role == PlatformRole.SUPER_ADMIN:
             return True
 
         for membership in self.user.workspace_memberships:

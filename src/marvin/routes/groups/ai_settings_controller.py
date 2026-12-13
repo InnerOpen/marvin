@@ -3,7 +3,7 @@
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
 from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY
+from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY, PlatformRole
 from marvin.routes._base import MarvinCrudRoute
 from marvin.routes._base.base_controllers import BaseUserController
 from marvin.routes._base.controller import controller
@@ -70,7 +70,7 @@ class AISettingsController(BaseUserController):
     """Manage per-workspace AI workflow policy — group_id comes from the user session."""
 
     def _require_admin(self) -> None:
-        if self.user.admin:
+        if self.user.platform_role == PlatformRole.SUPER_ADMIN:
             return
         for m in self.user.workspace_memberships:
             if m.group_id == self.group_id and WORKSPACE_ROLE_HIERARCHY.get(m.workspace_role, 0) >= 4:

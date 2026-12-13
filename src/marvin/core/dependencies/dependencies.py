@@ -168,8 +168,7 @@ async def get_current_superuser(current_user: PrivateUser = Depends(get_current_
     - Can manage workspace settings for any workspace
     - Can perform platform-level operations
 
-    Regular admins (admin=True, is_superuser=False) are workspace-level admins
-    scoped to their own group_id.
+    Only `platform_role` counts: the legacy `admin` and `is_superuser` flags grant nothing.
 
     Args:
         current_user (PrivateUser): The current authenticated user.
@@ -180,8 +179,7 @@ async def get_current_superuser(current_user: PrivateUser = Depends(get_current_
     Returns:
         PrivateUser: The super admin user.
     """
-    # Use platform_role for authorization (preferred), with fallback to deprecated is_superuser
-    if current_user.platform_role != PlatformRole.SUPER_ADMIN and not current_user.is_superuser:
+    if current_user.platform_role != PlatformRole.SUPER_ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Super admin privileges required. This operation requires platform-level access.",

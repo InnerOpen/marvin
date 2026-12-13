@@ -59,7 +59,7 @@ const groupMap = new Map(groups.map((g: any) => [g.id, g.name]));
             <div class="user-info">
               <div class="user-header">
                 <strong>{user.fullName || user.username}</strong>
-                {user.admin && <span class="admin-badge">Admin</span>}
+                {user.platformRole === "SUPER_ADMIN" && <span class="admin-badge">Super admin</span>}
                 {user.platformRole === 'SUPER_ADMIN' && <span class="super-admin-badge">Super Admin</span>}
               </div>
               <p class="user-email">{user.email}</p>

@@ -18,6 +18,7 @@ from marvin.core.dependencies.dependencies import forbid_scoped_token_writes
 from marvin.core.root_logger import get_logger
 from marvin.db.db_setup import generate_session
 from marvin.db.models.users import Users
+from marvin.db.models.users.roles import PlatformRole
 from marvin.routes._base import BaseUserController, controller
 from marvin.routes._base.routers import UserAPIRouter
 from marvin.schemas.user.push import (
@@ -135,7 +136,8 @@ def _as_owner(session: Session, claim: push_actions.Claim):
 
     user = get_repositories(session, group_id=None).users.get_one(claim.user_id, "id", any_case=False)
     group_id = claim.thread.group_id
-    if user is None or not (user.admin or any(str(m.group_id) == str(group_id) for m in user.workspace_memberships)):
+    member = user is not None and any(str(m.group_id) == str(group_id) for m in user.workspace_memberships)
+    if user is None or not (member or user.platform_role == PlatformRole.SUPER_ADMIN):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You're no longer a member of that workspace.")
     return user, user.model_copy(update={"active_group_id": group_id})
 

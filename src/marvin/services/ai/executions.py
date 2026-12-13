@@ -66,12 +66,10 @@ AI_RUN_EVENT_TYPES = frozenset({"ai_operation_executed", "ai_operation_failed", 
 
 
 def user_sees_every_run(user, group_id) -> bool:
-    """`sees_every_run` for a caller whose numeric role isn't to hand: OWNER/ADMIN in `group_id`, a
-    platform super admin, or a legacy `admin`."""
+    """`sees_every_run` for a caller whose numeric role isn't to hand: OWNER/ADMIN in `group_id` or a
+    platform super admin."""
     from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY
 
-    if getattr(user, "admin", False):
-        return True
     role = user.get_workspace_role(group_id) if hasattr(user, "get_workspace_role") else None
     return sees_every_run(user, WORKSPACE_ROLE_HIERARCHY.get(role, 0))
 

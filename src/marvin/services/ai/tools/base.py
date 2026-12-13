@@ -130,15 +130,15 @@ def caller_role(ctx: ToolContext) -> int:
 
 
 def user_role(user, group_id) -> int:
-    """A user's numeric workspace role in `group_id` (legacy admins → OWNER; no user → VIEWER, the floor every
+    """A user's numeric workspace role in `group_id` (platform super admins → OWNER; no user → VIEWER, the floor every
     tool already meets; not a member → 0). Compares ids as strings: one side may be a UUID, the other a str."""
-    from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY
+    from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY, PlatformRole
 
     from ..operations.base import ROLE_OWNER
 
     if user is None:
         return ROLE_VIEWER
-    if getattr(user, "admin", False):
+    if getattr(user, "platform_role", None) == PlatformRole.SUPER_ADMIN:
         return ROLE_OWNER
     for m in getattr(user, "workspace_memberships", []) or []:
         if str(m.group_id) == str(group_id):
