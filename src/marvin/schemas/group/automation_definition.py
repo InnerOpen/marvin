@@ -1136,6 +1136,7 @@ Action = Annotated[
     | MediaAction
     | CollectAction
     | FetchAction
+    | RequestAction
     | SchemaCheckAction
     | EmailAction
     | AlertAction

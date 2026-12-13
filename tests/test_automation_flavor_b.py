@@ -651,6 +651,21 @@ class TestDefinitionSchema:
 
         assert set(ACTION_MODELS) == set(available_kinds()), "an action executor exists without a matching definition model (or vice versa)"
 
+    def test_every_action_model_can_be_saved_as_a_top_level_step(self):
+        from typing import get_args
+
+        from marvin.schemas.group.automation_definition import ACTION_MODELS, Action
+
+        union = get_args(get_args(Action)[0])
+        assert set(union) == set(ACTION_MODELS.values()), "a step model is missing from the Action union, so saving it is refused"
+
+    def test_a_request_step_passes_the_save_gate(self):
+        from marvin.services.automation.validation import structural_issues
+
+        definition = {"trigger": {"type": "manual"}, "actions": [{"kind": "request", "url": "https://api.example.test/items"}]}
+
+        assert structural_issues(definition) == []
+
     def test_trigger_models_match_validation_catalog(self):
         from marvin.schemas.group.automation_definition import TRIGGER_MODELS
         from marvin.services.automation.validation import _TRIGGER_CONTEXT
