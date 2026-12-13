@@ -180,7 +180,7 @@ function isSuperseded(template: any): boolean {
                   <div class="template-info">
                     <div class="template-header">
                       <strong>{template.name}</strong>
-                      <span class="badge badge-type">{(template as any).templateType ?? template.template_type}</span>
+                      <span class="badge badge-type">{template.templateType}</span>
                       {template.enabled ? (
                         <span class="badge badge-active">Active</span>
                       ) : (
