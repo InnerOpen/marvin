@@ -8,13 +8,11 @@
 
 from __future__ import annotations
 
-import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import UUID4
 
-from marvin.core.config import get_app_settings
-from marvin.core.dependencies.dependencies import ALGORITHM, get_current_superuser, get_current_user, oauth2_scheme_soft_fail
-from marvin.db.db_setup import generate_session, session_context
+from marvin.core.dependencies.dependencies import forbid_scoped_token, get_current_superuser, get_current_user, session_user
+from marvin.db.db_setup import session_context
 from marvin.schemas._marvin import _MarvinModel
 from marvin.services.mcp_remote import limits
 from marvin.services.mcp_remote import oauth as svc
@@ -70,21 +68,6 @@ class ConnectedAppRead(_MarvinModel):
     last_used_at: object | None = None
     revoked_at: object | None = None
     revoked_reason: str | None = None
-
-
-async def session_user(request: Request, token: str | None = Depends(oauth2_scheme_soft_fail), session=Depends(generate_session)):
-    """The signed-in user, from a session (the browser's JWT), refusing personal API tokens and long-lived JWTs."""
-    settings = get_app_settings()
-    raw = token or request.cookies.get(settings.AUTH_COOKIE_NAME, "") or ""
-    refused = HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Approving an MCP app needs a signed-in session, not an API token.")
-    if raw.startswith(settings.SECURITY_TOKEN_PREFIX_USER):
-        raise refused
-    try:
-        if jwt.decode(raw, settings.SECRET, algorithms=[ALGORITHM]).get("long_token") is not None:
-            raise refused
-    except jwt.PyJWTError:
-        pass  # get_current_user answers 401
-    return await get_current_user(request, token, session)
 
 
 def _http(e: svc.OAuthError) -> HTTPException:
@@ -159,7 +142,7 @@ def my_connected_apps(user=Depends(get_current_user)) -> list[ConnectedAppRead]:
 
 
 @router.post("/users/self/connected-apps/{grant_id}/revoke", response_model=ConnectedAppRead, summary="Disconnect One of My MCP Apps")
-def revoke_my_app(grant_id: UUID4, user=Depends(get_current_user)) -> ConnectedAppRead:
+def revoke_my_app(grant_id: UUID4, user=Depends(forbid_scoped_token)) -> ConnectedAppRead:
     """Revoke the app's access at once: its tokens stop working; it has to be approved again to reconnect."""
     from marvin.db.models.platform.oauth import OAuthGrantModel
 

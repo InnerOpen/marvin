@@ -102,6 +102,23 @@ async def get_current_user(
     return user
 
 
+async def session_user(request: Request, token: str | None = Depends(oauth2_scheme_soft_fail), session=Depends(generate_session)):
+    """The signed-in user, from a session (the browser's JWT), refusing personal API tokens and long-lived JWTs.
+
+    For what a token must not do with its owner's account: minting a session, approving an app.
+    """
+    raw = token or request.cookies.get(settings.AUTH_COOKIE_NAME, "") or ""
+    refused = HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This needs a signed-in session, not an API token.")
+    if raw.startswith(settings.SECURITY_TOKEN_PREFIX_USER):
+        raise refused
+    try:
+        if jwt.decode(raw, settings.SECRET, algorithms=[ALGORITHM]).get("long_token") is not None:
+            raise refused
+    except PyJWTError:
+        pass  # get_current_user answers 401
+    return await get_current_user(request, token, session)
+
+
 def scoped_view(user, group_id: UUID4) -> PrivateUser:
     """The person as a workspace-pinned token sees them: a copy (never the stored row) with that one workspace, no platform-admin
     rights and that workspace as the active one, so every existing check and "current workspace" lookup is already bounded.
