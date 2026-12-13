@@ -129,8 +129,10 @@ def test_a_first_run_with_no_state_sends_nothing_old(workspaces, sent, state_fil
     assert sent == [] and state_file.exists()
 
 
+# Not strict: fix/audit-dataloss fixes this, and a strict marker would turn CI red the moment both are merged.
+# Drop the marker once that lands.
 @pytest.mark.xfail(
-    strict=True,
+    strict=False,
     reason="Bug: a one-workspace run (GET /groups/webhooks/rerun) saves the shared last_ran, so other workspaces' "
     "webhooks that fell due since the previous minutely run are never sent",
 )
