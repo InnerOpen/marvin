@@ -46,7 +46,6 @@ from marvin.schemas.response.pagination import (
     RequestQuery,
 )
 from marvin.schemas.response.query_filter import QueryFilterBuilder  # For advanced query filtering
-from marvin.schemas.response.query_search import SearchFilter  # For text search capabilities
 
 from ._utils import NOT_SET, NotSet  # Sentinel for unset parameters
 
@@ -716,21 +715,18 @@ class RepositoryGeneric(Generic[Schema, Model]):
         self,
         pagination: PaginationQuery,
         override_schema: type[Schema] | None = None,  # Corrected 'override' to 'override_schema'
-        search: str | None = None,
     ) -> PaginationBase[Schema]:
         """
-        Retrieves a paginated list of records, with optional searching and filtering.
+        Retrieves a paginated list of records, with optional filtering.
 
         Applies group_id filtering, query filters from `pagination.query_filter`,
-        text search if `search` is provided, and ordering/pagination parameters.
+        and ordering/pagination parameters.
 
         Args:
             pagination (PaginationQuery): Pydantic model containing pagination,
                                           ordering, and filtering parameters.
             override_schema (type[Schema] | None, optional): Pydantic schema for serialization.
                                                            Defaults to `self.schema`.
-            search (str | None, optional): A search string to filter records by.
-                                           Uses `SearchFilter` logic. Defaults to None.
 
         Returns:
             PaginationBase[Schema]: A Pydantic model containing pagination metadata
@@ -752,13 +748,8 @@ class RepositoryGeneric(Generic[Schema, Model]):
         if group_filters:
             base_query = base_query.filter_by(**group_filters)
 
-        # Apply text search if a search term is provided
-        if search:
-            base_query = self.add_search_to_query(base_query, eff_schema, search)
-
-        # Default ordering if no specific order_by is provided and not searching
-        # (search might imply relevance-based ordering handled by SearchFilter)
-        if not pagination_params.order_by and not search:
+        # Default ordering if no specific order_by is provided
+        if not pagination_params.order_by:
             pagination_params.order_by = "created_at"  # Default sort for consistency
 
         # Apply advanced filters, ordering, and pagination limits
@@ -996,29 +987,6 @@ class RepositoryGeneric(Generic[Schema, Model]):
                         detail=f'Invalid order_by statement "{request_query.order_by}": "{order_by_statement}" is invalid. Reason: {e}',
                     ) from e
             return query
-
-    def add_search_to_query(self, query: Select, schema: type[Schema], search: str) -> Select:
-        """
-        Adds search filtering to a SQLAlchemy query.
-
-        Utilizes `SearchFilter` to apply text search logic based on the provided
-        search string and schema-defined searchable fields or normalization.
-
-        Args:
-            query (Select): The SQLAlchemy Select query to modify.
-            schema (type[Schema]): The Pydantic schema associated with the model,
-                                   used to determine searchable fields or normalization.
-            search (str): The search string.
-
-        Returns:
-            Select: The modified query with search filters applied.
-        """
-        # SearchFilter's third arg is a bool flag: normalize characters when the schema
-        # declares a custom `_normalize_search`. (Truthiness of the attribute was already the
-        # de-facto behavior; make it an explicit bool so it type-checks.)
-        normalize_characters = getattr(schema, "_normalize_search", None) is not None
-        search_filter = SearchFilter(self.session, search, normalize_characters)
-        return search_filter.filter_query_by_search(query, schema, self.model)
 
 
 class GroupRepositoryGeneric(RepositoryGeneric[Schema, Model]):

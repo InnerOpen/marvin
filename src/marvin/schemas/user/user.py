@@ -10,7 +10,6 @@ It includes schemas for:
 """
 
 from datetime import UTC, datetime, timedelta  # Standard datetime utilities
-from pathlib import Path  # For path operations (e.g., user directory)
 from typing import Annotated, Any, TypeVar  # Standard typing utilities
 
 from pydantic import (  # Core Pydantic components
@@ -529,22 +528,6 @@ class PrivateUser(UserRead):
         # Compare with current UTC time
         return lockout_expires_at > datetime.now(UTC)
 
-    def directory(self) -> Path:  # This method seems to imply a static method was intended or user-specific dir logic
-        """
-        Returns the directory path for this user.
-
-        NOTE: This currently calls a non-existent static method `PrivateUser.get_directory(self.id)`.
-        This suggests either `get_directory` should be a static/class method defined elsewhere
-        and accessible here, or this logic needs to be implemented directly if it's simple
-        path construction (e.g., based on user ID and a base data directory).
-        Assuming it might be: `settings.DATA_DIR / "users" / str(self.id)`
-        """
-        # Placeholder for the actual implementation as get_directory is not defined.
-        # Example: return get_app_settings().DATA_DIR / "user_files" / str(self.id)
-        # For now, raising NotImplementedError or returning a placeholder.
-        self.logger.warning("PrivateUser.directory() called but PrivateUser.get_directory() is not implemented.")
-        # To avoid runtime error, let's return a conceptual path:
-        return Path(f"/path/to/user/dirs/{self.id}")  # Placeholder path
         # raise NotImplementedError("PrivateUser.get_directory(user_id) is not defined.")
 
     @classmethod

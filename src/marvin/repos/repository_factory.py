@@ -23,8 +23,6 @@ from marvin.db.models.groups import (
     GroupPreferencesModel,
     Groups,
     GroupWebhooksModel,
-    ReportEntryModel,
-    ReportModel,
 )
 from marvin.db.models.groups.agents import WorkspaceAgentModel
 from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
@@ -45,7 +43,6 @@ from marvin.schemas.group.email_event_subscription import EmailEventSubscription
 from marvin.schemas.group.integration import IntegrationEventSubscriptionRead, IntegrationRead
 from marvin.schemas.group.invite_token import InviteTokenRead
 from marvin.schemas.group.preferences import GroupPreferencesRead
-from marvin.schemas.group.report import ReportEntryRead, ReportRead
 from marvin.schemas.group.secret import WorkspaceSecretRead
 from marvin.schemas.group.variable import WorkspaceVariableRead
 from marvin.schemas.group.webhook import WebhookExecutionLogRead, WebhookRead
@@ -187,22 +184,6 @@ class AllRepositories:
         are fetched directly using the group's ID.
         """
         return GroupRepositoryGeneric(self.session, PK_GROUP_ID, GroupPreferencesModel, GroupPreferencesRead, group_id=self.group_id)
-
-    @cached_property
-    def group_reports(self) -> GroupRepositoryGeneric[ReportRead, ReportModel]:
-        """
-        Provides access to the repository for `ReportModel` entities (group reports).
-        Scoped by `group_id`.
-        """
-        return GroupRepositoryGeneric(self.session, PK_ID, ReportModel, ReportRead, group_id=self.group_id)
-
-    @cached_property
-    def group_report_entries(self) -> GroupRepositoryGeneric[ReportEntryRead, ReportEntryModel]:
-        """
-        Provides access to the repository for `ReportEntryModel` entities (entries within group reports).
-        Scoped by `group_id` (implicitly via the report it belongs to).
-        """
-        return GroupRepositoryGeneric(self.session, PK_ID, ReportEntryModel, ReportEntryRead, group_id=self.group_id)
 
     @cached_property
     def group_invite_tokens(self) -> GroupRepositoryGeneric[InviteTokenRead, GroupInviteToken]:

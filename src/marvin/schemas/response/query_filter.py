@@ -12,8 +12,6 @@ Key components include:
 - `QueryFilterBuilderComponent`: Represents a single atomic filter condition (e.g., "name LIKE 'test'").
 - `QueryFilterBuilder`: The main class that parses the filter string, manages components,
   and applies the filters to a SQLAlchemy query object.
-- Pydantic models (`QueryFilterJSONPart`, `QueryFilterJSON`) for representing the
-  parsed filter structure in JSON, potentially for debugging or serialization.
 
 The system is designed to handle nested attribute lookups (e.g., "user.group.name")
 and automatically decamelizes attribute names from API requests to match Python/DB conventions.
@@ -41,7 +39,6 @@ from sqlalchemy.sql.selectable import Select  # For type hinting Select statemen
 from marvin.db.models import SqlAlchemyBase  # Base for SQLAlchemy models
 from marvin.db.models._model_utils.datetime import NaiveDateTime  # Custom datetime type
 from marvin.db.models._model_utils.guid import GUID as MarvinGUID  # Custom GUID type
-from marvin.schemas._marvin.marvin_model import _MarvinModel  # Base Pydantic model
 
 # Type variable for SQLAlchemy models
 Model = TypeVar("Model", bound=SqlAlchemyBase)
@@ -187,40 +184,6 @@ class LogicalOperator(Enum):
 
     AND = "AND"  # Logical AND
     OR = "OR"  # Logical OR
-
-
-class QueryFilterJSONPart(_MarvinModel):
-    """
-    Pydantic schema representing a single part of a parsed query filter,
-    suitable for JSON serialization or debugging.
-
-    A part can be a filter component (attribute, operator, value), a parenthesis,
-    or a logical operator that connects components/groups.
-    """
-
-    left_parenthesis: str | None = None
-    """Opening parenthesis, if this part starts a group. E.g., "("."""
-    right_parenthesis: str | None = None
-    """Closing parenthesis, if this part ends a group. E.g., ")"."""
-    logical_operator: LogicalOperator | None = None
-    """Logical operator (AND, OR) that might precede a component or group."""
-
-    attribute_name: str | None = None
-    """Name of the attribute being filtered (e.g., "username", "item.price")."""
-    relational_operator: RelationalKeyword | RelationalOperator | None = None
-    """The relational keyword or operator used in the filter (e.g., LIKE, =, IS NOT)."""
-    value: str | list[str] | None = None
-    """The value(s) used for comparison in the filter. Can be a single string or a list for IN/NOT IN."""
-
-
-class QueryFilterJSON(_MarvinModel):
-    """
-    Pydantic schema representing a full parsed query filter as a list of parts.
-    Useful for serializing the parsed structure, e.g., for debugging.
-    """
-
-    parts: list[QueryFilterJSONPart] = []
-    """A list of `QueryFilterJSONPart` objects representing the sequence of parsed filter components."""
 
 
 class QueryFilterBuilderComponent:
@@ -373,21 +336,6 @@ class QueryFilterBuilderComponent:
 
         # Return single value if original was single, else list of sanitized values.
         return values_to_sanitize[0] if not isinstance(self.value, list) else values_to_sanitize
-
-    def as_json_model(self) -> QueryFilterJSONPart:
-        """
-        Converts this filter component into its `QueryFilterJSONPart` Pydantic model representation.
-        Useful for debugging or serializing the parsed filter structure.
-
-        Returns:
-            QueryFilterJSONPart: The Pydantic model representation of this component.
-        """
-        return QueryFilterJSONPart(
-            # Parentheses and logical operators are handled by QueryFilterBuilder when assembling the full JSON
-            attribute_name=self.attribute_name,
-            relational_operator=self.relationship,
-            value=self.value,  # Value here is before type validation against model_attr_type
-        )
 
 
 class QueryFilterBuilder:
@@ -1082,135 +1030,3 @@ class QueryFilterBuilder:
             i += 1  # Default increment if no triplet was formed from current `i`
 
         return structured_components
-
-    def as_json_model(self) -> QueryFilterJSON:
-        """
-        Converts the parsed filter components into a `QueryFilterJSON` Pydantic model.
-
-        This representation can be useful for debugging, serialization, or for clients
-        that understand this JSON structure for filters. It attempts to structure
-        parentheses and logical operators around the core filter components.
-
-        Returns:
-            QueryFilterJSON: A Pydantic model instance representing the filter.
-        """
-        json_parts_list: list[QueryFilterJSONPart] = []
-
-        # Temporary accumulators for parts of a QueryFilterJSONPart
-        current_filter_component_obj: QueryFilterBuilderComponent | None = None
-        accumulated_left_parentheses: list[str] = []
-        last_seen_logical_operator: LogicalOperator | None = None
-
-        # Iterate through the processed components (which are strings, Enums, or QueryFilterBuilderComponent instances)
-        for component_item in self.filter_components:
-            if isinstance(component_item, QueryFilterBuilderComponent):
-                # If we encounter a main filter component, and there was a previous one being built, finalize it.
-                if current_filter_component_obj:
-                    # This case implies two QueryFilterBuilderComponent in a row without a logical operator,
-                    # which should ideally be handled by parser or represent an error.
-                    # For now, finalize previous then start new.
-                    json_parts_list.append(
-                        QueryFilterJSONPart(
-                            left_parenthesis="".join(accumulated_left_parentheses) or None,
-                            logical_operator=last_seen_logical_operator,
-                            attribute_name=current_filter_component_obj.attribute_name,
-                            relational_operator=current_filter_component_obj.relationship,
-                            value=current_filter_component_obj.value,
-                            # right_parenthesis will be handled when ')' is encountered or at the end.
-                        )
-                    )
-                    accumulated_left_parentheses.clear()
-                    last_seen_logical_operator = None  # Reset for the new component
-
-                current_filter_component_obj = component_item  # This is the new component to build upon
-
-            elif isinstance(component_item, LogicalOperator):
-                # If there's a filter component being built, this logical operator precedes it.
-                # Or, if no active component, it might be an error or connect groups.
-                # This logic assumes operator applies to the *next* component.
-                if current_filter_component_obj:  # Finalize the component before this operator
-                    json_parts_list.append(
-                        QueryFilterJSONPart(
-                            left_parenthesis="".join(accumulated_left_parentheses) or None,
-                            logical_operator=last_seen_logical_operator,  # Operator for the part being added
-                            attribute_name=current_filter_component_obj.attribute_name,
-                            relational_operator=current_filter_component_obj.relationship,
-                            value=current_filter_component_obj.value,
-                        )
-                    )
-                    current_filter_component_obj = None  # Reset
-                    accumulated_left_parentheses.clear()  # Reset
-
-                last_seen_logical_operator = component_item  # This operator applies to the *next* part
-
-            elif isinstance(component_item, str):  # Parentheses
-                if component_item == QueryFilterBuilder.l_group_sep:
-                    if current_filter_component_obj:  # Parenthesis after a component implies error or new structure
-                        # Finalize current_filter_component_obj before starting new parenthesis context
-                        json_parts_list.append(
-                            QueryFilterJSONPart(
-                                left_parenthesis="".join(accumulated_left_parentheses) or None,
-                                logical_operator=last_seen_logical_operator,
-                                attribute_name=current_filter_component_obj.attribute_name,
-                                relational_operator=current_filter_component_obj.relationship,
-                                value=current_filter_component_obj.value,
-                            )
-                        )
-                        current_filter_component_obj = None
-                        accumulated_left_parentheses.clear()
-                        last_seen_logical_operator = None  # Reset for content inside new parenthesis
-                    accumulated_left_parentheses.append(component_item)
-                elif component_item == QueryFilterBuilder.r_group_sep:
-                    if current_filter_component_obj:  # Finalize component within these parentheses
-                        json_parts_list.append(
-                            QueryFilterJSONPart(
-                                left_parenthesis="".join(accumulated_left_parentheses) or None,
-                                right_parenthesis=component_item,  # Add this closing parenthesis
-                                logical_operator=last_seen_logical_operator,
-                                attribute_name=current_filter_component_obj.attribute_name,
-                                relational_operator=current_filter_component_obj.relationship,
-                                value=current_filter_component_obj.value,
-                            )
-                        )
-                        current_filter_component_obj = None
-                        accumulated_left_parentheses.clear()  # Clear as they've been used
-                        last_seen_logical_operator = None  # Reset
-                    elif accumulated_left_parentheses:  # Empty parentheses pair or end of a group
-                        # This case is complex: is it `()` or `(A) AND (B)` where B part is next?
-                        # If there's a pending logical operator, it might apply to this closed group.
-                        # The original `add_part` logic was simpler and might be more robust by creating parts iteratively.
-                        # For now, assume a right parenthesis closes the current context.
-                        # If a part needs to be created just for parens and ops, that needs more state.
-                        # This simplified version might lose some structural nuance of the original state machine.
-                        # Let's assume a right parenthesis always tries to finalize a QueryFilterJSONPart
-                        # if current_filter_component_obj is None but left_parentheses were present.
-                        # This part of the logic is tricky to get right without a full state machine.
-                        # The original `add_part` function was called more strategically.
-                        # For now, if a component is not active, this ')' might be associated with a previous part or start a new one.
-                        # This might require a different loop structure or a stack for JSON parts.
-                        #
-                        # Simpler: assume `)` is attached to the part *before* it, or if no part, it's structural.
-                        # The `QueryFilterJSONPart` model allows `right_parenthesis` to be set.
-                        # If `json_parts_list` is not empty and last part doesn't have right_parenthesis yet:
-                        if json_parts_list and json_parts_list[-1].right_parenthesis is None:
-                            json_parts_list[-1].right_parenthesis = (json_parts_list[-1].right_parenthesis or "") + component_item
-                        else:  # Unmatched or structural, create a part if needed (e.g. for logical ops between groups)
-                            # This case is complex: e.g. (A) AND (B). The AND is between two groups.
-                            # A QueryFilterJSONPart is attribute-centric.
-                            # A better JSON representation might be a tree. This is flat.
-                            pass  # For now, ignore if no active component to attach to.
-
-        # Add any remaining part being built
-        if current_filter_component_obj:
-            json_parts_list.append(
-                QueryFilterJSONPart(
-                    left_parenthesis="".join(accumulated_left_parentheses) or None,
-                    logical_operator=last_seen_logical_operator,
-                    attribute_name=current_filter_component_obj.attribute_name,
-                    relational_operator=current_filter_component_obj.relationship,
-                    value=current_filter_component_obj.value,
-                    # right_parenthesis might still be needed if string ends mid-group
-                )
-            )
-
-        return QueryFilterJSON(parts=json_parts_list)

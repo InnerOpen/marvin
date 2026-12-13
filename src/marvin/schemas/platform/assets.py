@@ -95,33 +95,6 @@ class AssetUpdate(_MarvinModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
 
-class AssetCreate(_MarvinModel):
-    """Legacy schema for backwards compatibility - prefer AssetCreateInternal."""
-
-    slug: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-    """URL-friendly slug for the asset."""
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-    """Name of the asset."""
-    file_path: Annotated[str, StringConstraints(min_length=1)]
-    """Path to the file in storage."""
-    file_size: int
-    """Size of the file in bytes."""
-    mime_type: str
-    """MIME type of the file."""
-    width: int | None = None
-    """Width in pixels (for images)."""
-    height: int | None = None
-    """Height in pixels (for images)."""
-    alt_text: str | None = None
-    """Alt text for accessibility."""
-    description: str | None = None
-    """Optional description of the asset."""
-    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json", "metadataJson"))
-    """Optional asset metadata."""
-
-    model_config = ConfigDict(from_attributes=True)
-
-
 class AssetSummary(_MarvinModel):
     """Summary schema for an asset."""
 
