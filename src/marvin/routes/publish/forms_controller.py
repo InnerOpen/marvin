@@ -4,7 +4,6 @@ import logging
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
-from jinja2 import Template
 from sqlalchemy.orm import Session
 
 from marvin.core.dependencies import get_publishing_context
@@ -32,6 +31,7 @@ from marvin.services.security.captcha_service import CaptchaService
 from marvin.services.security.client_info import ClientInfo, get_client_ip
 from marvin.services.security.rate_limit_service import RateLimitService
 from marvin.services.security.submission_protection import SubmissionProtectionService, evaluate
+from marvin.services.templating import render_workspace_template
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -41,7 +41,7 @@ def _derive_submission_title(cfg: SubmissionConfig, entry_type: EntryTypes, data
     """Title for the entry a submission becomes: config template → first text value → type + time."""
     if cfg.title_template:
         try:
-            rendered = Template(cfg.title_template).render(**data).strip()
+            rendered = render_workspace_template(cfg.title_template, data).strip()
             if rendered:
                 return rendered[:200]
         except Exception:  # noqa: BLE001 — a bad template must never break a submission

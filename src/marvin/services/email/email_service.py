@@ -16,6 +16,8 @@ from pydantic import BaseModel  # For creating data models like EmailTemplate
 
 from marvin.core.root_logger import get_logger  # Application logger
 from marvin.services import BaseService  # Base service class
+from marvin.services.secrets.resolver import resolve
+from marvin.services.templating import render_workspace_template
 
 # Email sender implementations
 from .email_senders import ABCEmailSender, email_ready, platform_sender
@@ -25,6 +27,16 @@ CWD = Path(__file__).parent
 
 # Logger instance for this module
 logger = get_logger()
+
+
+def render_email_text(text: str | None, group_id, variables: dict) -> str:
+    """One piece of an email template: `{{UPPER_CASE}}` workspace Variables (never Secrets), then Jinja with `variables`.
+
+    A name in `variables` is left for Jinja, so its value is never part of the template source.
+    """
+    left_for_jinja = {name: f"{{{{ {name} }}}}" for name in variables}
+    source = resolve(text or "", group_id, allow_secrets=False, context=left_for_jinja)
+    return render_workspace_template(source, variables)
 
 
 class EmailTemplate(BaseModel):
@@ -424,18 +436,11 @@ class EmailService(BaseService):
             if missing:
                 raise ValueError(f"Template is missing required variables: {', '.join('{{' + v + '}}' for v in missing)}")
 
-        from jinja2 import Template
-
-        from marvin.services.secrets.resolver import resolve
-
         group_id = getattr(db_template, "group_id", None)
-
-        def _r(text: str | None) -> str:
-            return resolve(text or "", group_id, allow_secrets=False, context=variables)
 
         # Render subject with Jinja2
         try:
-            subject = Template(_r(db_template.subject)).render(**variables)
+            subject = render_email_text(db_template.subject, group_id, variables)
         except Exception:
             subject = db_template.subject or "(no subject)"
 
@@ -451,7 +456,7 @@ class EmailService(BaseService):
         def _render_safe(text: str) -> str:
             """Render Jinja2 template, falling back to raw text on syntax/render errors."""
             try:
-                return Template(_r(text)).render(**variables)
+                return render_email_text(text, group_id, variables)
             except Exception as exc:
                 self.logger.warning(f"Template render error (sending raw): {exc}")
                 return text

@@ -183,23 +183,20 @@ class PlatformEmailController(BaseUserController):
                 self.logger.warning(f"Test send bypassing validation: {e}")
                 try:
                     email_service = EmailService(group_id=str(self.group_id))
-                    from marvin.services.email.email_service import EmailTemplate
-                    from marvin.services.secrets.resolver import resolve
+                    from marvin.services.email.email_service import EmailTemplate, render_email_text
 
                     group_id = template.group_id
 
                     def _r(text):
-                        return resolve(text or "", group_id, allow_secrets=False, context=test_variables)
-
-                    from jinja2 import Template as JinjaTemplate
+                        return render_email_text(text, group_id, test_variables)
 
                     tpl = EmailTemplate(
-                        subject=JinjaTemplate(_r(template.subject)).render(**test_variables),
-                        header_text=JinjaTemplate(_r(template.header_text)).render(**test_variables),
-                        message_top=JinjaTemplate(_r(template.message_top)).render(**test_variables),
-                        message_bottom=JinjaTemplate(_r(template.message_bottom or "")).render(**test_variables),
+                        subject=_r(template.subject),
+                        header_text=_r(template.header_text),
+                        message_top=_r(template.message_top),
+                        message_bottom=_r(template.message_bottom),
                         button_link=test_variables.get("button_link", ""),
-                        button_text=JinjaTemplate(_r(template.button_text or "")).render(**test_variables),
+                        button_text=_r(template.button_text),
                         workspace_name=test_variables.get("workspace_name", ""),
                     )
                     email_service.send_email(data.recipient_email, tpl)
