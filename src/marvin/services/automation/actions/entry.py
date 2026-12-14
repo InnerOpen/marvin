@@ -36,7 +36,7 @@ import uuid
 from ..matcher import interpolate
 from .base import AutomationActionError, acting_role, register_action
 
-_STEP_REF = re.compile(r"\$\{steps\.[^}]+\}")
+_STEP_REF = re.compile(r"\$\{steps\.(?:[^}$]++|\$(?!\{))++\}")
 
 
 def _previewed(raw, value, dry_run: bool):

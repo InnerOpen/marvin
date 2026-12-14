@@ -104,6 +104,7 @@ def sql_global_init(db_url: str) -> tuple[sessionmaker[Session], sa.engine.Engin
         engine = sa.create_engine(
             db_url,
             echo=False,
+            hide_parameters=True,  # an error's text is logged: keep the row's values out of it
             pool_pre_ping=True,
             future=True,
             connect_args={"check_same_thread": False},
@@ -120,6 +121,7 @@ def sql_global_init(db_url: str) -> tuple[sessionmaker[Session], sa.engine.Engin
         engine = sa.create_engine(
             db_url,
             echo=False,
+            hide_parameters=True,  # an error's text is logged: keep the row's values out of it
             pool_pre_ping=True,
             future=True,
             pool_size=settings.DB_POOL_SIZE,

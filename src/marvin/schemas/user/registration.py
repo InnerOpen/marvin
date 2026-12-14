@@ -1,9 +1,13 @@
+import unicodedata
 from typing import Annotated
 
 from pydantic import Field, StringConstraints, field_validator
 from pydantic_core.core_schema import ValidationInfo
 
 from marvin.schemas._marvin import _MarvinModel
+
+# Unicode categories: control characters (newline, carriage return…) and the line and paragraph separators.
+_LINE_BREAKING = frozenset({"Cc", "Zl", "Zp"})
 
 
 class UserRegistrationCreate(_MarvinModel):
@@ -18,6 +22,13 @@ class UserRegistrationCreate(_MarvinModel):
     private: bool = False
 
     seed_data: bool = False
+
+    @field_validator("group", "email", "username")
+    @classmethod
+    def one_line(cls, value: str | None) -> str | None:
+        if value and any(unicodedata.category(char) in _LINE_BREAKING for char in value):
+            raise ValueError("can't contain line breaks or control characters")
+        return value
 
     @field_validator("password")
     @classmethod

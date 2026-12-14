@@ -516,7 +516,7 @@ def prune(session, settled_before: datetime, unhandled_before: datetime) -> int:
 # What a repeated hand-off step can read: the entry as it is now and the site. Anything else in its arguments (the triggering event's
 # payload, an earlier step's output) belonged to the run that is over, and would come out empty.
 _RETRY_READS = frozenset({"entry", "site"})
-_BRACED = re.compile(r"\$\{([^}]+)\}")
+_BRACED = re.compile(r"\$\{((?:[^}$]++|\$(?!\{))++)\}")
 
 
 def _reads(value) -> set[str]:
