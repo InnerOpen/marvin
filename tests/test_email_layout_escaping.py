@@ -1,5 +1,7 @@
 """The email layout treats its one-line fields as text; only the message blocks are HTML."""
 
+import time
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -50,3 +52,40 @@ def test_the_built_in_password_email_shows_the_username_as_text(monkeypatch):
     assert service.send_forgot_password("a@t.test", "https://app.example/reset", username="<b>ada</b>")
 
     assert "&lt;b&gt;ada&lt;/b&gt;" in sent[0] and "<b>ada</b>" not in sent[0]
+
+
+def _anchors(html: str) -> list[dict]:
+    found: list[dict] = []
+    parser = HTMLParser()
+    parser.handle_starttag = lambda tag, attrs: found.append(dict(attrs)) if tag == "a" else None
+    parser.feed(html)
+    return found
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[x](https://a.example/"/title="added)',
+        "[x](https://a.example/https://b.example/title=added)",
+        'https://a.example/"title="added',
+    ],
+)
+def test_a_link_in_the_body_carries_an_address_and_nothing_else(text):
+    anchors = _anchors(EmailService._markdown_to_html(text))
+
+    assert anchors and all(list(attributes) == ["href"] for attributes in anchors)
+
+
+def test_a_quoted_address_in_the_body_stays_as_it_was_written():
+    html = EmailService._markdown_to_html('Open "https://a.example/x" or https://a.example/y" now')
+
+    assert [a["href"] for a in _anchors(html)] == ["https://a.example/y"]
+    assert "&quot;https://a.example/x&quot;" in html
+
+
+def test_a_long_run_of_open_brackets_is_converted_quickly():
+    started = time.perf_counter()
+
+    EmailService._markdown_to_html("[" * 50_000)
+
+    assert time.perf_counter() - started < 2.0

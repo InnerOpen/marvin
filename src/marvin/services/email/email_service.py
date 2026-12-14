@@ -9,6 +9,7 @@ The service supports sending various types of emails, such as password resets,
 invitations, and test emails.
 """
 
+import re
 from html import escape
 from pathlib import Path  # For path manipulation (template directory)
 
@@ -29,6 +30,18 @@ CWD = Path(__file__).parent
 
 # Logger instance for this module
 logger = get_logger()
+
+# A markdown link `[label](url)`, or a bare URL that isn't quoted or already part of markup. One pattern for both, so an
+# anchor is never written inside another's address. The text is escaped by then, hence `&quot;`. The label is bounded so
+# that a long run of "[" stays quick to read.
+_LINKS = re.compile(
+    r'\[(.{1,500}?)\]\((https?://[^\s)]+)\)|(?<!["\'=>])(?<!&quot;)(https?://(?:(?!&quot;)[^\s<>"\'])+)',
+)
+
+
+def _anchor(match: re.Match) -> str:
+    label, url, bare = match.groups()
+    return f'<a href="{url or bare}">{label or bare}</a>'
 
 
 def render_email_text(text: str | None, group_id, variables: dict) -> str:
@@ -347,10 +360,8 @@ class EmailService(BaseService):
     @staticmethod
     def _markdown_to_html(text: str) -> str:
         """Convert markdown to HTML. Handles headings, bold, italic, links, bare URLs, paragraphs."""
-        import re
-
-        # Escape HTML special characters
-        text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        # Escape HTML special characters, the double quote too: a URL goes into an attribute
+        text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
         # Headings (must run before paragraph splitting, line-by-line)
         text = re.sub(r"^### (.+)$", r"<h3>\1</h3>", text, flags=re.MULTILINE)
@@ -361,11 +372,7 @@ class EmailService(BaseService):
         text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
         text = re.sub(r"\*(.+?)\*", r"<em>\1</em>", text)
 
-        # Markdown links [text](url)
-        text = re.sub(r"\[(.+?)\]\((https?://[^\s)]+)\)", r'<a href="\2">\1</a>', text)
-
-        # Bare URLs not already in an href
-        text = re.sub(r'(?<!["\'=>])(https?://[^\s<>"\']+)', r'<a href="\1">\1</a>', text)
+        text = _LINKS.sub(_anchor, text)
 
         # Split on double newline → paragraphs; wrap non-block lines in <p>
         paragraphs = re.split(r"\n{2,}", text.strip())
