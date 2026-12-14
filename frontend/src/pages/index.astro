@@ -14,6 +14,7 @@ import type { APIClientRead, CollectionRead, EntryRead, EntryTypeRead, ResourceR
 import { requireAuth } from "@/lib/auth";
 import { nullIfForbidden } from "@/lib/workspaceRole";
 import DashboardPanels from "@/components/DashboardPanels.astro";
+import { type DashboardData, relTime } from "@/lib/dashboard";
 import LocalTime from "@/components/LocalTime.astro";
 import { fetchApi } from "@/lib/api/client";
 import { entityHref, entityTypeLabel } from "@/lib/eventEntity";
@@ -41,7 +42,7 @@ let entryTypes: EntryTypeRead[] = [];
 let resources: ResourceRead[] = [];
 // The workspace's counts and the live panels (/workspace used to show these; the two dashboards are one now).
 let stats: any = null;
-let dashboard: any = null;
+let dashboard: DashboardData | null = null;
 let guided: { slug: string; name: string; description: string; steps: number }[] = []; // the guided setups the workspace's packages bring
 let aiUsage: any = null; // this month and today against the workspace's AI limits
 let metricSummaries: MetricSummary[] = []; // each metric the workspace's workflows have recorded, added up (editors and above; empty otherwise)
@@ -70,7 +71,7 @@ if (!authToken) {
       listEntryTypes(authToken, Astro.locals),
       listResources(authToken),
       fetchApi<any>("/api/platform/stats", { method: "GET" }, authToken).catch(() => null),
-      fetchApi<any>("/api/platform/stats/dashboard", { method: "GET" }, authToken).catch(() => null),
+      fetchApi<DashboardData>("/api/platform/stats/dashboard", { method: "GET" }, authToken).catch(() => null),
       fetchApi<any>("/api/groups/ai-settings/usage", { method: "GET" }, authToken).catch(() => null),
       listWizards(authToken, undefined, Astro.locals).catch(() => []),
     ]);
@@ -110,19 +111,7 @@ const needsAttention = {
 const quickCreate = newMenuTypes(entryTypes, 6);
 
 // Recent Activity: the workspace's event log, newest first (the API already applies the AI-run visibility rule).
-const recentActivity: any[] = dashboard?.recentActivity ?? dashboard?.recent_activity ?? [];
-function relTime(iso?: string | null): string | null {
-  if (!iso) return null;
-  const secs = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-  if (secs < 60) return "just now";
-  const mins = Math.floor(secs / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return days < 7 ? `${days}d ago` : null;
-}
-
+const recentActivity = dashboard?.recentActivity ?? [];
 // At a glance: the workspace's counts, each a link to its page.
 const glance: { label: string; value: number | string; href: string }[] = stats
   ? [
@@ -130,10 +119,10 @@ const glance: { label: string; value: number | string; href: string }[] = stats
       { label: "Assets", value: stats.assets ?? 0, href: "/workspace/assets" },
       { label: "Collections", value: stats.collections ?? 0, href: "/workspace/collections" },
       { label: "Members", value: stats.members ?? 0, href: "/workspace/members" },
-      { label: "Scheduled tasks", value: stats.scheduledTasks ?? stats.scheduled_tasks ?? 0, href: "/workspace/scheduled-tasks" },
+      { label: "Scheduled tasks", value: stats.scheduledTasks ?? 0, href: "/workspace/scheduled-tasks" },
       { label: "Webhooks", value: stats.webhooks ?? 0, href: "/automation/webhooks" },
-      { label: "AI runs this month", value: stats.aiExecutions ?? stats.ai_executions ?? 0, href: "/workspace/settings/ai-executions" },
-      { label: "RAG embeddings", value: stats.aiEmbeddings ?? stats.ai_embeddings ?? 0, href: "/workspace/settings/ai-ask" },
+      { label: "AI runs this month", value: stats.aiExecutions ?? 0, href: "/workspace/settings/ai-executions" },
+      { label: "RAG embeddings", value: stats.aiEmbeddings ?? 0, href: "/workspace/settings/ai-ask" },
     ]
   : [];
 
@@ -359,7 +348,7 @@ function getStatusClass(status: string): string {
                 {recentActivity.map((ev) => {
                   const entityLabel = entityTypeLabel(ev.entityType);
                   const entityLink = entityHref(ev.entityType, ev.entityId);
-                  const at = ev.occurredAt ?? ev.occurred_at;
+                  const at = ev.occurredAt;
                   return (
                     <li class="activity-row">
                       <span class="activity-dot" aria-hidden="true"></span>
