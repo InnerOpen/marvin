@@ -211,7 +211,11 @@ def purge(session: Session, row: DeletedWorkspaceStorageModel, now: datetime | N
         keys: list[str] = []
         if row.prefix:
             keys.extend(provider.iter_keys(row.prefix))
-        keys.extend(k for k in (row.extra_keys or []) if k not in set(keys))
+        seen = set(keys)
+        for key in row.extra_keys or []:
+            if key not in seen:
+                seen.add(key)
+                keys.append(key)
         for key in keys:
             if provider.delete(key) is not False:
                 deleted += 1

@@ -2,8 +2,7 @@
 
 The built-in ``local`` (disk provider + backup target) is always registered and is the mandatory
 default; it can't be replaced. Installed packages add theirs through the ``marvin.storage_providers``
-entry-point group, by slug. ``s3`` is registered from core only until the ``marvin-storage-s3`` plugin
-takes over (it then replaces core's, and slice 7 of the storage plan removes core's copy).
+entry-point group, by slug. S3-compatible storage is the ``marvin-storage-s3`` plugin's ``s3``.
 """
 
 import logging
