@@ -1279,13 +1279,13 @@ class WorkspaceSeedLoader:
 
         from marvin.schemas.group.agent import AgentCreate
 
-        permissions = {key: values[key] for key in ("tool_policy", "min_role", "allow_writes", "sources")}
+        permissions = {key: values[key] for key in ("tool_policy", "min_role", "allow_writes")}  # not sources: old names linger
         try:
             AgentCreate.model_validate({"slug": slug, "name": slug, **permissions})
         except ValidationError as e:
             self._reject(f"agent {slug!r}", e)
             highest = AgentCreate.model_fields["min_role"].metadata[1].le
-            values.update(enabled=False, allow_writes=False, min_role=highest, tool_policy=None, sources=None)
+            values.update(enabled=False, allow_writes=False, min_role=highest, tool_policy=None)
 
     def _import_webhooks(self, rows: list[dict[str, Any]]) -> int:
         if not self.repos.group_id or not rows:
