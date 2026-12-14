@@ -198,6 +198,7 @@ const tab = Astro.url.searchParams.get("tab") || "variables";
               <div>
                 <div class="env-name">{s.name}</div>
                 {s.description && <div class="env-subdesc">{s.description}</div>}
+                <div class="env-subdesc">Created <LocalTime iso={s.createdAt ?? s.created_at} format="date" /></div>
               </div>
               <div>
                 <div class="slug-copy">
