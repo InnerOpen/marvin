@@ -27,7 +27,7 @@ def platform_events_clause():
 class EventLogRepository(GroupRepositoryGeneric):
     """Repository for querying event logs.
 
-    The workspace reads (`get_by_workspace`, `get_by_entity`, `get_by_user`) leave platform-scope events out
+    The workspace read (`get_by_workspace`) leaves platform-scope events out
     (`workspace_events_clause`); `page_platform_events` is the admin Events page's read of exactly those.
     """
 
@@ -62,94 +62,6 @@ class EventLogRepository(GroupRepositoryGeneric):
         self.session.commit()
         return result.rowcount or 0
 
-    def get_by_entity(
-        self,
-        entity_id: UUID4,
-        entity_type: str | None = None,
-        limit: int = 50,
-        offset: int = 0,
-        visible=None,
-    ) -> list[EventLogRead]:
-        """
-        Get all events for a specific entity.
-
-        Args:
-            entity_id: The entity ID to query
-            entity_type: Optional entity type filter (e.g., "entry", "asset")
-            limit: Maximum number of events to return
-            offset: Number of events to skip
-            visible: Optional extra WHERE condition limiting what the caller may see
-                (services.ai.executions.visible_events_clause)
-
-        Returns:
-            List of events for the entity, ordered by occurred_at descending
-        """
-        stmt = (
-            select(EventLogModel)
-            .where(EventLogModel.entity_id == entity_id, workspace_events_clause())
-            .order_by(desc(EventLogModel.occurred_at))
-            .limit(limit)
-            .offset(offset)
-        )
-
-        if entity_type:
-            stmt = stmt.where(EventLogModel.entity_type == entity_type)
-
-        if visible is not None:  # services.ai.executions.visible_events_clause: the caller's view
-            stmt = stmt.where(visible)
-
-        results = self.session.execute(stmt).scalars().all()
-        return [EventLogRead.model_validate(r) for r in results]
-
-    def get_by_user(
-        self,
-        user_id: UUID4,
-        event_type: str | None = None,
-        start_date: datetime | None = None,
-        end_date: datetime | None = None,
-        limit: int = 50,
-        offset: int = 0,
-        visible=None,
-    ) -> list[EventLogRead]:
-        """
-        Get all events triggered by a specific user.
-
-        Args:
-            user_id: The user ID to query
-            event_type: Optional event type filter (e.g., "entry.published")
-            start_date: Optional start date filter (UTC)
-            end_date: Optional end date filter (UTC)
-            limit: Maximum number of events to return
-            offset: Number of events to skip
-            visible: Optional extra WHERE condition limiting what the caller may see
-                (services.ai.executions.visible_events_clause)
-
-        Returns:
-            List of events triggered by the user, ordered by occurred_at descending
-        """
-        stmt = (
-            select(EventLogModel)
-            .where(EventLogModel.user_id == user_id, workspace_events_clause())
-            .order_by(desc(EventLogModel.occurred_at))
-            .limit(limit)
-            .offset(offset)
-        )
-
-        if event_type:
-            stmt = stmt.where(EventLogModel.event_type == event_type)
-
-        if start_date:
-            stmt = stmt.where(EventLogModel.occurred_at >= start_date)
-
-        if end_date:
-            stmt = stmt.where(EventLogModel.occurred_at <= end_date)
-
-        if visible is not None:  # services.ai.executions.visible_events_clause: the caller's view
-            stmt = stmt.where(visible)
-
-        results = self.session.execute(stmt).scalars().all()
-        return [EventLogRead.model_validate(r) for r in results]
-
     def get_by_workspace(
         self,
         workspace_id: UUID4,
@@ -162,6 +74,7 @@ class EventLogRepository(GroupRepositoryGeneric):
         limit: int = 50,
         offset: int = 0,
         visible=None,
+        entity_id: UUID4 | None = None,
     ) -> list[EventLogRead]:
         """
         Get events for a workspace with optional filters.
@@ -171,6 +84,7 @@ class EventLogRepository(GroupRepositoryGeneric):
             event_type: Optional event type filter (e.g., "entry.published")
             entity_type: Optional entity type filter (e.g., "entry", "asset")
             user_id: Optional user ID filter
+            entity_id: Optional entity filter (one entry's, asset's… history)
             correlation_id: Optional chain filter — every event in one causal cascade
             start_date: Optional start date filter (UTC)
             end_date: Optional end date filter (UTC)
@@ -198,6 +112,9 @@ class EventLogRepository(GroupRepositoryGeneric):
 
         if user_id:
             stmt = stmt.where(EventLogModel.user_id == user_id)
+
+        if entity_id:
+            stmt = stmt.where(EventLogModel.entity_id == entity_id)
 
         if correlation_id:
             stmt = stmt.where(EventLogModel.correlation_id == correlation_id)

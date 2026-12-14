@@ -2,17 +2,13 @@ import abc
 from datetime import UTC, datetime, timedelta
 from typing import Generic, TypeVar
 
-import jwt
 from sqlalchemy.orm.session import Session
 
 from marvin.core import root_logger
-from marvin.core.config import get_app_settings
-from marvin.core.security.security import JWT_ALGORITHM, _session_hours
+from marvin.core.security.security import _session_hours, create_access_token
 from marvin.repos.all_repositories import get_repositories
 from marvin.schemas.user.user import PrivateUser
 
-ALGORITHM = JWT_ALGORITHM  # Import from central location
-ISS = "marvin"
 remember_me_duration = timedelta(days=14)
 
 T = TypeVar("T")
@@ -66,7 +62,6 @@ class AuthProvider(Generic[T], metaclass=abc.ABCMeta):
 
     def _record_sign_in(self, user: PrivateUser) -> None:
         """Stamp the user's last sign-in (Admin → Overview lists recent ones). Best-effort: never blocks a sign-in."""
-        from datetime import UTC, datetime
 
         from marvin.db.models.users.users import Users
 
@@ -109,19 +104,8 @@ class AuthProvider(Generic[T], metaclass=abc.ABCMeta):
             tuple[str, timedelta]: A tuple containing the encoded JWT access token
                                  and its expiration delta.
         """
-        settings = get_app_settings()
-
-        to_encode = data.copy()
         expires_delta = expires_delta or timedelta(hours=_session_hours())
-
-        expire = datetime.now(UTC) + expires_delta
-
-        to_encode["exp"] = expire
-        to_encode["iss"] = ISS
-        return (
-            jwt.encode(to_encode, settings.SECRET, algorithm=ALGORITHM),
-            expires_delta,
-        )
+        return create_access_token(data, expires_delta), expires_delta
 
     def try_get_user(self, username: str) -> PrivateUser | None:
         """

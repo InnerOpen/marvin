@@ -14,7 +14,9 @@ to run subscribers inline and get the outcome back (used by the management page'
 
 import json
 from datetime import UTC, datetime
+from functools import partial
 
+from anyio.to_thread import run_sync
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, status
 from fastapi.responses import PlainTextResponse, Response
 from sqlalchemy.orm import Session
@@ -236,15 +238,20 @@ async def receive_hook(
     # wait=1 → run subscribers inline (bg_tasks=None) so the caller gets the outcome; default → 202
     # and let the event bus fan out in the background.
     bus = EventBusService(bg_tasks=None if wait else bg_tasks, session=session)
-    bus.dispatch(
-        integration_id="incoming_webhook",
-        group_id=webhook.group_id,
-        event_type=EventTypes.incoming_webhook,
-        document_data=document_data,
-        message=f"Incoming webhook '{webhook.slug}' received",
-        entity_id=webhook.id,
-        entity_type="incoming_webhook",
-        reaction_depth=0,
+    # On a worker thread: inline subscribers take as long as they take, and one that calls back into Marvin needs the
+    # event loop free to be answered.
+    await run_sync(
+        partial(
+            bus.dispatch,
+            integration_id="incoming_webhook",
+            group_id=webhook.group_id,
+            event_type=EventTypes.incoming_webhook,
+            document_data=document_data,
+            message=f"Incoming webhook '{webhook.slug}' received",
+            entity_id=webhook.id,
+            entity_type="incoming_webhook",
+            reaction_depth=0,
+        )
     )
 
     return {"status": "processed" if wait else "accepted", "webhook": webhook.slug}

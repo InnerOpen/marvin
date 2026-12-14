@@ -9,7 +9,7 @@ FROM mcr.microsoft.com/devcontainers/python:${VARIANT}
 # RUN if [ "${APT_PROXY}" != "none" ]; then echo "Acquire::http::Proxy \"${APT_PROXY}\";" | tee /etc/apt/apt.conf.d/01proxy; fi
 
 RUN echo "export PROMPT_COMMAND='history -a'" >> /home/vscode/.bashrc \
-    && echo "export HISTFILE=~/commandhistory/.bash_history" \
+    && echo "export HISTFILE=~/commandhistory/.bash_history" >> /home/vscode/.bashrc \
     && chown vscode:vscode -R /home/vscode
 
 RUN apt-get update \

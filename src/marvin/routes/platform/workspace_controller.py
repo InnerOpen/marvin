@@ -6,6 +6,7 @@ need OWNER.
 """
 
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -28,6 +29,9 @@ def _backup_meta(path: Path) -> dict:
         "size": stat.st_size,
         "created_at": datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(timespec="seconds"),
     }
+
+
+_DATED_BACKUP = re.compile(r"(?P<slug>.+)-backup-\d{4}-\d{2}-\d{2}-")
 
 
 @controller(router)
@@ -150,6 +154,17 @@ class WorkspaceController(BaseUserController):
             return ()
         return tuple(f"{slug}-backup-" for slug in [workspace.slug, *former_slugs(self.repos.session, self.group_id)])
 
+    @staticmethod
+    def _is_own_backup(filename: str, prefixes: tuple[str, ...]) -> bool:
+        """A bundle is named ``<slug>-backup-<date>-…``, so its owner is what precedes the dated marker: a bare prefix
+        test would give workspace ``a`` the bundles of ``a-backup-x``. A name without one is matched by prefix. With no
+        slug to go by, nothing is filtered."""
+        if not prefixes:
+            return True
+        if dated := _DATED_BACKUP.match(filename):
+            return f"{dated['slug']}-backup-" in prefixes
+        return filename.startswith(prefixes)
+
     @router.get("/backups", summary="List Workspace Backups")
     def list_backups(self) -> list:
         """List all backup zips for the current workspace, newest first.
@@ -166,8 +181,7 @@ class WorkspaceController(BaseUserController):
 
         zips = sorted(backup_dir.glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)
 
-        if prefixes:
-            zips = [p for p in zips if p.name.startswith(prefixes)]
+        zips = [p for p in zips if self._is_own_backup(p.name, prefixes)]
 
         return [_backup_meta(p) for p in zips]
 
@@ -191,7 +205,7 @@ class WorkspaceController(BaseUserController):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid filename")
 
         prefixes = self._backup_prefixes()
-        if prefixes and not filename.startswith(prefixes):
+        if not self._is_own_backup(filename, prefixes):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
         zip_path = self.directories.BACKUP_DIR / filename
@@ -205,7 +219,7 @@ class WorkspaceController(BaseUserController):
         )
 
     @router.post("/import", summary="Import Workspace Bundle")
-    async def import_workspace(
+    def import_workspace(
         self,
         file: UploadFile = File(...),
         overwrite: bool = Query(
@@ -254,7 +268,7 @@ class WorkspaceController(BaseUserController):
 
         zip_path = self.directories.TEMP_DIR / f"{uuid4()}-import.zip"
         try:
-            content = await file.read()
+            content = file.file.read()
             zip_path.write_bytes(content)
 
             from marvin.repos.all_repositories import get_repositories

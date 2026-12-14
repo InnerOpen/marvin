@@ -99,7 +99,7 @@ def test_a_pinned_token_stops_working_when_its_owner_leaves_the_workspace(pins, 
     assert api.get("/api/platform/entries").status_code == 200
     db_session.execute(sa.delete(WorkspaceMembers).where(WorkspaceMembers.user_id == pins.person.id, WorkspaceMembers.group_id == pins.alpha.id))
     db_session.commit()
-    assert api.get("/api/platform/entries").status_code in (401, 403)
+    assert api.get("/api/platform/entries").status_code == 403  # refused for the workspace, not as bad credentials
 
 
 def test_the_token_list_says_which_workspace_each_is_pinned_to(pins):

@@ -56,7 +56,6 @@ from .platform import (
     EventLogRepository,
     FormsRepository,
     FormSubmissionsRepository,
-    # CODE_GEN_ID: FACTORY_REPO_IMPORTS
     # END: FACTORY_REPO_IMPORTS
     ResourcesRepository,
     ScheduledTaskExecutionLogRepository,
@@ -206,18 +205,22 @@ class AllRepositories:
         """Provides access to email event subscription records scoped by group."""
         return GroupRepositoryGeneric(self.session, PK_ID, EmailEventSubscriptionModel, EmailEventSubscriptionRead, group_id=self.group_id)
 
+    @cached_property
     def workspace_variables(self) -> GroupRepositoryGeneric[WorkspaceVariableRead, WorkspaceVariable]:
         """Provides access to workspace-scoped plain-text variables."""
         return GroupRepositoryGeneric(self.session, PK_ID, WorkspaceVariable, WorkspaceVariableRead, group_id=self.group_id)
 
+    @cached_property
     def workspace_secrets(self) -> GroupRepositoryGeneric[WorkspaceSecretRead, WorkspaceSecret]:
         """Provides access to workspace-scoped secrets (metadata only — no values)."""
         return GroupRepositoryGeneric(self.session, PK_ID, WorkspaceSecret, WorkspaceSecretRead, group_id=self.group_id)
 
+    @cached_property
     def integrations(self) -> GroupRepositoryGeneric[IntegrationRead, IntegrationModel]:
         """Provides access to workspace-scoped external service integrations."""
         return GroupRepositoryGeneric(self.session, PK_ID, IntegrationModel, IntegrationRead, group_id=self.group_id)
 
+    @cached_property
     def webhook_logs(self) -> GroupRepositoryGeneric[WebhookExecutionLogRead, WebhookExecutionLogModel]:
         """Provides access to webhook execution logs scoped by group."""
         return GroupRepositoryGeneric(self.session, PK_ID, WebhookExecutionLogModel, WebhookExecutionLogRead, group_id=self.group_id)
@@ -291,7 +294,6 @@ class AllRepositories:
         """Provides access to workspace-scoped scheduled task execution logs."""
         return ScheduledTaskExecutionLogRepository(self.session, self.group_id)
 
-    # CODE_GEN_ID: FACTORY_REPO_PROPERTIES
     # END: FACTORY_REPO_PROPERTIES
 
     @cached_property

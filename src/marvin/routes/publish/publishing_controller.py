@@ -329,7 +329,7 @@ def _entry_to_list_item(
 
 
 @router.get("/{workspace_slug}", response_model=WorkspaceInfo, summary="Get Workspace Info")
-async def get_workspace_info(
+def get_workspace_info(
     context: tuple = Depends(get_publishing_context),
 ) -> WorkspaceInfo:
     """
@@ -352,7 +352,7 @@ async def get_workspace_info(
 
 
 @router.get("/{workspace_slug}/site", response_model=WorkspaceSiteInfo, summary="Get Site Configuration")
-async def get_site_configuration(
+def get_site_configuration(
     context: tuple = Depends(get_publishing_context),
     session: Session = Depends(generate_session),
 ) -> WorkspaceSiteInfo:
@@ -388,7 +388,7 @@ async def get_site_configuration(
     response_model=list[PublishedEntryTypeRead],
     summary="List Entry Types",
 )
-async def list_entry_types(
+def list_entry_types(
     context: tuple = Depends(get_publishing_context),
     session: Session = Depends(generate_session),
 ) -> list[PublishedEntryTypeRead]:
@@ -443,7 +443,7 @@ async def list_entry_types(
     response_model=PublishedEntriesResponse | PublishedEntriesExpandedResponse,
     summary="List Published Entries",
 )
-async def list_published_entries(
+def list_published_entries(
     context: tuple = Depends(get_publishing_context),
     session: Session = Depends(generate_session),
     entry_type: str | None = Query(None, description="Filter by entry type slug"),
@@ -505,7 +505,13 @@ async def list_published_entries(
     if entry_type:
         from marvin.db.models.platform import EntryTypes
 
-        entry_type_obj = session.query(EntryTypes).filter(EntryTypes.group_id == group.id, EntryTypes.slug == entry_type).first()
+        # The workspace's types and the global ones, as listing does; the workspace's own wins a shared slug.
+        entry_type_obj = (
+            session.query(EntryTypes)
+            .filter(or_(EntryTypes.group_id == group.id, EntryTypes.group_id.is_(None)), EntryTypes.slug == entry_type)
+            .order_by(EntryTypes.group_id.is_(None))
+            .first()
+        )
 
         if not entry_type_obj:
             # Return empty list if entry type doesn't exist
@@ -608,7 +614,7 @@ async def list_published_entries(
     response_model=PublishedEntryRead,
     summary="Get Published Entry",
 )
-async def get_published_entry(
+def get_published_entry(
     slug: str,
     context: tuple = Depends(get_publishing_context),
     session: Session = Depends(generate_session),
@@ -658,7 +664,7 @@ async def get_published_entry(
     response_model=PublishedCollectionsResponse,
     summary="List Collections",
 )
-async def list_published_collections(
+def list_published_collections(
     context: tuple = Depends(get_publishing_context),
     session: Session = Depends(generate_session),
     limit: int = Query(settings.PUBLISHING_DEFAULT_PAGE_SIZE, ge=1, le=settings.PUBLISHING_MAX_PAGE_SIZE, description="Max results"),
@@ -703,7 +709,7 @@ async def list_published_collections(
 
     # Get entry counts for all collections in ONE query (prevents N+1)
     collection_ids = [c.id for c in collections]
-    entry_counts_query = (
+    counts = (
         session.query(
             EntryCollections.collection_id,
             func.count(Entries.id).label("entry_count"),
@@ -714,8 +720,9 @@ async def list_published_collections(
             Entries.status == settings.PUBLISHING_DEFAULT_STATUS,
         )
         .group_by(EntryCollections.collection_id)
-        .all()
     )
+    # The same types the collection's own page serves, so the two counts agree.
+    entry_counts_query = _only_publishable_types(session, group.id, counts).all()
 
     # Create a map of collection_id -> entry_count for O(1) lookup
     entry_count_map = dict(entry_counts_query)
@@ -756,7 +763,7 @@ async def list_published_collections(
     response_model=PublishedCollectionRead | PublishedCollectionExpandedRead,
     summary="Get Collection with Entries",
 )
-async def get_published_collection(
+def get_published_collection(
     collection_slug: str,
     context: tuple = Depends(get_publishing_context),
     session: Session = Depends(generate_session),

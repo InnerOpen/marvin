@@ -185,6 +185,7 @@ class EventsController(BaseUserController):
             event_type=event_type,
             entity_type=entity_type,
             user_id=user_id,
+            entity_id=entity_id,
             correlation_id=correlation_id,
             start_date=start_date,
             end_date=end_date,
@@ -192,10 +193,6 @@ class EventsController(BaseUserController):
             offset=offset,
             visible=self._visible(),
         )
-
-        # Filter by entity_id if provided (repo method doesn't support this param yet)
-        if entity_id:
-            events = [e for e in events if e.entity_id == entity_id]
 
         # Convert to summary schema (lighter payload)
         return [EventLogSummary.model_validate(e) for e in events]
@@ -288,16 +285,14 @@ class EventsController(BaseUserController):
             limit = 100
 
         # Get events for this entity
-        events = self.repos.event_log.get_by_entity(
+        events = self.repos.event_log.get_by_workspace(
+            workspace_id=self.group_id,
             entity_id=entity_id,
             entity_type=entity_type,
             limit=limit,
             offset=offset,
             visible=self._visible(),
         )
-
-        # Filter to only events in current workspace
-        events = [e for e in events if e.workspace_id == self.group_id]
 
         # Convert to summary schema
         return [EventLogSummary.model_validate(e) for e in events]
@@ -333,7 +328,8 @@ class EventsController(BaseUserController):
             limit = 100
 
         # Get events for this user
-        events = self.repos.event_log.get_by_user(
+        events = self.repos.event_log.get_by_workspace(
+            workspace_id=self.group_id,
             user_id=user_id,
             event_type=event_type,
             start_date=start_date,
@@ -342,9 +338,6 @@ class EventsController(BaseUserController):
             offset=offset,
             visible=self._visible(),
         )
-
-        # Filter to only events in current workspace
-        events = [e for e in events if e.workspace_id == self.group_id]
 
         # Convert to summary schema
         return [EventLogSummary.model_validate(e) for e in events]

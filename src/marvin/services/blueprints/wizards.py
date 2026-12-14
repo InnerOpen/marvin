@@ -83,6 +83,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from marvin.services.blueprints.field_keys import FIELD, NAME, SLUG
 from marvin.services.entries.query import WHERE_OPS
 
 MAX_STEPS = 40
@@ -93,8 +94,6 @@ WHEN_OPS = ("eq", "neq", "set", "unset")
 CHECK_OPS = ("gt", "gte", "eq", "lte", "lt")
 UPLOAD_MODES = ("asset", "text")
 
-_NAME = re.compile(r"^[a-z][a-z0-9_]{0,39}$")  # a context key, or a workflow input
-_FIELD = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,39}$")  # an entry type's field key, which may be camelCase (sellOnline)
 # A file input's accept: MIME patterns (audio/*, image/png) or extensions (.webp), comma-separated.
 _ACCEPT_PART = r"(?:[a-z]+/(?:\*|[a-z0-9.+-]+)|\.[a-z0-9]{1,10})"
 _ACCEPT = re.compile(rf"^\s*{_ACCEPT_PART}(?:\s*,\s*{_ACCEPT_PART})*\s*$", re.IGNORECASE)
@@ -110,13 +109,17 @@ RESERVED_KEYS = ("step", "notice", "run", "page", "per", "q", "filter", "facet",
 # The Assets library's filters a multi-select step over assets may use (GET /api/platform/assets takes them as they are).
 ASSET_FILTERS = ("q", "asset_type", "tag", "collection", "unattached", "unused", "origin")
 _STEP_ID = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
-_SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
 _REF = re.compile(r"\$\{([^}]*)\}")
 _EXT = re.compile(r"^\.[a-z0-9]{1,10}$")
 
 
 def _is_field(value: Any) -> bool:
-    return isinstance(value, str) and bool(_FIELD.match(value))
+    return isinstance(value, str) and bool(FIELD.match(value))
+
+
+def _is_condition_field(value: Any) -> bool:
+    """A field key a condition may test: the entry's own, or ``metadata.<key>``."""
+    return _is_field(value) or (isinstance(value, str) and value.startswith("metadata.") and _is_field(value.removeprefix("metadata.")))
 
 
 def _refs(value: Any) -> list[str]:
@@ -131,7 +134,7 @@ def _refs(value: Any) -> list[str]:
 
 
 def _keys(value: Any, what: str) -> str | None:
-    if not isinstance(value, list) or not value or not all(isinstance(k, str) and _FIELD.match(k) for k in value):
+    if not isinstance(value, list) or not value or not all(isinstance(k, str) and FIELD.match(k) for k in value):
         return f"{what} must be a non-empty list of field keys"
     return None
 
@@ -208,7 +211,7 @@ def _check_open(spec: Any, entries: set[str], slug: str) -> str | None:
         return f"wizard {slug!r}: open is {{entry, label, view?}}, the button that opens what was made"
     if spec.get("entry") not in entries:
         return f"wizard {slug!r}: open names {spec.get('entry')!r}, which no choose step sets"
-    if spec.get("view") is not None and not (isinstance(spec["view"], str) and _SLUG.match(spec["view"])):
+    if spec.get("view") is not None and not (isinstance(spec["view"], str) and SLUG.match(spec["view"])):
         return f"wizard {slug!r}: open.view must be the slug of a view"
     return None
 
@@ -242,7 +245,7 @@ def _check_button(spec: Any, entries: set[str], steps: set[str], slug: str) -> s
     shape = f"wizard {slug!r}: button is {{entry_type, label, key, step?, also?}}, a button on an entry's page that opens this setup on it"
     if not isinstance(spec, dict) or not isinstance(spec.get("label"), str) or not spec["label"].strip():
         return shape
-    if not (isinstance(spec.get("entry_type"), str) and _SLUG.match(spec["entry_type"])):
+    if not (isinstance(spec.get("entry_type"), str) and SLUG.match(spec["entry_type"])):
         return f"wizard {slug!r}: button.entry_type must be an entry type's slug"
     if spec.get("key") not in entries:
         return f"wizard {slug!r}: button.key {spec.get('key')!r} is not a key a choose step sets"
@@ -308,7 +311,7 @@ def _check_see_also(items: Any, keys: tuple[set[str], set[str]], label: str) -> 
         words = item.get("label")
         if not (isinstance(words, str) and words.strip() and len(words) <= MAX_SEE_ALSO_LABEL):
             return f"{label}: see_also.label is the words before the link (at most {MAX_SEE_ALSO_LABEL} characters)"
-        if not (isinstance(item.get("setup"), str) and _SLUG.match(item["setup"])):
+        if not (isinstance(item.get("setup"), str) and SLUG.match(item["setup"])):
             return f"{label}: see_also.setup is the slug of a guided setup (lowercase letters, digits, - or _)"
         if item.get("step") is not None and not (isinstance(item["step"], str) and _STEP_ID.match(item["step"])):
             return f"{label}: see_also.step is the id of a step of that setup"
@@ -329,7 +332,7 @@ def _check_carry(carry: Any, keys: tuple[set[str], set[str]], what: str) -> str 
         return f"{what}.carry is {{its key: this setup's key, or key.field}}"
     known, entries = keys
     for to, from_ in carry.items():
-        if not (isinstance(to, str) and _NAME.match(to)) or to in RESERVED_KEYS:
+        if not (isinstance(to, str) and NAME.match(to)) or to in RESERVED_KEYS:
             return f"{what}.carry key {to!r} is not a choice name (lowercase, not one of {', '.join(RESERVED_KEYS)})"
         key, _, field = from_.partition(".") if isinstance(from_, str) else ("", "", "")
         if field and not (key in entries and _is_field(field)):
@@ -350,7 +353,7 @@ def _check_setup_link(link: dict, keys: tuple[set[str], set[str]], what: str, ma
     text = link.get("text")
     if not (isinstance(text, str) and text.strip() and len(text) <= max_text):
         return f"{what}.text is the link's words (at most {max_text} characters)"
-    if not (isinstance(link.get("setup"), str) and _SLUG.match(link["setup"])):
+    if not (isinstance(link.get("setup"), str) and SLUG.match(link["setup"])):
         return f"{what}.setup is the slug of a guided setup (lowercase letters, digits, - or _)"
     if link.get("step") is not None and not (isinstance(link["step"], str) and _STEP_ID.match(link["step"])):
         return f"{what}.step is the id of a step of that setup"
@@ -456,11 +459,11 @@ class _Step:
 
     def entry_type(self) -> str | None:
         found = self.step.get("entry_type")
-        return None if isinstance(found, str) and _SLUG.match(found) else f"{self.label} needs an entry_type slug"
+        return None if isinstance(found, str) and SLUG.match(found) else f"{self.label} needs an entry_type slug"
 
     def sets_context(self) -> str | None:
         key = self.step.get("as")
-        if not isinstance(key, str) or not _NAME.match(key):
+        if not isinstance(key, str) or not NAME.match(key):
             return f"{self.label} needs `as`, the context key it sets"
         if key in RESERVED_KEYS:
             return f"{self.label}: `as` cannot be {key!r}, the page uses that name itself"
@@ -475,7 +478,7 @@ def _check_option(s: _Step) -> str | None:
         # The choices are an entry type's templates, read when the step is drawn: the package lists none.
         if options is not None:
             return f"{s.label}: give options or templates, not both (templates: the choices are an entry type's templates)"
-        if not (isinstance(of, str) and _SLUG.match(of)):
+        if not (isinstance(of, str) and SLUG.match(of)):
             return f"{s.label}: templates is the slug of the entry type whose templates are the choices, e.g. artwork"
     else:
         valid = isinstance(options, list) and all(
@@ -516,16 +519,17 @@ def _check_upload_spec(s: _Step, upload: Any, what: str) -> str | None:
     return None
 
 
-def _check_create(s: _Step, create: Any) -> str | None:
+def _check_create(s: _Step, create: Any, word: str = "create") -> str | None:
+    """The form that makes a new entry: a choose step's ``create``, or a gallery's ``add`` (``word`` names it in messages)."""
     if not isinstance(create, dict):
-        return f"{s.label}: create must be an object like {{fields: [...], data: {{...}}}}"
-    if create.get("fields") is not None and (problem := _keys(create["fields"], f"{s.label}: create.fields")):
+        return f"{s.label}: {word} must be an object like {{fields: [...], data: {{...}}}}"
+    if create.get("fields") is not None and (problem := _keys(create["fields"], f"{s.label}: {word}.fields")):
         return problem
     if create.get("data") is not None and not isinstance(create["data"], dict):
-        return f"{s.label}: create.data must be an object"
-    if create.get("upload") is not None and (problem := _check_upload_spec(s, create["upload"], "create.upload")):
+        return f"{s.label}: {word}.data must be an object"
+    if create.get("upload") is not None and (problem := _check_upload_spec(s, create["upload"], f"{word}.upload")):
         return problem
-    return s.refs_one(create.get("data"), "create.data")
+    return s.refs_one(create.get("data"), f"{word}.data")
 
 
 def _check_subtitle(s: _Step) -> str | None:
@@ -596,15 +600,21 @@ def _check_only(s: _Step) -> str | None:
             continue
         if s.step.get("assets") is not None:
             return f"{s.label}: {key} is for entries; a step over assets lists files"
-        if not (isinstance(by, dict) and isinstance(by.get("entry_type"), str) and _SLUG.match(by["entry_type"]) and _is_field(by.get("field"))):
-            return f"{s.label}: {key} is {{entry_type, field, scope?}}: the entries whose field holds the slug of the ones kept"
-        if extra := sorted(set(by) - {"entry_type", "field", "scope"}):
-            return f"{s.label}: {key} takes entry_type, field and scope, not {', '.join(extra)}"
-        scope = by.get("scope")
-        if scope is not None and (not isinstance(scope, dict) or not all(_is_field(k) and isinstance(v, str) for k, v in scope.items())):
-            return f"{s.label}: {key}.scope maps field keys to values, as a pick's scope"
-        if problem := s.refs_one(scope, f"{key}.scope"):
+        kept = "the entries whose field holds the slug of the ones kept"
+        if problem := _check_referenced_by(s, by, key, holds=kept, as_scope="a pick's scope") or s.refs_one(by.get("scope"), f"{key}.scope"):
             return problem
+    return None
+
+
+def _check_referenced_by(s: _Step, by: Any, what: str, *, holds: str, as_scope: str) -> str | None:
+    """The shape of ``{entry_type, field, scope?}``: the entries of another type whose ``field`` points at a card."""
+    if not (isinstance(by, dict) and isinstance(by.get("entry_type"), str) and SLUG.match(by["entry_type"]) and _is_field(by.get("field"))):
+        return f"{s.label}: {what} is {{entry_type, field, scope?}}: {holds}"
+    if extra := sorted(set(by) - {"entry_type", "field", "scope"}):
+        return f"{s.label}: {what} takes entry_type, field and scope, not {', '.join(extra)}"
+    scope = by.get("scope")
+    if scope is not None and (not isinstance(scope, dict) or not all(_is_field(k) and isinstance(v, str) for k, v in scope.items())):
+        return f"{s.label}: {what}.scope maps field keys to values, as {as_scope}"
     return None
 
 
@@ -654,8 +664,7 @@ def _check_conditions(s: _Step, conds: Any, what: str, *, refs: bool) -> str | N
     if not isinstance(conds, list) or not 1 <= len(conds) <= MAX_LIST_WHERE:
         return f"{s.label}: {what} is a list of 1 to {MAX_LIST_WHERE} conditions, each {{field, op, value?}}"
     for cond in conds:
-        field = cond.get("field") if isinstance(cond, dict) else None
-        if not (_is_field(field) or (isinstance(field, str) and field.startswith("metadata.") and _is_field(field[9:]))):
+        if not _is_condition_field(cond.get("field") if isinstance(cond, dict) else None):
             return f"{s.label}: {what}: each condition is {{field, op, value?}} on a field key"
         if cond.get("op", "eq") not in WHERE_OPS:
             return f"{s.label}: {what}: op is one of {', '.join(WHERE_OPS)}"
@@ -772,9 +781,9 @@ def _check_one_check(s: _Step, check: Any) -> str | None:
 def _check_run(s: _Step, *, listed: bool = True) -> str | None:
     """A run step, or a gallery's generate (``listed`` False: it lists nothing, so its button cannot count)."""
     inputs = s.step.get("inputs", {})
-    if not isinstance(s.step.get("workflow"), str) or not _SLUG.match(s.step["workflow"]):
+    if not isinstance(s.step.get("workflow"), str) or not SLUG.match(s.step["workflow"]):
         return f"{s.label} needs the slug of the workflow it runs"
-    if not isinstance(inputs, dict) or not all(_NAME.match(str(k)) and isinstance(v, str) for k, v in inputs.items()):
+    if not isinstance(inputs, dict) or not all(NAME.match(str(k)) and isinstance(v, str) for k, v in inputs.items()):
         return f"{s.label}: inputs must map the workflow's input names to text"
     if s.step.get("button") is not None and not isinstance(s.step["button"], str):
         return f"{s.label}: button must be text"
@@ -868,8 +877,7 @@ def _check_reason(s: _Step, reason: Any) -> str | None:
     if not isinstance(where, list) or not 1 <= len(where) <= 4:
         return f"{s.label}: left_out {reason['label']!r}: where is 1 to 4 conditions, as a collect's"
     for cond in where:
-        field = cond.get("field") if isinstance(cond, dict) else None
-        if not (_is_field(field) or (isinstance(field, str) and field.startswith("metadata.") and _is_field(field[9:]))):
+        if not _is_condition_field(cond.get("field") if isinstance(cond, dict) else None):
             return f"{s.label}: left_out {reason['label']!r}: each condition is {{field, op, value?}} on a field key"
         if cond.get("op") not in WHERE_OPS:
             return f"{s.label}: left_out {reason['label']!r}: op is one of {', '.join(WHERE_OPS)}"
@@ -941,16 +949,12 @@ def _check_highlight(s: _Step, hi: Any) -> str | None:
         return f"{s.label}: highlight is {{field, value, label}}, the card whose field has that value is marked with the label"
     if hi.get("field") is not None or hi.get("value") is not None:
         return f"{s.label}: highlight marks by its own field (field, value) or by referenced_by, not both"
-    if not (isinstance(by, dict) and isinstance(by.get("entry_type"), str) and _SLUG.match(by["entry_type"]) and _is_field(by.get("field"))):
-        return f"{s.label}: highlight.referenced_by is {{entry_type, field, scope?}}: the entries whose field holds the card's slug"
-    if (extra := sorted(set(by) - {"entry_type", "field", "scope"})) != []:
-        return f"{s.label}: highlight.referenced_by takes entry_type, field and scope, not {', '.join(extra)}"
-    scope = by.get("scope")
-    if scope is not None and (not isinstance(scope, dict) or not all(_is_field(k) and isinstance(v, str) for k, v in scope.items())):
-        return f"{s.label}: highlight.referenced_by.scope maps field keys to values, as a choose step's scope"
+    holds = "the entries whose field holds the card's slug"
+    if problem := _check_referenced_by(s, by, "highlight.referenced_by", holds=holds, as_scope="a choose step's scope"):
+        return problem
     if hi.get("label_field") is not None and not _is_field(hi["label_field"]):
         return f"{s.label}: highlight.label_field is a field of the referencing entries, whose value follows the label"
-    return s.refs_one(scope, "highlight.referenced_by.scope")
+    return s.refs_one(by.get("scope"), "highlight.referenced_by.scope")
 
 
 def _check_gallery_extras(s: _Step) -> str | None:
@@ -1005,7 +1009,7 @@ def _check_working(s: _Step, working) -> str | None:
     if not (
         isinstance(working, dict)
         and 1 <= len(working) <= MAX_WORKING
-        and all(isinstance(k, str) and _SLUG.match(k) and isinstance(v, str) and v.strip() and len(v) <= MAX_WORKING_LINE for k, v in working.items())
+        and all(isinstance(k, str) and SLUG.match(k) and isinstance(v, str) and v.strip() and len(v) <= MAX_WORKING_LINE for k, v in working.items())
     ):
         return (
             f"{s.label}: working maps up to {MAX_WORKING} status values (queued, redo) to the line a card shows while it is being made "
@@ -1032,12 +1036,10 @@ def _check_gallery(s: _Step) -> str | None:
         return problem
     if step.get("where") is not None and (problem := _check_conditions(s, step["where"], "where", refs=True)):
         return problem
-    if step.get("add") is not None and (
-        (problem := _check_create(s, step["add"])) and (problem := problem.replace("create", "add")) or (problem := _check_add_extras(s, step["add"]))
-    ):
+    if step.get("add") is not None and (problem := _check_create(s, step["add"], "add") or _check_add_extras(s, step["add"])):
         return problem
     if (approve := step.get("approve")) is not None and not (
-        isinstance(approve, list) and 1 <= len(approve) <= MAX_APPROVE and all(isinstance(w, str) and _SLUG.match(w) for w in approve)
+        isinstance(approve, list) and 1 <= len(approve) <= MAX_APPROVE and all(isinstance(w, str) and SLUG.match(w) for w in approve)
     ):
         return f"{s.label}: approve is a list of up to {MAX_APPROVE} workflow slugs whose approvals are shown on this step"
     if (upload := step.get("upload")) is not None and (problem := _check_upload_spec(s, upload, "upload")):
@@ -1046,7 +1048,7 @@ def _check_gallery(s: _Step) -> str | None:
         if not isinstance(gen, dict):
             return f"{s.label}: generate must be an object like a run step"
         prompt = gen.get("prompt")
-        if prompt is not None and not (isinstance(prompt, dict) and _NAME.match(str(prompt.get("name"))) and isinstance(prompt.get("label"), str)):
+        if prompt is not None and not (isinstance(prompt, dict) and NAME.match(str(prompt.get("name"))) and isinstance(prompt.get("label"), str)):
             return f"{s.label}: generate.prompt needs a name and a label"
         typed = {prompt["name"]} if isinstance(prompt, dict) else set()
         if problem := _check_run(_Step(gen, s.known | typed, s.entries, f"{s.label} generate", lists=s.lists), listed=False):

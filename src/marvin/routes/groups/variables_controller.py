@@ -51,13 +51,13 @@ class VariablesController(BaseUserController):
     def list_variables(self):
         """List all variables (including values — variables are not secret)."""
         require_workspace_admin(self.user, self.group_id)
-        return self.repos.workspace_variables().get_all(order_by="name")
+        return self.repos.workspace_variables.get_all(order_by="name")
 
     @router.post("", response_model=WorkspaceVariableRead, status_code=status.HTTP_201_CREATED)
     def create_variable(self, data: WorkspaceVariableCreate):
         """Create a workspace variable."""
         require_workspace_admin(self.user, self.group_id)
-        existing = self.repos.workspace_variables().get_all()
+        existing = self.repos.workspace_variables.get_all()
         if any(v.slug == data.slug for v in existing):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

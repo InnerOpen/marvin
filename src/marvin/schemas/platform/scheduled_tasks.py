@@ -8,6 +8,17 @@ from pydantic import UUID4, ConfigDict, Field, StringConstraints, model_validato
 from marvin.schemas._marvin import _MarvinModel
 
 
+def _refuse_unrunnable_cron(self):
+    # A cron schedule the scheduler can't compute would be saved and then never run.
+    if self.schedule_type == "cron" and self.schedule_config is not None:
+        from marvin.services import cron
+
+        problem = cron.problem(self.schedule_config.get("cron_expression"), self.schedule_config.get("timezone"))
+        if problem:
+            raise ValueError(problem)
+    return self
+
+
 class ScheduledTaskCreate(_MarvinModel):
     """Schema for creating a new scheduled task."""
 
@@ -52,16 +63,7 @@ class ScheduledTaskCreate(_MarvinModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    @model_validator(mode="after")
-    def _cron_can_run(self):
-        # A cron schedule the scheduler can't compute would be saved and then never run.
-        if self.schedule_type == "cron" and self.schedule_config is not None:
-            from marvin.services import cron
-
-            problem = cron.problem(self.schedule_config.get("cron_expression"), self.schedule_config.get("timezone"))
-            if problem:
-                raise ValueError(problem)
-        return self
+    _cron_can_run = model_validator(mode="after")(_refuse_unrunnable_cron)
 
 
 class ScheduledTaskUpdate(_MarvinModel):
@@ -90,16 +92,7 @@ class ScheduledTaskUpdate(_MarvinModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    @model_validator(mode="after")
-    def _cron_can_run(self):
-        # A cron schedule the scheduler can't compute would be saved and then never run.
-        if self.schedule_type == "cron" and self.schedule_config is not None:
-            from marvin.services import cron
-
-            problem = cron.problem(self.schedule_config.get("cron_expression"), self.schedule_config.get("timezone"))
-            if problem:
-                raise ValueError(problem)
-        return self
+    _cron_can_run = model_validator(mode="after")(_refuse_unrunnable_cron)
 
 
 class ScheduledTaskSummary(_MarvinModel):

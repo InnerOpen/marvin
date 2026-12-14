@@ -14,11 +14,8 @@ from pydantic import UUID4
 from sqlalchemy.orm import Session
 
 from marvin.core.config import get_app_settings
-from marvin.core.root_logger import get_logger
 
 from ..base import SecretBackend
-
-logger = get_logger(__name__)
 
 
 def _get_client():
@@ -48,17 +45,18 @@ class VaultSecretBackend(SecretBackend):
     def get(self, slug: str, group_id: UUID4 | None = None) -> str | None:
         settings = get_app_settings()
         mount = settings.VAULT_MOUNT or "secret"
+        client = _get_client()
+        from hvac.exceptions import InvalidPath
+
         try:
-            client = _get_client()
             result = client.secrets.kv.v2.read_secret_version(
                 path=_path(slug, group_id),
                 mount_point=mount,
                 raise_on_deleted_version=True,
             )
-            return result["data"]["data"].get("value")
-        except Exception as e:
-            logger.debug(f"Vault get '{slug}': {e}")
+        except InvalidPath:  # not there (or deleted); anything else is a failure, not a missing secret
             return None
+        return result["data"]["data"].get("value")
 
     def set(self, slug: str, value: str, group_id: UUID4 | None = None, session: Session | None = None) -> None:
         settings = get_app_settings()
@@ -85,12 +83,14 @@ class VaultSecretBackend(SecretBackend):
         prefix = settings.VAULT_PATH_PREFIX or "marvin"
         group_part = str(group_id) if group_id else "_system"
         list_path = f"{prefix}/{group_part}"
+        client = _get_client()
+        from hvac.exceptions import InvalidPath
+
         try:
-            client = _get_client()
             result = client.secrets.kv.v2.list_secrets(
                 path=list_path,
                 mount_point=mount,
             )
-            return result["data"].get("keys", [])
-        except Exception:
+        except InvalidPath:  # nothing stored for this workspace yet
             return []
+        return result["data"].get("keys", [])

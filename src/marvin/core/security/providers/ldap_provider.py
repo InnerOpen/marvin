@@ -10,6 +10,7 @@ on LDAP group membership.
 from datetime import timedelta
 
 import ldap
+from ldap.filter import escape_filter_chars
 from ldap.ldapobject import LDAPObject
 from sqlalchemy.orm.session import Session
 
@@ -77,19 +78,21 @@ class LDAPProvider(CredentialsProvider):
         if not self.data:
             return None
 
+        # Escaped: the name is typed by whoever is signing in, and must only ever be a value in the filter.
+        username = escape_filter_chars(self.data.username)
         user_filter = ""
         if self.settings.LDAP_USER_FILTER:
             # fill in the template provided by the user to maintain backwards compatibility
             user_filter = self.settings.LDAP_USER_FILTER.format(
                 id_attribute=self.settings.LDAP_ID_ATTRIBUTE,
                 mail_attribute=self.settings.LDAP_MAIL_ATTRIBUTE,
-                input=self.data.username,
+                input=username,
             )
         # Don't assume the provided search filter has (|({id_attribute}={input})({mail_attribute}={input}))
         search_filter = "(&(|({id_attribute}={input})({mail_attribute}={input})){filter})".format(
             id_attribute=self.settings.LDAP_ID_ATTRIBUTE,
             mail_attribute=self.settings.LDAP_MAIL_ATTRIBUTE,
-            input=self.data.username,
+            input=username,
             filter=user_filter,
         )
 

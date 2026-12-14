@@ -215,7 +215,7 @@ class WebhookReadController(BaseUserController):  # Consider renaming to Webhook
     def get_workspace_log(self, limit: int = 100) -> list[WebhookExecutionLogRead]:
         """Get recent webhook execution log entries for the current workspace."""
         require_workspace_admin(self.user, self.group_id)
-        return self.repos.webhook_logs().get_all(limit=limit, order_by="executed_at")
+        return self.repos.webhook_logs.get_all(limit=limit, order_by="executed_at")
 
     @router.get("/{item_id}", response_model=WebhookRead, summary="Get a Specific Webhook")
     def get_one(self, item_id: UUID4) -> WebhookRead:

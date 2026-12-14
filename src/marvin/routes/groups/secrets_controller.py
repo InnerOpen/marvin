@@ -9,7 +9,6 @@ Reference secrets in webhook headers with {{SLUG}} syntax.
 from fastapi import APIRouter, HTTPException, status
 from pydantic import UUID4
 
-from marvin.core.config import get_app_settings
 from marvin.db.models.groups.secrets import WorkspaceSecret
 from marvin.routes._base import BaseUserController, controller
 from marvin.routes._base.checks import require_workspace_admin
@@ -23,16 +22,6 @@ from marvin.services.event_bus_service.event_types import EventOperation, EventS
 from marvin.services.secrets import get_secret_backend
 
 router = APIRouter(prefix="/groups/secrets")
-
-
-def _store_encrypted(secret: WorkspaceSecret, value: str) -> None:
-    """Update the encrypted_value on the model if using the database backend."""
-    if get_app_settings().SECRET_BACKEND == "database":
-        from marvin.services.secrets.backends.database import _get_fernet
-
-        secret.encrypted_value = _get_fernet().encrypt(value.encode()).decode()
-    else:
-        secret.encrypted_value = "_backend_managed_"
 
 
 def _get_secret_or_404(session, secret_id: UUID4, group_id: UUID4) -> WorkspaceSecret:
@@ -70,7 +59,7 @@ class SecretsController(BaseUserController):
         """List all secrets (slugs + metadata only — no values). OWNER/ADMIN only, like the rest of the
         workspace settings; members who need a slug for {{SLUG}} autocomplete use /slugs."""
         require_workspace_admin(self.user, self.group_id)
-        return self.repos.workspace_secrets().get_all(order_by="name")
+        return self.repos.workspace_secrets.get_all(order_by="name")
 
     @router.get("/slugs", response_model=list[str])
     def list_slugs(self):
@@ -81,14 +70,14 @@ class SecretsController(BaseUserController):
     def create_secret(self, data: WorkspaceSecretCreate):
         """Create a workspace secret. Value is encrypted on write."""
         require_workspace_admin(self.user, self.group_id)
-        existing = self.repos.workspace_secrets().get_all()
+        existing = self.repos.workspace_secrets.get_all()
         if any(s.slug == data.slug for s in existing):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Secret slug '{data.slug}' already exists in this workspace.",
             )
 
-        # Build the DB row first (encrypted value set by _store_encrypted)
+        # The row first: the database backend writes the value into it, through this transaction.
         secret = WorkspaceSecret(
             session=self.session,
             group_id=self.group_id,
@@ -97,15 +86,11 @@ class SecretsController(BaseUserController):
             description=data.description,
             encrypted_value="_backend_managed_",
         )
-        _store_encrypted(secret, data.value)
         self.session.add(secret)
+        self.session.flush()
+        get_secret_backend().set(data.slug, data.value, self.group_id, self.session)
         self.session.commit()
         self.session.refresh(secret)
-
-        # For external backends (vault, bitwarden, disk, env) also write there.
-        # The database backend is already handled above — don't call set() again.
-        if get_app_settings().SECRET_BACKEND != "database":
-            get_secret_backend().set(data.slug, data.value, self.group_id)
 
         self._emit(EventTypes.secret_created, EventOperation.create, slug=secret.slug, name=secret.name, secret_id=secret.id)
         return WorkspaceSecretRead.model_validate(secret)
@@ -121,9 +106,7 @@ class SecretsController(BaseUserController):
         if data.description is not None:
             secret.description = data.description
         if data.value is not None:
-            _store_encrypted(secret, data.value)
-            if get_app_settings().SECRET_BACKEND != "database":
-                get_secret_backend().set(secret.slug, data.value, self.group_id)
+            get_secret_backend().set(secret.slug, data.value, self.group_id, self.session)
 
         self.session.commit()
         self.session.refresh(secret)
@@ -139,8 +122,7 @@ class SecretsController(BaseUserController):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Secret not found.")
         # Snapshot identity before the row is gone — the event carries the slug/name, never the value.
         slug, name = secret.slug, secret.name
-        if get_app_settings().SECRET_BACKEND != "database":
-            get_secret_backend().delete(secret.slug, self.group_id)
+        get_secret_backend().delete(secret.slug, self.group_id, self.session)
         self.session.delete(secret)
         self.session.commit()
         self._emit(EventTypes.secret_deleted, EventOperation.delete, slug=slug, name=name, secret_id=secret_id)
@@ -151,7 +133,11 @@ class SecretsController(BaseUserController):
         require_workspace_admin(self.user, self.group_id)
 
         secret = _get_secret_or_404(self.session, secret_id, self.group_id)
-        value = get_secret_backend().get(secret.slug, self.group_id)
+        try:
+            value = get_secret_backend().get(secret.slug, self.group_id)
+        except Exception:  # unreachable or unreadable store
+            self.logger.exception(f"Couldn't read secret {secret.slug} from the secret backend")
+            value = None
         if value is None:
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Secret value unavailable from backend.")
 

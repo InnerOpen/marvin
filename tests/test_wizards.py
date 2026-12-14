@@ -1449,3 +1449,9 @@ def test_only_with_is_for_entries_not_assets():
     wizard = _beats_wizard(**step)
     del wizard["steps"][1]["entry_type"], wizard["steps"][1]["scope"]
     assert "only_with is for entries" in (payload_problem(wizard, "beats") or "")
+
+
+def test_a_view_takes_the_camel_case_field_keys_a_wizard_takes():
+    from marvin.services.blueprints.views import _field
+
+    assert _field({"picture": "sellOnline"}, "picture", "lane") is None

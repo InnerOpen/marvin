@@ -191,10 +191,11 @@ class AdminUserManagementRoutes(BaseAdminController):
         Returns:
             dict: Status message on successful deletion.
         """
-        # TODO: Consider adding a check to prevent an admin from deleting themselves,
-        # or ensure this is handled at a lower level if it's a requirement.
-        # if self.user.id == item_id:
-        #     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrators cannot delete themselves.")
+        if self.user.id == item_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=ErrorResponse.respond("Administrators cannot delete themselves."),
+            )
 
         self.mixins.delete_one(item_id)
         return {"status": "ok", "message": "User deleted successfully"}

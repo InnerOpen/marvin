@@ -178,6 +178,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from marvin.services.blueprints.field_keys import NAME, SLUG, VIEW_FIELD
+
 VIEW_KINDS = ("timeline",)
 MAX_LANES = 6
 MAX_ACTIONS = 6
@@ -200,16 +202,14 @@ RANGE_KEYS = ("from", "to")
 # The lane shapes made of pieces, which `per` can split into rows; a bed, a cover and marks are drawn per item.
 PIECE_SHAPES = ("in", "placed", "start")
 
-_NAME = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 _ID = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
-_SLUG = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
 
 
 def _field(spec: dict, key: str, label: str, *, required: bool = False) -> str | None:
     value = spec.get(key)
     if value is None:
         return f"{label} needs {key}, a field key" if required else None
-    return None if isinstance(value, str) and _NAME.match(value) else f"{label}: {key} must be a field key"
+    return None if isinstance(value, str) and VIEW_FIELD.match(value) else f"{label}: {key} must be a field key"
 
 
 def _fields(spec: dict, keys: tuple[str, ...], label: str) -> str | None:
@@ -218,7 +218,7 @@ def _fields(spec: dict, keys: tuple[str, ...], label: str) -> str | None:
 
 def _slug(spec: dict, key: str, label: str) -> str | None:
     value = spec.get(key)
-    return None if isinstance(value, str) and _SLUG.match(value) else f"{label} needs {key}, an entry type slug"
+    return None if isinstance(value, str) and SLUG.match(value) else f"{label} needs {key}, an entry type slug"
 
 
 def payload_problem(payload: dict, slug: str) -> str | None:
@@ -355,7 +355,7 @@ def _check_picker(spec: Any, spine: dict, label: str) -> str | None:
         )
     badges = spec.get("badges")
     if badges is not None and not (
-        isinstance(badges, list) and 1 <= len(badges) <= MAX_PICKER_FIELDS and all(isinstance(b, str) and _NAME.match(b) for b in badges)
+        isinstance(badges, list) and 1 <= len(badges) <= MAX_PICKER_FIELDS and all(isinstance(b, str) and VIEW_FIELD.match(b) for b in badges)
     ):
         return f"{label}: picker.badges is a list of up to {MAX_PICKER_FIELDS} field keys"
     strip = spec.get("strip")
@@ -373,8 +373,8 @@ def _check_picker(spec: Any, spine: dict, label: str) -> str | None:
 
 def _subtitle_item(item: Any) -> bool:
     if isinstance(item, str):
-        return bool(_NAME.match(item))
-    if not isinstance(item, dict) or set(item) - {"field", "before"} or not (isinstance(item.get("field"), str) and _NAME.match(item["field"])):
+        return bool(VIEW_FIELD.match(item))
+    if not isinstance(item, dict) or set(item) - {"field", "before"} or not (isinstance(item.get("field"), str) and VIEW_FIELD.match(item["field"])):
         return False
     before = item.get("before")
     return before is None or (isinstance(before, str) and 0 < len(before) <= MAX_PICKER_BEFORE)
@@ -505,7 +505,7 @@ def _check_item_run(run: Any, label: str) -> str | None:
     shape = f"{label}: run is {{workflow, entry, item, field, label?, inputs?}}"
     if not isinstance(run, dict):
         return shape
-    if not isinstance(run.get("workflow"), str) or not _SLUG.match(run["workflow"]):
+    if not isinstance(run.get("workflow"), str) or not SLUG.match(run["workflow"]):
         return f"{label}: run.workflow is the slug of a workflow the package brings"
     if problem := _fields(run, ("entry", "item", "field"), f"{label} run"):
         return problem
@@ -642,7 +642,7 @@ def _check_lane(lane: dict, label: str) -> str | None:
         if problem := _field(placed, "volume", f"{label} placed"):  # the key inside each cue holding its own level (0 to 1)
             return problem
         if (filt := placed.get("filter")) is not None and not (
-            isinstance(filt, dict) and filt and all(_NAME.match(k) and isinstance(v, str) and v for k, v in filt.items())
+            isinstance(filt, dict) and filt and all(VIEW_FIELD.match(k) and isinstance(v, str) and v for k, v in filt.items())
         ):
             return f"{label}: placed.filter is {{field: text}}, the values an entry must hold to be offered (kind: effect)"
     if (bed := lane.get("bed")) is not None and (problem := _check_bed(bed, label)):
@@ -733,11 +733,11 @@ def _check_run(run: Any, targets: list[str], action_label: str, label: str) -> s
     """`run` makes a workflow action start the workflow at once: {entry: the input that receives the entry's slug, inputs?: fixed values}."""
     if targets != ["workflow"]:
         return f"{label}: action {action_label!r} runs a workflow, so it needs `workflow`, not a wizard"
-    if not isinstance(run, dict) or not isinstance(run.get("entry"), str) or not _NAME.match(run["entry"]):
+    if not isinstance(run, dict) or not isinstance(run.get("entry"), str) or not NAME.match(run["entry"]):
         return f"{label}: action {action_label!r} run is {{entry, inputs?}}: entry is the workflow input that gets the entry's slug"
     inputs = run.get("inputs")
     if inputs is not None and not (
-        isinstance(inputs, dict) and len(inputs) <= 8 and all(_NAME.match(k) and isinstance(v, str | int | float | bool) for k, v in inputs.items())
+        isinstance(inputs, dict) and len(inputs) <= 8 and all(NAME.match(k) and isinstance(v, str | int | float | bool) for k, v in inputs.items())
     ):
         return f"{label}: action {action_label!r} run.inputs is up to 8 input names with text, number or yes/no values"
     return None
@@ -752,7 +752,7 @@ def _check_actions(actions: Any, label: str) -> str | None:
         if not isinstance(action, dict) or not isinstance(action.get("label"), str) or not action["label"].strip():
             return f"{label}: each action needs a label"
         targets = [k for k in ("wizard", "workflow") if action.get(k) is not None]
-        if len(targets) != 1 or not isinstance(action[targets[0]], str) or not _SLUG.match(action[targets[0]]):
+        if len(targets) != 1 or not isinstance(action[targets[0]], str) or not SLUG.match(action[targets[0]]):
             return f"{label}: action {action['label']!r} names either a wizard or a workflow by slug"
         if (run := action.get("run")) is not None and (problem := _check_run(run, targets, action["label"], label)):
             return problem
