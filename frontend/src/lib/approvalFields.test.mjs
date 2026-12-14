@@ -1,9 +1,9 @@
-// What an approval card sends for its boxes (approvalFields.ts). Run with `npm test`.
+// What an approval card sends for its boxes (workflowApprovals.ts). Run with `npm test`.
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { boxRows, changedFields, choiceLabel, fieldsFromForm, unchanged } from "./approvalFields.ts";
+import { boxRows, changedFields, choiceLabel, fieldsFromForm, unchanged } from "./workflowApprovals.ts";
 
 const PROMPT = { name: "prompt", label: "Prompt", value: "  A knife on a board.\nClose up.\n" };
 

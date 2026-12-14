@@ -9,7 +9,7 @@ import SchemaForm from "@/components/SchemaForm.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { assetFieldOf, offerableAssets } from "@/lib/assetField";
 import { listApprovals, type WorkflowApproval } from "@/lib/api/workflowApprovals";
-import { pendingFor } from "@/lib/approvalsForEntry";
+import { pendingFor } from "@/lib/workflowApprovals";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { findTimeline } from "@/lib/audioTimeline";
 import { listCollections } from "@/lib/api/collections";

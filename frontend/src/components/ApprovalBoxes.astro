@@ -1,9 +1,9 @@
 ---
 // An approval's boxes (`fields`): the text a paid step will send, shown so it can be changed before approving. Each is posted
 // as `field.<name>` (a guided setup's form) and read back by Automation → Approvals from `[data-approval-field]`. A box left as
-// it is goes on as asked, byte for byte (lib/approvalFields.ts; the server checks the same). Changing one marks the card
+// it is goes on as asked, byte for byte (lib/workflowApprovals.ts; the server checks the same). Changing one marks the card
 // `data-changed`, and its Redo button (`data-redo`) says "Redo with changes": the next try starts from the change.
-import { type ApprovalField, boxRows, fieldInputName } from "@/lib/approvalFields";
+import { type ApprovalField, boxRows, fieldInputName } from "@/lib/workflowApprovals";
 
 interface Props {
   fields?: ApprovalField[] | null;
@@ -29,7 +29,7 @@ const { fields } = Astro.props;
 )}
 
 <script>
-  import { choiceLabel } from "@/lib/approvalFields";
+  import { choiceLabel } from "@/lib/workflowApprovals";
 
   // A changed box marks its card, and the card's Redo says it carries the change.
   document.querySelectorAll<HTMLElement>(".approval-boxes").forEach((boxes) => {

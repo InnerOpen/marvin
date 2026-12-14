@@ -1,9 +1,9 @@
-// Which approvals a banner shows on an entry (approvalsForEntry.ts). Run with `npm test`.
+// Which approvals a banner shows on an entry (workflowApprovals.ts). Run with `npm test`.
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { pendingFor } from "./approvalsForEntry.ts";
+import { pendingFor } from "./workflowApprovals.ts";
 
 const a = (id, entryId, status = "pending") => ({ id, entryId, status, message: id, automationId: "w", approvers: "editor", expiresAt: "2026-12-01T00:00:00Z" });
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { approvalsPath } from "./approvalFilters.ts";
+import { approvalsPath } from "./workflowApprovals.ts";
 
 test("with nothing to narrow by, the waiting list is asked for plainly", () => {
   assert.equal(approvalsPath("pending"), "/api/automations/approvals");

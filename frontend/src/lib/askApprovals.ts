@@ -6,7 +6,7 @@
  * asked for (path ids like `c1/c7`, tagged `via`). The card groups them by who asked, so "via Workshop"
  * reads once over that specialist's calls. Deciding sends one decision per id; a missing id is a deny
  * server-side, but the card always sends them all. Kept free of the DOM and of runtime imports (types
- * only) so it runs under `node --test` (approvals.test.mjs).
+ * only) so it runs under `node --test` (askApprovals.test.mjs).
  */
 
 import type { BulkWritePreview, PendingCall } from "@/lib/api/aiAgents";

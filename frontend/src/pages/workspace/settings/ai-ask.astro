@@ -184,7 +184,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     type Thread,
   } from "@/lib/api/aiAgents";
   import { fetchApi } from "@/lib/api/client";
-  import { argsPreview, bulkPreviewHtml, groupPending, viaText } from "@/lib/approvals";
+  import { argsPreview, bulkPreviewHtml, groupPending, viaText } from "@/lib/askApprovals";
   import { groupThreads, handOffNote, highlight, SEARCH_MIN_CHARS } from "@/lib/askThreads";
   import { renderMarkdown } from "@/lib/marvin/capabilities";
   import { MAIN_AGENT } from "@/lib/marvin/cast";

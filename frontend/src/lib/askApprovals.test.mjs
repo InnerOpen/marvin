@@ -1,11 +1,11 @@
-// Approval cards (approvals.ts): grouping a flattened `pending` by who asked, the decisions a card sends,
+// Approval cards (askApprovals.ts): grouping a flattened `pending` by who asked, the decisions a card sends,
 // and the bubble's inline card. Run with `npm test` — plain `node --test`, which strips approvals.ts's
 // types itself. Plain JS so `astro check` leaves it alone.
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { approvalCardHtml, argsPreview, bulkPreviewHtml, decidedSummary, decisionsFrom, groupPending, viaText } from "./approvals.ts";
+import { approvalCardHtml, argsPreview, bulkPreviewHtml, decidedSummary, decisionsFrom, groupPending, viaText } from "./askApprovals.ts";
 
 const esc = (s) =>
   String(s ?? "")

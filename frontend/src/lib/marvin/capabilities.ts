@@ -23,7 +23,7 @@ import {
 import { askWorkspace, getMood, listAgents, resetMood, runAgent, runAgentAs, sendChat } from "@/lib/api/aiBubble";
 import { getTones } from "@/lib/api/aiTones";
 import { listAgentTools } from "@/lib/api/aiTools";
-import { type ApprovalCard, approvalCardHtml, type Decisions } from "@/lib/approvals";
+import { type ApprovalCard, approvalCardHtml, type Decisions } from "@/lib/askApprovals";
 import { ATTACHMENTS_KEY, attachmentIds, loadAttachments } from "@/lib/marvin/attachments";
 import { getActiveContext } from "@/lib/marvin/context";
 import { takeGreeting } from "@/lib/marvin/greeting";

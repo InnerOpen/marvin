@@ -40,7 +40,7 @@ import ApprovalBatch from "@/components/ApprovalBatch.astro";
 import ApprovalBoxes from "@/components/ApprovalBoxes.astro";
 import ApprovalCost from "@/components/ApprovalCost.astro";
 import ApprovalPick from "@/components/ApprovalPick.astro";
-import { fieldsFromForm } from "@/lib/approvalFields";
+import { fieldsFromForm } from "@/lib/workflowApprovals";
 import { type Row, type ScopedListPage, type WorkflowState, MAX_DECIDED_SHOWN, approvalCards, askedKeys, decideApproval, describeFailure, entryOfType, findAssets, findEntries, optionsOf, picksOf, runSelection, scopedListPage, typeBySlug, workflowState } from "@/lib/wizardApi";
 import { isScopedList } from "@/lib/wizardScopedList";
 import { lastPage, rangeText, readPage } from "@/lib/pagination";

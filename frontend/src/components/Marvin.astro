@@ -65,7 +65,7 @@ try {
   import { getMood } from '@/lib/api/aiBubble';
   import { escapeHtml as esc } from '@/lib/html';
   import { resolveCapability, helpHtml, setPendingRegister, resumePendingRun, onRunProgress, getActiveAgent, setActiveAgent, getSessionTone, setSessionTone, TONE_EVENT, setAskPageAllowed, resumeBubbleRun, parkedCardFor, type MarvinResult } from '@/lib/marvin/capabilities';
-  import { type ApprovalCard, approvalCardHtml, decisionsFrom } from '@/lib/approvals';
+  import { type ApprovalCard, approvalCardHtml, decisionsFrom } from '@/lib/askApprovals';
   import { OPEN_BUBBLE_EVENT } from '@/lib/activity/toast';
   import { createCast, sameStates, type Cast } from '@/lib/marvin/cast';
   import { createCharacter, dragDirection, type Character, type CharacterEvent, type CharacterStates } from '@/lib/marvin/character';
