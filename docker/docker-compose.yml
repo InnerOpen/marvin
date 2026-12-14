@@ -3,7 +3,7 @@
 # The image is built and published to GHCR by .github/workflows/docker.yml on pushes to
 # main/develop (tags: latest, <branch>, <branch>-<sha>, semver). This file runs that image.
 #
-#   Run the published image (default):
+#   Run the published image (default), then open the admin UI at http://localhost:4322 (the API is on 8080):
 #     docker compose -f docker/docker-compose.yml up -d
 #
 #   Pin a specific published tag:
@@ -28,11 +28,22 @@ services:
         COMMIT: ${MARVIN_COMMIT:-local}
     restart: unless-stopped
     ports:
-      - "${MARVIN_PORT:-8080}:8080"
+      - "${MARVIN_PORT:-8080}:8080" # API
+      - "${MARVIN_FRONTEND_PORT:-4322}:4322" # admin UI
     environment:
       PRODUCTION: "True"
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+
+      # The admin UI: it listens on 4322 in the container, and emailed links (BASE_URL) open it where you reach it.
+      # Behind a domain or TLS, set FRONTEND_URL, BASE_URL and PUBLIC_MARVIN_API_URL to the addresses people use.
+      FRONTEND_PORT: "4322"
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:${MARVIN_FRONTEND_PORT:-4322}}
+      BASE_URL: ${BASE_URL:-http://localhost:${MARVIN_FRONTEND_PORT:-4322}}
+      # The UI's server reaches the API inside the container; PUBLIC_MARVIN_API_URL is the API's address from outside
+      # (an http one also keeps the sign-in cookie usable over plain HTTP).
+      MARVIN_API_URL: http://localhost:8080
+      PUBLIC_MARVIN_API_URL: ${PUBLIC_MARVIN_API_URL:-http://localhost:${MARVIN_PORT:-8080}}
 
       # Storage. SQLite (default) persists in the marvin-data volume below. Set DB_ENGINE=postgres
       # to use the postgres service instead — its POSTGRES_* values default to the ones below.
