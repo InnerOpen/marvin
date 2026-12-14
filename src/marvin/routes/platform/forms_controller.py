@@ -3,8 +3,9 @@
 from fastapi import APIRouter, HTTPException, status
 from pydantic import UUID4
 
+from marvin.db.models.users.roles import WorkspaceRole
 from marvin.routes._base import BaseUserController, controller
-from marvin.routes._base.checks import require_workspace_admin, require_workspace_editor
+from marvin.routes._base.checks import has_workspace_role, require_workspace_admin, require_workspace_editor
 from marvin.schemas.platform.form_submissions import FormSubmissionRead
 from marvin.schemas.platform.forms import FormCreate, FormRead, FormUpdate
 from marvin.services.event_bus_service.event_types import EventFormData, EventOperation, EventTypes
@@ -19,9 +20,16 @@ class FormsController(BaseUserController):
     workspace-admin only; submissions carry submitters' data and IP addresses, so reading them is
     EDITOR and above."""
 
+    def _as_seen_by_caller(self, form: FormRead) -> FormRead:
+        """The form, without its captcha secret for anyone who couldn't have set it."""
+        if has_workspace_role(self.user, self.group_id, WorkspaceRole.ADMIN) or not form.settings_json:
+            return form
+        settings = {key: value for key, value in form.settings_json.items() if key != "captchaSecretKey"}
+        return form.model_copy(update={"settings_json": settings})
+
     @router.get("", response_model=list[FormRead], summary="List Forms")
     def list_forms(self) -> list[FormRead]:
-        return self.repos.forms.get_all(order_by="name")
+        return [self._as_seen_by_caller(form) for form in self.repos.forms.get_all(order_by="name")]
 
     @router.post("", response_model=FormRead, status_code=status.HTTP_201_CREATED, summary="Create Form")
     def create_form(self, data: FormCreate) -> FormRead:
@@ -58,7 +66,7 @@ class FormsController(BaseUserController):
         form = self.repos.forms.get_one(item_id)
         if not form:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Form not found.")
-        return form
+        return self._as_seen_by_caller(form)
 
     @router.patch("/{item_id}", response_model=FormRead, summary="Update Form")
     def update_form(self, item_id: UUID4, data: FormUpdate) -> FormRead:
