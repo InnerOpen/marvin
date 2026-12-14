@@ -2053,7 +2053,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
         approveBtn?.setAttribute('disabled', 'true');
         rejectBtn?.setAttribute('disabled', 'true');
         try {
-          const res = await fetch(`/api/entries/${entryId}/suggested-assets/${assetId}/${kind}`, { method: 'POST' });
+          const res = await fetch(`/api/platform/entries/${entryId}/suggested-assets/${assetId}/${kind}`, { method: 'POST' });
           if (!res.ok) throw Object.assign(new Error(String(res.status)), { status: res.status });
           window.location.reload();
         } catch (e) {
