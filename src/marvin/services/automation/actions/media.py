@@ -32,7 +32,7 @@ from marvin.schemas.group.automation_definition import MEDIA_OP_ARGS
 from marvin.services.ai.media.transforms import GRADE_SETTINGS
 
 from ..matcher import interpolate
-from .base import AutomationActionError, register_action
+from .base import AUTOMATION_SOURCE, AutomationActionError, acting_role, automation_ai_allowed, register_action
 
 DERIVE_OPS = ("resize", "crop", "convert", "grade")
 READ_OPS = ("inspect", "palette")
@@ -64,12 +64,12 @@ def parse_aspect(value) -> tuple[int, int] | None:
 def run_media_action(session, group_id, action: dict, context: dict, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
     from marvin.services.ai.media import transforms
 
-    from ..authz import ENTRY_ACTION_MIN_ROLE, ROLE_OWNER, require_role
+    from ..authz import ENTRY_ACTION_MIN_ROLE, require_role
 
     op = action.get("op")
     if op not in OPS:
         raise AutomationActionError(f"unknown media op '{op}' (expected: {', '.join(OPS)})")
-    require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, ENTRY_ACTION_MIN_ROLE, f"media step '{op}'")
+    require_role(acting_role(authorizer_role), ENTRY_ACTION_MIN_ROLE, f"media step '{op}'")
     if op == RENDER:
         return _render(session, group_id, action, context, user_id=user_id, dry_run=dry_run)
     if op in DOC_OPS:
@@ -804,17 +804,16 @@ def vision_handler(session, group_id, kind: str):
         return handlers[0], None
     from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
     from marvin.services.ai import budget
-    from marvin.services.ai.factory import get_workspace_ai_provider
+    from marvin.services.ai.factory import default_model, get_workspace_ai_provider
 
-    from ..runner import AUTOMATION_SOURCE, _model_sees_images, _resolve_model
+    from ..runner import _model_sees_images
 
     settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
-    policy = settings.invocation_sources if settings else None
-    if not (settings and settings.enabled) or (isinstance(policy, dict) and policy.get(AUTOMATION_SOURCE, True) is False):
+    if not (settings and settings.enabled) or not automation_ai_allowed(session, group_id):
         return None, "AI is off for workflows here"
     if reason := budget.blocked_reason(session, group_id):
         return None, f"AI budget: {reason}"
-    model = _resolve_model(session, group_id, settings)
+    model = default_model(session, group_id)
     try:
         provider = get_workspace_ai_provider(session, group_id)
     except Exception:  # noqa: BLE001 — no provider is the same as no vision model
@@ -842,8 +841,6 @@ def log_vision_call(session, group_id, handler, src, output: dict, usage, starte
     from marvin.db.models.groups.ai_executions import AIExecutionModel
     from marvin.services.ai import budget
     from marvin.services.ai.pricing import cost_of
-
-    from ..runner import AUTOMATION_SOURCE
 
     provider_type = getattr(handler.provider, "provider_type", None)
     prompt, completion = usage.prompt_tokens or 0, usage.completion_tokens or 0

@@ -21,7 +21,8 @@ from datetime import UTC, datetime
 from fastapi import HTTPException
 
 from marvin.core.root_logger import get_logger
-from marvin.services.ai.executions import parent_meta
+from marvin.services.ai.budget import max_output_tokens
+from marvin.services.ai.executions import logging_policy, parent_meta, record_failure, record_usage
 from marvin.services.ui_links import entry_edit_url, entry_review_link
 
 # The author only sees the brief, so it can't know any page's address; a brief that names other
@@ -51,30 +52,6 @@ def closest_field(key: str, fields) -> str | None:
 
     near = difflib.get_close_matches(key.lower(), list(by_lower), n=1, cutoff=0.7)
     return by_lower[near[0]] if near else None
-
-
-def default_authoring_model(session, group_id) -> str | None:
-    """The workspace's default model id (settings → default provider/model → platform app default).
-
-    Shared by the agent's authoring tools so they use the same model the compose endpoint would.
-    """
-    from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-
-    settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
-    if settings and settings.model:
-        return settings.model
-    from marvin.db.models.groups.ai_providers import AIModelModel, AIProviderModel
-
-    prov = session.query(AIProviderModel).filter_by(group_id=group_id, is_default=True, enabled=True).first()
-    if prov:
-        model = session.query(AIModelModel).filter_by(provider_id=prov.id, is_default=True, enabled=True).first()
-        if model:
-            return model.model_id
-    if settings and settings.credential_mode == "platform":
-        from marvin.services.ai.factory import platform_model
-
-        return platform_model(settings.provider)
-    return None
 
 
 def _is_empty(value) -> bool:
@@ -135,6 +112,7 @@ class AuthoringService:
         self.user = user
         self.provider = provider
         self.model = model
+        self._helper_calls: list = []  # model calls made beside the main one, counted on its execution row
         self.repos = get_repositories(session, group_id=group_id)
         self._event_bus = event_bus
         self.logger = logger or get_logger(__name__)
@@ -154,9 +132,6 @@ class AuthoringService:
         source: str = "api",
         parent_execution_id: str | None = None,
         register: str | None = None,
-        log_inputs: bool = False,
-        log_outputs: bool = True,
-        max_tokens: int | None = None,
         ground: bool = True,
     ) -> dict:
         """Compose a DRAFT entry of ``entry_type`` from a brief (+ optional images).
@@ -233,6 +208,7 @@ class AuthoringService:
         ]
         messages = resolve_prompt_messages(messages, self.group_id, ctx.variables)
 
+        log_inputs, log_outputs = logging_policy(self.session, self.group_id)
         execution = AIExecutionModel(
             session=self.session,
             group_id=self.group_id,
@@ -250,6 +226,7 @@ class AuthoringService:
         self.session.add(execution)
         self.session.commit()
         self.last_execution = execution
+        self._helper_calls = []
 
         start = time.monotonic()
         try:
@@ -257,7 +234,7 @@ class AuthoringService:
             execution.started_at = datetime.now(UTC)
             self.session.commit()
 
-            opts = CompletionOptions(temperature=self._temperature(), max_tokens=max_tokens)
+            opts = CompletionOptions(temperature=self._temperature(), max_tokens=max_output_tokens(self.session, self.group_id))
             parsed, completion = self.provider.execute_operation(messages, self.model, output_schema, opts)
 
             fields = dict(parsed or {})
@@ -382,10 +359,7 @@ class AuthoringService:
         instruction: str,
         source: str = "api",
         register: str | None = None,
-        log_inputs: bool = False,
         parent_execution_id: str | None = None,
-        log_outputs: bool = True,
-        max_tokens: int | None = None,
         ground: bool = True,
     ) -> dict:
         """Revise an EXISTING entry in place per an instruction — never recreate it.
@@ -449,6 +423,7 @@ class AuthoringService:
             Message(role="user", content=instruction_msg),
         ]
 
+        log_inputs, log_outputs = logging_policy(self.session, self.group_id)
         execution = AIExecutionModel(
             session=self.session,
             group_id=self.group_id,
@@ -466,6 +441,7 @@ class AuthoringService:
         self.session.add(execution)
         self.session.commit()
         self.last_execution = execution
+        self._helper_calls = []
 
         start = time.monotonic()
         try:
@@ -473,7 +449,7 @@ class AuthoringService:
             execution.started_at = datetime.now(UTC)
             self.session.commit()
 
-            opts = CompletionOptions(temperature=self._temperature(), max_tokens=max_tokens)
+            opts = CompletionOptions(temperature=self._temperature(), max_tokens=max_output_tokens(self.session, self.group_id))
             parsed, completion = self.provider.execute_operation(messages, self.model, output_schema, opts)
 
             fields = dict(parsed or {})
@@ -482,7 +458,10 @@ class AuthoringService:
             proposed_tags = fields.pop("tags", None)
             proposed_resources = fields.pop("resources", None)
             allowed = schema_def.get_field_keys()
-            new_fields = {k: v for k, v in fields.items() if k in allowed}
+            # The model re-emits an unset field as "" or null, which fails typed validation and would sink the whole
+            # update; a blank over a value that is set stays, since that is how a field is cleared.
+            held = entry.data_json or {}
+            new_fields = {k: v for k, v in fields.items() if k in allowed and not (v in ("", None) and held.get(k) in ("", None))}
             tag_list = list(proposed_tags) if isinstance(proposed_tags, list | tuple) else []
             resource_refs = [str(r).strip() for r in proposed_resources if str(r).strip()] if isinstance(proposed_resources, list | tuple) else []
 
@@ -509,11 +488,7 @@ class AuthoringService:
                 if new_fields:
                     update["data_json"] = {**(entry.data_json or {}), **new_fields}  # merge, don't clobber
                 if update:
-                    try:
-                        self.repos.entries.update(entry.id, update)
-                    except Exception as e:  # a bad field value shouldn't sink the whole revise
-                        self.session.rollback()
-                        self.logger.warning(f"AuthoringService.revise: field update skipped (validation): {e}")
+                    self.repos.entries.update(entry.id, update)  # a refused value fails the run: never report it applied
 
                 self._emit_entry_updated(entry)
                 outcome = "applied"
@@ -787,14 +762,17 @@ class AuthoringService:
         try:
             from marvin.services.ai.media.enrichment import MediaEnrichmentService
 
-            return MediaEnrichmentService(
+            media = MediaEnrichmentService(
                 self.session,
                 self.repos,
                 self.group_id,
                 user_id=getattr(self.user, "id", None),
                 provider=self.provider,
                 model=self.model,
-            ).run_for_entry(entry_id)
+            )
+            produced = media.run_for_entry(entry_id)
+            self._helper_calls.extend(media.model_calls)
+            return produced
         except Exception as e:  # noqa: BLE001
             self.logger.debug("media enrichment skipped: %s", e)
             return []
@@ -840,7 +818,8 @@ class AuthoringService:
                     continue  # unreadable / not actually an image
                 messages = resolve_prompt_messages(op.build_prompt({}, ctx), self.group_id, ctx.variables)
                 opts = CompletionOptions(temperature=self._temperature(), max_tokens=300)
-                parsed, _ = self.provider.execute_operation(messages, self.model, op.output_schema, opts)
+                parsed, usage = self.provider.execute_operation(messages, self.model, op.output_schema, opts)
+                self._helper_calls.append(usage)
                 alt = (parsed or {}).get("alt_text")
                 if alt:
                     from marvin.services.ai.approval import may_apply
@@ -1034,7 +1013,8 @@ class AuthoringService:
         except Exception as e:
             self.logger.error(f"AuthoringService: failed to dispatch entry_updated: {e}")
 
-    def recipe_asset_attachments(self, asset_ids: list, entry_type) -> list[dict]:
+    @staticmethod
+    def recipe_asset_attachments(asset_ids: list, entry_type) -> list[dict]:
         """Map provided assets to the type recipe's roles (first → hero, then declared order)."""
         from marvin.schemas.platform.entry_type_recipe import EntryTypeRecipe
 
@@ -1120,29 +1100,18 @@ class AuthoringService:
         return workspace_approval_mode(self.session, self.group_id)
 
     def _complete_execution(self, execution, completion, start, *, entity_id, output: dict) -> None:
-        from marvin.services.ai.pricing import cost_of
-
         execution.status = "completed"
         execution.completed_at = datetime.now(UTC)
         execution.duration_ms = int((time.monotonic() - start) * 1000)
         execution.entity_type = "entry"
         execution.entity_id = entity_id
         execution.output_json = output
-        execution.prompt_tokens = completion.prompt_tokens
-        execution.completion_tokens = completion.completion_tokens
-        execution.total_tokens = completion.total_tokens
-        execution.cached_prompt_tokens = getattr(completion, "cached_prompt_tokens", 0) or 0
-        execution.cache_write_tokens = getattr(completion, "cache_write_tokens", 0) or 0
-        execution.estimated_cost_usd = cost_of(self.provider.provider_type, self.model, completion)
+        record_usage(execution, self.provider.provider_type, self.model, completion, *self._helper_calls)
         self.session.commit()
 
     def _fail_execution(self, execution, message: str, start) -> None:
         try:
-            execution.status = "failed"
-            execution.error_message = message[:2000]
-            execution.completed_at = datetime.now(UTC)
-            execution.duration_ms = int((time.monotonic() - start) * 1000)
-            self.session.commit()
+            record_failure(self.session, execution, message, start)
         except Exception as e:
             self.session.rollback()
             self.logger.warning(f"AuthoringService: could not record failure: {e}")

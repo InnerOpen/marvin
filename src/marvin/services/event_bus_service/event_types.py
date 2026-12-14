@@ -15,6 +15,7 @@ from pydantic import (
     UUID4,
     Field,
     SerializeAsAny,
+    field_serializer,
     field_validator,
 )  # Core Pydantic components. Removed unused ValidationInfo.
 
@@ -1968,6 +1969,10 @@ class EventBusMessage(_MarvinModel):
         return v if v and v.strip() else "generic"  # Ensure non-empty and not just whitespace
 
 
+EMPTY_BODY = "generic"
+"""What an `EventBusMessage` holds for no body (webhook payloads carry it); templates and the log read it as empty."""
+
+
 class Event(_MarvinModel):
     """
     The main Pydantic model representing an event to be dispatched via the event bus.
@@ -2022,6 +2027,11 @@ class Event(_MarvinModel):
     """The workflows (automation ids) whose runs sent this event, read by `dispatch` from the runs on the call stack
     (correlation.workflows_running). Empty for what no workflow did. A failed delivery of this event can happen after
     the run ended; it is announced with these, so the workflows that caused it don't answer it."""
+
+    @field_serializer("event_type", when_used="json")
+    def _event_type_name(self, value) -> str:
+        """The name, not the enum's ordinal (which moves when a member is added): stored rows and payloads are read by it."""
+        return getattr(value, "name", value)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         """

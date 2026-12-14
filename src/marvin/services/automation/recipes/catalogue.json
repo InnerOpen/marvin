@@ -191,32 +191,6 @@
       "runnable": true,
       "recipe": "newsletter-delivery.json",
       "vars": "newsletter-delivery.vars.json",
-      "setup_variables": [
-        {
-          "name": "newsletter_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose published entries become newsletter issues.",
-          "example": "newsletter-issue"
-        },
-        {
-          "name": "newsletter_integration",
-          "type": "integration_slug",
-          "description": "Your Buttondown connection (Settings → Integrations).",
-          "example": "buttondown"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The field that holds the issue body (Markdown).",
-          "example": "body"
-        },
-        {
-          "name": "preview_field",
-          "type": "field_key",
-          "description": "The field that holds the preview line.",
-          "example": "preview"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -326,20 +300,6 @@
       "runnable": true,
       "recipe": "publication-announcement.json",
       "vars": "publication-announcement.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose published entries are announced.",
-          "example": "article"
-        },
-        {
-          "name": "announcement_webhook_id",
-          "type": "webhook_id",
-          "description": "The outgoing webhook that posts to your community channel (Settings → Webhooks, type `workflow`). If the webhook has its own custom message, that message is used instead.",
-          "example": "<uuid of the outgoing webhook>"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -442,14 +402,6 @@
       "runnable": true,
       "recipe": "editorial-approval-gate.json",
       "vars": "editorial-approval-gate.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose approved entries are published automatically.",
-          "example": "article"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_updated",
         "action_kinds": [
@@ -529,14 +481,6 @@
       "runnable": true,
       "recipe": "seo-assistant.json",
       "vars": "seo-assistant.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type that gets SEO suggestions when it is sent to review.",
-          "example": "article"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_updated",
         "action_kinds": [
@@ -632,26 +576,6 @@
       "runnable": true,
       "recipe": "translation-desk.json",
       "vars": "translation-desk.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose published entries get a translation. The draft uses the same type.",
-          "example": "article"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The field that holds the text to translate.",
-          "example": "body"
-        },
-        {
-          "name": "language",
-          "type": "text",
-          "description": "The language to translate into.",
-          "example": "Spanish"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -793,26 +717,6 @@
       "runnable": true,
       "recipe": "series-index-keeper.json",
       "vars": "series-index-keeper.vars.json",
-      "setup_variables": [
-        {
-          "name": "collection_slug",
-          "type": "collection_slug",
-          "description": "The collection that holds the series, in the order your site shows it.",
-          "example": "chore-coat-series"
-        },
-        {
-          "name": "index_slug",
-          "type": "text",
-          "description": "The last part of the web address of the entry that holds the series index. Its list of parts is replaced.",
-          "example": "chore-coat-series-index"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The text field of the index entry.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -883,38 +787,6 @@
       "runnable": true,
       "recipe": "weekly-digest.json",
       "vars": "weekly-digest.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type to gather. Entries published in the last 7 days are included.",
-          "example": "article"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The text field of those entries, which the AI reads.",
-          "example": "body"
-        },
-        {
-          "name": "newsletter_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the digest is drafted as.",
-          "example": "newsletter-issue"
-        },
-        {
-          "name": "newsletter_body_field",
-          "type": "field_key",
-          "description": "The text field of that type, where the newsletter goes.",
-          "example": "body"
-        },
-        {
-          "name": "timezone",
-          "type": "text",
-          "description": "The time zone the schedule runs in, for example `America/New_York`.",
-          "example": "America/New_York"
-        }
-      ],
       "requires": {
         "trigger": "schedule",
         "action_kinds": [
@@ -1002,32 +874,6 @@
       "runnable": true,
       "recipe": "broken-link-patrol.json",
       "vars": "broken-link-patrol.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose published entries are checked.",
-          "example": "article"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The text field to check for links (Markdown or HTML).",
-          "example": "body"
-        },
-        {
-          "name": "notify_integration",
-          "type": "integration_slug",
-          "description": "A connection that can send notifications, such as Slack or Apprise (Settings → Integrations).",
-          "example": "alerts"
-        },
-        {
-          "name": "timezone",
-          "type": "text",
-          "description": "The time zone the schedule runs in, for example `America/New_York`.",
-          "example": "America/New_York"
-        }
-      ],
       "requires": {
         "trigger": "schedule",
         "action_kinds": [
@@ -1135,26 +981,6 @@
       "runnable": true,
       "recipe": "living-resource-collection.json",
       "vars": "living-resource-collection.vars.json",
-      "setup_variables": [
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The text field of the entries that use resources, which the AI reads.",
-          "example": "body"
-        },
-        {
-          "name": "notes_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the suggested edits are drafted as.",
-          "example": "article"
-        },
-        {
-          "name": "notes_body_field",
-          "type": "field_key",
-          "description": "The text field of that type.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:resource_updated",
         "action_kinds": [
@@ -1234,26 +1060,6 @@
       "runnable": true,
       "recipe": "publication-release-gate.json",
       "vars": "publication-release-gate.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose approved entries go through the checks.",
-          "example": "article"
-        },
-        {
-          "name": "text_field",
-          "type": "field_key",
-          "description": "The text field that must be filled in.",
-          "example": "body"
-        },
-        {
-          "name": "min_characters",
-          "type": "integer",
-          "description": "The minimum number of characters the text must have.",
-          "example": 200
-        }
-      ],
       "requires": {
         "trigger": "event:entry_updated",
         "action_kinds": [
@@ -1335,20 +1141,6 @@
       "runnable": true,
       "recipe": "content-refresh.json",
       "vars": "content-refresh.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose published entries are copied elsewhere.",
-          "example": "article"
-        },
-        {
-          "name": "refresh_webhook_id",
-          "type": "webhook_id",
-          "description": "The outgoing webhook (Settings → Webhooks, type `workflow`) that tells the outside copy or search index to fetch the entry again.",
-          "example": "<uuid of the outgoing webhook>"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_updated",
         "action_kinds": [
@@ -1444,26 +1236,6 @@
       "runnable": true,
       "recipe": "featured-collection-curator.json",
       "vars": "featured-collection-curator.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose published entries are considered.",
-          "example": "article"
-        },
-        {
-          "name": "collection_slug",
-          "type": "collection_slug",
-          "description": "The collection an editor approves additions to.",
-          "example": "featured"
-        },
-        {
-          "name": "collection_purpose",
-          "type": "text",
-          "description": "A few words on what belongs in the collection. The AI judges entries against this.",
-          "example": "our best, most useful pieces"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -1542,26 +1314,6 @@
       "runnable": true,
       "recipe": "comment-discussion-starter.json",
       "vars": "comment-discussion-starter.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose published entries open a discussion.",
-          "example": "article"
-        },
-        {
-          "name": "forum_webhook_id",
-          "type": "webhook_id",
-          "description": "The outgoing webhook (Settings → Webhooks, type `workflow`) that creates a topic in your forum. Keep the forum's API key in its headers as a secret reference.",
-          "example": "<uuid of the outgoing webhook>"
-        },
-        {
-          "name": "discussion_url_path",
-          "type": "text",
-          "description": "Where the new topic's link appears in the forum's reply, written as a dotted path such as `topic_url`.",
-          "example": "topic_url"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -1663,26 +1415,6 @@
       "runnable": true,
       "recipe": "editorial-task-maker.json",
       "vars": "editorial-task-maker.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose published entries create follow-up tasks.",
-          "example": "article"
-        },
-        {
-          "name": "n8n_integration",
-          "type": "integration_slug",
-          "description": "Your n8n connection (Settings → Integrations).",
-          "example": "automation-hub"
-        },
-        {
-          "name": "n8n_webhook_path",
-          "type": "text",
-          "description": "The path of the n8n webhook that creates the tasks in your task tool.",
-          "example": "editorial-tasks"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -1787,32 +1519,6 @@
       "runnable": true,
       "recipe": "evergreen-resurfacer.json",
       "vars": "evergreen-resurfacer.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type to resurface. Entries published over a year ago are considered.",
-          "example": "article"
-        },
-        {
-          "name": "notes_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the refresh ideas are drafted as.",
-          "example": "newsletter-issue"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The text field of that type.",
-          "example": "body"
-        },
-        {
-          "name": "timezone",
-          "type": "text",
-          "description": "The time zone the schedule runs in, for example `America/New_York`.",
-          "example": "America/New_York"
-        }
-      ],
       "requires": {
         "trigger": "schedule",
         "action_kinds": [
@@ -1900,26 +1606,6 @@
       "runnable": true,
       "recipe": "one-entry-many-voices.json",
       "vars": "one-entry-many-voices.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose published entries get new versions.",
-          "example": "article"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the new draft is made as.",
-          "example": "article"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The text field of the draft type.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -1996,32 +1682,6 @@
       "runnable": true,
       "recipe": "carousel-storyteller.json",
       "vars": "carousel-storyteller.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type to make a carousel from when it is published.",
-          "example": "article"
-        },
-        {
-          "name": "image_role",
-          "type": "text",
-          "description": "The role of the picture used on the first slide. The slide stays plain if the entry has none.",
-          "example": "hero"
-        },
-        {
-          "name": "footer",
-          "type": "text",
-          "description": "A line at the bottom of each slide, such as your website. The slide number is added.",
-          "example": "gracemartinfranklinart.com"
-        },
-        {
-          "name": "voice",
-          "type": "text",
-          "description": "How the posts should sound.",
-          "example": "a warm, plain voice"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -2099,44 +1759,6 @@
       "runnable": true,
       "recipe": "thread-builder.json",
       "vars": "thread-builder.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type to turn into a thread when it is published.",
-          "example": "article"
-        },
-        {
-          "name": "network",
-          "type": "text",
-          "description": "The network the thread is for. It shapes the tone and hashtags.",
-          "example": "Bluesky"
-        },
-        {
-          "name": "post_length",
-          "type": "integer",
-          "description": "The most characters one post may have (Bluesky 300, Mastodon 500, Threads 500).",
-          "example": 300
-        },
-        {
-          "name": "voice",
-          "type": "text",
-          "description": "How the posts should sound.",
-          "example": "a warm, plain voice"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the drafts are made as.",
-          "example": "article"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field of that type.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -2213,32 +1835,6 @@
       "runnable": true,
       "recipe": "quote-card-studio.json",
       "vars": "quote-card-studio.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type that gets a quote card when published.",
-          "example": "article"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The field the quote must come from, word for word. The card is skipped if the sentence isn't found there.",
-          "example": "body"
-        },
-        {
-          "name": "attribution",
-          "type": "text",
-          "description": "Who the quote is credited to.",
-          "example": "Grace Martin Franklin"
-        },
-        {
-          "name": "image_role",
-          "type": "text",
-          "description": "The role the entry's main picture is attached in.",
-          "example": "hero"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -2320,44 +1916,6 @@
       "runnable": true,
       "recipe": "teaser-ladder.json",
       "vars": "teaser-ladder.vars.json",
-      "setup_variables": [
-        {
-          "name": "launch_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type for launches (products, releases, shows).",
-          "example": "product"
-        },
-        {
-          "name": "launch_date",
-          "type": "entry_date",
-          "description": "The date field that holds the launch date. Publish the entry before that date as the announcement. Any post date already past is skipped.",
-          "example": "data.launch_date"
-        },
-        {
-          "name": "post_at",
-          "type": "text",
-          "description": "The time of day the posts are drafted, in your workspace's time zone, for example `09:00`.",
-          "example": "09:00"
-        },
-        {
-          "name": "voice",
-          "type": "text",
-          "description": "How the posts should sound.",
-          "example": "a warm, plain voice"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the drafts are made as.",
-          "example": "article"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field of that type.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -2438,26 +1996,6 @@
       "runnable": true,
       "recipe": "behind-the-scenes-diary.json",
       "vars": "behind-the-scenes-diary.vars.json",
-      "setup_variables": [
-        {
-          "name": "update_entry_type",
-          "type": "entry_type_slug",
-          "description": "Your project-update entry type. Publishing one starts the post.",
-          "example": "project-update"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the new draft is made as.",
-          "example": "article"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The text field of the draft type.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -2534,20 +2072,6 @@
       "runnable": true,
       "recipe": "community-question.json",
       "vars": "community-question.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose published entries get a discussion question.",
-          "example": "article"
-        },
-        {
-          "name": "announcement_webhook_id",
-          "type": "webhook_id",
-          "description": "The outgoing webhook that posts to your community channel. It receives the question, title, link and entry.",
-          "example": "<webhook id>"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -2795,26 +2319,6 @@
       "runnable": true,
       "recipe": "social-experiment-log.json",
       "vars": "social-experiment-log.vars.json",
-      "setup_variables": [
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the two versions are drafted as.",
-          "example": "social-post"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field of that type, where each version's wording goes.",
-          "example": "body"
-        },
-        {
-          "name": "metric",
-          "type": "string",
-          "description": "A short name for what you observe for each version, using lowercase letters, digits, `-` and `_`, for example `clicks`.",
-          "example": "clicks"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -2899,44 +2403,6 @@
       "runnable": true,
       "recipe": "platform-preview-checker.json",
       "vars": "platform-preview-checker.vars.json",
-      "setup_variables": [
-        {
-          "name": "post_type",
-          "type": "entry_type_slug",
-          "description": "The entry type of your social-post drafts.",
-          "example": "social-post"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The text field of those drafts.",
-          "example": "body"
-        },
-        {
-          "name": "network",
-          "type": "text",
-          "description": "The network the posts are for. It is named in the review reasons.",
-          "example": "Bluesky"
-        },
-        {
-          "name": "max_length",
-          "type": "integer",
-          "description": "That network's character limit (Bluesky 300, Mastodon 500, Threads 500, LinkedIn 3000).",
-          "example": 300
-        },
-        {
-          "name": "image_role",
-          "type": "text",
-          "description": "The role of the post's picture, if it has one.",
-          "example": "hero"
-        },
-        {
-          "name": "orientation",
-          "type": "text",
-          "description": "The picture shape that works best on that network: `landscape`, `portrait` or `square`.",
-          "example": "landscape"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_updated",
         "action_kinds": [
@@ -3019,56 +2485,6 @@
       "runnable": true,
       "recipe": "launch-kit.json",
       "vars": "launch-kit.vars.json",
-      "setup_variables": [
-        {
-          "name": "product_type",
-          "type": "entry_type_slug",
-          "description": "The entry type for launches (products, releases).",
-          "example": "product"
-        },
-        {
-          "name": "voice",
-          "type": "text",
-          "description": "How the posts should sound.",
-          "example": "a warm, plain voice"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the announcement and FAQ are drafted as.",
-          "example": "article"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field of that type.",
-          "example": "body"
-        },
-        {
-          "name": "newsletter_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the newsletter issue is drafted as.",
-          "example": "newsletter-issue"
-        },
-        {
-          "name": "newsletter_body_field",
-          "type": "field_key",
-          "description": "The text field of that type.",
-          "example": "body"
-        },
-        {
-          "name": "image_role",
-          "type": "text",
-          "description": "The role of the product's picture, used for the launch card. Without one, the card is plain.",
-          "example": "hero"
-        },
-        {
-          "name": "footer",
-          "type": "text",
-          "description": "A line at the bottom of the card, such as your shop.",
-          "example": "mashandburn.co"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -3146,38 +2562,6 @@
       "runnable": true,
       "recipe": "milestone-celebration.json",
       "vars": "milestone-celebration.vars.json",
-      "setup_variables": [
-        {
-          "name": "project_type",
-          "type": "entry_type_slug",
-          "description": "The entry type for your projects.",
-          "example": "project"
-        },
-        {
-          "name": "status_field",
-          "type": "field_key",
-          "description": "The project field that says where it stands.",
-          "example": "stage"
-        },
-        {
-          "name": "done_value",
-          "type": "text",
-          "description": "The value of that field that means finished.",
-          "example": "complete"
-        },
-        {
-          "name": "image_integration",
-          "type": "integration_slug",
-          "description": "Your OpenAI Images connection (Settings → Integrations).",
-          "example": "openai-images"
-        },
-        {
-          "name": "image_style",
-          "type": "text",
-          "description": "How the picture should look.",
-          "example": "A bright, hand-drawn poster"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_updated",
         "action_kinds": [
@@ -3282,38 +2666,6 @@
       "runnable": true,
       "recipe": "event-countdown.json",
       "vars": "event-countdown.vars.json",
-      "setup_variables": [
-        {
-          "name": "event_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type that holds your events. Marvin has no built-in event type.",
-          "example": "event"
-        },
-        {
-          "name": "event_date",
-          "type": "entry_date",
-          "description": "The date to count down to: one of the entry type's date fields, or a date every entry has (its scheduled publish or expiry date).",
-          "example": "data.date"
-        },
-        {
-          "name": "remind_at",
-          "type": "text",
-          "description": "The time of day the reminders are drafted, in your workspace's time zone, for example `09:00`.",
-          "example": "09:00"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the reminders are drafted as.",
-          "example": "article"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field of that type.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -3394,32 +2746,6 @@
       "runnable": true,
       "recipe": "best-of-month.json",
       "vars": "best-of-month.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type to feature. Only entries published in the last 30 days that have a picture are used.",
-          "example": "article"
-        },
-        {
-          "name": "title",
-          "type": "text",
-          "description": "The title shown on the grid.",
-          "example": "New this month"
-        },
-        {
-          "name": "footer",
-          "type": "text",
-          "description": "A line at the bottom of the grid, such as your website address.",
-          "example": "gracemartinfranklinart.com"
-        },
-        {
-          "name": "timezone",
-          "type": "text",
-          "description": "The time zone the monthly run follows, for example `America/New_York`.",
-          "example": "America/New_York"
-        }
-      ],
       "requires": {
         "trigger": "schedule",
         "action_kinds": [
@@ -3497,26 +2823,6 @@
       "runnable": true,
       "recipe": "utm-librarian.json",
       "vars": "utm-librarian.vars.json",
-      "setup_variables": [
-        {
-          "name": "campaign_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type used for campaign drafts.",
-          "example": "campaign"
-        },
-        {
-          "name": "source_field",
-          "type": "field_key",
-          "description": "The field that holds the UTM source, in a URL-safe form such as `newsletter`.",
-          "example": "utm_source"
-        },
-        {
-          "name": "medium_field",
-          "type": "field_key",
-          "description": "The field that holds the UTM medium, in a URL-safe form such as `email`.",
-          "example": "utm_medium"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_created",
         "action_kinds": [
@@ -3589,32 +2895,6 @@
       "runnable": true,
       "recipe": "community-welcome-pack.json",
       "vars": "community-welcome-pack.vars.json",
-      "setup_variables": [
-        {
-          "name": "start_here_collection",
-          "type": "collection_slug",
-          "description": "The collection of pieces a newcomer should read first, in its order.",
-          "example": "start-here"
-        },
-        {
-          "name": "voice",
-          "type": "text",
-          "description": "How the welcome should sound.",
-          "example": "a warm, plain voice"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the welcome note is drafted as.",
-          "example": "note"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field on that entry type where the note goes.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:member_added",
         "action_kinds": [
@@ -3693,26 +2973,6 @@
       "runnable": true,
       "recipe": "one-tap-share-links.json",
       "vars": "one-tap-share-links.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type to make share links for. These entries need a page on your site.",
-          "example": "article"
-        },
-        {
-          "name": "voice",
-          "type": "text",
-          "description": "How the post should sound.",
-          "example": "a warm, plain voice"
-        },
-        {
-          "name": "mastodon_server",
-          "type": "text",
-          "description": "Your Mastodon server address, such as `mastodon.social`.",
-          "example": "mastodon.social"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -3785,50 +3045,6 @@
       "runnable": true,
       "recipe": "on-this-day.json",
       "vars": "on-this-day.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type to look back on. Entries published a year ago today are used.",
-          "example": "article"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The field that holds the entry's text, which the AI reads.",
-          "example": "body"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the throwback post is drafted as.",
-          "example": "article"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field on that entry type where the post goes.",
-          "example": "body"
-        },
-        {
-          "name": "card_title",
-          "type": "text",
-          "description": "The heading on the picture card.",
-          "example": "On this day, a year ago"
-        },
-        {
-          "name": "footer",
-          "type": "text",
-          "description": "A line at the bottom of the card, such as your website address.",
-          "example": "gracemartinfranklinart.com"
-        },
-        {
-          "name": "timezone",
-          "type": "text",
-          "description": "The time zone for the 8am daily run, for example `America/New_York`.",
-          "example": "America/New_York"
-        }
-      ],
       "requires": {
         "trigger": "schedule",
         "action_kinds": [
@@ -3902,44 +3118,6 @@
       "runnable": true,
       "recipe": "audience-milestone.json",
       "vars": "audience-milestone.vars.json",
-      "setup_variables": [
-        {
-          "name": "signup_type",
-          "type": "entry_type_slug",
-          "description": "The entry type your sign-ups use (subscribers, members, RSVPs). Each published one counts.",
-          "example": "newsletter-signup"
-        },
-        {
-          "name": "audience_name",
-          "type": "text",
-          "description": "What to call your sign-ups, in the plural. The card reads, for example, \"100 subscribers\".",
-          "example": "subscribers"
-        },
-        {
-          "name": "voice",
-          "type": "text",
-          "description": "How the post should sound.",
-          "example": "a warm, plain voice"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the thank-you post is drafted as.",
-          "example": "article"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field on that entry type where the post goes.",
-          "example": "body"
-        },
-        {
-          "name": "footer",
-          "type": "text",
-          "description": "A line at the bottom of the card, such as your website address.",
-          "example": "gracemartinfranklinart.com"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -4015,56 +3193,6 @@
       "runnable": true,
       "recipe": "collaborator-shout-out.json",
       "vars": "collaborator-shout-out.vars.json",
-      "setup_variables": [
-        {
-          "name": "project_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose people get thanked when an entry is published (projects, pieces, releases).",
-          "example": "project"
-        },
-        {
-          "name": "people_field",
-          "type": "field_key",
-          "description": "The field on that entry type that names the people who helped, as the last part of each person's entry web address, separated by commas.",
-          "example": "collaborators"
-        },
-        {
-          "name": "person_type",
-          "type": "entry_type_slug",
-          "description": "The entry type used for people (collaborators, makers, guests).",
-          "example": "person"
-        },
-        {
-          "name": "consent_field",
-          "type": "field_key",
-          "description": "The yes/no field on a person that is ticked when they are happy to be tagged. Anyone without it ticked is left out.",
-          "example": "ok_to_tag"
-        },
-        {
-          "name": "handle_field",
-          "type": "field_key",
-          "description": "The field on a person that holds the handle to tag, such as `@ada@mastodon.social`.",
-          "example": "handle"
-        },
-        {
-          "name": "voice",
-          "type": "text",
-          "description": "How the post should sound.",
-          "example": "a warm, plain voice"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the thank-you post is drafted as.",
-          "example": "article"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field on that entry type where the post goes.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -4145,50 +3273,6 @@
       "runnable": true,
       "recipe": "thank-you-notes.json",
       "vars": "thank-you-notes.vars.json",
-      "setup_variables": [
-        {
-          "name": "project_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose people get a note when an entry is published (projects, pieces, releases).",
-          "example": "project"
-        },
-        {
-          "name": "people_field",
-          "type": "field_key",
-          "description": "The field on that entry type that names the people who helped, as the last part of each person's entry web address, separated by commas.",
-          "example": "collaborators"
-        },
-        {
-          "name": "person_type",
-          "type": "entry_type_slug",
-          "description": "The entry type used for people.",
-          "example": "person"
-        },
-        {
-          "name": "role_field",
-          "type": "field_key",
-          "description": "The field on a person that says what they do, so each note can say what they did.",
-          "example": "role"
-        },
-        {
-          "name": "voice",
-          "type": "text",
-          "description": "How the notes should sound.",
-          "example": "a warm, plain voice"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type each note is drafted as.",
-          "example": "note"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field on that entry type where the note goes.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -4264,56 +3348,6 @@
       "runnable": true,
       "recipe": "post-event-recap.json",
       "vars": "post-event-recap.vars.json",
-      "setup_variables": [
-        {
-          "name": "event_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type used for events.",
-          "example": "event"
-        },
-        {
-          "name": "event_date",
-          "type": "entry_date",
-          "description": "The date field that holds the event's date.",
-          "example": "data.date"
-        },
-        {
-          "name": "send_at",
-          "type": "text",
-          "description": "The time of day, the day after the event, when the recap and messages are drafted (workspace time zone).",
-          "example": "10:00"
-        },
-        {
-          "name": "rsvp_type",
-          "type": "entry_type_slug",
-          "description": "The entry type used for RSVPs, one per guest and published once confirmed.",
-          "example": "rsvp"
-        },
-        {
-          "name": "rsvp_event_field",
-          "type": "field_key",
-          "description": "The field on an RSVP that names its event (the last part of the event's web address).",
-          "example": "event"
-        },
-        {
-          "name": "voice",
-          "type": "text",
-          "description": "How the notes should sound.",
-          "example": "a warm, plain voice"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type each note is drafted as.",
-          "example": "note"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field on that entry type where the note goes.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -4389,14 +3423,6 @@
       "runnable": true,
       "recipe": "alt-text-assistant.json",
       "vars": "alt-text-assistant.vars.json",
-      "setup_variables": [
-        {
-          "name": "image_context",
-          "type": "text",
-          "description": "Where these images are used, so the alt text fits. It is sent to the AI with each image.",
-          "example": "Photos of finished artwork on an artist's portfolio site"
-        }
-      ],
       "requires": {
         "trigger": "event:asset_uploaded",
         "action_kinds": [
@@ -4471,14 +3497,6 @@
       "runnable": true,
       "recipe": "responsive-image-factory.json",
       "vars": "responsive-image-factory.vars.json",
-      "setup_variables": [
-        {
-          "name": "image_role",
-          "type": "text",
-          "description": "The role an entry's main picture is attached in. The sizes are attached as that role followed by -1600, -800 and -400.",
-          "example": "hero"
-        }
-      ],
       "requires": {
         "trigger": "event:asset_attached_to_entry",
         "action_kinds": [
@@ -4551,20 +3569,6 @@
       "runnable": true,
       "recipe": "background-remover.json",
       "vars": "background-remover.vars.json",
-      "setup_variables": [
-        {
-          "name": "tag",
-          "type": "text",
-          "description": "The tag on the pictures to cut out. Each tagged picture is checked with you when you run this.",
-          "example": "product"
-        },
-        {
-          "name": "image_integration",
-          "type": "integration_slug",
-          "description": "Your OpenAI Images connection (Settings → Integrations). It needs version 0.3.0 or later to edit pictures.",
-          "example": "openai-images"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -4660,26 +3664,6 @@
       "runnable": true,
       "recipe": "product-scene-studio.json",
       "vars": "product-scene-studio.vars.json",
-      "setup_variables": [
-        {
-          "name": "tag",
-          "type": "text",
-          "description": "The tag on the pictures to place in a scene. Each tagged picture is checked with you when you run this.",
-          "example": "product"
-        },
-        {
-          "name": "scene",
-          "type": "text",
-          "description": "The scene, in a few words.",
-          "example": "a sunlit oak workbench with a few hand tools"
-        },
-        {
-          "name": "image_integration",
-          "type": "integration_slug",
-          "description": "Your OpenAI Images connection (Settings → Integrations). It needs version 0.3.0 or later to edit pictures.",
-          "example": "openai-images"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -4776,7 +3760,6 @@
       "runnable": true,
       "recipe": "smart-crop-pack.json",
       "vars": "smart-crop-pack.vars.json",
-      "setup_variables": [],
       "requires": {
         "trigger": "event:asset_uploaded",
         "action_kinds": [
@@ -4847,20 +3830,6 @@
       "runnable": true,
       "recipe": "brand-recolor.json",
       "vars": "brand-recolor.vars.json",
-      "setup_variables": [
-        {
-          "name": "tag",
-          "type": "text",
-          "description": "The tag on the images to recolor. Every image with this tag is included.",
-          "example": "brand"
-        },
-        {
-          "name": "preset",
-          "type": "text",
-          "description": "The colour preset to use: `rustic-warm`, `warm`, `cool`, `muted`, or one of your workspace's own media presets.",
-          "example": "warm"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -4926,32 +3895,6 @@
       "runnable": true,
       "recipe": "seasonal-variation.json",
       "vars": "seasonal-variation.vars.json",
-      "setup_variables": [
-        {
-          "name": "tag",
-          "type": "text",
-          "description": "The tag on the pictures to make seasonal versions of. Each tagged picture is checked with you when you run this.",
-          "example": "product"
-        },
-        {
-          "name": "season",
-          "type": "text",
-          "description": "The season or occasion.",
-          "example": "winter holidays"
-        },
-        {
-          "name": "season_tag",
-          "type": "text",
-          "description": "The tag to put on the new versions.",
-          "example": "winter"
-        },
-        {
-          "name": "image_integration",
-          "type": "integration_slug",
-          "description": "Your OpenAI Images connection (Settings → Integrations). It needs version 0.3.0 or later to edit pictures.",
-          "example": "openai-images"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -5051,20 +3994,6 @@
       "runnable": true,
       "recipe": "thumbnail-audition.json",
       "vars": "thumbnail-audition.vars.json",
-      "setup_variables": [
-        {
-          "name": "image_integration",
-          "type": "integration_slug",
-          "description": "Your image-generation connection (Settings → Integrations).",
-          "example": "openai-images"
-        },
-        {
-          "name": "style",
-          "type": "text",
-          "description": "The look of the thumbnails, in a few words.",
-          "example": "a bold, flat-colour illustration"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -5163,26 +4092,6 @@
       "runnable": true,
       "recipe": "image-quality-gate.json",
       "vars": "image-quality-gate.vars.json",
-      "setup_variables": [
-        {
-          "name": "notify_integration",
-          "type": "integration_slug",
-          "description": "The connection used to send notifications, such as Slack or Apprise (Settings → Integrations).",
-          "example": "alerts"
-        },
-        {
-          "name": "min_width",
-          "type": "integer",
-          "description": "The narrowest acceptable width, in pixels.",
-          "example": 1200
-        },
-        {
-          "name": "min_sharpness",
-          "type": "integer",
-          "description": "The lowest acceptable sharpness score. Blurry pictures often score under 100, so check a few of yours first.",
-          "example": 60
-        }
-      ],
       "requires": {
         "trigger": "event:asset_uploaded",
         "action_kinds": [
@@ -5270,18 +4179,6 @@
       "runnable": true,
       "recipe": "privacy-crop-desk.json",
       "vars": "privacy-crop-desk.vars.json",
-      "setup_variables": [
-        {
-          "name": "find",
-          "type": "list",
-          "description": "What to look for: `face`, `plate`, or `text` (personal details such as names and addresses).",
-          "example": [
-            "face",
-            "plate",
-            "text"
-          ]
-        }
-      ],
       "requires": {
         "trigger": "event:asset_uploaded",
         "action_kinds": [
@@ -5356,14 +4253,6 @@
       "runnable": true,
       "recipe": "before-after-slider-kit.json",
       "vars": "before-after-slider-kit.vars.json",
-      "setup_variables": [
-        {
-          "name": "compare_tag",
-          "type": "text",
-          "description": "The tag on the versions to compare with their originals.",
-          "example": "compare"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -5427,20 +4316,6 @@
       "runnable": true,
       "recipe": "contact-sheet-maker.json",
       "vars": "contact-sheet-maker.vars.json",
-      "setup_variables": [
-        {
-          "name": "tag",
-          "type": "text",
-          "description": "The tag on the images to put on the sheet, up to 48.",
-          "example": "october-shoot"
-        },
-        {
-          "name": "title",
-          "type": "text",
-          "description": "The title shown on the sheet.",
-          "example": "October shoot"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -5510,20 +4385,6 @@
       "runnable": true,
       "recipe": "ocr-notebook.json",
       "vars": "ocr-notebook.vars.json",
-      "setup_variables": [
-        {
-          "name": "notes_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the notes are drafted as.",
-          "example": "article"
-        },
-        {
-          "name": "notes_body_field",
-          "type": "field_key",
-          "description": "The text field on that entry type where the notes go.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:asset_uploaded",
         "action_kinds": [
@@ -5603,20 +4464,6 @@
       "runnable": true,
       "recipe": "entry-from-upload.json",
       "vars": "entry-from-upload.vars.json",
-      "setup_variables": [
-        {
-          "name": "picture_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type each uploaded picture becomes: a draft titled after the file. Its other fields must allow an empty draft.",
-          "example": "artwork"
-        },
-        {
-          "name": "image_field",
-          "type": "field_key",
-          "description": "That type's image field (Image / file or Images / files in the content model). The picture goes there, and saving attaches it in the field's role — what the site reads it by.",
-          "example": "photos"
-        }
-      ],
       "requires": {
         "trigger": "event:asset_uploaded",
         "action_kinds": [
@@ -5682,26 +4529,6 @@
       "runnable": true,
       "recipe": "picture-drop-zone.json",
       "vars": "picture-drop-zone.vars.json",
-      "setup_variables": [
-        {
-          "name": "drop_collection",
-          "type": "collection_slug",
-          "description": "The asset collection that is the drop zone: a picture that is in it when it is uploaded gets an entry. An asset collection fills itself from its rules (file type, where a picture came from, tags), so choose one whose rules a new upload meets.",
-          "example": "ornament-photos"
-        },
-        {
-          "name": "picture_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type each picture becomes. It needs a template (the type's settings, Templates).",
-          "example": "artwork"
-        },
-        {
-          "name": "picture_template",
-          "type": "text",
-          "description": "The slug of that type's template, as its settings show it. It sets the title (from the picture's name), the field values, tags and collections, where the picture goes, and the picture preset when it names one. Keep its status at Inbox, so every entry waits there to be looked at.",
-          "example": "ornament"
-        }
-      ],
       "requires": {
         "trigger": "event:asset_uploaded",
         "action_kinds": [
@@ -5768,26 +4595,6 @@
       "runnable": true,
       "recipe": "document-preview-factory.json",
       "vars": "document-preview-factory.vars.json",
-      "setup_variables": [
-        {
-          "name": "document_role",
-          "type": "text",
-          "description": "The role a PDF is attached in on an entry (its download).",
-          "example": "download"
-        },
-        {
-          "name": "preview_role",
-          "type": "text",
-          "description": "The role the pictures of the first three pages are attached in.",
-          "example": "preview"
-        },
-        {
-          "name": "cover_role",
-          "type": "text",
-          "description": "The role the picture of the first page is attached in, as the cover.",
-          "example": "cover"
-        }
-      ],
       "requires": {
         "trigger": "event:asset_attached_to_entry",
         "action_kinds": [
@@ -5854,14 +4661,6 @@
       "runnable": true,
       "recipe": "file-format-converter.json",
       "vars": "file-format-converter.vars.json",
-      "setup_variables": [
-        {
-          "name": "quality",
-          "type": "integer",
-          "description": "WebP quality from 1 to 100. Between 80 and 85 keeps photos looking the same at a fraction of the size.",
-          "example": 82
-        }
-      ],
       "requires": {
         "trigger": "event:asset_uploaded",
         "action_kinds": [
@@ -5928,26 +4727,6 @@
       "runnable": true,
       "recipe": "attribution-companion.json",
       "vars": "attribution-companion.vars.json",
-      "setup_variables": [
-        {
-          "name": "credit_key",
-          "type": "text",
-          "description": "The detail on the image that holds who made it (photographer or artist).",
-          "example": "credit"
-        },
-        {
-          "name": "license_key",
-          "type": "text",
-          "description": "The detail on the image that holds its licence.",
-          "example": "license"
-        },
-        {
-          "name": "credit_metadata_key",
-          "type": "text",
-          "description": "The detail on the entry where the credit line is saved.",
-          "example": "image_credit"
-        }
-      ],
       "requires": {
         "trigger": "event:asset_attached_to_entry",
         "action_kinds": [
@@ -6014,14 +4793,6 @@
       "runnable": true,
       "recipe": "duplicate-asset-scout.json",
       "vars": "duplicate-asset-scout.vars.json",
-      "setup_variables": [
-        {
-          "name": "notify_integration",
-          "type": "integration_slug",
-          "description": "The connection used to send notifications, such as Slack or Apprise (Settings → Integrations).",
-          "example": "alerts"
-        }
-      ],
       "requires": {
         "trigger": "event:asset_uploaded",
         "action_kinds": [
@@ -6108,7 +4879,6 @@
       "runnable": true,
       "recipe": "image-prompt-archive.json",
       "vars": "image-prompt-archive.vars.json",
-      "setup_variables": [],
       "requires": {
         "trigger": "event:asset_attached_to_entry",
         "action_kinds": [
@@ -6174,26 +4944,6 @@
       "runnable": true,
       "recipe": "watermark-new-pictures.json",
       "vars": "watermark-new-pictures.vars.json",
-      "setup_variables": [
-        {
-          "name": "image_role",
-          "type": "text",
-          "description": "The role a picture is attached in on an entry. The watermarked copy is attached as that role followed by -watermarked.",
-          "example": "hero"
-        },
-        {
-          "name": "watermark_text",
-          "type": "text",
-          "description": "The watermark text. Templates are allowed.",
-          "example": "© Grace Martin Franklin"
-        },
-        {
-          "name": "position",
-          "type": "text",
-          "description": "Where the watermark goes: `bottom-right`, `bottom-left`, `top-right`, `top-left`, `center`, or `tiled` (repeated across the picture).",
-          "example": "bottom-right"
-        }
-      ],
       "requires": {
         "trigger": "event:asset_attached_to_entry",
         "action_kinds": [
@@ -6255,26 +5005,6 @@
       "runnable": true,
       "recipe": "watermark-a-set.json",
       "vars": "watermark-a-set.vars.json",
-      "setup_variables": [
-        {
-          "name": "tag",
-          "type": "text",
-          "description": "The tag on the pictures to watermark. Each one gets a watermarked copy.",
-          "example": "for-sharing"
-        },
-        {
-          "name": "watermark_text",
-          "type": "text",
-          "description": "The watermark text. Templates are allowed.",
-          "example": "© Grace Martin Franklin"
-        },
-        {
-          "name": "position",
-          "type": "text",
-          "description": "Where the watermark goes: `bottom-right`, `bottom-left`, `top-right`, `top-left`, `center`, or `tiled` (repeated across the picture).",
-          "example": "tiled"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -6332,26 +5062,6 @@
       "runnable": true,
       "recipe": "comic-strip-edition.json",
       "vars": "comic-strip-edition.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type to turn into comics.",
-          "example": "article"
-        },
-        {
-          "name": "footer",
-          "type": "text",
-          "description": "A line under the strip.",
-          "example": "A Mash & Burn tale"
-        },
-        {
-          "name": "image_role",
-          "type": "text",
-          "description": "The role an entry's main picture is attached in.",
-          "example": "hero"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -6435,20 +5145,6 @@
       "runnable": true,
       "recipe": "marvin-margin-notes.json",
       "vars": "marvin-margin-notes.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose drafts get a margin note when you run this.",
-          "example": "article"
-        },
-        {
-          "name": "voice",
-          "type": "text",
-          "description": "Who is writing the note. This is added to the workspace persona.",
-          "example": "a weary robot who has read every draft ever written"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -6520,26 +5216,6 @@
       "runnable": true,
       "recipe": "ada-explains-it.json",
       "vars": "ada-explains-it.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The technical articles that get an explanation drafted when published.",
-          "example": "article"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the new draft is created as.",
-          "example": "article"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The field on that type that holds the draft's text.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -6614,32 +5290,6 @@
       "runnable": true,
       "recipe": "retro-poster-machine.json",
       "vars": "retro-poster-machine.vars.json",
-      "setup_variables": [
-        {
-          "name": "project_type",
-          "type": "entry_type_slug",
-          "description": "The entry type to make posters for.",
-          "example": "project"
-        },
-        {
-          "name": "studio_name",
-          "type": "text",
-          "description": "The line shown under the title.",
-          "example": "Mash & Burn Co."
-        },
-        {
-          "name": "year_label",
-          "type": "text",
-          "description": "The year line shown at the top.",
-          "example": "MMXXVI"
-        },
-        {
-          "name": "image_role",
-          "type": "text",
-          "description": "How an entry's main picture is attached (its role), such as `hero`.",
-          "example": "hero"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -6712,38 +5362,6 @@
       "runnable": true,
       "recipe": "trading-card-collection.json",
       "vars": "trading-card-collection.vars.json",
-      "setup_variables": [
-        {
-          "name": "project_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose entries are projects.",
-          "example": "project"
-        },
-        {
-          "name": "status_field",
-          "type": "field_key",
-          "description": "The field that shows where a project stands.",
-          "example": "stage"
-        },
-        {
-          "name": "done_value",
-          "type": "text",
-          "description": "The status value that means the project is finished.",
-          "example": "complete"
-        },
-        {
-          "name": "card_series",
-          "type": "text",
-          "description": "The card's type line.",
-          "example": "Workshop series"
-        },
-        {
-          "name": "image_role",
-          "type": "text",
-          "description": "How an entry's main picture is attached (its role), such as `hero`.",
-          "example": "hero"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_updated",
         "action_kinds": [
@@ -6827,26 +5445,6 @@
       "runnable": true,
       "recipe": "achievement-cabinet.json",
       "vars": "achievement-cabinet.vars.json",
-      "setup_variables": [
-        {
-          "name": "badge_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type badges are created as. The entry title is the badge's name.",
-          "example": "badge"
-        },
-        {
-          "name": "badge_body_field",
-          "type": "field_key",
-          "description": "The text field on that type, where the line saying who earned the badge goes.",
-          "example": "body"
-        },
-        {
-          "name": "cabinet_collection",
-          "type": "collection_slug",
-          "description": "The collection that every new badge is added to.",
-          "example": "achievements"
-        }
-      ],
       "requires": {
         "trigger": "event:custom.milestone",
         "action_kinds": [
@@ -6954,20 +5552,6 @@
       "runnable": true,
       "recipe": "meme-workshop.json",
       "vars": "meme-workshop.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type to offer memes for.",
-          "example": "article"
-        },
-        {
-          "name": "image_role",
-          "type": "text",
-          "description": "How an entry's main picture is attached (its role), such as `hero`.",
-          "example": "hero"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -7052,20 +5636,6 @@
       "runnable": true,
       "recipe": "choose-your-own-adventure.json",
       "vars": "choose-your-own-adventure.vars.json",
-      "setup_variables": [
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the adventure is drafted as.",
-          "example": "article"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field on that type. The story is saved there in a structured form.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -7142,26 +5712,6 @@
       "runnable": true,
       "recipe": "future-newspaper.json",
       "vars": "future-newspaper.vars.json",
-      "setup_variables": [
-        {
-          "name": "project_type",
-          "type": "entry_type_slug",
-          "description": "The entry type to imagine front pages for.",
-          "example": "project"
-        },
-        {
-          "name": "newspaper_name",
-          "type": "text",
-          "description": "The made-up newspaper's name.",
-          "example": "The Raleigh Ledger"
-        },
-        {
-          "name": "image_role",
-          "type": "text",
-          "description": "How an entry's main picture is attached (its role), such as `hero`.",
-          "example": "hero"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -7242,38 +5792,6 @@
       "runnable": true,
       "recipe": "workshop-field-guide.json",
       "vars": "workshop-field-guide.vars.json",
-      "setup_variables": [
-        {
-          "name": "log_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entries that log a project's progress, such as bench notes or updates.",
-          "example": "bench-note"
-        },
-        {
-          "name": "project_field",
-          "type": "field_key",
-          "description": "The field on a log entry that names its project.",
-          "example": "project"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The text field on a log entry that the AI reads.",
-          "example": "body"
-        },
-        {
-          "name": "kicker",
-          "type": "text",
-          "description": "A small heading above the title.",
-          "example": "Workshop field guide"
-        },
-        {
-          "name": "footer",
-          "type": "text",
-          "description": "A line at the bottom of each page, such as your website.",
-          "example": "mashandburn.co"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -7349,20 +5867,6 @@
       "runnable": true,
       "recipe": "color-moodboard.json",
       "vars": "color-moodboard.vars.json",
-      "setup_variables": [
-        {
-          "name": "tag",
-          "type": "text",
-          "description": "The tag on the images to use (up to 12).",
-          "example": "coastal"
-        },
-        {
-          "name": "title",
-          "type": "text",
-          "description": "The moodboard's title.",
-          "example": "Coastal blues"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -7437,14 +5941,6 @@
       "runnable": true,
       "recipe": "soundtrack-brief.json",
       "vars": "soundtrack-brief.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The stories that get a soundtrack brief when you run it.",
-          "example": "article"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -7515,26 +6011,6 @@
       "runnable": true,
       "recipe": "alternate-universe-cover.json",
       "vars": "alternate-universe-cover.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "Entries of this type get an alternate-universe cover offered when published.",
-          "example": "article"
-        },
-        {
-          "name": "image_integration",
-          "type": "integration_slug",
-          "description": "Your OpenAI Images connection (Settings → Integrations).",
-          "example": "openai-images"
-        },
-        {
-          "name": "style",
-          "type": "text",
-          "description": "The other universe to draw, such as sci-fi, noir or botanical.",
-          "example": "a 1950s sci-fi pulp"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -7633,44 +6109,6 @@
       "runnable": true,
       "recipe": "time-capsule.json",
       "vars": "time-capsule.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entries to seal when they are first published, such as projects or plans.",
-          "example": "project"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The text field to keep and compare with later.",
-          "example": "body"
-        },
-        {
-          "name": "open_after",
-          "type": "text",
-          "description": "How long to wait before the look back: weeks (`26w`) or days (`180d`), up to a year.",
-          "example": "26w"
-        },
-        {
-          "name": "voice",
-          "type": "text",
-          "description": "How the look back should sound.",
-          "example": "a warm, plain voice"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the look back is drafted as.",
-          "example": "article"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field on that type.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -7752,31 +6190,6 @@
       "runnable": true,
       "recipe": "surprise-remix-button.json",
       "vars": "surprise-remix-button.vars.json",
-      "setup_variables": [
-        {
-          "name": "remixes",
-          "type": "list",
-          "description": "The forms offered when you run it. Only these can be chosen.",
-          "example": [
-            "a haiku",
-            "a fairy tale",
-            "a recipe card",
-            "a breaking news flash"
-          ]
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the remix is drafted as.",
-          "example": "article"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field on that type.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -7850,32 +6263,6 @@
       "runnable": true,
       "recipe": "fictional-debate-club.json",
       "vars": "fictional-debate-club.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The published entries the debates are about. The workflow goes through each one.",
-          "example": "article"
-        },
-        {
-          "name": "viewpoints",
-          "type": "text",
-          "description": "Who argues: two to four viewpoints.",
-          "example": "a hopeful maker, a sceptical accountant"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the new draft is created as.",
-          "example": "article"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The field on that type that holds the draft's text.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -7951,26 +6338,6 @@
       "runnable": true,
       "recipe": "client-handoff.json",
       "vars": "client-handoff.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type that is handed to the client.",
-          "example": "article"
-        },
-        {
-          "name": "ready_status",
-          "type": "status",
-          "description": "The status that means ready for the client: `needs_review`, `approved` or `published`.",
-          "example": "approved"
-        },
-        {
-          "name": "handoff_webhook_id",
-          "type": "webhook_id",
-          "description": "The outgoing webhook that points to the client's intake address. Its reply is saved as the receipt.",
-          "example": "<uuid of the outgoing webhook>"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_updated",
         "action_kinds": [
@@ -8075,56 +6442,6 @@
       "runnable": true,
       "recipe": "agent-directory-intake.json",
       "vars": "agent-directory-intake.vars.json",
-      "setup_variables": [
-        {
-          "name": "form_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the agent form saves submissions as.",
-          "example": "agent-submission"
-        },
-        {
-          "name": "document_url_field",
-          "type": "field_key",
-          "description": "The field that holds the web address of the agent's capability document.",
-          "example": "capabilities_url"
-        },
-        {
-          "name": "capability_schema",
-          "type": "object",
-          "description": "The rules a capability document must meet, describing what your directory requires of an agent.",
-          "example": {
-            "type": "object",
-            "required": [
-              "name",
-              "url",
-              "capabilities"
-            ],
-            "properties": {
-              "name": {
-                "type": "string",
-                "minLength": 1
-              },
-              "url": {
-                "type": "string",
-                "pattern": "^https://"
-              },
-              "capabilities": {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        {
-          "name": "notify_integration",
-          "type": "integration_slug",
-          "description": "The connection used to send the notification, such as Slack or Apprise (Settings → Integrations).",
-          "example": "alerts"
-        }
-      ],
       "requires": {
         "trigger": "event",
         "action_kinds": [
@@ -8238,32 +6555,6 @@
       "runnable": true,
       "recipe": "resource-availability-watch.json",
       "vars": "resource-availability-watch.vars.json",
-      "setup_variables": [
-        {
-          "name": "resource_type",
-          "type": "text",
-          "description": "The type of resources to watch, such as supplier. Each needs a web address.",
-          "example": "supplier"
-        },
-        {
-          "name": "unavailable_text",
-          "type": "text",
-          "description": "The words their page shows when an item is gone. Capitals don't matter.",
-          "example": "sold out"
-        },
-        {
-          "name": "notify_integration",
-          "type": "integration_slug",
-          "description": "The connection used to send the notification, such as Slack or Apprise (Settings → Integrations).",
-          "example": "alerts"
-        },
-        {
-          "name": "timezone",
-          "type": "text",
-          "description": "The time zone the daily schedule runs in, such as `America/New_York`.",
-          "example": "America/New_York"
-        }
-      ],
       "requires": {
         "trigger": "schedule",
         "action_kinds": [
@@ -8364,56 +6655,6 @@
       "runnable": true,
       "recipe": "project-milestone-report.json",
       "vars": "project-milestone-report.vars.json",
-      "setup_variables": [
-        {
-          "name": "project_type",
-          "type": "entry_type_slug",
-          "description": "The entry type of projects.",
-          "example": "project"
-        },
-        {
-          "name": "status_field",
-          "type": "field_key",
-          "description": "The project field that shows where it stands.",
-          "example": "stage"
-        },
-        {
-          "name": "done_value",
-          "type": "text",
-          "description": "The status value that means the project is finished.",
-          "example": "complete"
-        },
-        {
-          "name": "log_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entries that log a project's progress, such as bench notes or updates.",
-          "example": "bench-note"
-        },
-        {
-          "name": "project_field",
-          "type": "field_key",
-          "description": "The field on a log entry that names its project.",
-          "example": "project"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The text field on a log entry that the AI reads.",
-          "example": "body"
-        },
-        {
-          "name": "report_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the report is drafted as.",
-          "example": "article"
-        },
-        {
-          "name": "report_body_field",
-          "type": "field_key",
-          "description": "The text field on that type.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_updated",
         "action_kinds": [
@@ -8497,32 +6738,6 @@
       "runnable": true,
       "recipe": "knowledge-gap-finder.json",
       "vars": "knowledge-gap-finder.vars.json",
-      "setup_variables": [
-        {
-          "name": "collection_slug",
-          "type": "collection_slug",
-          "description": "The collection to look for gaps in.",
-          "example": "workshop-reference"
-        },
-        {
-          "name": "collection_name",
-          "type": "text",
-          "description": "The collection's name, as you want the AI to read it.",
-          "example": "Workshop Reference"
-        },
-        {
-          "name": "draft_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the backlog is drafted as.",
-          "example": "article"
-        },
-        {
-          "name": "draft_body_field",
-          "type": "field_key",
-          "description": "The text field on that type.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -8601,26 +6816,6 @@
       "runnable": true,
       "recipe": "meeting-notes-to-tasks.json",
       "vars": "meeting-notes-to-tasks.vars.json",
-      "setup_variables": [
-        {
-          "name": "notes_entry_type",
-          "type": "entry_type_slug",
-          "description": "Your meeting-notes entry type.",
-          "example": "meeting-notes"
-        },
-        {
-          "name": "task_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the task list is drafted as.",
-          "example": "article"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The field on that type that holds the list.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_created",
         "action_kinds": [
@@ -8698,32 +6893,6 @@
       "runnable": true,
       "recipe": "release-notes-compiler.json",
       "vars": "release-notes-compiler.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entries whose changes go in the notes.",
-          "example": "article"
-        },
-        {
-          "name": "since",
-          "type": "text",
-          "description": "How far back to look: a relative time like `-14d`, or a date such as 2026-01-31.",
-          "example": "-14d"
-        },
-        {
-          "name": "notes_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type the notes are drafted as.",
-          "example": "newsletter-issue"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The text field on that type.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -8802,20 +6971,6 @@
       "runnable": true,
       "recipe": "intake-triage.json",
       "vars": "intake-triage.vars.json",
-      "setup_variables": [
-        {
-          "name": "form_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type that takes public submissions, such as a contact or request form.",
-          "example": "contact-request"
-        },
-        {
-          "name": "queues",
-          "type": "text",
-          "description": "Your queues, separated by commas. The AI puts each request in one.",
-          "example": "commissions, orders, press, workshops, other"
-        }
-      ],
       "requires": {
         "trigger": "event:form_submission_received",
         "action_kinds": [
@@ -8895,7 +7050,6 @@
       "runnable": true,
       "recipe": "failure-repair-desk.json",
       "vars": "failure-repair-desk.vars.json",
-      "setup_variables": [],
       "requires": {
         "trigger": "on_error",
         "action_kinds": [
@@ -8965,14 +7119,6 @@
       "runnable": true,
       "recipe": "publication-ledger.json",
       "vars": "publication-ledger.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose publications are recorded.",
-          "example": "article"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -9038,14 +7184,6 @@
       "runnable": true,
       "recipe": "archive-packager.json",
       "vars": "archive-packager.vars.json",
-      "setup_variables": [
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The entries' text field, kept in each entry's file in the ZIP.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -9115,20 +7253,6 @@
       "runnable": true,
       "recipe": "personal-project-radar.json",
       "vars": "personal-project-radar.vars.json",
-      "setup_variables": [
-        {
-          "name": "project_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose drafts are projects.",
-          "example": "project"
-        },
-        {
-          "name": "timezone",
-          "type": "text",
-          "description": "The time zone the Monday schedule runs in, such as `America/New_York`.",
-          "example": "America/New_York"
-        }
-      ],
       "requires": {
         "trigger": "schedule",
         "action_kinds": [
@@ -9212,14 +7336,6 @@
       "runnable": true,
       "recipe": "blocked-publication-rescue.json",
       "vars": "blocked-publication-rescue.vars.json",
-      "setup_variables": [
-        {
-          "name": "notify_integration",
-          "type": "integration_slug",
-          "description": "The connection used to notify editors, such as Slack or Apprise (Settings → Integrations).",
-          "example": "alerts"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_scheduled_publish_blocked",
         "action_kinds": [
@@ -9314,26 +7430,6 @@
       "runnable": true,
       "recipe": "form-intake-desk.json",
       "vars": "form-intake-desk.vars.json",
-      "setup_variables": [
-        {
-          "name": "form_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type that takes public submissions (it must allow submissions).",
-          "example": "contact-request"
-        },
-        {
-          "name": "message_field",
-          "type": "field_key",
-          "description": "The submission field quoted in the notification.",
-          "example": "message"
-        },
-        {
-          "name": "notify_integration",
-          "type": "integration_slug",
-          "description": "The connection used to notify the owner, such as Slack or Apprise (Settings → Integrations).",
-          "example": "alerts"
-        }
-      ],
       "requires": {
         "trigger": "event:form_submission_received",
         "action_kinds": [
@@ -9439,25 +7535,6 @@
       "runnable": true,
       "recipe": "form-submission-sorter.json",
       "vars": "form-submission-sorter.vars.json",
-      "setup_variables": [
-        {
-          "name": "form_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type that takes public submissions, such as a contact or request form.",
-          "example": "contact-request"
-        },
-        {
-          "name": "categories",
-          "type": "list",
-          "description": "The kinds of submission you get. The AI puts each one in one of these.",
-          "example": [
-            "inquiry",
-            "support",
-            "feedback",
-            "other"
-          ]
-        }
-      ],
       "requires": {
         "trigger": "event:form_submission_received",
         "action_kinds": [
@@ -9539,14 +7616,6 @@
       "runnable": true,
       "recipe": "submission-surge-alert.json",
       "vars": "submission-surge-alert.vars.json",
-      "setup_variables": [
-        {
-          "name": "notify_integration",
-          "type": "integration_slug",
-          "description": "The connection used to send the alert, such as Slack or Apprise (Settings → Integrations).",
-          "example": "alerts"
-        }
-      ],
       "requires": {
         "trigger": "event:submission_surge_detected",
         "action_kinds": [
@@ -9748,14 +7817,6 @@
       "runnable": true,
       "recipe": "deployment-celebration.json",
       "vars": "deployment-celebration.vars.json",
-      "setup_variables": [
-        {
-          "name": "notify_integration",
-          "type": "integration_slug",
-          "description": "Your notification connection, such as Slack or Apprise (Settings → Integrations).",
-          "example": "alerts"
-        }
-      ],
       "requires": {
         "trigger": "event:site_deployment_completed",
         "action_kinds": [
@@ -9898,14 +7959,6 @@
       "runnable": true,
       "recipe": "deployment-failure-desk.json",
       "vars": "deployment-failure-desk.vars.json",
-      "setup_variables": [
-        {
-          "name": "notify_integration",
-          "type": "integration_slug",
-          "description": "Your notification connection, such as Slack or Apprise (Settings → Integrations).",
-          "example": "alerts"
-        }
-      ],
       "requires": {
         "trigger": "event:site_deployment_failed",
         "action_kinds": [
@@ -10039,20 +8092,6 @@
       "runnable": true,
       "recipe": "integration-health-companion.json",
       "vars": "integration-health-companion.vars.json",
-      "setup_variables": [
-        {
-          "name": "task_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type used for repair tasks.",
-          "example": "task"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The text field on that entry type where the details go.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:integration_attention_needed",
         "action_kinds": [
@@ -10233,20 +8272,6 @@
       "runnable": true,
       "recipe": "webhook-repair-desk.json",
       "vars": "webhook-repair-desk.vars.json",
-      "setup_variables": [
-        {
-          "name": "task_entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type used for repair tasks.",
-          "example": "task"
-        },
-        {
-          "name": "body_field",
-          "type": "field_key",
-          "description": "The text field on that entry type where the details go.",
-          "example": "body"
-        }
-      ],
       "requires": {
         "trigger": "event:webhook_delivery_failed",
         "action_kinds": [
@@ -10796,14 +8821,6 @@
       "runnable": true,
       "recipe": "collection-welcome-mat.json",
       "vars": "collection-welcome-mat.vars.json",
-      "setup_variables": [
-        {
-          "name": "collection_name",
-          "type": "collection_name",
-          "description": "The collection to watch, named as shown in Marvin.",
-          "example": "Featured"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_added_to_collection",
         "action_kinds": [
@@ -10902,20 +8919,6 @@
       "runnable": true,
       "recipe": "resource-attachment-notes.json",
       "vars": "resource-attachment-notes.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type that gets a note when a resource is linked.",
-          "example": "article"
-        },
-        {
-          "name": "note_key",
-          "type": "text",
-          "description": "The name of the saved-on-the-entry field the note is written to.",
-          "example": "resource_note"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_resource_attached",
         "action_kinds": [
@@ -10989,14 +8992,6 @@
       "runnable": true,
       "recipe": "entry-schema-impact-report.json",
       "vars": "entry-schema-impact-report.vars.json",
-      "setup_variables": [
-        {
-          "name": "notify_integration",
-          "type": "integration_slug",
-          "description": "Your notification connection, such as Slack or Apprise (Settings → Integrations).",
-          "example": "alerts"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_type_updated",
         "action_kinds": [
@@ -11082,20 +9077,6 @@
       "runnable": true,
       "recipe": "asset-attachment-social-kit.json",
       "vars": "asset-attachment-social-kit.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type that gets a social kit when an image is attached.",
-          "example": "article"
-        },
-        {
-          "name": "caption_style",
-          "type": "text",
-          "description": "How the captions should sound.",
-          "example": "warm, plain words, one emoji at most"
-        }
-      ],
       "requires": {
         "trigger": "event:asset_attached_to_entry",
         "action_kinds": [
@@ -11172,20 +9153,6 @@
       "runnable": true,
       "recipe": "new-member-welcome.json",
       "vars": "new-member-welcome.vars.json",
-      "setup_variables": [
-        {
-          "name": "workspace_name",
-          "type": "text",
-          "description": "What the email calls the workspace. It appears in the subject and first line.",
-          "example": "the Studio"
-        },
-        {
-          "name": "welcome_note",
-          "type": "text",
-          "description": "The note under the greeting. Say what the place is for and where to start (Markdown works).",
-          "example": "Glad you're here. Start with the pieces in Start here, and ask in the team thread if you get stuck."
-        }
-      ],
       "requires": {
         "trigger": "event:member_added",
         "action_kinds": [
@@ -11349,7 +9316,6 @@
       "runnable": true,
       "recipe": "unpublish-entries-with-images.json",
       "vars": "unpublish-entries-with-images.vars.json",
-      "setup_variables": [],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -11408,20 +9374,6 @@
       "runnable": true,
       "recipe": "summarise-and-feature-on-publish.json",
       "vars": "summarise-and-feature-on-publish.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose published entries are summarised and featured.",
-          "example": "recipe"
-        },
-        {
-          "name": "collection_slug",
-          "type": "collection_slug",
-          "description": "The collection the entry joins.",
-          "example": "featured"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -11498,14 +9450,6 @@
       "runnable": true,
       "recipe": "hourly-site-rebuild.json",
       "vars": "hourly-site-rebuild.vars.json",
-      "setup_variables": [
-        {
-          "name": "interval_seconds",
-          "type": "integer",
-          "description": "How many seconds between rebuild requests (3600 is hourly). Cron schedules are accepted but don't run yet.",
-          "example": 3600
-        }
-      ],
       "requires": {
         "trigger": "schedule",
         "action_kinds": [
@@ -11580,14 +9524,6 @@
       "runnable": true,
       "recipe": "archive-entry-from-webhook.json",
       "vars": "archive-entry-from-webhook.vars.json",
-      "setup_variables": [
-        {
-          "name": "incoming_webhook",
-          "type": "incoming_webhook_slug",
-          "description": "The incoming webhook that receives the entry's address, or `any`.",
-          "example": "any"
-        }
-      ],
       "requires": {
         "trigger": "incoming_webhook",
         "action_kinds": [
@@ -11668,7 +9604,6 @@
       "runnable": true,
       "recipe": "trash-unattached-images.json",
       "vars": "trash-unattached-images.vars.json",
-      "setup_variables": [],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -11729,7 +9664,6 @@
       "runnable": true,
       "recipe": "restore-trashed-resources.json",
       "vars": "restore-trashed-resources.vars.json",
-      "setup_variables": [],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -11789,14 +9723,6 @@
       "runnable": true,
       "recipe": "asset-upload-announcement.json",
       "vars": "asset-upload-announcement.vars.json",
-      "setup_variables": [
-        {
-          "name": "upload_webhook_id",
-          "type": "webhook_id",
-          "description": "The outgoing webhook (Settings → Webhooks, type `workflow`) whose address is your chat channel's incoming webhook (Slack, Discord, Mattermost). A custom message set on the webhook replaces the default one.",
-          "example": "<uuid of the outgoing webhook>"
-        }
-      ],
       "requires": {
         "trigger": "event",
         "action_kinds": [
@@ -11878,20 +9804,6 @@
       "runnable": true,
       "recipe": "share-published-entry.json",
       "vars": "share-published-entry.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type whose published entries are shared.",
-          "example": "article"
-        },
-        {
-          "name": "voice",
-          "type": "text",
-          "description": "How the posts should sound.",
-          "example": "warm, plain and a little dry"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -11987,24 +9899,6 @@
       "runnable": true,
       "recipe": "triage-new-comments.json",
       "vars": "triage-new-comments.vars.json",
-      "setup_variables": [
-        {
-          "name": "notify_integration",
-          "type": "integration_slug",
-          "description": "Your notification connection, such as Slack or Apprise, where questions, complaints and spam you can't hide arrive (Settings → Integrations).",
-          "example": "alerts"
-        },
-        {
-          "name": "hide_networks",
-          "type": "list",
-          "description": "The networks where spam is hidden automatically. A network that can't hide comments, like Mastodon, sends its spam to you instead.",
-          "example": [
-            "instagram",
-            "facebook",
-            "bluesky"
-          ]
-        }
-      ],
       "requires": {
         "trigger": "event:social_comment_received",
         "action_kinds": [
@@ -12126,26 +10020,6 @@
       },
       "recipe": "suggest-entry-image.json",
       "vars": "suggest-entry-image.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type that should always have an image.",
-          "example": "article"
-        },
-        {
-          "name": "style_note",
-          "type": "text",
-          "description": "The look you want for the photo, in a few words. Leave blank for no particular style.",
-          "example": "documentary workshop photo, warm light"
-        },
-        {
-          "name": "suggestion_key",
-          "type": "text",
-          "description": "The name of the field on the entry where the suggestion is saved. The 'Create an image' recipe reads the same one.",
-          "example": "image_suggestion"
-        }
-      ],
       "requires": {
         "trigger": "event:entry_created",
         "action_kinds": [
@@ -12221,38 +10095,6 @@
       },
       "recipe": "create-entry-image.json",
       "vars": "create-entry-image.vars.json",
-      "setup_variables": [
-        {
-          "name": "image_integration",
-          "type": "integration_slug",
-          "description": "Your connection that can generate images, such as OpenAI Images (Settings → Integrations).",
-          "example": "openai-images"
-        },
-        {
-          "name": "role",
-          "type": "text",
-          "description": "The role the picture is attached to the entry as, for example `hero`.",
-          "example": "hero"
-        },
-        {
-          "name": "style_prefix",
-          "type": "text",
-          "description": "Text added in front of the saved suggestion to set the look of the picture.",
-          "example": "Documentary photograph, natural light, no text, no logos, no people's faces."
-        },
-        {
-          "name": "style_note",
-          "type": "text",
-          "description": "The look of the photo, used only when AI has to write a suggestion first. Can be blank.",
-          "example": "documentary workshop photo, warm light"
-        },
-        {
-          "name": "suggestion_key",
-          "type": "text",
-          "description": "The name of the field on the entry where the image suggestion is saved and read from.",
-          "example": "image_suggestion"
-        }
-      ],
       "requires": {
         "trigger": "manual",
         "action_kinds": [
@@ -12349,35 +10191,6 @@
       "runnable": true,
       "recipe": "agent-on-publish.json",
       "vars": "agent-on-publish.vars.json",
-      "setup_variables": [
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type that starts the agent when one is published.",
-          "example": "article"
-        },
-        {
-          "name": "agent",
-          "type": "agent_slug",
-          "description": "The agent that does the job (Settings → AI → Agents). It needs permission to save drafts: set Entries: author to Allow.",
-          "example": "writer"
-        },
-        {
-          "name": "message",
-          "type": "text",
-          "description": "The job, in a sentence or two. The entry's title and link are added for you, along with a reminder to write the text itself and save it as a draft.",
-          "example": "Draft a Bluesky post and a Mastodon post announcing it, each as its own draft."
-        },
-        {
-          "name": "playbooks",
-          "type": "list",
-          "description": "Published Playbooks to load in full for this job, on top of the agent's own (up to 3). Leave empty for none.",
-          "example": [
-            "social-post"
-          ],
-          "optional": true
-        }
-      ],
       "requires": {
         "trigger": "event:entry_published",
         "action_kinds": [
@@ -12450,32 +10263,6 @@
       "runnable": true,
       "recipe": "agent-weekly-review.json",
       "vars": "agent-weekly-review.vars.json",
-      "setup_variables": [
-        {
-          "name": "agent",
-          "type": "agent_slug",
-          "description": "The agent that does the review (Settings → AI → Agents). It needs permission to save drafts: set Entries: author to Allow.",
-          "example": "copy-reviewer"
-        },
-        {
-          "name": "entry_type",
-          "type": "entry_type_slug",
-          "description": "The entry type to review. Only published entries changed in the last 7 days are included.",
-          "example": "article"
-        },
-        {
-          "name": "message",
-          "type": "text",
-          "description": "What to check for. The week's changed entries are added for you, along with a reminder to write each note itself and save it as a draft.",
-          "example": "Review them for typos, broken promises in the summary, and anything that breaks the house style."
-        },
-        {
-          "name": "timezone",
-          "type": "text",
-          "description": "The time zone the schedule runs in, for example `America/New_York`.",
-          "example": "America/New_York"
-        }
-      ],
       "requires": {
         "trigger": "schedule",
         "action_kinds": [

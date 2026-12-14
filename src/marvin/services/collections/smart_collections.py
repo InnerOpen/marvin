@@ -241,32 +241,44 @@ def _membership(target_type: str):
     }[target_type]
 
 
-def _smart_collections(session, group_id):
+def smart_collections_of(session, group_id, target_type: str = "entry") -> list:
+    """The workspace's smart collections of one target type."""
     from marvin.db.models.platform.collections import Collections
 
-    return session.query(Collections).filter_by(group_id=group_id, is_smart=True).all()
+    rows = session.query(Collections).filter_by(group_id=group_id, is_smart=True).all()
+    return [c for c in rows if (getattr(c, "target_type", "entry") or "entry") == target_type]
+
+
+def sync_items(session, group_id, items, target_type: str = "entry", collections: list | None = None) -> int:
+    """Sync these items' membership across the smart collections of their ``target_type`` (one membership query per
+    collection, however many items). ``collections`` saves a caller working in chunks the lookup.
+
+    Adds an item to the smart collections whose rules it now matches and removes it from those it no longer matches.
+    Returns the number of membership rows changed. Does not commit.
+    """
+    _model, junction, fk = _membership(target_type)
+    if collections is None:
+        collections = smart_collections_of(session, group_id, target_type)
+    ids = [item.id for item in items]
+    if not ids:
+        return 0
+    changed = 0
+    for collection in collections:
+        held = {
+            getattr(row, fk) for row in session.query(junction).filter(junction.collection_id == collection.id, getattr(junction, fk).in_(ids)).all()
+        }
+        want = {item.id for item in items if matches_rules(item, collection.smart_rules, target_type)}
+        for item_id in want - held:
+            session.add(junction(**{fk: item_id, "collection_id": collection.id, "sort_order": 0}))
+        if gone := held - want:
+            session.query(junction).filter(junction.collection_id == collection.id, getattr(junction, fk).in_(gone)).delete(synchronize_session=False)
+        changed += len(want - held) + len(held - want)
+    return changed
 
 
 def sync_item(session, group_id, item, target_type: str = "entry") -> int:
-    """Sync one item's membership across every smart collection of its ``target_type``.
-
-    Adds the item to smart collections whose rules it now matches and removes it from those it no
-    longer matches. Returns the number of membership rows changed. Does not commit.
-    """
-    _model, junction, fk = _membership(target_type)
-    changed = 0
-    for collection in _smart_collections(session, group_id):
-        if getattr(collection, "target_type", "entry") != target_type:
-            continue
-        desired = matches_rules(item, collection.smart_rules, target_type)
-        existing = session.query(junction).filter(getattr(junction, fk) == item.id, junction.collection_id == collection.id).first()
-        if desired and existing is None:
-            session.add(junction(**{fk: item.id, "collection_id": collection.id, "sort_order": 0}))
-            changed += 1
-        elif not desired and existing is not None:
-            session.delete(existing)
-            changed += 1
-    return changed
+    """``sync_items`` for one item."""
+    return sync_items(session, group_id, [item], target_type)
 
 
 def sync_entry(session, group_id, entry) -> int:

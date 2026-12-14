@@ -24,6 +24,7 @@ ENTRY_STATUSES = {
 }
 
 TRASHED = "trashed"
+TRASH_KEY = "trash"  # where metadata_json records how an entry went into the Trash
 """The Trash: an entry moved there by Delete (or the `trash` workflow op / trash_entries tool). Hidden from
 every listing but the Trash collection, restorable, and permanently deleted only when the Trash is emptied."""
 

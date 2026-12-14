@@ -20,6 +20,10 @@ import threading
 import time
 from dataclasses import dataclass, field
 
+from marvin.core.root_logger import get_logger
+
+logger = get_logger(__name__)
+
 KEY = "smtp"
 PASSWORD_SLUG = "PLATFORM_SMTP_PASSWORD"
 CACHE_SECONDS = 15
@@ -120,7 +124,8 @@ def _stored() -> tuple[dict, str | None]:
             block = dict(PlatformSettingsService(session).get(KEY) or {})
         password = get_platform_secret(block["password_ref"]) if block.get("password_ref") else None
     except Exception:  # noqa: BLE001 — no database (a script, a test without one): the environment decides
-        block, password = {}, None
+        block, password = (_cache[1], _cache[2]) if _cache else ({}, None)  # a blip keeps what was last read
+        logger.warning("admin SMTP settings could not be read; using %s", "the last values read" if _cache else "the environment", exc_info=True)
     with _lock:
         _cache = (time.monotonic(), block, password)
     return block, password

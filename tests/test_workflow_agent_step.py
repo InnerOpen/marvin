@@ -266,7 +266,7 @@ def test_a_dry_run_shows_the_job_and_calls_no_model(ws, model):
     context = match_context(ws.session, ws.gid, {"event_type": "entry_published", "entry_id": str(article.id)})
     context["_step"] = {"workflow": str(row.id), "author_id": row.created_by}
 
-    out = run_action(ws.session, ws.gid, STEP | {"playbooks": ["social-post"]}, context, user_id=ws.uid, dry_run=True)
+    out = run_action(ws.session, ws.gid, STEP | {"playbooks": ["social-post"]}, context, authorizer_role=4, user_id=ws.uid, dry_run=True)
 
     assert out["dry_run"] and out["agent"] == "writer" and "Draft a post about Launch day." in out["message"]
     assert "create_draft" in out["tools"] and "attach_tag" not in out["tools"]
@@ -417,7 +417,7 @@ def test_an_agent_of_another_workspace_is_not_there(ws, model):
     fake = model(_turn("never"))
 
     with pytest.raises(AutomationActionError, match="no agent 'scout'"):
-        run_action(ws.session, ws.gid, {**STEP, "agent": "scout"}, {"event": {}, "_step": {}}, dry_run=True)
+        run_action(ws.session, ws.gid, {**STEP, "agent": "scout"}, {"event": {}, "_step": {}}, authorizer_role=4, dry_run=True)
     assert fake.offered == []
 
 

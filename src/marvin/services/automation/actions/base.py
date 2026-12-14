@@ -88,8 +88,26 @@ def available_kinds() -> list[str]:
     return sorted(ACTION_EXECUTORS)
 
 
-def run_action(session, group_id, action: dict, context: dict, *, user_id=None, authorizer_role=ROLE_OWNER, dry_run=False) -> dict:
-    """Dispatch one action to its registered executor by `kind`."""
+AUTOMATION_SOURCE = "automation"  # the invocation source every AI call a workflow makes is stamped with
+
+
+def automation_ai_allowed(session, group_id) -> bool:
+    """Whether the workspace lets workflows use AI (its invocation-source switch; "AI enabled" is the provider's gate)."""
+    from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
+
+    settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
+    policy = settings.invocation_sources if settings else None
+    return not (isinstance(policy, dict) and policy.get(AUTOMATION_SOURCE, True) is False)
+
+
+def acting_role(authorizer_role: int | None) -> int:
+    """The role an executor acts with. `run_action` always passes one; only a caller that goes to an executor directly
+    (tests) leaves it out, and gets the owner's."""
+    return ROLE_OWNER if authorizer_role is None else authorizer_role
+
+
+def run_action(session, group_id, action: dict, context: dict, *, authorizer_role: int, user_id=None, dry_run=False) -> dict:
+    """Dispatch one action to its registered executor by `kind`, acting with `authorizer_role` (min_role checks read it)."""
     kind = action.get("kind")
     fn = ACTION_EXECUTORS.get(kind) if isinstance(kind, str) else None
     if fn is None:

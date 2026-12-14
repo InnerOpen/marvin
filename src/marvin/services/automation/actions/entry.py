@@ -34,7 +34,7 @@ import re
 import uuid
 
 from ..matcher import interpolate
-from .base import AutomationActionError, register_action
+from .base import AutomationActionError, acting_role, register_action
 
 _STEP_REF = re.compile(r"\$\{steps\.[^}]+\}")
 
@@ -234,13 +234,13 @@ def _resolve_collection_ref(action: dict, context: dict):
 def run_entry_action(session, group_id, action: dict, context: dict, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
     from marvin.services.entries import EntryService
 
-    from ..authz import ENTRY_ACTION_MIN_ROLE, ROLE_OWNER, require_role
+    from ..authz import ENTRY_ACTION_MIN_ROLE, require_role
 
     op = action.get("op")
     if op not in ALL_OPS:
         raise AutomationActionError(f"unknown entry action op '{op}' (expected: {', '.join(ALL_OPS)})")
 
-    require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, ENTRY_ACTION_MIN_ROLE, f"entry action '{op}'")
+    require_role(acting_role(authorizer_role), ENTRY_ACTION_MIN_ROLE, f"entry action '{op}'")
 
     if op in CREATE_OPS:
         return _create_entry(session, group_id, action, context, user_id=user_id, dry_run=dry_run)
@@ -299,11 +299,11 @@ def _require_admin_for_playbook(session, entity_id, op: str, authorizer_role) ->
     from marvin.db.models.platform.entries import Entries
     from marvin.services.playbooks import is_playbook
 
-    from ..authz import ROLE_ADMIN, ROLE_OWNER, require_role
+    from ..authz import ROLE_ADMIN, require_role
 
     entry = session.get(Entries, entity_id)
     if entry is not None and is_playbook(session, entry):
-        require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, ROLE_ADMIN, f"entry action '{op}' on a Playbook")
+        require_role(acting_role(authorizer_role), ROLE_ADMIN, f"entry action '{op}' on a Playbook")
 
 
 def _create_key(context: dict) -> str | None:

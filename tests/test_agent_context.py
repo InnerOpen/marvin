@@ -24,7 +24,6 @@ def _ctrl():
     ctrl._CTX_FIELD_CHARS = AIOperationsController._CTX_FIELD_CHARS
     ctrl._CTX_LIST_CAP = AIOperationsController._CTX_LIST_CAP
     ctrl._ctx_truncate = AIOperationsController._ctx_truncate
-    ctrl._HISTORY_MAX_TURNS = AIOperationsController._HISTORY_MAX_TURNS
     ctrl._HISTORY_MAX_CHARS = AIOperationsController._HISTORY_MAX_CHARS
     ctrl._HISTORY_TURN_CHARS = AIOperationsController._HISTORY_TURN_CHARS
     ctrl._tones = lambda: AIOperationsController._tones(ctrl)
@@ -188,8 +187,8 @@ def _turn(role, content):
     return SimpleNamespace(role=role, content=content)
 
 
-def _history(turns):
-    return AIOperationsController._bounded_history(_ctrl(), turns)
+def _history(turns, max_turns=10):
+    return AIOperationsController._bounded_history(_ctrl(), turns, max_turns)
 
 
 def test_history_is_chronological_and_mapped_to_messages():
@@ -204,8 +203,8 @@ def test_history_empty_is_empty():
 
 def test_history_keeps_the_newest_turns():
     turns = [_turn("user", f"m{i}") for i in range(30)]
-    out = _history(turns)
-    assert len(out) == AIOperationsController._HISTORY_MAX_TURNS
+    out = _history(turns, max_turns=25)  # the workspace's "history turns" setting, above the old fixed 10
+    assert len(out) == 25
     assert out[-1].content == "m29"  # newest retained
     assert out[0].content != "m0"  # oldest dropped
 
@@ -229,9 +228,9 @@ def test_history_truncates_an_overlong_turn():
 def test_history_respects_the_total_char_budget():
     # Each turn is at the per-turn cap; only as many as the total budget allows survive.
     big = "y" * AIOperationsController._HISTORY_TURN_CHARS
-    out = _history([_turn("user", big) for _ in range(AIOperationsController._HISTORY_MAX_TURNS)])
+    out = _history([_turn("user", big) for _ in range(10)])
     assert sum(len(m.content) for m in out) <= AIOperationsController._HISTORY_MAX_CHARS
-    assert len(out) < AIOperationsController._HISTORY_MAX_TURNS  # budget bit before the turn cap
+    assert len(out) < 10  # budget bit before the turn cap
 
 
 # ── Tone register (axis B: persona vs work product) ──────────────────────────

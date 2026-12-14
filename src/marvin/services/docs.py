@@ -28,10 +28,9 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlparse
 
-import marvin
 from marvin.core.config import get_app_settings
 from marvin.core.root_logger import get_logger
-from marvin.core.settings.static import BASE_DIR
+from marvin.services.changelog import install_paths
 
 logger = get_logger(__name__)
 
@@ -487,12 +486,8 @@ def _query_terms_in(token: str, wanted: set[str]) -> set[str]:
 
 
 def find_docs_dir() -> Path | None:
-    """The manual beside this install: the image's /app (BASE_DIR) or a source checkout's root.
-
-    Same two places services/changelog.py looks for CHANGELOG.md.
-    """
-    candidates = (BASE_DIR / MANUAL_DIR, Path(marvin.__file__).resolve().parents[2] / MANUAL_DIR)
-    return next((p for p in candidates if p.is_dir()), None)
+    """The manual beside this install, looked for where CHANGELOG.md is."""
+    return next((p for p in install_paths(MANUAL_DIR) if p.is_dir()), None)
 
 
 @lru_cache(maxsize=4)

@@ -368,7 +368,7 @@ def test_run_agent_gets_the_catalog_the_always_load_and_the_chosen_set(workspace
     _manual(db_session, workspace.gid)
     _agent(workspace, playbooks={"names": ["alpha-voice", MANUAL], "always": ["alpha-voice"]})
     monkeypatch.setattr("marvin.services.ai.factory.get_workspace_ai_provider", lambda session, gid: model)
-    monkeypatch.setattr("marvin.services.ai.tools.builtins_agents._default_model", lambda ctx: "m")
+    monkeypatch.setattr("marvin.services.ai.factory.default_model", lambda session, gid: "m")
     tool_results = []
     ask = model.complete_with_tools
 

@@ -117,7 +117,7 @@ def _entry(slug: str, title: str, spec: dict, status: str) -> dict:
 
 def build(path: Path = BUNDLE_PATH) -> Path:
     """Write the golden bundle to `path` and return it."""
-    from marvin.services.backup.keys import encrypt_secret_value
+    from marvin.repos.seed.bundle_keys import encrypt_secret_value
 
     titles = {"welcome": "Welcome", "launch-day": "Launch day", "meeting-notes": "Meeting notes", "faq": "FAQ", "retro": "Retro"}
     statuses = {"welcome": "published", "launch-day": "published", "meeting-notes": "draft", "faq": "draft", "retro": "draft"}

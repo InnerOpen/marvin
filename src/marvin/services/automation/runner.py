@@ -14,11 +14,13 @@ from marvin.schemas.group.automation_definition import writeback_field_ok
 from marvin.services.ai.operations import get_operation
 from marvin.services.ai.operations.custom import CUSTOM_OP, CustomOperation, workspace_voice
 
-from .actions.base import AutomationActionError  # re-exported for callers importing from runner
+from .actions.base import (
+    AUTOMATION_SOURCE,
+    AutomationActionError,  # re-exported for callers importing from runner
+    acting_role,
+    automation_ai_allowed,
+)
 from .matcher import interpolate
-
-# Invocation source every automation-driven op call is stamped with.
-AUTOMATION_SOURCE = "automation"
 
 __all__ = ["AUTOMATION_SOURCE", "AutomationActionError", "run_operation_action"]
 
@@ -27,35 +29,8 @@ def _gate_source(session, group_id, operation) -> None:
     """Enforce the operation's declared sources ∩ workspace policy for ``"automation"``."""
     if AUTOMATION_SOURCE not in operation.invocation_sources:
         raise AutomationActionError(f"operation '{operation.slug}' cannot be invoked from the automation source")
-    from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-
-    settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
-    policy = settings.invocation_sources if settings else None
-    if isinstance(policy, dict) and policy.get(AUTOMATION_SOURCE, True) is False:
+    if not automation_ai_allowed(session, group_id):
         raise AutomationActionError("this workspace has disabled AI from the automation source")
-
-
-def _resolve_model(session, group_id, settings) -> str | None:
-    """Default model for the workspace — mirrors the operations controller's `_default_model`.
-
-    settings.model → default provider's default model → (platform credential mode) the
-    admin-configured AppSettings model (e.g. OPENAI_MODEL), so platform-mode workspaces with no
-    per-workspace model still resolve.
-    """
-    if settings and settings.model:
-        return settings.model
-    from marvin.db.models.groups.ai_providers import AIModelModel, AIProviderModel
-
-    provider = session.query(AIProviderModel).filter_by(group_id=group_id, is_default=True, enabled=True).first()
-    if provider:
-        model = session.query(AIModelModel).filter_by(provider_id=provider.id, is_default=True, enabled=True).first()
-        if model:
-            return model.model_id
-    if settings and settings.credential_mode == "platform":
-        from marvin.services.ai.factory import platform_model
-
-        return platform_model(settings.provider)
-    return None
 
 
 def run_operation_action(session, group_id, action: dict, context: dict, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
@@ -66,8 +41,7 @@ def run_operation_action(session, group_id, action: dict, context: dict, *, user
     resolved from ``$event.entry_id``. Raises :class:`AutomationActionError` on any failure — the
     engine logs and moves on; automations never break event dispatch.
     """
-    from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-    from marvin.services.ai.factory import AIDisabledError, get_workspace_ai_provider
+    from marvin.services.ai.factory import AIDisabledError, default_model, get_workspace_ai_provider
 
     slug = action.get("op")
     if not slug:
@@ -78,9 +52,9 @@ def run_operation_action(session, group_id, action: dict, context: dict, *, user
     # Definer's rights: the op runs under the automation author's authority, so enforce the op's own
     # min_role against the author's *current* role (fail-closed if they were demoted/removed). None =
     # a direct caller that didn't thread authz (tests) → treated as OWNER.
-    from .authz import ROLE_OWNER, require_role
+    from .authz import require_role
 
-    require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, operation.min_role, f"operation '{operation.slug}'")
+    require_role(acting_role(authorizer_role), operation.min_role, f"operation '{operation.slug}'")
 
     # Resolve entity. Without an entity_type the step acts on the run's subject — an asset/resource event's
     # item or an asset/resource target's row, else an entry. entity_id may be a $event/$previous template and
@@ -142,8 +116,7 @@ def run_operation_action(session, group_id, action: dict, context: dict, *, user
     except Exception as e:
         raise AutomationActionError(f"provider error: {e}") from e
 
-    settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
-    model = _resolve_model(session, group_id, settings)
+    model = default_model(session, group_id)
     if not model:
         raise AutomationActionError("no default model configured for this workspace")
 
@@ -281,9 +254,9 @@ def _write_back_item(session, group_id, kind: str, item_id, proposed: dict, auth
     from marvin.repos.repository_factory import AllRepositories
     from marvin.services.ai.approval import may_apply, workspace_approval_mode
 
-    from .authz import ROLE_EDITOR, ROLE_OWNER
+    from .authz import ROLE_EDITOR
 
-    if (ROLE_OWNER if authorizer_role is None else authorizer_role) < ROLE_EDITOR:
+    if (acting_role(authorizer_role)) < ROLE_EDITOR:
         return "not_permitted"
     model, repos = (
         (Assets, AllRepositories(session, group_id=group_id).assets)

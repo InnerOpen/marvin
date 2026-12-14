@@ -73,6 +73,25 @@ def platform_model(provider_type: str | None = None) -> str | None:
     return cls.default_model if cls else None
 
 
+def default_model(session: Session, group_id: UUID4) -> str | None:
+    """The workspace's default model: ``settings.model``, then the default provider's default model row, then (platform
+    credential mode) the platform's model. Every AI path resolves through this one."""
+    from marvin.db.models.groups.ai_providers import AIModelModel, AIProviderModel
+    from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
+
+    settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
+    if settings and settings.model:
+        return settings.model
+    prov = session.query(AIProviderModel).filter_by(group_id=group_id, is_default=True, enabled=True).first()
+    if prov:
+        model = session.query(AIModelModel).filter_by(provider_id=prov.id, is_default=True, enabled=True).first()
+        if model:
+            return model.model_id
+    if settings and settings.credential_mode == "platform":
+        return platform_model(settings.provider)
+    return None
+
+
 def get_workspace_ai_provider(session: Session, group_id: UUID4) -> AIProvider:
     """
     Resolve the active provider for a workspace, honouring credential_mode.

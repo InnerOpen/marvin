@@ -29,7 +29,7 @@ from sqlalchemy.exc import IntegrityError
 from marvin.db.locking import begin_write
 
 from ..matcher import interpolate
-from .base import AutomationActionError, register_action
+from .base import AutomationActionError, acting_role, register_action
 
 MAX_SUBJECT_CHARS = 200
 MAX_BODY_CHARS = 20_000
@@ -162,9 +162,9 @@ def render_email(session, group_id, action: dict, context: dict, dry_run: bool):
 def run_email(session, group_id, action, context, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
     from marvin.services.email.email_senders import email_ready
 
-    from ..authz import EMAIL_MIN_ROLE, ROLE_OWNER, require_role
+    from ..authz import EMAIL_MIN_ROLE, require_role
 
-    require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, EMAIL_MIN_ROLE, "email step")
+    require_role(acting_role(authorizer_role), EMAIL_MIN_ROLE, "email step")
     raw_to = interpolate(action.get("to"), context)
     if dry_run and not str(raw_to or "").strip() and isinstance(action.get("to"), str) and _STEP_REF.search(action["to"]):
         recipient = {"to": f"‹{action['to'].strip()}›"}  # the person comes from a step that only previewed

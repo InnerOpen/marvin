@@ -64,7 +64,7 @@ class AdminBackupsController(BaseAdminController):
             {workspace_slug, backup_key, filename}
         """
         from marvin.repos.all_repositories import get_repositories
-        from marvin.services.backup.keys import get_or_create_backup_key
+        from marvin.repos.seed.bundle_keys import get_or_create_backup_key
 
         workspace_repos = get_repositories(self.repos.session, group_id=workspace_id)
         workspace = workspace_repos.groups.get_one(workspace_id)

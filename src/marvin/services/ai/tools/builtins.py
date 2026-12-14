@@ -657,25 +657,12 @@ def get_resource(ctx: ToolContext, args: dict) -> str:
     },
 )
 def get_entry_type(ctx: ToolContext, args: dict) -> str:
-    import uuid as _uuid
-
     ident = str(args.get("id_or_slug") or args.get("id") or args.get("slug") or "").strip()
     if not ident:
         return json.dumps({"error": "id_or_slug is required"})
-    # Resolve by slug (workspace or system type), then by id — mirrors compose-entry's lookup.
-    et = (
-        ctx.session.query(EntryTypes)
-        .filter(EntryTypes.slug == ident)
-        .filter((EntryTypes.group_id == ctx.group_id) | (EntryTypes.group_id.is_(None)))
-        .first()
-    )
-    if not et:
-        try:
-            candidate = ctx.session.get(EntryTypes, _uuid.UUID(ident))
-            if candidate and candidate.group_id in (None, ctx.group_id):
-                et = candidate
-        except (ValueError, TypeError):
-            et = None
+    from marvin.services.entries.type_lookup import find_entry_type
+
+    et = find_entry_type(ctx.session, ctx.group_id, ident)
     if not et:
         return json.dumps({"error": f"entry type '{ident}' not found"})
     fields = [f.get("key") for f in (et.schema_json or {}).get("fields", []) if isinstance(f, dict)]

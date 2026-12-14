@@ -19,6 +19,7 @@ from time import monotonic, sleep
 from typing import Any
 from uuid import uuid4
 
+from marvin.core.root_logger import get_logger
 from marvin.services.event_bus_service.correlation import correlation_scope, current_correlation_id, workflows_running
 
 from .actions import AutomationActionError, IntegrationStepError
@@ -28,6 +29,8 @@ from .authz import resolve_authorizer_role
 from .matcher import explain, matches
 from .recorder import CollectingRecorder, NullRecorder
 from .summary import collapse, failed_step, handlings, run_handled, run_message, step_summary, trigger_ref
+
+_log = get_logger(__name__)
 
 MAX_ACTIONS = 10  # per-automation guardrail against a runaway pipeline
 MAX_ACTIONS_CAP = 25  # the most a workspace may raise it to (Settings → General → Workflows)
@@ -582,7 +585,7 @@ def run_automations_for_event(
                     dry_run=dry_run,
                     trigger_kind=trig.get("type", "event"),
                 )
-                if ran_this and not dry_run:
+                if (ran_this or not ok) and not dry_run:  # not ok with nothing run: the target query failed
                     _announce(session, group_id, automation, ok, depth, user_id, context, run_id=run_id)
             if ran_this:
                 ran += 1
@@ -628,6 +631,7 @@ def _run_targets(
     target = defn.get("target")
     trigger_type = automation.trigger_type or "event"
 
+    base_context.pop("_error", None)  # an earlier workflow matched by the same event is not this run's failure
     if target:
         from .selector import entity_ref, resolve_target_entities, target_entity
 
@@ -637,7 +641,14 @@ def _run_targets(
         except Exception as e:
             if logger:
                 logger.warning("automation '%s' target query failed: %s", automation.slug, e)
-            return 0, True, None
+            # A run that could not choose its targets failed: recorded and announced, never "ran, no steps".
+            base_context["_error"] = f"target query failed: {e}"
+            base_context["_step_log"] = []
+            exec_id = recorder.start(
+                automation, trigger_type, targets_matched=0, capped=False, user_id=user_id, correlation_id=current_correlation_id.get()
+            )
+            recorder.finish(exec_id, status="failed", error=base_context["_error"], targets_run=0, steps_ok=0, steps_failed=0)
+            return 0, False, exec_id or uuid4()
         capped = total > len(entities)
         if logger and capped:
             logger.warning(
@@ -714,6 +725,8 @@ def _run_targets(
                 gated=gate,
                 trigger_kind=trigger_kind or trigger_type,
             )
+        if not ok and ctx is not base_context:
+            base_context.setdefault("_error", ctx.get("_error"))  # the run reports its first failing target's error
         ok_all = ok_all and ok
         steps_ok += s_ok
         steps_failed += s_failed
@@ -808,7 +821,7 @@ def _announce(session, group_id, automation, ok: bool, depth: int, user_id, cont
             reaction_depth=depth + 1,
         )
     except Exception:
-        pass
+        _log.warning("could not announce the workflow's run; chained and on-error workflows will not see it", exc_info=True)
 
 
 def _announce_start(group_id, automation, run_id, trigger: str, *, target_count: int | None, depth: int, user_id, context: dict) -> None:
@@ -842,7 +855,7 @@ def _announce_start(group_id, automation, run_id, trigger: str, *, target_count:
             reaction_depth=depth + 1,
         )
     except Exception:
-        pass
+        _log.warning("could not announce the workflow's start", exc_info=True)
 
 
 @dataclass

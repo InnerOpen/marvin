@@ -15,9 +15,8 @@ from __future__ import annotations
 from dataclasses import replace
 
 from ..matcher import interpolate
-from .base import AutomationActionError, register_action
+from .base import AUTOMATION_SOURCE, AutomationActionError, acting_role, automation_ai_allowed, register_action
 
-AUTOMATION_SOURCE = "automation"
 FRAMING = (
     "## This is an unattended workflow run\n"
     "Nobody can answer questions or approve anything: do the job with the tools you have, then finish with a short, plain answer "
@@ -34,13 +33,11 @@ def run_agent_step(session, group_id, action: dict, context: dict, *, user_id=No
     from marvin.services.ai.tools.builtins_agents import standalone_tools
     from marvin.services.playbooks import PlaybookScope, always_playbooks
 
-    from ..authz import ROLE_OWNER
-
     slug = str(interpolate(action.get("agent") or "", context) or "").strip().lower()
     spec = resolve_agent(session, group_id, slug) if slug else None
     if spec is None:
         raise AutomationActionError(f"no agent '{slug}' in this workspace: name one by its slug (Settings → AI → Agents)")
-    role = ROLE_OWNER if authorizer_role is None else authorizer_role
+    role = acting_role(authorizer_role)
     ok, reason = may_talk(spec, role, AUTOMATION_SOURCE)
     if not ok:
         raise AutomationActionError(reason)
@@ -76,16 +73,13 @@ def run_agent_step(session, group_id, action: dict, context: dict, *, user_id=No
         }
 
     from marvin.services.ai import budget
-    from marvin.services.ai.factory import AIDisabledError, get_workspace_ai_provider
+    from marvin.services.ai.factory import AIDisabledError, default_model, get_workspace_ai_provider
     from marvin.services.ai.tools.builtins_agents import UnattendedRunError, run_unattended
     from marvin.services.event_bus_service.correlation import reaction_depth_at_least
 
-    from ..runner import _resolve_model
-
     if reason := budget.blocked_reason(session, group_id):
         raise AutomationActionError(f"AI budget: {reason}")
-    settings = _ai_settings(session, group_id)
-    if isinstance((policy := getattr(settings, "invocation_sources", None)), dict) and policy.get(AUTOMATION_SOURCE, True) is False:
+    if not automation_ai_allowed(session, group_id):
         raise AutomationActionError("this workspace has disabled AI from the automation source")
     try:
         provider = get_workspace_ai_provider(session, group_id)
@@ -93,7 +87,7 @@ def run_agent_step(session, group_id, action: dict, context: dict, *, user_id=No
         raise AutomationActionError(f"AI disabled: {e}") from e
     except Exception as e:
         raise AutomationActionError(f"provider error: {e}") from e
-    model = spec.model_override or _resolve_model(session, group_id, settings)
+    model = spec.model_override or default_model(session, group_id)
     if not model:
         raise AutomationActionError("no default model configured for this workspace")
 
@@ -155,9 +149,3 @@ def _author(session, context: dict):
 
     author_id = (context.get("_step") or {}).get("author_id")
     return session.get(Users, author_id) if author_id else None
-
-
-def _ai_settings(session, group_id):
-    from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-
-    return session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()

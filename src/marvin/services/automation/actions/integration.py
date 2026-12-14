@@ -67,7 +67,7 @@ from marvin.services import automation_results
 from marvin.services.integrations import usage_log
 
 from ..matcher import interpolate
-from .base import AutomationActionError, IntegrationStepError, register_action
+from .base import AutomationActionError, IntegrationStepError, acting_role, register_action
 
 MAX_REFERENCES = 16  # the most pictures one image call goes by (what OpenAI's edits endpoint takes)
 
@@ -88,7 +88,7 @@ def approved_in_run(context: dict, dry_run: bool = False) -> bool:
 
 @register_action("integration")
 def run_integration_action(session, group_id, action: dict, context: dict, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
-    from ..authz import INTEGRATION_ACTION_MIN_ROLE, ROLE_OWNER, require_role
+    from ..authz import INTEGRATION_ACTION_MIN_ROLE, require_role
 
     slug, key, capability = action.get("integration"), action.get("action"), action.get("capability")
     if isinstance(slug, str) and "${" in slug:
@@ -106,7 +106,7 @@ def run_integration_action(session, group_id, action: dict, context: dict, *, us
             "(only a `capability` step may leave `integration` out, to run on every integration that offers it)"
         )
     require_role(
-        ROLE_OWNER if authorizer_role is None else authorizer_role,
+        acting_role(authorizer_role),
         INTEGRATION_ACTION_MIN_ROLE,
         f"integration action '{slug or 'every integration'}.{key or capability}'",
     )

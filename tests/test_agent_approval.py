@@ -107,7 +107,7 @@ def ctl(db_session, monkeypatch):
     monkeypatch.setattr(loop_mod, "run_agent_loop", c.loop)
     monkeypatch.setattr(c, "_user_role", lambda: ROLE_ADMIN if c.user.admin else ROLE_EDITOR, raising=False)
     monkeypatch.setattr(c, "_agent_context_block", lambda t, i: None, raising=False)
-    monkeypatch.setattr(c, "_bounded_history", lambda turns: [], raising=False)
+    monkeypatch.setattr(c, "_bounded_history", lambda turns, max_turns: [], raising=False)
     monkeypatch.setattr(c, "_completion_opts", lambda: None, raising=False)
     monkeypatch.setattr(c, "_emit_budget_thresholds", lambda execution: None, raising=False)
     monkeypatch.setattr(c, "_maybe_emit_quota", lambda execution, error: None, raising=False)

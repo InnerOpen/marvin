@@ -717,3 +717,14 @@ class TestRunStepPreview:
         _workflow(ws, definition, slug="fill-works")
         found = _sign_in(ws, WorkspaceRole.VIEWER).post(SELECTION, json={"slug": "fill-works", "inputs": {"works": e.slug}}).json()
         assert (found["found"], found["count"], found["preview"]["rows"][0]["action"]) == (True, 1, "fill")  # any member, as the list of a collect
+
+
+def test_a_template_value_in_another_asset_field_is_attached(ws):
+    picture, extra = ws.picture("Snowy Owl"), ws.picture("Barn")
+    ws.type.templates_json = T.check_templates([{**ORNAMENT, "fields": {**ORNAMENT["fields"], "gallery": [str(extra.id)]}}], SCHEMA)
+    ws.session.commit()
+
+    out = T.execute(ws.session, ws.gid, T.plan_from_assets(ws.session, ws.gid, "artwork", "ornament", [str(picture.id)]))
+
+    links = ws.session.query(EntryAssets).filter_by(entry_id=uuid.UUID(out["entry_ids"][0])).all()
+    assert {(link.role, link.asset_id) for link in links} == {("featured", picture.id), ("gallery", extra.id)}

@@ -104,7 +104,7 @@ def _check_value(parsed, key: str, value) -> str | None:
     if field_schema is None or value is None:
         return None
     try:
-        ContentValidator()._validate_field(field_schema, value)
+        ContentValidator().validate_field(field_schema, value)
     except ContentValidationError as e:
         return e.message
     return None
@@ -490,6 +490,32 @@ def _new_entry(row: Row, entry_type, template, parsed, values: dict, overrides: 
     return row
 
 
+def _resolve_refs(session, model, group_id, refs: list, noun: str, not_found: type[Exception]) -> tuple[list, dict]:
+    """(rows found, ref → row) for ids or slugs of one workspace's rows; ``not_found`` naming the first few missing."""
+    import sqlalchemy as sa
+
+    ids, slugs = _ids_and_slugs(refs)
+    conditions = [c for c in (model.id.in_(ids) if ids else None, model.slug.in_(slugs) if slugs else None) if c is not None]
+    found = session.query(model).filter(model.group_id == group_id, sa.or_(*conditions)).all()
+    by_ref = {**{str(row.id): row for row in found}, **{row.slug: row for row in found}}
+    if missing := [r for r in refs if r not in by_ref]:
+        raise not_found(f"no {noun} {', '.join(repr(r) for r in missing[:5])}{' …' if len(missing) > 5 else ''} in this workspace")
+    return found, by_ref
+
+
+def _entry_picture_id(entry, asset_field: str | None, preferred_role: str | None, links: dict) -> uuid.UUID | None:
+    """Which picture is this entry's: the one in the asset field, else the attached one in the preferred role, else the
+    first attached one."""
+    in_field = (entry.data_json or {}).get(asset_field) if asset_field else None
+    in_field = in_field[0] if isinstance(in_field, list) and in_field else in_field
+    attached = sorted(links["by_entry"].get(entry.id, []), key=lambda a: (a[2] != preferred_role, a[1]))
+    pick = in_field if isinstance(in_field, str) and in_field else (str(attached[0][0]) if attached else None)
+    try:
+        return uuid.UUID(pick) if pick else None
+    except ValueError:
+        return None
+
+
 def plan_from_assets(
     session,
     group_id,
@@ -519,13 +545,7 @@ def plan_from_assets(
     refs = _check_size(assets, "pictures")
     entry_type, template, parsed, today = _start(session, group_id, entry_type_ref, template_slug)
     preset, recipe = _preset(session, entry_type, template)
-    ids, slugs = _ids_and_slugs(refs)
-    conditions = [c for c in (Assets.id.in_(ids) if ids else None, Assets.slug.in_(slugs) if slugs else None) if c is not None]
-    found = session.query(Assets).filter(Assets.group_id == group_id, sa.or_(*conditions)).all()
-    by_ref = {**{str(a.id): a for a in found}, **{a.slug: a for a in found}}
-    missing = [r for r in refs if r not in by_ref]
-    if missing:
-        raise TemplateNotFound(f"no picture {', '.join(repr(r) for r in missing[:5])}{' …' if len(missing) > 5 else ''} in this workspace")
+    found, by_ref = _resolve_refs(session, Assets, group_id, refs, "picture", TemplateNotFound)
     if preset is not None:
         from marvin.services.assets.picture_presets import originals
 
@@ -656,7 +676,6 @@ def plan_for_entries(session, group_id, entry_type_ref, template_slug, entries, 
     """One row per entry (in the order given): ``fill`` or ``skip``. An entry's picture (for {asset.name}, and to put in
     the asset field and attach) is the one in its asset field, else the one attached with the template's role, else its
     first attached one. Reads only."""
-    import sqlalchemy as sa
 
     from marvin.db.models.platform.assets import Assets
     from marvin.db.models.platform.entries import Entries
@@ -664,13 +683,7 @@ def plan_for_entries(session, group_id, entry_type_ref, template_slug, entries, 
     refs = _check_size(entries, "entries")
     entry_type, template, parsed, today = _start(session, group_id, entry_type_ref, template_slug)
     preset, recipe = _preset(session, entry_type, template)
-    ids, slugs = _ids_and_slugs(refs)
-    conditions = [c for c in (Entries.id.in_(ids) if ids else None, Entries.slug.in_(slugs) if slugs else None) if c is not None]
-    found = session.query(Entries).filter(Entries.group_id == group_id, sa.or_(*conditions)).all()
-    by_ref = {**{str(e.id): e for e in found}, **{e.slug: e for e in found}}
-    missing = [r for r in refs if r not in by_ref]
-    if missing:
-        raise TemplateNotFound(f"no entry {', '.join(repr(r) for r in missing[:5])}{' …' if len(missing) > 5 else ''} in this workspace")
+    found, by_ref = _resolve_refs(session, Entries, group_id, refs, "entry", TemplateNotFound)
     chosen = []
     for r in refs:
         if by_ref[r] not in chosen:
@@ -678,14 +691,7 @@ def plan_for_entries(session, group_id, entry_type_ref, template_slug, entries, 
     links = _links(session, [e.id for e in chosen])
     picture_ids: dict = {}
     for e in chosen:
-        in_field = (e.data_json or {}).get(template.asset_field) if template.asset_field else None
-        in_field = in_field[0] if isinstance(in_field, list) and in_field else in_field
-        attached = sorted(links["by_entry"].get(e.id, []), key=lambda a: (a[2] != template.asset_role, a[1]))
-        pick = in_field if isinstance(in_field, str) and in_field else (str(attached[0][0]) if attached else None)
-        try:
-            picture_ids[e.id] = uuid.UUID(pick) if pick else None
-        except ValueError:
-            picture_ids[e.id] = None
+        picture_ids[e.id] = _entry_picture_id(e, template.asset_field, template.asset_role, links)
     wanted = {i for i in picture_ids.values() if i}
     pictures = {a.id: a for a in session.query(Assets).filter(Assets.group_id == group_id, Assets.id.in_(wanted))} if wanted else {}
     versions: dict = {}
@@ -879,13 +885,17 @@ def execute(
     if asks:  # an entry shows only library pictures: a chat attachment moves there, as attach_asset does
         move_to_library(session, group_id, asks, actor_id=actor_id, event_bus=event_bus, commit=False)
     tag_ids = _make_tags(session, group_id, plan)
-    smart = _smart_collections(session, group_id)
+    from marvin.services.collections.smart_collections import smart_collections_of
+
+    smart = smart_collections_of(session, group_id)
     made: dict = {}
     created = updated = 0
     for start in range(0, len(work), max(1, chunk_size)):
         part = work[start : start + max(1, chunk_size)]
         made.update(_write_chunk(session, group_id, plan, part, tag_ids, actor_id))
-        _sync_smart(session, group_id, [r.entry_id if r.entry_id is not None else made[r.n] for r in part], smart)
+        written = [r.entry_id if r.entry_id is not None else made[r.n] for r in part]
+        _attach_field_values(session, plan, written)
+        _sync_smart(session, group_id, written, smart)
         session.commit()
         created += sum(1 for r in part if r.action == "create")
         updated += sum(1 for r in part if r.action == "fill")
@@ -1007,20 +1017,27 @@ def _write_chunk(session, group_id, plan: Plan, rows: list, tag_ids: dict, actor
     return made
 
 
-def _smart_collections(session, group_id) -> list:
-    from marvin.db.models.platform.collections import Collections
+def _attach_field_values(session, plan: Plan, entry_ids: list) -> None:
+    """A template may put values in asset / resource fields besides the picture's: attach what they name, as a save does
+    (services/entries/linked_fields.py). Commits what it changes."""
+    from marvin.db.models.platform.entries import Entries
+    from marvin.services.entries.linked_fields import linked_fields, sync_linked_fields
 
-    return [c for c in session.query(Collections).filter_by(group_id=group_id, is_smart=True).all() if (c.target_type or "entry") == "entry"]
+    # Without the picture's field: the template attaches that one itself, in the role it names.
+    fields = [f for f in (plan.entry_type.schema_json or {}).get("fields") or [] if f.get("key") != plan.template.asset_field]
+    schema = {"fields": fields}
+    if not any(key in plan.template.fields for key, _, _ in linked_fields(schema)):
+        return
+    for entry in session.query(Entries).filter(Entries.id.in_(entry_ids)).execution_options(populate_existing=True).all():
+        sync_linked_fields(session, entry, schema)
 
 
 def _sync_smart(session, group_id, entry_ids: list, smart: list) -> None:
-    """Smart-collection membership for these entries, as the listener keeps it for one: a query per smart collection,
-    whatever the number of entries. Does not commit."""
+    """Smart-collection membership for these entries, re-read with what the rules look at. Does not commit."""
     from sqlalchemy.orm import selectinload
 
     from marvin.db.models.platform.entries import Entries
-    from marvin.db.models.platform.entry_collections import EntryCollections
-    from marvin.services.collections.smart_collections import matches_rules
+    from marvin.services.collections.smart_collections import sync_items
 
     if not smart or not entry_ids:
         return
@@ -1031,21 +1048,7 @@ def _sync_smart(session, group_id, entry_ids: list, smart: list) -> None:
         .execution_options(populate_existing=True)
         .all()
     )
-    for collection in smart:
-        held = {
-            i
-            for (i,) in session.query(EntryCollections.entry_id).filter(
-                EntryCollections.collection_id == collection.id, EntryCollections.entry_id.in_(entry_ids)
-            )
-        }
-        want = {e.id for e in rows if matches_rules(e, collection.smart_rules, "entry")}
-        add = [{"id": uuid.uuid4(), "entry_id": i, "collection_id": collection.id, "sort_order": 0} for i in want - held]
-        if add:
-            session.execute(EntryCollections.__table__.insert(), add)
-        if gone := held - want:
-            session.query(EntryCollections).filter(EntryCollections.collection_id == collection.id, EntryCollections.entry_id.in_(gone)).delete(
-                synchronize_session=False
-            )
+    sync_items(session, group_id, rows, collections=smart)
 
 
 def _emit(session, group_id, plan: Plan, result: dict, *, actor_id, event_bus, integration_id: str, reaction_depth: int) -> None:

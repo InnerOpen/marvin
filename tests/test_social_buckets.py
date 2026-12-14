@@ -139,11 +139,10 @@ from marvin.services.integrations.social_engagement import Settings, run_engagem
 def ai(monkeypatch):
     """The workspace's AI provider, scripted: `ai.answer({...})` queues one reply; `ai.requests` is what was sent."""
     from marvin.services.ai import factory
-    from marvin.services.automation import runner
 
     transport = ScriptedTransport()
     monkeypatch.setattr(factory, "get_workspace_ai_provider", lambda *a, **k: FakeAIProvider(transport))
-    monkeypatch.setattr(runner, "_resolve_model", lambda *a, **k: "fake-model")
+    monkeypatch.setattr(factory, "default_model", lambda *a, **k: "fake-model")
     transport.answer = lambda obj: transport.reply_text(json.dumps(obj))
     return transport
 

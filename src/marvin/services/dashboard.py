@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime, timedelta
 import sqlalchemy as sa
 from sqlalchemy import func, or_, select
 
+from marvin.core.root_logger import get_logger
 from marvin.db.models.groups.automation_executions import AutomationExecutionModel
 from marvin.db.models.groups.automations import WorkspaceAutomationModel
 from marvin.db.models.groups.integrations import IntegrationModel
@@ -24,6 +25,8 @@ from marvin.db.models.platform.event_log import EventLogModel
 from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
 from marvin.schemas._marvin import _MarvinModel
 from marvin.services.entry_listing import is_listed_type, listed_clause
+
+logger = get_logger(__name__)
 
 UPCOMING_DAYS = 7
 UPCOMING_LIMIT = 8
@@ -124,6 +127,7 @@ def _scalar(session, stmt, default=0):
         value = session.execute(stmt).scalar()
         return default if value is None else value
     except Exception:
+        logger.exception("dashboard: a query in _scalar failed; the panel shows nothing for it")
         session.rollback()
         return default
 
@@ -140,6 +144,7 @@ def approvals_waiting(session, group_id, role: int) -> tuple[int, list[ApprovalB
     try:
         rows = pending(session, group_id, role)
     except Exception:
+        logger.exception("dashboard: a query in approvals_waiting failed; the panel shows nothing for it")
         session.rollback()
         return 0, []
     briefs = []
@@ -196,6 +201,7 @@ def upcoming(session, group_id, now: datetime) -> list[UpcomingItem]:
         ).all()
         items += [UpcomingItem(kind="publish", at=_utc(at), title=title or "Untitled", entity_id=str(eid)) for eid, title, at in entries]
     except Exception:
+        logger.exception("dashboard: a query in upcoming failed; the panel shows nothing for it")
         session.rollback()
     try:
         waits = session.execute(
@@ -222,6 +228,7 @@ def upcoming(session, group_id, now: datetime) -> list[UpcomingItem]:
                 )
             )  # fmt: skip
     except Exception:
+        logger.exception("dashboard: a query in upcoming failed; the panel shows nothing for it")
         session.rollback()
     try:
         tasks = session.execute(
@@ -233,6 +240,7 @@ def upcoming(session, group_id, now: datetime) -> list[UpcomingItem]:
         ).all()
         items += [UpcomingItem(kind="task", at=_utc(at), title=name) for name, at in tasks]
     except Exception:
+        logger.exception("dashboard: a query in upcoming failed; the panel shows nothing for it")
         session.rollback()
     return sorted(items, key=lambda i: i.at)[:UPCOMING_LIMIT]
 
@@ -271,13 +279,14 @@ def health(session, group_id, now: datetime, *, sees_backups: bool) -> HealthStr
 
         strip.email_ready = bool(email_ready(group_id, session))
     except Exception:
+        logger.exception("dashboard: a query in health failed; the panel shows nothing for it")
         session.rollback()
     try:
         from marvin.services import web_push
 
         strip.push_ready = bool(web_push.configured())
     except Exception:
-        pass
+        logger.exception("dashboard: a query in health failed; the panel shows nothing for it")
     if sees_backups:  # backup runs are platform-wide, so only a platform admin gets the dot
         try:
             from marvin.services.backup_health import all_targets
@@ -289,6 +298,7 @@ def health(session, group_id, now: datetime, *, sees_backups: bool) -> HealthStr
             successes = [t.last_success for t in targets if t.last_success]
             strip.backup_last_success = _utc(max(successes)) if successes else None
         except Exception:
+            logger.exception("dashboard: a query in health failed; the panel shows nothing for it")
             session.rollback()
     return strip
 
@@ -306,6 +316,7 @@ def runs_by_day(session, group_id, now: datetime) -> list[RunsDay]:
             .group_by(day_col, AutomationExecutionModel.status)
         ).all()
     except Exception:
+        logger.exception("dashboard: a query in runs_by_day failed; the panel shows nothing for it")
         session.rollback()
         return list(days.values())
     for day, status, count in rows:
@@ -328,6 +339,7 @@ def _types(session, group_id, ids=None) -> dict:
     try:
         return {t.id: t for t in session.execute(stmt).scalars().all()}
     except Exception:
+        logger.exception("dashboard: a query in _types failed; the panel shows nothing for it")
         session.rollback()
         return {}
 
@@ -350,6 +362,7 @@ def published_by_week(session, group_id, now: datetime) -> PublishingPulse:
             .group_by(day_col, Entries.entry_type_id)
         ).all()
     except Exception:
+        logger.exception("dashboard: a query in published_by_week failed; the panel shows nothing for it")
         session.rollback()
         return PublishingPulse(weeks=list(weeks.values()))
     types = _types(session, group_id, {type_id for _, type_id, _ in rows})
@@ -384,6 +397,7 @@ def recent_for_you(session, group_id, user_id, now: datetime) -> list[EntryBrief
             return []
         entries = {e.id: e for e in session.execute(select(Entries).where(Entries.id.in_([r.entity_id for r in rows]))).scalars().all()}
     except Exception:
+        logger.exception("dashboard: a query in recent_for_you failed; the panel shows nothing for it")
         session.rollback()
         return []
     types = _types(session, group_id, {e.entry_type_id for e in entries.values()})
@@ -410,6 +424,7 @@ def by_type_status(session, group_id) -> list[TypeStatusRow]:
             .group_by(Entries.entry_type_id, Entries.status)
         ).all()
     except Exception:
+        logger.exception("dashboard: a query in by_type_status failed; the panel shows nothing for it")
         session.rollback()
         counts = []
     # Every type of the workspace's own, and any system type its entries use.

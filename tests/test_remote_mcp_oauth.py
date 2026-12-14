@@ -492,3 +492,36 @@ def test_a_dev_refresh_revokes_copied_connected_apps(client, on, ws, db_session)
     with engine.begin() as conn:
         assert revoke_copied_mcp_grants(conn) >= 1
     assert _mcp(client, tokens["access_token"]).status_code == 401
+
+
+@pytest.mark.parametrize("grant", ["authorization_code", "refresh_token"])
+def test_a_request_that_read_before_another_used_it_gets_nothing(client, on, ws, db_session, grant):
+    """Two exchanges of one code or refresh token that both read it unused: only the first is given tokens."""
+    from marvin.db.db_setup import session_context
+    from marvin.db.models.platform.oauth import OAuthAuthorizationRequestModel, OAuthClientModel, OAuthTokenModel
+
+    user = ws()
+    reg = _register(client)
+    verifier, challenge = _pkce()
+    code = _code(_consent(client, _ref(_authorize(client, reg, challenge)), user))
+    form = {"code": code, "redirect_uri": REDIRECT, "code_verifier": verifier}
+    if grant == "refresh_token":
+        issued = client.post("/oauth/token", data={"grant_type": "authorization_code", **form}, headers=_basic(reg))
+        form = {"refresh_token": issued.json()["refresh_token"]}
+
+    def use(session):
+        app_client = session.query(OAuthClientModel).filter_by(client_id=reg["client_id"]).one()
+        if grant == "refresh_token":
+            return svc.refresh(session, app_client, form, policy=on.policy)
+        return svc.exchange_code(session, app_client, form, policy=on.policy, issuer=ISSUER)
+
+    model = OAuthTokenModel if grant == "refresh_token" else OAuthAuthorizationRequestModel
+    column = model.token_lookup if grant == "refresh_token" else model.code_lookup
+    stale = db_session.query(model).filter(column == svc._hash(form.get("refresh_token") or code)).one()  # read while unused
+    with session_context() as other:
+        assert use(other)["access_token"]
+
+    assert stale is not None
+    with pytest.raises(svc.OAuthError):
+        use(db_session)
+    db_session.rollback()

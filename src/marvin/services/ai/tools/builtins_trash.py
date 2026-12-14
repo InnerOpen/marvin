@@ -36,6 +36,8 @@ from dataclasses import dataclass, field
 from fastapi import HTTPException
 from sqlalchemy import func
 
+from marvin.schemas.platform.entries import TRASHED
+
 from ..entity_resolve import resolve_entity_id
 from ..operations.base import ROLE_EDITOR
 from .base import ToolContext, register_tool
@@ -46,7 +48,6 @@ MAX_TRASH_BATCH = 50
 # Most items one `match` selects in one call; the rest are reported (`remaining`) for the next call, which
 # finds them because what this one moved no longer matches.
 MAX_MATCH = 500
-TRASHED = "trashed"
 UNDO_HINT = (
     "Nothing is deleted forever. Trashed entries are off the site and the publishing API and are listed in the "
     "Trash collection. To undo, open the Trash and choose Restore: each entry goes back to the status it had "

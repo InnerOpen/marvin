@@ -1,5 +1,6 @@
 """Business logic for asset upload and storage."""
 
+import shutil
 import tempfile
 import uuid
 from datetime import UTC, datetime
@@ -114,12 +115,11 @@ class AssetStorageService(BaseService):
         with tempfile.NamedTemporaryFile(delete=False, suffix=Path(original_filename).suffix) as temp_file:
             temp_path = Path(temp_file.name)
 
-            # Write uploaded content to temp file
-            content = upload_file.file.read()
-            temp_file.write(content)
-            temp_file.flush()
-
             try:
+                # Copied in pieces: an upload over the size limit is never held in memory whole
+                shutil.copyfileobj(upload_file.file, temp_file)
+                temp_file.flush()
+
                 # Extract metadata from temporary file
                 # The part's own type settles a sound-only .webm the extension would call a video; a caller's bare upload (a playbook's
                 # files, a phone's photo link) may not carry one
@@ -233,9 +233,9 @@ class AssetStorageService(BaseService):
         original_filename = f"{slug}.{ext}"
         with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as temp_file:
             temp_path = Path(temp_file.name)
-            temp_file.write(data)
-            temp_file.flush()
             try:
+                temp_file.write(data)
+                temp_file.flush()
                 metadata = self.metadata_extractor.extract_metadata(temp_path)
                 check_allowed(metadata.size, metadata.mime_type)
                 storage_key = self.generate_storage_key(group_id, original_filename, metadata.mime_type)

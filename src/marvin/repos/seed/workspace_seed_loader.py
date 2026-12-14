@@ -996,7 +996,7 @@ class WorkspaceSeedLoader:
         """The operator-supplied backup key, or the workspace's stored key (same-workspace restore)."""
         if self._backup_key:
             return self._backup_key
-        from marvin.services.backup.keys import get_stored_backup_key
+        from marvin.repos.seed.bundle_keys import get_stored_backup_key
 
         return get_stored_backup_key(self.repos.session, self.repos.group_id)
 
@@ -1017,7 +1017,7 @@ class WorkspaceSeedLoader:
         that the operator re-enters later. Existing secrets are skipped unless overwrite.
         """
         from marvin.db.models.groups.secrets import WorkspaceSecret
-        from marvin.services.backup.keys import decrypt_secret_value
+        from marvin.repos.seed.bundle_keys import decrypt_secret_value
 
         backup_key = self._resolve_backup_key()
         count = 0
