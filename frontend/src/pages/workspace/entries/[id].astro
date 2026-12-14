@@ -1978,7 +1978,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     applySuggestionBtn?.setAttribute('disabled', 'true');
     rejectSuggestionBtn?.setAttribute('disabled', 'true');
     try {
-      const res = await fetch(`/api/entries/${entryId}/${kind}-suggestion`, { method: 'POST' });
+      const res = await fetch(`/api/platform/entries/${entryId}/${kind}-suggestion`, { method: 'POST' });
       if (!res.ok) throw Object.assign(new Error(String(res.status)), { status: res.status });
       window.location.reload();
     } catch (e) {

@@ -81,7 +81,7 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
 
       {inTrash && <ItemTrashBanner kind="resource" id={id!} canChange={access.canEdit} trashCollectionId={trashCollectionId} />}
       {inTrash ? null : canEdit ? (
-        <SuggestionBanner suggestion={(resource as any)?.suggestionJson} entity={resource} apiBase="/api/resources" entityId={id!} />
+        <SuggestionBanner suggestion={(resource as any)?.suggestionJson} entity={resource} apiBase="/api/platform/resources" entityId={id!} />
       ) : (
         <div class="alert alert-info" role="status">{EDITORS_ONLY}</div>
       )}

@@ -123,7 +123,7 @@ const showAiPanel = aiEnabled && isImage;
       {canEdit && isImage && <ImageCropper />}
       {inTrash && <ItemTrashBanner kind="asset" id={id!} canChange={access.canEdit} trashCollectionId={trashCollectionId} />}
       {inTrash ? null : canEdit ? (
-        <SuggestionBanner suggestion={(asset as any)?.suggestionJson} entity={asset} apiBase="/api/assets" entityId={id!} />
+        <SuggestionBanner suggestion={(asset as any)?.suggestionJson} entity={asset} apiBase="/api/platform/assets" entityId={id!} />
       ) : (
         <div class="alert alert-info" role="status">{EDITORS_ONLY}</div>
       )}
