@@ -6,6 +6,1026 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- version list -->
 
+## v1.1.0 (2026-12-14)
+
+### Bug Fixes
+
+- An unpublishable integration record no longer stops the rest; tests for push dot, write-back and
+  run history (B3-02, B3-04, B1-17, B2-10)
+  ([`990cf6c`](https://github.com/InnerOpen/marvin/commit/990cf6cbf004818151ceea84fac85f0202d5f5e6))
+
+- Failed platform-setting reads are logged and keep the last value; drop a rollback and a dead
+  conversion (B3-15, B3-16, B3-18)
+  ([`e058e97`](https://github.com/InnerOpen/marvin/commit/e058e97639bf03ecac5545c3113cf0671d23e906))
+
+- Filter and sort role columns on Postgres; keep a rejected webhook address out of the log
+  ([`b2ac01d`](https://github.com/InnerOpen/marvin/commit/b2ac01d2a4a2827debe65e44d4ff8aa92ae47c94))
+
+- Only short public form values are read as email addresses
+  ([`67b0d36`](https://github.com/InnerOpen/marvin/commit/67b0d36d11d04243e365ec1c81b051f3c1245c21))
+
+- Publish gate on create, push dot, backup runs report, logged dashboard failures, single-use OAuth
+  exchange (B3-02, B3-03, B3-04, B3-08, B4-17)
+  ([`73a3766`](https://github.com/InnerOpen/marvin/commit/73a37664133faa2b23384e93c83f3a4390ee453e))
+
+- **admin**: A super admin cannot delete their own account (B6-08)
+  ([`6ccbdc5`](https://github.com/InnerOpen/marvin/commit/6ccbdc5cd382aea98a94c851350874b7de7fe0d4))
+
+- **ai**: A recording among the hits takes the place of its transcript files; untitled items never
+  fold by title ([#311](https://github.com/InnerOpen/marvin/pull/311),
+  [`f510f1d`](https://github.com/InnerOpen/marvin/commit/f510f1d3fac8a78167e143bb945366b38ab6073b))
+
+- **ai**: An Ask answer's escaped [0:00:10] links the time inside its brackets
+  ([#309](https://github.com/InnerOpen/marvin/pull/309),
+  [`e20a542`](https://github.com/InnerOpen/marvin/commit/e20a54266b0e19cd1088d94dc4ab0dbf42fb51db))
+
+- **ai**: An asset indexed in the background no longer errors announcing it (detached Assets row)
+  ([#306](https://github.com/InnerOpen/marvin/pull/306),
+  [`a75fa57`](https://github.com/InnerOpen/marvin/commit/a75fa579177fb0ddb27c778ae8573994bac9e3d6))
+
+- **ai**: An operation answers its caller when outputs are not logged (B1-02)
+  ([`f3cbfc9`](https://github.com/InnerOpen/marvin/commit/f3cbfc9a9138d625b9216f45c3b066e6cdc1e806))
+
+- **ai**: Compose sends every image and counts its helper calls; revise no longer reports a refused
+  update as applied (B1-03, B1-04, B1-08)
+  ([`c8c3067`](https://github.com/InnerOpen/marvin/commit/c8c30675d6e937144e87d627c59b0b821e9ed92c))
+
+- **ai**: History setting above 10, single reindex content gate, compose errors, one Marvin run
+  path, failed write-back (B1-09, B1-10, B1-11, B1-12, B1-17)
+  ([`a98a763`](https://github.com/InnerOpen/marvin/commit/a98a763dfbf9c2802c2be2cdfdc0f1a07825213e))
+
+- **ai**: Never resolve workspace secrets in prompts
+  ([`98d62a5`](https://github.com/InnerOpen/marvin/commit/98d62a594d3f5bec9796acc50125327660a99e20))
+
+- **ai**: Tool, MCP, workflow and chat runs honour the logging policy and output cap and announce
+  the budget line (B1-06, B1-07)
+  ([`ffd0b8a`](https://github.com/InnerOpen/marvin/commit/ffd0b8acbe3a1c2987b21ab0a769df1ed2a6eaca))
+
+- **ai**: Tools and workflows use the workspace's selected model, through one resolver (B1-05)
+  ([`ceb8fe3`](https://github.com/InnerOpen/marvin/commit/ceb8fe3f5318a898eee173646957f4c176020583))
+
+- **api**: Blocking handlers no longer run on the event loop (B6-09)
+  ([`8266a14`](https://github.com/InnerOpen/marvin/commit/8266a144f073ae9515df188f00b4d490bd4c9269))
+
+- **api**: Error responses give the kind of database error, not its text (B6-12)
+  ([`339743c`](https://github.com/InnerOpen/marvin/commit/339743c40da2469bc65a7612e2b4be6575dc7a57))
+
+- **api**: List filtering and ordering take only the listed fields
+  ([`26db0ce`](https://github.com/InnerOpen/marvin/commit/26db0ce9111785d36ac856799e0118bbeafa081a))
+
+- **api**: QueryFilter applies every condition it is given, or refuses it (B7-05)
+  ([`71a8278`](https://github.com/InnerOpen/marvin/commit/71a82783376a0dbef6a03eb6cf2a4c88e5bf9711))
+
+- **app**: Never cache the health check; clearing the settings cache needs a super admin (B6-10)
+  ([`4527c54`](https://github.com/InnerOpen/marvin/commit/4527c54ab137bfd139354cf2a38bb29c02c323c4))
+
+- **app**: Startup stops when the database cannot be prepared (B7-08)
+  ([`8a514fd`](https://github.com/InnerOpen/marvin/commit/8a514fd836648ad6f7c04729b65415f8df45ca18))
+
+- **ask**: The recording named in an earlier paragraph carries to a time in a later one
+  ([#315](https://github.com/InnerOpen/marvin/pull/315),
+  [`7660074`](https://github.com/InnerOpen/marvin/commit/7660074cf4783103ad2e75a73296858d4c87698e))
+
+- **ask**: With several recordings cited, a time alone on a line links to the recording named last
+  above it ([#314](https://github.com/InnerOpen/marvin/pull/314),
+  [`32aaf24`](https://github.com/InnerOpen/marvin/commit/32aaf24e21254514dbf0241e44cd658be7cad95e))
+
+- **assets**: An upload is copied to disk in pieces and its temporary file removed however it ends
+  (B3-14)
+  ([`51a95c8`](https://github.com/InnerOpen/marvin/commit/51a95c8223304fca0690fc54887f60c170fa4c6a))
+
+- **assets**: On a phone the upload page's two record buttons share a row and the drop zone keeps
+  its width ([#319](https://github.com/InnerOpen/marvin/pull/319),
+  [`1b1846c`](https://github.com/InnerOpen/marvin/commit/1b1846c9b06f8f2124353f07f96cc50b9bc57fc2))
+
+- **assets**: The video recorder shows the take, with its play controls, after a recording
+  ([#301](https://github.com/InnerOpen/marvin/pull/301),
+  [`532decd`](https://github.com/InnerOpen/marvin/commit/532decd0e1196507ee501e0637dc9e1b5a607971))
+
+- **auth**: OIDC never signs into an account that uses another sign-in method
+  ([`393516e`](https://github.com/InnerOpen/marvin/commit/393516e9c37b47c5ec1c77f701013b53a8137efb))
+
+- **auth**: Require a signed-in session to refresh a token or disconnect an app
+  ([`e6b21de`](https://github.com/InnerOpen/marvin/commit/e6b21de262ee5bfd8d402c0e5d157c0b54b91dcb))
+
+- **auth**: The legacy admin flags grant nothing (B8-07, B6-04, F6-03)
+  ([`e9fb906`](https://github.com/InnerOpen/marvin/commit/e9fb906e1ca0051e64408571b946706f303b0401))
+
+- **auth**: The OIDC and LDAP admin groups decide the platform role
+  ([`192f8a6`](https://github.com/InnerOpen/marvin/commit/192f8a6e319b4731f49cab6ebe77f84833235f15))
+
+- **auth**: The repeated-failed-sign-in event is delivered (B6-22)
+  ([`99e4ce3`](https://github.com/InnerOpen/marvin/commit/99e4ce31df6ac1178b8395d76328d6e0617e61e4))
+
+- **automation**: A request step can be saved at the top level (B7-04)
+  ([`3df7ab6`](https://github.com/InnerOpen/marvin/commit/3df7ab65ff34218cf952e868e458952cef0a57bb))
+
+- **automation**: Resolve secrets only where the step's author wrote the reference
+  ([`bc76797`](https://github.com/InnerOpen/marvin/commit/bc7679722cbdc1cee60b56f2e9ed32be6ad6703d))
+
+- **backup**: A restore keeps security settings, tasks, dates, packages and agents (B5-02, B5-04,
+  B5-05)
+  ([`fe24198`](https://github.com/InnerOpen/marvin/commit/fe2419890c218817ba3080a157cdd0003ba290f2))
+
+- **backups**: A dated bundle belongs to the slug before its date (B6-19)
+  ([`cc7f455`](https://github.com/InnerOpen/marvin/commit/cc7f45516795466d4cf7d609b90a37a25c022134))
+
+- **blueprints**: Views accept camelCase field keys, and wizard and view checks share their rules
+  (B5-16)
+  ([`3f94f72`](https://github.com/InnerOpen/marvin/commit/3f94f72eb6569dd06087878bbbfe5c5a194a01d4))
+
+- **chart**: Combined mode gives the API the same settings as split mode (O1-01)
+  ([`625d14c`](https://github.com/InnerOpen/marvin/commit/625d14cb4a6b3e6733db748a7b89a2e3968bb1ed))
+
+- **deps**: Upgrade astro, @astrojs/node and dompurify for security alerts
+  ([`55ced25`](https://github.com/InnerOpen/marvin/commit/55ced2500dff2695b1b69164a2fd7c6cc2df21df))
+
+- **deps**: Upgrade oauthlib, dnspython, filelock and opentelemetry-api for security alerts
+  ([`22577ed`](https://github.com/InnerOpen/marvin/commit/22577ed615c00ee12ce3ea6da6ce9a3c2d0dfbbf))
+
+- **dev**: Devcontainer keeps shell history; drop a launch task that doesn't exist (O1-21)
+  ([`eade2e4`](https://github.com/InnerOpen/marvin/commit/eade2e419c8dd03219586a5e546079e7dd2d67e2))
+
+- **docker**: The standalone compose file publishes the admin UI (O1-02)
+  ([`b718f8d`](https://github.com/InnerOpen/marvin/commit/b718f8dd01c10dfabbdb727027b4682171a46056))
+
+- **email**: Platform template updates are announced and test sends work with missing variables
+  (B6-05)
+  ([`19b6cc2`](https://github.com/InnerOpen/marvin/commit/19b6cc2a61a863708ec0e3adfb5f05aec5217cd5))
+
+- **email**: Render workspace templates in a sandbox, with values passed as data
+  ([`3543807`](https://github.com/InnerOpen/marvin/commit/3543807c3d4adcaa82ba8bd14937570a8ff8db28))
+
+- **email**: The light layout shows the brand name and footer; neither layout prints its filename
+  (B4-18)
+  ([`2092c93`](https://github.com/InnerOpen/marvin/commit/2092c939ac2fbeec17de9ba8b5c6327548ee54e1))
+
+- **entries**: A save keeps collection positions and suggested assets (F3-01, F3-02, F3-03)
+  ([`0e66a3e`](https://github.com/InnerOpen/marvin/commit/0e66a3e3826059f06da46f7b113cc623e7ea7442))
+
+- **entries**: A sort by a number-like field keeps alike numbers in text order, so an inserted beat
+  04a sorts after 04 ([#283](https://github.com/InnerOpen/marvin/pull/283),
+  [`f0b1d71`](https://github.com/InnerOpen/marvin/commit/f0b1d71528a7d297f1e643c690b99f1b5d0d35e6))
+
+- **entries**: Adding to a collection goes after an entry at position zero
+  ([`ee872f3`](https://github.com/InnerOpen/marvin/commit/ee872f33333527fa8309bf089cc92738a6e46348))
+
+- **entries**: The entry page's sidebar, related lists and linked-file lists shrink to a phone's
+  width (a wide picture or a long file name no longer pushes the page to the right)
+  ([#286](https://github.com/InnerOpen/marvin/pull/286),
+  [`9a36464`](https://github.com/InnerOpen/marvin/commit/9a36464baa73cadf424a384bc7c3fbe586d6701e))
+
+- **entry-types**: Update and delete stay inside the workspace (B8-06)
+  ([`aabb696`](https://github.com/InnerOpen/marvin/commit/aabb696eccffbda1ad203bea4e4c2b830094a22e))
+
+- **events**: A worker's check-in no longer sends entry_updated
+  ([`e6eb5c1`](https://github.com/InnerOpen/marvin/commit/e6eb5c166258ba32a4d21dff8d70b266f4c3a92a))
+
+- **events**: Every variable offered for an event is filled by its payload (B4-03)
+  ([`f84deae`](https://github.com/InnerOpen/marvin/commit/f84deae7cf24dbe101d4b5dd4c109499a2ef9328))
+
+- **events**: Placeholders in integration actions use the email template names (B4-01)
+  ([`4cb5665`](https://github.com/InnerOpen/marvin/commit/4cb566530e9da4541e59194f8e5136bd622b8b19))
+
+- **events**: The Event Log filters before the limit, not after (B6-06)
+  ([`98d9ec7`](https://github.com/InnerOpen/marvin/commit/98d9ec7aa54d84d4c5f09081d5a8d975a463b4fd))
+
+- **events**: The Event Log records a change once, and a failing task once
+  ([`865a203`](https://github.com/InnerOpen/marvin/commit/865a2031f63f8361fda9de86f0c6f0b31171a66e))
+
+- **events**: The log stores the event type's name, and templates never render the empty-body marker
+  (B4-06, B4-07)
+  ([`3b27ff7`](https://github.com/InnerOpen/marvin/commit/3b27ff791f337fdf30cec897ed9fa50110f898dc))
+
+- **fields**: A read-only boolean or select keeps its value on save; a read-only list reads one row
+  to a line ([#300](https://github.com/InnerOpen/marvin/pull/300),
+  [`2b01ab7`](https://github.com/InnerOpen/marvin/commit/2b01ab79d7974d57056d257f85a3dddc6dfdd116))
+
+- **forms**: Count legacy form submissions atomically (B8-04)
+  ([`10f3159`](https://github.com/InnerOpen/marvin/commit/10f315949cc0940d28aaf9bb8d7d3ab2f43eb03a))
+
+- **forms**: The entry type page shows and saves a form's settings whichever way their names are
+  spelled ([#325](https://github.com/InnerOpen/marvin/pull/325),
+  [`5e90368`](https://github.com/InnerOpen/marvin/commit/5e90368a754fd4e59bef5e0a1983715144a5c6c4))
+
+- **integrations**: An event connection cannot run an action that needs a person's approval (B4-08)
+  ([`8a67187`](https://github.com/InnerOpen/marvin/commit/8a671873ed4af88508b0b6b2a93484344b970ef7))
+
+- **integrations**: An incoming webhook stays with its provider when the connection that installed
+  it is deleted ([#323](https://github.com/InnerOpen/marvin/pull/323),
+  [`2d01fd4`](https://github.com/InnerOpen/marvin/commit/2d01fd441dadf03114035b6ea17c93d31c224837))
+
+- **ldap**: Treat the typed name as a value in the user search (B7-10)
+  ([`050e478`](https://github.com/InnerOpen/marvin/commit/050e478988bd1f521addeb5eede37b09172b9afb))
+
+- **members**: The events source is not a request parameter (B6-11)
+  ([`7c6fd60`](https://github.com/InnerOpen/marvin/commit/7c6fd60704452bd94283826023e37f600015cd41))
+
+- **metrics**: The Metrics page lists one day's observations in the order they arrived
+  ([#326](https://github.com/InnerOpen/marvin/pull/326),
+  [`7238349`](https://github.com/InnerOpen/marvin/commit/7238349193c0ed82b049adf04b05491690492d48))
+
+- **packages**: Previewing a package with a scheduled task writes nothing (B5-03)
+  ([`ce906ca`](https://github.com/InnerOpen/marvin/commit/ce906ca3bdf7bfc4f10c11ee55ca440c1d5302e9))
+
+- **publishing**: Global types, collection counts and form definitions agree with the other reads
+  (B6-18)
+  ([`befc6ea`](https://github.com/InnerOpen/marvin/commit/befc6ea836ecee9f7102fdcd443b869c209f82f7))
+
+- **restore**: Don't switch an agent off for an old invocation-source name (B5-18)
+  ([`303ddec`](https://github.com/InnerOpen/marvin/commit/303ddec154b00eb3e7d042d4bfac9ad6f9aa4a2b))
+
+- **restore**: Validate agents, workflows and webhooks as a save does (B5-18)
+  ([`d9cd949`](https://github.com/InnerOpen/marvin/commit/d9cd949b119e47f6e493ee31ea6271b8291a66d4))
+
+- **routes**: Temp dir cleanup, event actor, backup ownership by exact slug and two dead checks
+  (B6-19)
+  ([`298e865`](https://github.com/InnerOpen/marvin/commit/298e8650d07dffb4bf695aba830fcf4c5b5f90cd))
+
+- **scheduler**: A one-off task runs once
+  ([`816477f`](https://github.com/InnerOpen/marvin/commit/816477feb77f8c26907198e051de9ba8d887ae99))
+
+- **scheduler**: Run tick callbacks off the event loop (B2-05)
+  ([`2ec3ad7`](https://github.com/InnerOpen/marvin/commit/2ec3ad76c69706e3c4ae63a863392e0e335a8678))
+
+- **scheduler**: Saving a one-off that has run does not arm it again (B2-04)
+  ([`0d7bc6f`](https://github.com/InnerOpen/marvin/commit/0d7bc6f6cd6790acdad5b2a68db07bce36fdeb96))
+
+- **secrets**: A store that can't be read is an error, not an empty one (B5-08, B5-10)
+  ([`cc74c3c`](https://github.com/InnerOpen/marvin/commit/cc74c3c62ca4d9bfd939dc6803c22aab0488a5cf))
+
+- **secrets**: One way to store a secret, and an unknown backend name stops the start (B5-09, B6-17)
+  ([`caafb0c`](https://github.com/InnerOpen/marvin/commit/caafb0ca952cbe779e18c296365c93dc3d3e0f6b))
+
+- **security**: A dev refresh unsets every workspace's own bucket connection
+  ([`9770539`](https://github.com/InnerOpen/marvin/commit/97705399a98e91e225903f96093bab8e3271ddaa))
+
+- **security**: An admin cannot remove, demote or create a workspace owner
+  ([`ecff2a6`](https://github.com/InnerOpen/marvin/commit/ecff2a68397af0408e81c076cbafc38fe4cdf2ce))
+
+- **security**: Assets and resources stay in their own workspace in AI prompts and on entries
+  ([`efcf4cd`](https://github.com/InnerOpen/marvin/commit/efcf4cdce4546679c9c276ba9c33428a78d5e760))
+
+- **security**: Collection, tag and entry links stay inside the workspace
+  ([`0019897`](https://github.com/InnerOpen/marvin/commit/0019897e0aaf612a6866aeaa1361420a53f9a0f7))
+
+- **security**: LDAP sign-in refuses an empty password before contacting the directory
+  ([`791c422`](https://github.com/InnerOpen/marvin/commit/791c422748da7510ff9c2ebdd388f47cae45f0d7))
+
+- **security**: Leave the database connection fields out of the startup settings log
+  ([`a90147d`](https://github.com/InnerOpen/marvin/commit/a90147d9e65bd7e42fa9354188e959bb794f4abe))
+
+- **security**: Read PRODUCTION and TESTING the same way everywhere
+  ([`82cc27d`](https://github.com/InnerOpen/marvin/commit/82cc27d166f8440e5a3b1dfddf8369d0a1c1a9ba))
+
+- **security**: Redact the credential from an integration check message before storing or returning
+  it
+  ([`036ffc9`](https://github.com/InnerOpen/marvin/commit/036ffc9140b35bce6e7a47bfbb43d8896db17961))
+
+- **security**: Render the email template preview in a sandboxed iframe
+  ([`f6faa22`](https://github.com/InnerOpen/marvin/commit/f6faa2258e6c44a43736f077bd2408acf9e6008e))
+
+- **security**: Scope collection placement edits and media enrichment to the workspace
+  ([`7926c0a`](https://github.com/InnerOpen/marvin/commit/7926c0ad71beab6f9f8694e9deca10420114ee2b))
+
+- **security**: Send production webhooks through the guarded HTTP client
+  ([`ee4bf80`](https://github.com/InnerOpen/marvin/commit/ee4bf80095ec37695c6f98441c6477e4ef5a9408))
+
+- **security**: The env backend's global names cannot reach another workspace's variables
+  ([`99fbe07`](https://github.com/InnerOpen/marvin/commit/99fbe07f6c5932e978602c6aadca88fe5c7053c7))
+
+- **security**: The invitation list shows no token above the caller's role
+  ([`297d1f7`](https://github.com/InnerOpen/marvin/commit/297d1f7919a8b04a5d0e60160b5a45bc14100c8e))
+
+- **security**: With SECRET_BACKEND=env a workspace reads MARVIN_SECRET_* variables only
+  ([`caceaf3`](https://github.com/InnerOpen/marvin/commit/caceaf3cce91ea52933affc0dae9d0dfd015a189))
+
+- **seed**: First-boot owner invitations work once, and are logged only when the email fails (B5-12)
+  ([`27b9a5f`](https://github.com/InnerOpen/marvin/commit/27b9a5f1ab6909f035628a5865bcbdc11bf876c4))
+
+- **settings**: One list of what the settings dump may show; no core Google model defaults (B7-06,
+  B7-09)
+  ([`3ca5a71`](https://github.com/InnerOpen/marvin/commit/3ca5a7169c9e0d9350f40578802f0313e491b446))
+
+- **storage**: A dry-run rekey commits nothing (B5-25)
+  ([`fd8c792`](https://github.com/InnerOpen/marvin/commit/fd8c79258529b89300c20bcadc58830c31a3128b))
+
+- **storage**: Keep asset keys inside the workspace's files and the storage root
+  ([`7cae8f7`](https://github.com/InnerOpen/marvin/commit/7cae8f795127a69e373d607fe1eeac13827be9a1))
+
+- **storage**: Serve the path that was checked; test step secrets through the real action
+  ([`ba353cc`](https://github.com/InnerOpen/marvin/commit/ba353cc0b49147c1a3948c4d1696ad084e508d19))
+
+- **templates**: Bulk template writes attach what other asset and resource fields name (B3-17)
+  ([`472c8ee`](https://github.com/InnerOpen/marvin/commit/472c8eed090c5ca8c71e775b8381b1d84f370091))
+
+- **tests**: The social inbox prune test dates its recent item from the real clock, not a NOW that
+  turned 30 days old ([#309](https://github.com/InnerOpen/marvin/pull/309),
+  [`e20a542`](https://github.com/InnerOpen/marvin/commit/e20a54266b0e19cd1088d94dc4ab0dbf42fb51db))
+
+- **tests**: The statement-count test of a template run no longer depends on a 5 s cache expiring
+  ([#304](https://github.com/InnerOpen/marvin/pull/304),
+  [`4b465f8`](https://github.com/InnerOpen/marvin/commit/4b465f88afe5ca51ddd5541f6a641b39c204eb5a))
+
+- **timeline**: A nudge moves the voice, never the picture, as the render now cuts it (Studio v217)
+  ([#292](https://github.com/InnerOpen/marvin/pull/292),
+  [`0f03bc4`](https://github.com/InnerOpen/marvin/commit/0f03bc4c80884a9c3f39b8471d412beb4ddd53a4))
+
+- **timeline**: A nudged line's empty slot is shaded like a silence and shows its seconds
+  ([#290](https://github.com/InnerOpen/marvin/pull/290),
+  [`c4437d4`](https://github.com/InnerOpen/marvin/commit/c4437d4832b5aeebdb9324cfae267756d364d63d))
+
+- **timeline**: Keep and Redo sit beside the select box instead of covering it
+  ([#280](https://github.com/InnerOpen/marvin/pull/280),
+  [`b5163eb`](https://github.com/InnerOpen/marvin/commit/b5163eb2f1de81ea0b35632ff46f6a1630161dfd))
+
+- **timeline**: The playhead lights the card whose picture is up and every line or sound heard, as
+  drawn ([#291](https://github.com/InnerOpen/marvin/pull/291),
+  [`99169fd`](https://github.com/InnerOpen/marvin/commit/99169fdae4c0d58ca9080872582010910d8dff8d))
+
+- **timeline**: The select box moves to the top right, Open and Draft stack under it, so Keep and
+  Redo own the bottom left ([#281](https://github.com/InnerOpen/marvin/pull/281),
+  [`1eff96d`](https://github.com/InnerOpen/marvin/commit/1eff96dc290f24b7eac3d3a0e55943673641907e))
+
+- **ui**: "Create a workspace override" links offer to create it (F4-03)
+  ([`636e1d8`](https://github.com/InnerOpen/marvin/commit/636e1d8d1d3c72689f6d9d68635a21a5106c6338))
+
+- **ui**: A collection with no icon gets the folder icon when added to an entry
+  ([`f8a3213`](https://github.com/InnerOpen/marvin/commit/f8a3213c91fd79d0aa9c6b5ff1b9d400e14a00a2))
+
+- **ui**: A condition on an entry's status offers every status (F1-01)
+  ([`128598f`](https://github.com/InnerOpen/marvin/commit/128598ffcb876f8c10d4e71846996050edd84f69))
+
+- **ui**: A guided setup says when it cannot read the list (F2-02)
+  ([`93e680a`](https://github.com/InnerOpen/marvin/commit/93e680aec867d6cb1d6b278f8409fc258d5366b4))
+
+- **ui**: A just-picked recording or video has its player straight away (F5-14)
+  ([`560851d`](https://github.com/InnerOpen/marvin/commit/560851dd4e45090970e0e7f2e5a8f1a90495ee0b))
+
+- **ui**: A one-time task's Run At is sent as the UTC it says; Recent work words statuses like the
+  lists (F4-22, F5-19)
+  ([`6d022e3`](https://github.com/InnerOpen/marvin/commit/6d022e366e21cad6ff40a0748e038e67a7a65379))
+
+- **ui**: A refused Site Configuration save keeps the form and says why (F6-11)
+  ([`2001346`](https://github.com/InnerOpen/marvin/commit/200134638f14e1151997f8f6dd245d41cacde03e))
+
+- **ui**: A typo in Custom Metadata stops the Site Configuration save (F6-02)
+  ([`fb3a58e`](https://github.com/InnerOpen/marvin/commit/fb3a58e5ad366819404f3450a3523bd10487e469))
+
+- **ui**: A workflow that says `"op": "record"` outright opens in the guided builder
+  ([#327](https://github.com/InnerOpen/marvin/pull/327),
+  [`53e8e80`](https://github.com/InnerOpen/marvin/commit/53e8e80ed3c85679dc89ef6ebca7ff36a1ec171b))
+
+- **ui**: Admin screens list every workspace and user, not the first 50 (F6-10)
+  ([`272a400`](https://github.com/InnerOpen/marvin/commit/272a4000a954e30871bcb34d48254fa51a8e9837))
+
+- **ui**: AI Settings offers no form when the settings fail to load (F4-06)
+  ([`3077da4`](https://github.com/InnerOpen/marvin/commit/3077da439ffc82517a213bc8d1a1def62980ccd5))
+
+- **ui**: An API outage no longer reads as signed out; the image cropper listens once (F1-11, F5-21)
+  ([`646fbd2`](https://github.com/InnerOpen/marvin/commit/646fbd2367ef0d273710ce19555f802c8c6da63e))
+
+- **ui**: An icon can be removed once picked
+  ([`f80e634`](https://github.com/InnerOpen/marvin/commit/f80e634410eda3afa50ab742f01f7afba67ce547))
+
+- **ui**: Apply JSON to Form shows the assets and resources it put in (F3-07)
+  ([`f13bd51`](https://github.com/InnerOpen/marvin/commit/f13bd5179f56a265a402b5cf9d3bec6f67a24c4e))
+
+- **ui**: Approve and Reject on a suggested asset reach the API (F6-05)
+  ([`ce39fdb`](https://github.com/InnerOpen/marvin/commit/ce39fdbd996b00c83edfbcdf6b71cff62d3b5665))
+
+- **ui**: Built-in entry types can be saved again
+  ([`504949f`](https://github.com/InnerOpen/marvin/commit/504949f336f558a7cc68c627d17a0c9a720c12d0))
+
+- **ui**: Cards and List show an entry's status with the same words and colour (F5-19)
+  ([`1459dc3`](https://github.com/InnerOpen/marvin/commit/1459dc3b9fa4e65f3e7eba7bf03c64c51110cabc))
+
+- **ui**: Create Invite Token says why it failed (F4-08)
+  ([`af673ee`](https://github.com/InnerOpen/marvin/commit/af673eed8b1ac66c35ef9c37114d3da995285250))
+
+- **ui**: Define the theme tokens pages use; focus ring and read-only fields show again (F5-09,
+  F4-20)
+  ([`3105c80`](https://github.com/InnerOpen/marvin/commit/3105c8000b9abefedc21e5af460ed33dd94a2e40))
+
+- **ui**: Drop admin workspace links that opened a different workspace (F6-08)
+  ([`1a47f42`](https://github.com/InnerOpen/marvin/commit/1a47f42c5043b4c34d10b1f7908d7b83199364d1))
+
+- **ui**: Durations never read 60 seconds; merge small twins (F1-10, F2-09, F2-07, F2-10, F1-13)
+  ([`dfa5b84`](https://github.com/InnerOpen/marvin/commit/dfa5b846f87bbd1183b619d64227269d0c0c6210))
+
+- **ui**: Editing an agent keeps a model that is not listed (F4-07)
+  ([`3c28ff4`](https://github.com/InnerOpen/marvin/commit/3c28ff4dd90679f378c24d14c8bf5fc08742b2ac))
+
+- **ui**: Entry type saves no longer drop fields (F3-08, F6-06)
+  ([`2542cef`](https://github.com/InnerOpen/marvin/commit/2542cef57ed356dcc40cfdc79e22a8e39a71d98c))
+
+- **ui**: Escape data written into script blocks with one helper
+  ([`477956a`](https://github.com/InnerOpen/marvin/commit/477956a8cd58638e88f35b6af9b21963397d9de3))
+
+- **ui**: Guided setup approval cards show pictures, sounds and video correctly (F4-05)
+  ([`9410b5c`](https://github.com/InnerOpen/marvin/commit/9410b5cfe54666bcc8ee09f46fa01584541cafd8))
+
+- **ui**: Keep an entry's other data when saving from the content box; one dataJson reader (F3-19,
+  F3-18)
+  ([`6597ac3`](https://github.com/InnerOpen/marvin/commit/6597ac30463e4c2edab3780d3afa8d769cadae2f))
+
+- **ui**: Marvin's agent calls and dry runs use fetchApi; a cut-off error answer is still read
+  (F5-05, F5-20)
+  ([`6cc63c5`](https://github.com/InnerOpen/marvin/commit/6cc63c518c0bdb574cd0913095b0bec4e6001504))
+
+- **ui**: Metadata, roles and JSON typed into forms are no longer dropped (F3-04, F3-10, F3-11)
+  ([`0cc2acb`](https://github.com/InnerOpen/marvin/commit/0cc2acb10bef535036d863d859ef45c7641bfa0e))
+
+- **ui**: New Entry draws every field type and applies raw JSON correctly (F3-07)
+  ([`740f967`](https://github.com/InnerOpen/marvin/commit/740f9670a6f08da2226e511cee5204685c829ff7))
+
+- **ui**: One reading of zone-less server times; a webhook's daily time is the viewer's (F1-07,
+  F6-20)
+  ([`d125d53`](https://github.com/InnerOpen/marvin/commit/d125d53dc238dafb667b912585061b6d569ca1d1))
+
+- **ui**: One rule for whether a file suits an accept (F1-03)
+  ([`bad4a9c`](https://github.com/InnerOpen/marvin/commit/bad4a9c35a7288188a4a715624564d807b5104dd))
+
+- **ui**: One slugify; accented names keep their letters; a fixed type slug is not rewritten (F2-08,
+  F3-18, F3-20)
+  ([`1ce1a8c`](https://github.com/InnerOpen/marvin/commit/1ce1a8ceecbc9eb389686519df0aeef66256ed95))
+
+- **ui**: Saving a webhook leaves untouched event subscriptions alone (F6-01)
+  ([`114d36c`](https://github.com/InnerOpen/marvin/commit/114d36ccaecd6cec70f1047e44247349ad609478))
+
+- **ui**: Saving an email template keeps the connections it does not show (F4-04)
+  ([`429e2ed`](https://github.com/InnerOpen/marvin/commit/429e2ed08b16f69d931b4c20fd8b5e6418e02f85))
+
+- **ui**: Sending queued uploads no longer drops ones queued meanwhile (F2-01)
+  ([`78e9f92`](https://github.com/InnerOpen/marvin/commit/78e9f927ed856d21440db5e8e87a16bdc472671c))
+
+- **ui**: Settings pages no longer read the member list to learn the caller's role (F4-02)
+  ([`e1746ce`](https://github.com/InnerOpen/marvin/commit/e1746ce37feef4964ef9577c1452ba87f1917831))
+
+- **ui**: Style the rows and previews that page scripts build; one copy of the metadata preview
+  rules (F3-22)
+  ([`3be1d7c`](https://github.com/InnerOpen/marvin/commit/3be1d7c371a312d84b001b8ad35bc986edf14ff9))
+
+- **ui**: The bubble's approval card lists what a bulk write would change, as the Ask page does
+  (F4-12)
+  ([`97a7da1`](https://github.com/InnerOpen/marvin/commit/97a7da1eb8e4628b0ca2900cc44be2c670cfbcb6))
+
+- **ui**: The entry editor keeps custom slugs and placement metadata (F3-05, F3-09)
+  ([`d67314c`](https://github.com/InnerOpen/marvin/commit/d67314c81e3150fd59509ca6b17b969e9122a938))
+
+- **ui**: The entry editor's attachment search keeps and restores the right items (F3-06)
+  ([`229786f`](https://github.com/InnerOpen/marvin/commit/229786fba9d0d83785ee26f59db484849e6438b7))
+
+- **ui**: The schema JSON box follows the form after it is typed in (F5-03)
+  ([`c5cc898`](https://github.com/InnerOpen/marvin/commit/c5cc8986ca255ada69cb196ba32e21a2e7d3f0f9))
+
+- **ui**: The subscriber date filter uses one time zone for every page (F1-02)
+  ([`8751bae`](https://github.com/InnerOpen/marvin/commit/8751baecc82319c1fc68c58d5cf8e88c83555125))
+
+- **ui**: The system email template editor saves what is typed (F6-04)
+  ([`6f68bab`](https://github.com/InnerOpen/marvin/commit/6f68babc68f4f7a2c296e64cac6b03a01f26989e))
+
+- **ui**: Workspace names show; Running lists unfinished runs; a failed policy save restores the
+  boxes (F4-19, F4-22)
+  ([`2825507`](https://github.com/InnerOpen/marvin/commit/28255073d4ab4b3ba5943aacd6c9ce37e5a41eda))
+
+- **users**: A taken username or email on PUT /self answers 409
+  ([`7042fa0`](https://github.com/InnerOpen/marvin/commit/7042fa0ad37dbbee7b928bf721962b7727dc1a63))
+
+- **users**: A user with no workspace can change their profile and password
+  ([`aa13f87`](https://github.com/InnerOpen/marvin/commit/aa13f8707ab89281cde83d39efabd687ed56910c))
+
+- **users**: Unlocking an account saves instead of failing (B8-01)
+  ([`d36b926`](https://github.com/InnerOpen/marvin/commit/d36b926dcd02a1ac267565a891c9bd14fd1c20d2))
+
+- **views**: An empty `sidebar` object (the link's defaults) is listed too, as `true` is
+  ([#310](https://github.com/InnerOpen/marvin/pull/310),
+  [`69124df`](https://github.com/InnerOpen/marvin/commit/69124df67ad5a0003a4dc48e7ff871f5ce8253a4))
+
+- **webhooks**: A scheduled webhook fires every day, as the page says (B4-12)
+  ([`36aae63`](https://github.com/InnerOpen/marvin/commit/36aae63b07d36636f0ac6277c458ea580acd3ac8))
+
+- **webhooks**: An update keeps the fields it does not send (F6-01, F6-07)
+  ([`2705617`](https://github.com/InnerOpen/marvin/commit/27056172397d25c81fd8712e8504192aac3d69dc))
+
+- **workflows**: A resync step resyncs, failed target runs say why, webhook steps need their secret,
+  checks read nested steps (B2-06, B2-07, B2-09, B2-17)
+  ([`badc96b`](https://github.com/InnerOpen/marvin/commit/badc96b7d909b6fd9ed602f9d16d3f8ab8e2b8e5))
+
+- **workflows**: One failing expiry no longer stops the sweep; swallowed run failures are logged
+  (B2-18, B2-19)
+  ([`ac7607e`](https://github.com/InnerOpen/marvin/commit/ac7607e9c47eec66e4f135e63fe6ff2df4942d27))
+
+- **workflows**: One inner-step runner for repeat and parallel; run history names capability steps
+  and item targets (B2-08, B2-10)
+  ([`165dd52`](https://github.com/InnerOpen/marvin/commit/165dd527c1ce4372067015cc5c611fcc65bf6e3a))
+
+- **workspaces**: New workspaces copy their default entry types from the system definitions (B3-01)
+  ([`36e2807`](https://github.com/InnerOpen/marvin/commit/36e28073305b332389a1147f2178b06bd0b37288))
+
+### Build System
+
+- **deps**: Upgrade pylint to 4.x for a security alert
+  ([`b96225d`](https://github.com/InnerOpen/marvin/commit/b96225d8294b78ec21fa39ff882c94fc6be081ed))
+
+- **plugins**: Take the plugin releases that carry the High fixes
+  ([`2520b68`](https://github.com/InnerOpen/marvin/commit/2520b68f5629f3863e00221c5677af39a56ed244))
+
+- **plugins**: Take the plugin releases with the medium and low fixes
+  ([`db110de`](https://github.com/InnerOpen/marvin/commit/db110de2c73a74ef68a6fe5ae1b404d512023efa))
+
+### Chores
+
+- Delete docs for a pipeline that does not exist and a workflow that cannot pass (O1-13, O1-09,
+  B2-13)
+  ([`bf11c9e`](https://github.com/InnerOpen/marvin/commit/bf11c9eff002ea100f82a2687e71427ab4c1964d))
+
+- Delete the unused JavaScript semantic-release config (O1-12)
+  ([`204840f`](https://github.com/InnerOpen/marvin/commit/204840f044060c8e21185daf18abc02806f95aee))
+
+- Drop the pre-0.5.0 SDK context shim (P1-11)
+  ([`7c5f6ce`](https://github.com/InnerOpen/marvin/commit/7c5f6cecb4709035d6f5036b5157a5b3353e6428))
+
+- Drop the stale second RepositoryGeneric in marvin.repos (B8-02)
+  ([`f8c4ffd`](https://github.com/InnerOpen/marvin/commit/f8c4ffd756b8d52f7c40ba5b3a18b02bb91faa92))
+
+- Remove another project's mock OAuth service and cut two stale READMEs (O1-16, B7-14, O1-17)
+  ([`b3e9d36`](https://github.com/InnerOpen/marvin/commit/b3e9d36a8d3eb8f9d6b007ffbb576ca4dc685082))
+
+- Remove dead route base code and unused publishing parameters (B6-16)
+  ([`c1e68e9`](https://github.com/InnerOpen/marvin/commit/c1e68e90f58c400bbe589bb4ab951fc0947335ab))
+
+- Remove dead schemas and the unreachable text search (B7-11, B7-12)
+  ([`c0dbf0c`](https://github.com/InnerOpen/marvin/commit/c0dbf0c346aa5f88f00668ad69589232addc00dc))
+
+- Remove more small dead symbols and test-only helpers (B2-23, B5-19, B4-11)
+  ([`7216977`](https://github.com/InnerOpen/marvin/commit/7216977d43f8cabcfcbe3384aab783f29586f620))
+
+- Remove small dead symbols and unread parameters (B1-15, B3-09, B3-10)
+  ([`1a15871`](https://github.com/InnerOpen/marvin/commit/1a15871280a14aa3986a3fe7cb8f185e9d279c7e))
+
+- Remove the daily scheduler tier nothing registered (B2-12, B7-13)
+  ([`26bb309`](https://github.com/InnerOpen/marvin/commit/26bb3090b7be01afcd41d5dc3b08f58f7e99ebf5))
+
+- Remove unused repository methods and accessors (B8-03)
+  ([`d33790c`](https://github.com/InnerOpen/marvin/commit/d33790cdadb1f893c9d155880f7d663f3f29b79b))
+
+- **admin**: Leave the delete-user description as published, so the OpenAPI document is unchanged
+  (B6-08)
+  ([`5755a8b`](https://github.com/InnerOpen/marvin/commit/5755a8bf99a3f6a305a8f71297bf2adcb6398de7))
+
+- **chart**: Remove keys and helpers that do nothing, fix README commands (O1-10, O1-15)
+  ([`9431dd7`](https://github.com/InnerOpen/marvin/commit/9431dd7e6cf013d80f89343232bd698830444670))
+
+- **events**: Delete the event log rows worker check-ins left behind
+  ([`de975b6`](https://github.com/InnerOpen/marvin/commit/de975b6da458208a8718a4fad254c8155b0bbe4d))
+
+- **ui**: Delete dead CSS, debug logging and unused attributes (F5-18, F3-21)
+  ([`9acd084`](https://github.com/InnerOpen/marvin/commit/9acd0845a59aa8b7fda6daba574cde9915575375))
+
+- **ui**: Delete dead styles and script from the entry editor (F3-13)
+  ([`b632600`](https://github.com/InnerOpen/marvin/commit/b632600d8e80ddbf5f41e69a76d31cf278167975))
+
+- **ui**: Delete exports only their own tests used (F1-06, F2-03)
+  ([`3e220e8`](https://github.com/InnerOpen/marvin/commit/3e220e8ca765c8ed62206228c65c1cf543c1f0d9))
+
+- **ui**: Delete small leftovers on settings and admin pages (F6-22, F4-21)
+  ([`240ca35`](https://github.com/InnerOpen/marvin/commit/240ca3591970ffac2af3f68eb465d19fec8b5dab))
+
+- **ui**: Delete the one-item sidebar abstraction and unused API calls (F5-16, F5-17)
+  ([`cab7630`](https://github.com/InnerOpen/marvin/commit/cab76303e21c41b14cece55f0b65998956a75d98))
+
+- **ui**: Delete the orphaned /platform/users and /workspaces pages (F6-14)
+  ([`fe0a4ce`](https://github.com/InnerOpen/marvin/commit/fe0a4ce113fc26e4d55a673241861752983b6b45))
+
+- **ui**: Delete the unreachable email edit mode on the event page (F6-13)
+  ([`fb08a88`](https://github.com/InnerOpen/marvin/commit/fb08a88d67a8b275632b0ab9fa21a7d84711a12f))
+
+- **ui**: Delete unreachable script and styles from the email settings page (F4-09)
+  ([`a7956d2`](https://github.com/InnerOpen/marvin/commit/a7956d295fcfb0c5a2599b366e8baeb2b3dae744))
+
+### Code Style
+
+- Import order (B5-18)
+  ([`499e6d3`](https://github.com/InnerOpen/marvin/commit/499e6d3eece4a8066d2a518b17de95f748194493))
+
+- Ruff format and lint (B6-06, B8-06)
+  ([`0547d39`](https://github.com/InnerOpen/marvin/commit/0547d39e7e3cf23bc3185650b84993270045938c))
+
+- **setups**: Ruff format and a shorter test line for marks
+  ([#282](https://github.com/InnerOpen/marvin/pull/282),
+  [`fd4b18c`](https://github.com/InnerOpen/marvin/commit/fd4b18c05d293288ad5f6cda831046e43b1c99e7))
+
+- **tests**: Format the bundle round-trip test
+  ([`0993541`](https://github.com/InnerOpen/marvin/commit/099354157927d51dfd15254b6584ff5560775aa9))
+
+- **tests**: Format the startup log test
+  ([`3d0993f`](https://github.com/InnerOpen/marvin/commit/3d0993f558eda28e773a7215a1b5eadd49214f4a))
+
+- **ui**: Drop decorative arrows from link labels
+  ([`8e1e71d`](https://github.com/InnerOpen/marvin/commit/8e1e71d1249ec43958833ef1377c5437f4392381))
+
+- **ui**: Drop decorative left stripes and four unused styles
+  ([`513e72e`](https://github.com/InnerOpen/marvin/commit/513e72e0c8a6c426ac8ae3090e2f8985d53ed221))
+
+- **ui**: Flat background on sign-in and error pages
+  ([`972325b`](https://github.com/InnerOpen/marvin/commit/972325ba415edb642510f648b72b04970c524f6e))
+
+- **ui**: Line icons for the system folders in the sidebar
+  ([`743a0e3`](https://github.com/InnerOpen/marvin/commit/743a0e3a3c491b8bcc9ce4780119940fa418116e))
+
+- **ui**: Line icons instead of emoji in the interface
+  ([`06e7742`](https://github.com/InnerOpen/marvin/commit/06e7742c2c3d368b81189387a11357d614d0e1c3))
+
+- **ui**: No lift on hover
+  ([`f117a0c`](https://github.com/InnerOpen/marvin/commit/f117a0c8fa351fb53ac2bf7ef860469cc899b391))
+
+- **ui**: No lint errors added by the shared list, recorder and mode helpers (F4-23, F5-10, F5-15)
+  ([`b7ab549`](https://github.com/InnerOpen/marvin/commit/b7ab54952050ae383b4800ce6683f52f52348884))
+
+- **ui**: Rewrite on-screen text without em dashes
+  ([`acaf3f2`](https://github.com/InnerOpen/marvin/commit/acaf3f25af5fe8c82f2c2506bbe2bd528a487488))
+
+- **ui**: Sentence case instead of all-caps labels
+  ([`d45b10b`](https://github.com/InnerOpen/marvin/commit/d45b10b63ac129c09052aaf0c4d01c92ffedc47a))
+
+- **ui**: Show status with an icon instead of a left stripe
+  ([`79afc08`](https://github.com/InnerOpen/marvin/commit/79afc08df98d6a1238764dcc84f438afeaf5612b))
+
+- **ui**: Square off buttons, chips and tags; keep pills for counts and status
+  ([`db187b4`](https://github.com/InnerOpen/marvin/commit/db187b4b3721ddebf97f4710e9a96c55492191e9))
+
+### Continuous Integration
+
+- Ask for a Node 22 that can run the frontend tests
+  ([`4242d0b`](https://github.com/InnerOpen/marvin/commit/4242d0b56a82c53d7fd875af22842bc8079c1852))
+
+- Delete build and workflow steps that do nothing (O1-25)
+  ([`b50ac90`](https://github.com/InnerOpen/marvin/commit/b50ac9040b4fba6c0e4182ea6f3f110611f31b67))
+
+- Delete the superseded Redeploy workflow (O1-18)
+  ([`c458f97`](https://github.com/InnerOpen/marvin/commit/c458f972ec6d966b0726b5d1d4f43b403de6f833))
+
+- Fail the SDK quality gate when SDK generation fails
+  ([`146646d`](https://github.com/InnerOpen/marvin/commit/146646ddb3e070158356c7bc10c5d4a909e5b6ad))
+
+- Run the frontend tests in the Test Suite and PR CI
+  ([`5a94867`](https://github.com/InnerOpen/marvin/commit/5a948675b53a636afc021359ecc5d9623b7f48e2))
+
+- Stop ignoring SDK and CLI test and type-check failures
+  ([`6ca007c`](https://github.com/InnerOpen/marvin/commit/6ca007cf15d1b8555ac5661f3a3481903131bed1))
+
+- **docker**: The image scan looks at the pushed image and may upload its results (O1-04)
+  ([`a6e4168`](https://github.com/InnerOpen/marvin/commit/a6e4168e74f2911dac55cb4912d377174579d386))
+
+- **helm**: Give the integration test's image build the private plugin token
+  ([`1278fef`](https://github.com/InnerOpen/marvin/commit/1278fef522b024ab8eafbaa24fd7f89a16908a81))
+
+- **release**: A packaged chart deploys its own release, not latest (O1-23)
+  ([`476b371`](https://github.com/InnerOpen/marvin/commit/476b3719608e2ac8f69e1450347941a56fba150f))
+
+- **release**: Release images pass the baked-in plugin check (O1-11)
+  ([`9a3c362`](https://github.com/InnerOpen/marvin/commit/9a3c362ac7c2bd9a005f480296d8228bea792171))
+
+### Documentation
+
+- Drop the warning about chart keys that are now gone (O1-10)
+  ([`2872cbd`](https://github.com/InnerOpen/marvin/commit/2872cbd4f4525d4480d7e88c1d1c0f68e4da4a91))
+
+- Fix deploy and rollback commands that cannot run in the image (O1-14)
+  ([`8ccc739`](https://github.com/InnerOpen/marvin/commit/8ccc7392a49bced5bb2386b4c19656a01713620a))
+
+- **views**: Write the Add to band control's name so Markdown does not take it for a tag
+  ([#318](https://github.com/InnerOpen/marvin/pull/318),
+  [`db72426`](https://github.com/InnerOpen/marvin/commit/db72426fb2bd5e562e12c4637333b07968ab65b0))
+
+### Features
+
+- **ai**: Search and Ask cite the recording, not its duplicate transcript files
+  ([#311](https://github.com/InnerOpen/marvin/pull/311),
+  [`f510f1d`](https://github.com/InnerOpen/marvin/commit/f510f1d3fac8a78167e143bb945366b38ab6073b))
+
+- **ai**: The times in an Ask answer open the cited recording at that moment
+  ([#309](https://github.com/InnerOpen/marvin/pull/309),
+  [`e20a542`](https://github.com/InnerOpen/marvin/commit/e20a54266b0e19cd1088d94dc4ab0dbf42fb51db))
+
+- **assets**: A recording's page shows its Transcript and what its metadata says about it
+  ([#302](https://github.com/InnerOpen/marvin/pull/302),
+  [`795cf5c`](https://github.com/InnerOpen/marvin/commit/795cf5c582e8d7da5427a5e3f8fa1bd2bb3e38fd))
+
+- **assets**: A video plays small, inline, wherever an audio file does
+  ([#305](https://github.com/InnerOpen/marvin/pull/305),
+  [`dacd472`](https://github.com/InnerOpen/marvin/commit/dacd4723f41a9d4cd1d8e68f67c65707b4cb06fc))
+
+- **assets**: One rule for every upload surface (upload, record audio, record video by what the
+  place accepts) ([#295](https://github.com/InnerOpen/marvin/pull/295),
+  [`1fccb50`](https://github.com/InnerOpen/marvin/commit/1fccb50b65583b14ea43d14929cc792da6d24c19))
+
+- **assets**: One rule for every upload surface, by what the place accepts
+  ([#295](https://github.com/InnerOpen/marvin/pull/295),
+  [`1fccb50`](https://github.com/InnerOpen/marvin/commit/1fccb50b65583b14ea43d14929cc792da6d24c19))
+
+- **assets**: Open a recording at a moment, from its page, its transcript and search/Ask sources
+  ([#308](https://github.com/InnerOpen/marvin/pull/308),
+  [`199eaaf`](https://github.com/InnerOpen/marvin/commit/199eaaf839c4ff93e83e734d03009daa78ac32bf))
+
+- **assets**: Prefer H.264/AAC MP4 for a video take; manual and what's new
+  ([#294](https://github.com/InnerOpen/marvin/pull/294),
+  [`51a014f`](https://github.com/InnerOpen/marvin/commit/51a014fba606f2cd50d9626965e23ce13af29ac1))
+
+- **assets**: Record a video from the camera into a file field that takes video
+  ([#294](https://github.com/InnerOpen/marvin/pull/294),
+  [`51a014f`](https://github.com/InnerOpen/marvin/commit/51a014fba606f2cd50d9626965e23ce13af29ac1))
+
+- **assets**: Record video… on the Upload page and in guided drop zones
+  ([#295](https://github.com/InnerOpen/marvin/pull/295),
+  [`1fccb50`](https://github.com/InnerOpen/marvin/commit/1fccb50b65583b14ea43d14929cc792da6d24c19))
+
+- **assets**: The video recorder shows the microphone's level and its processing options, and saves
+  them ([#298](https://github.com/InnerOpen/marvin/pull/298),
+  [`48da8c2`](https://github.com/InnerOpen/marvin/commit/48da8c2375bc8a03824aad362f5793ceef2d259b))
+
+- **content-model**: An entry type's "Offer in the New menu" switch; the New menu offers every type
+  that is on ([#312](https://github.com/InnerOpen/marvin/pull/312),
+  [`a461ac0`](https://github.com/InnerOpen/marvin/commit/a461ac099fd5ff705c9047349fb595946dc81448))
+
+- **forms**: A form's CAPTCHA has a site key, published to the site so it can show the widget
+  ([#324](https://github.com/InnerOpen/marvin/pull/324),
+  [`b8f4df9`](https://github.com/InnerOpen/marvin/commit/b8f4df9ee121d0a4c984e53b2d660f3bfb36075f))
+
+- **forms**: Block IP addresses in submission protection
+  ([#324](https://github.com/InnerOpen/marvin/pull/324),
+  [`b8f4df9`](https://github.com/InnerOpen/marvin/commit/b8f4df9ee121d0a4c984e53b2d660f3bfb36075f))
+
+- **forms**: Block IP addresses in submission protection, and a form's CAPTCHA publishes its site
+  key ([#324](https://github.com/InnerOpen/marvin/pull/324),
+  [`b8f4df9`](https://github.com/InnerOpen/marvin/commit/b8f4df9ee121d0a4c984e53b2d660f3bfb36075f))
+
+- **integrations**: A video an integration makes is kept as an asset; ElevenLabs 0.4.0 makes one
+  from a picture ([#303](https://github.com/InnerOpen/marvin/pull/303),
+  [`13aa869`](https://github.com/InnerOpen/marvin/commit/13aa869bc4813e5198fcbe662be5f7c66d0ea7b0))
+
+- **integrations**: Square 0.8.0 records every completed payment in the square_payments metric
+  ([`9348c6c`](https://github.com/InnerOpen/marvin/commit/9348c6c0f618260b23b9dd0d5de84826e839b7f2))
+
+- **integrations**: Square 0.8.1 records each payment with the cents unit
+  ([`08c2afa`](https://github.com/InnerOpen/marvin/commit/08c2afa0e6e8b8a8b4c3295ddca3b338f6ede6ef))
+
+- **metrics**: A metric can name a unit, and the dashboard tallies every metric
+  ([#326](https://github.com/InnerOpen/marvin/pull/326),
+  [`7238349`](https://github.com/InnerOpen/marvin/commit/7238349193c0ed82b049adf04b05491690492d48))
+
+- **metrics**: Default units: dollars, percent, ratio, durations, bytes and count read formatted
+  ([#328](https://github.com/InnerOpen/marvin/pull/328),
+  [`5930a11`](https://github.com/InnerOpen/marvin/commit/5930a11b04c0bb077c0213d5a2fc1de40c37ffc2))
+
+- **setups**: A pick can show marks: a small label on a choice whose field is filled (a line with a
+  take shows audio) ([#282](https://github.com/InnerOpen/marvin/pull/282),
+  [`fd4b18c`](https://github.com/InnerOpen/marvin/commit/fd4b18c05d293288ad5f6cda831046e43b1c99e7))
+
+- **setups**: Marks on a pick show what is already attached
+  ([#282](https://github.com/InnerOpen/marvin/pull/282),
+  [`fd4b18c`](https://github.com/InnerOpen/marvin/commit/fd4b18c05d293288ad5f6cda831046e43b1c99e7))
+
+- **timeline**: A beat's clip is drawn and timed as the render plays it, and an asset two fields
+  name stays in both (Studio v226) ([#300](https://github.com/InnerOpen/marvin/pull/300),
+  [`2b01ab7`](https://github.com/InnerOpen/marvin/commit/2b01ab79d7974d57056d257f85a3dddc6dfdd116))
+
+- **timeline**: A beat's clip is drawn and timed as the render plays it; an asset two fields name
+  stays in both (Studio v227) ([#300](https://github.com/InnerOpen/marvin/pull/300),
+  [`2b01ab7`](https://github.com/InnerOpen/marvin/commit/2b01ab79d7974d57056d257f85a3dddc6dfdd116))
+
+- **timeline**: A nudged line shows where it would have played, and two lines at once get a bracket
+  ([#288](https://github.com/InnerOpen/marvin/pull/288),
+  [`baebbe7`](https://github.com/InnerOpen/marvin/commit/baebbe70f8866bf61644b227bb074158bee370f3))
+
+- **timeline**: A sound can ring over the next beats without lengthening its own (Studio v224)
+  ([#297](https://github.com/InnerOpen/marvin/pull/297),
+  [`2866ed4`](https://github.com/InnerOpen/marvin/commit/2866ed4acd3d6aca5c17bc85a0bdf1a48ca583b3))
+
+- **timeline**: A view may read a clip's or a piece's facts from its Recording (C3, Media P14)
+  ([#307](https://github.com/InnerOpen/marvin/pull/307),
+  [`9e31eaf`](https://github.com/InnerOpen/marvin/commit/9e31eaf6eb9112631ec8d53e065cdf1707756a0a))
+
+- **timeline**: Cue kinds match the Studio render; cues whose line moved; sounds may start before
+  their beat ([#296](https://github.com/InnerOpen/marvin/pull/296),
+  [`96cc795`](https://github.com/InnerOpen/marvin/commit/96cc7956c4b8687b20245c3ec660f40911382bb9))
+
+- **timeline**: Cues on words take a look, a mix change and the new camera moves
+  ([#293](https://github.com/InnerOpen/marvin/pull/293),
+  [`abf9d73`](https://github.com/InnerOpen/marvin/commit/abf9d73d76fd45aec3678dec1f1d41b984694d7e))
+
+- **timeline**: Cues on words, edited on the beat's page and drawn on the Timeline
+  ([#287](https://github.com/InnerOpen/marvin/pull/287),
+  [`497b7ca`](https://github.com/InnerOpen/marvin/commit/497b7ca600a2d03be683bfd0f22353484ecb1a8a))
+
+- **timeline**: Drag a line to nudge it; the lines after it follow, and a ↺ puts it back
+  ([#285](https://github.com/InnerOpen/marvin/pull/285),
+  [`bcd2710`](https://github.com/InnerOpen/marvin/commit/bcd2710fabe945333a353e790621e2a72bc78c49))
+
+- **timeline**: Drag a sound in the Sounds lane: a beat's sound gets a new at, a cue's sound a nudge
+  from its word ([#289](https://github.com/InnerOpen/marvin/pull/289),
+  [`badd28d`](https://github.com/InnerOpen/marvin/commit/badd28d23996e000a6fa98190ee7a9542f597f28))
+
+- **timeline**: Picture leads, the story's silences, nudged and dual-dialogue lines and overlay
+  beats timed as the render does ([#284](https://github.com/InnerOpen/marvin/pull/284),
+  [`50d0458`](https://github.com/InnerOpen/marvin/commit/50d0458044a129e3955427f020dc3e880f283107))
+
+- **timeline**: The film's last shot is held until every ringing sound has ended (Studio v225)
+  ([#299](https://github.com/InnerOpen/marvin/pull/299),
+  [`06ed89e`](https://github.com/InnerOpen/marvin/commit/06ed89ee31e761fe4a4c3d0da24eaff836266f83))
+
+- **ui**: A package always has its group under Collections, Packages is listed with Integrations,
+  and a preset's JSON never holds a person there
+  ([#321](https://github.com/InnerOpen/marvin/pull/321),
+  [`dde6ab2`](https://github.com/InnerOpen/marvin/commit/dde6ab2c3bcae4dd7f2c6be129a844a3bdb1db4d))
+
+- **ui**: Choose where a package shows in the sidebar: under Collections, its own section, or hidden
+  ([#320](https://github.com/InnerOpen/marvin/pull/320),
+  [`797d884`](https://github.com/InnerOpen/marvin/commit/797d884d23b6f7620c5ac506b395d725e960487d))
+
+- **ui**: Dashboard leads with what is waiting for you
+  ([`138b2e9`](https://github.com/InnerOpen/marvin/commit/138b2e9f938c0241b194bc639f51957a3ef42ae4))
+
+- **ui**: The Packages page is at /workspace/settings/integrations/packages, and its card comes last
+  on the Integrations tab ([#322](https://github.com/InnerOpen/marvin/pull/322),
+  [`ba6c5d3`](https://github.com/InnerOpen/marvin/commit/ba6c5d38ca346014be54d7587a68676e88b2a277))
+
+- **ui**: The workflow builder's Record a metric step has a Unit field
+  ([#327](https://github.com/InnerOpen/marvin/pull/327),
+  [`53e8e80`](https://github.com/InnerOpen/marvin/commit/53e8e80ed3c85679dc89ef6ebca7ff36a1ec171b))
+
+- **views**: A band over a timeline can draft its items (`run`) and take the selected ones
+  (`assign`) ([#318](https://github.com/InnerOpen/marvin/pull/318),
+  [`db72426`](https://github.com/InnerOpen/marvin/commit/db72426fb2bd5e562e12c4637333b07968ab65b0))
+
+- **views**: A package view can put a link to itself in the sidebar (`sidebar`)
+  ([#310](https://github.com/InnerOpen/marvin/pull/310),
+  [`69124df`](https://github.com/InnerOpen/marvin/commit/69124df67ad5a0003a4dc48e7ff871f5ce8253a4))
+
+- **views**: A timeline view can count in minutes, hours or days (`unit`), with a demo package
+  ([#316](https://github.com/InnerOpen/marvin/pull/316),
+  [`1253bca`](https://github.com/InnerOpen/marvin/commit/1253bcaf82a29152f8034cbc56545d3b575a9737))
+
+- **views**: A timeline view can place things by date (`spine.start`) and draw a lane as a row per
+  person (`per`) ([#317](https://github.com/InnerOpen/marvin/pull/317),
+  [`9b55e6a`](https://github.com/InnerOpen/marvin/commit/9b55e6a6dc44f5dd880198eebcca053ace7e16ee))
+
+- **views**: A view's picker can show its entries as cards (`picker`)
+  ([#313](https://github.com/InnerOpen/marvin/pull/313),
+  [`6131e03`](https://github.com/InnerOpen/marvin/commit/6131e03fb34b3dc0a80609cb8f1a6871f67fc2a2))
+
+### Refactoring
+
+- Entry templates and picture presets share their ref lookup and entry-picture rule (B3-06)
+  ([`27f7b69`](https://github.com/InnerOpen/marvin/commit/27f7b69e130dca3598b0fa23d9fb9b2070da932a))
+
+- One install-path lookup, one natural sort key, one review-reasons read (B3-19)
+  ([`b85ccbe`](https://github.com/InnerOpen/marvin/commit/b85ccbe10feba30db6d0a718f3e326e318b12e08))
+
+- **ai**: The controller and tools share the role check, recipe mapping, entry-type and workflow
+  lookup (B1-16)
+  ([`bb3537e`](https://github.com/InnerOpen/marvin/commit/bb3537eecf1ce979ad08f66440127327886344e8))
+
+- **auth**: One access-token function; a pinned token outside its workspace gets 403 (B7-17)
+  ([`212da34`](https://github.com/InnerOpen/marvin/commit/212da34af5fafec62c19266e8e119b1e12b82a07))
+
+- **backup**: Bundle keys live beside the exporter that uses them (B3-20)
+  ([`0c17333`](https://github.com/InnerOpen/marvin/commit/0c17333f535cbb61ad10778a805f41a32d85cf44))
+
+- **collections**: One set-based smart-collection membership sync (B3-05)
+  ([`d807bd4`](https://github.com/InnerOpen/marvin/commit/d807bd48c17e0ffc5b8b35bb05efc1acfcba3afa))
+
+- **entry-types**: Keep the base get_one signature and name the column renames once (B8-09)
+  ([`e970978`](https://github.com/InnerOpen/marvin/commit/e97097891c3f62d304048e8e2069bc7b127f6c61))
+
+- **library**: A workflow recipe's setup variables are defined once, in its vars file (B2-16)
+  ([`9c1973b`](https://github.com/InnerOpen/marvin/commit/9c1973b1e9f6c176e5115fdf6440406476d16dd1))
+
+- **members**: Admin and platform member routes share one set of rules and events (B6-11)
+  ([`59da3c7`](https://github.com/InnerOpen/marvin/commit/59da3c79c0a82535822c18892d12d864c8f83324))
+
+- **playbooks**: One tokenizer for allowed-tools (B5-20)
+  ([`7f1f4b9`](https://github.com/InnerOpen/marvin/commit/7f1f4b90d92113ea84bfbf1ffed3fbbabc00f51b))
+
+- **repos**: One accessor style on the factory, no code-generation markers (B8-14)
+  ([`13c5990`](https://github.com/InnerOpen/marvin/commit/13c5990f5819fe12e3e2fe6afa48f945a46a8ecc))
+
+- **repos**: Quieter user lookups, and random ordering no longer reseeds the process (B8-13)
+  ([`2ab5641`](https://github.com/InnerOpen/marvin/commit/2ab56415ec8cb36ab500ba867bdec69bafb09737))
+
+- **repos**: Tag write-back and membership live once for entries, assets and resources (B8-05)
+  ([`4a7e6b0`](https://github.com/InnerOpen/marvin/commit/4a7e6b0589f11d6fa194051452b209fa012957be))
+
+- **schemas**: Create and update share their validators (B7-20)
+  ([`4393186`](https://github.com/InnerOpen/marvin/commit/43931868c43849f921cc35a10a501609ffe205ce))
+
+- **storage**: The bucket copy uses the on-demand task helper (B5-22)
+  ([`e071b23`](https://github.com/InnerOpen/marvin/commit/e071b23e9d76120e27854a71e1f1402fc8a85167))
+
+- **trash**: One home for the trash status, key, role ranks and auto-empty days (B3-12)
+  ([`57fa93f`](https://github.com/InnerOpen/marvin/commit/57fa93f7e691584945b8da1b2bbb053d4dc4e0a9))
+
+- **ui**: Drop the API routes that only copied the proxy (F6-09)
+  ([`503d469`](https://github.com/InnerOpen/marvin/commit/503d469975e22f62cf3dfe4f5ddde206cb0957d9))
+
+- **ui**: One collection delete guard and one metadata box check (F3-18)
+  ([`4da4a2f`](https://github.com/InnerOpen/marvin/commit/4da4a2f36d829ae9dd5be6d6c2246c71d8d57e67))
+
+- **ui**: One HTML escaper in lib/html.ts (F1-04, F4-23)
+  ([`02f209c`](https://github.com/InnerOpen/marvin/commit/02f209c658634f5cfb2a7da688b25a90497b0b8d))
+
+- **ui**: One route editor for platform alerts and workspace notifications (F6-16)
+  ([`5aaa0f1`](https://github.com/InnerOpen/marvin/commit/5aaa0f1b79dacb62ca6cac4740dc8e919df32469))
+
+- **ui**: One set of role names and descriptions (F4-18)
+  ([`48d8383`](https://github.com/InnerOpen/marvin/commit/48d8383765a0d7702d7f83f0f0c16b3763742541))
+
+- **ui**: One stylesheet for the schema fields; one component for text, date and datetime (F5-08)
+  ([`814f400`](https://github.com/InnerOpen/marvin/commit/814f40060e4c8c508206f7053206bacdaac23219))
+
+- **ui**: One webhook form for New and Edit; switching type to Event-Driven offers events (F6-17)
+  ([`1c0675b`](https://github.com/InnerOpen/marvin/commit/1c0675b372cab4c2bcf527090995179054105ea8))
+
+- **ui**: Scheduled-task pages share their schedule fields and history; a zoned run_at shows (F6-15,
+  F4-22)
+  ([`ec12adf`](https://github.com/InnerOpen/marvin/commit/ec12adf99ec552fbfd16d8bba990c3d7647cbaaf))
+
+- **ui**: Share the mode picker, system Playbook controls and API error text (F4-23)
+  ([`f94f3fc`](https://github.com/InnerOpen/marvin/commit/f94f3fc9f6a25040731b89093cb14cac05c8668f))
+
+- **ui**: The entry editor uses TagChips and SuggestionBanner (F3-12)
+  ([`de42d84`](https://github.com/InnerOpen/marvin/commit/de42d841611639934d0018ef8c28f8a9767303e0))
+
+- **ui**: The list adapters share the attention marker, run outcomes and intervals (F2-05)
+  ([`e130b96`](https://github.com/InnerOpen/marvin/commit/e130b969aa2de4ea81620f5bf6260ca188785034))
+
+- **ui**: The list views share their filter, show-more, badge and dialog wiring (F5-10)
+  ([`f7b15ca`](https://github.com/InnerOpen/marvin/commit/f7b15cadb225fa2f15c4b727270b5dad55c79f11))
+
+- **ui**: The two upload surfaces share their recorder buttons (F5-15)
+  ([`43c2264`](https://github.com/InnerOpen/marvin/commit/43c22645d9eef0fb2f2b0461628689a73f55f66c))
+
+- **ui**: Typed dashboard data read once; one relTime for the home page (F5-07, F1-08, F6-23)
+  ([`f4b340c`](https://github.com/InnerOpen/marvin/commit/f4b340c0fa0926a79b23e8df126c6a5152d8f7ec))
+
+- **ui**: Workflow approval helpers in one module; the agent card is askApprovals (F1-12)
+  ([`7927d31`](https://github.com/InnerOpen/marvin/commit/7927d313b0915a55cbbf648fe93dddcef02e172d))
+
+- **workflows**: One role default and one AI switch; a dispatch names its role, so a template
+  preview no longer runs as owner (B2-20, B2-22)
+  ([`8bd78c5`](https://github.com/InnerOpen/marvin/commit/8bd78c5f7101c901c26014f738f13c4c107ffcdd))
+
+- **workflows**: One rule for what an entry step cannot run without; the editor now warns about a
+  missing asset too (B2-14)
+  ([`60a1d69`](https://github.com/InnerOpen/marvin/commit/60a1d6902eaa8dc173dbb4564f8e445cc8d6b6f7))
+
+### Testing
+
+- Cover the AI execute, compose and embeddings routes
+  ([`3d59610`](https://github.com/InnerOpen/marvin/commit/3d5961034c530e3603e33f04ef33be43e6d4a1e6))
+
+- Cover the MCP server, AI provider, model and maintenance routes
+  ([`3364eab`](https://github.com/InnerOpen/marvin/commit/3364eab390e5b2c42f1e0522ed84368baaccf308))
+
+- Cover the scheduled-webhook job and the account endpoints
+  ([`3465506`](https://github.com/InnerOpen/marvin/commit/3465506022956c23024d3cdcdf44494aec1e072d))
+
+- Cover the workspace member routes
+  ([`f39ca12`](https://github.com/InnerOpen/marvin/commit/f39ca12bf294c7ded141eb7f25c9ff467dade6ab))
+
+- Record that a duplicate email on PUT /self answers 500
+  ([`956f303`](https://github.com/InnerOpen/marvin/commit/956f30334273e1f5564d63d486f9d8a6d05d0a88))
+
+- Rename the scheduled-webhook job tests out of fix/audit-dataloss's way
+  ([`7dc1387`](https://github.com/InnerOpen/marvin/commit/7dc138737ea7e9c1a2ce06415567a0c86bdbe8a4))
+
+- Say only what was checked in the duplicate-email xfail
+  ([`22be573`](https://github.com/InnerOpen/marvin/commit/22be573bbb344639790ced57acee43c4e5ff05a7))
+
+- The rerun of one workspace no longer skips another's webhook, so drop the xfail
+  ([`4b90834`](https://github.com/InnerOpen/marvin/commit/4b908348eae686cfad894c3329e7932d46c6e26e))
+
+- **ai**: Core declares no Google model defaults (B7-09)
+  ([`6330042`](https://github.com/InnerOpen/marvin/commit/63300424f22a688da7d05cf28c2776972c85adb6))
+
+- **assets**: Index the recording the way the asset reaction does (descriptor gate and text)
+  ([#308](https://github.com/InnerOpen/marvin/pull/308),
+  [`199eaaf`](https://github.com/InnerOpen/marvin/commit/199eaaf839c4ff93e83e734d03009daa78ac32bf))
+
+- **auth**: The stand-in directory module has the filter helpers (B7-10)
+  ([`38668fe`](https://github.com/InnerOpen/marvin/commit/38668fe73b6fc4a8b07c13190d685a3588e8764b))
+
+- **backup**: A restored package lists its views and wizards (B5-05)
+  ([`1944e0d`](https://github.com/InnerOpen/marvin/commit/1944e0d98d330ef6fccacdfa9ca42c7cfead8728))
+
+- **backup**: Workflows, agents, forms, MCP servers and SMTP profiles survive a round trip (T1-04)
+  ([`8c71a54`](https://github.com/InnerOpen/marvin/commit/8c71a54298ff719cf719b178d28a9c13fe4247f6))
+
+- **events**: Give the scheduler-failure stub an integration_id, as every real event has
+  ([`f5f99cb`](https://github.com/InnerOpen/marvin/commit/f5f99cb19d84cc37bb231efe0e25fcbcb5dbf0d8))
+
+
 ## v1.1.0-rc.97 (2026-11-17)
 
 ### Bug Fixes
