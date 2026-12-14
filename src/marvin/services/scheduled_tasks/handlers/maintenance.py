@@ -112,6 +112,7 @@ class PruneExpiredSessionsHandler(ScheduledTaskHandler):
 
     name = "Prune Expired Sessions"
     description = "Remove expired user sessions (no-op: Marvin uses stateless JWTs)"
+    retired = True
 
     def execute(self, task: ScheduledTaskModel, event_bus: EventBusService) -> str | None:
         msg = "No-op: Marvin uses stateless JWT tokens — no session records to prune"

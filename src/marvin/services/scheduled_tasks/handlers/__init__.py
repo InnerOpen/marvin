@@ -28,6 +28,8 @@ class ScheduledTaskHandler(ABC):
     """JSON schema describing expected task_config fields."""
     admin_only: bool = False
     """If True, this handler can only be used by admin (system) tasks."""
+    retired: bool = False
+    """If True, the type is no longer offered for new tasks; tasks already saved with it still run."""
     can_run_platform_wide: bool = False
     """If True, a workspace-usable handler also handles group_id=NULL by covering every
     workspace, so it can back a system task (admin-only handlers are platform-wide already)."""
@@ -110,7 +112,7 @@ class TaskHandlerRegistry:
     @classmethod
     def get_task_type_info(cls) -> list[dict]:
         """
-        Get metadata about all registered task types.
+        Get metadata about the registered task types that are offered (not retired).
 
         Returns:
             List of dicts with task_type, name, description, and config_schema
@@ -118,6 +120,8 @@ class TaskHandlerRegistry:
         info = []
         for task_type, handler_class in cls._handlers.items():
             handler_instance = handler_class()
+            if handler_instance.retired:
+                continue
             info.append(
                 {
                     "task_type": task_type,

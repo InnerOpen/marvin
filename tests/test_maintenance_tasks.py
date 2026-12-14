@@ -10,7 +10,7 @@ import pytest
 
 from marvin.repos.platform.api_clients import APIClientsRepository
 from marvin.repos.users.long_live_tokens import LongLiveTokensRepository
-from marvin.services.scheduled_tasks.handlers import maintenance
+from marvin.services.scheduled_tasks.handlers import TaskHandlerRegistry, maintenance
 from marvin.services.scheduled_tasks.system_tasks import SYSTEM_SCHEDULED_TASKS
 
 PLATFORM = None  # a system task's group_id
@@ -180,3 +180,8 @@ def test_old_finished_workflow_runs_go_with_their_steps_and_live_ones_stay(db_se
 
 def test_workflow_run_retention_zero_keeps_everything():
     assert "disabled" in maintenance.PruneWorkflowRunsHandler().execute(_task(retention_days=0), None)
+
+
+def test_the_no_op_session_prune_is_not_offered_but_still_runs():
+    assert "prune_expired_sessions" not in {t["task_type"] for t in TaskHandlerRegistry.get_task_type_info()}
+    assert TaskHandlerRegistry.is_registered("prune_expired_sessions")
