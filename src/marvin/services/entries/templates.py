@@ -893,7 +893,9 @@ def execute(
     for start in range(0, len(work), max(1, chunk_size)):
         part = work[start : start + max(1, chunk_size)]
         made.update(_write_chunk(session, group_id, plan, part, tag_ids, actor_id))
-        _sync_smart(session, group_id, [r.entry_id if r.entry_id is not None else made[r.n] for r in part], smart)
+        written = [r.entry_id if r.entry_id is not None else made[r.n] for r in part]
+        _attach_field_values(session, plan, written)
+        _sync_smart(session, group_id, written, smart)
         session.commit()
         created += sum(1 for r in part if r.action == "create")
         updated += sum(1 for r in part if r.action == "fill")
@@ -1013,6 +1015,21 @@ def _write_chunk(session, group_id, plan: Plan, rows: list, tag_ids: dict, actor
         if values:
             session.execute(sa.insert(model), values)
     return made
+
+
+def _attach_field_values(session, plan: Plan, entry_ids: list) -> None:
+    """A template may put values in asset / resource fields besides the picture's: attach what they name, as a save does
+    (services/entries/linked_fields.py). Commits what it changes."""
+    from marvin.db.models.platform.entries import Entries
+    from marvin.services.entries.linked_fields import linked_fields, sync_linked_fields
+
+    # Without the picture's field: the template attaches that one itself, in the role it names.
+    fields = [f for f in (plan.entry_type.schema_json or {}).get("fields") or [] if f.get("key") != plan.template.asset_field]
+    schema = {"fields": fields}
+    if not any(key in plan.template.fields for key, _, _ in linked_fields(schema)):
+        return
+    for entry in session.query(Entries).filter(Entries.id.in_(entry_ids)).execution_options(populate_existing=True).all():
+        sync_linked_fields(session, entry, schema)
 
 
 def _sync_smart(session, group_id, entry_ids: list, smart: list) -> None:
