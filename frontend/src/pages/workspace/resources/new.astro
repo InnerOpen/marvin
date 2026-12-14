@@ -126,22 +126,13 @@ if (Astro.request.method === "POST") {
 </AppLayout>
 
 <script>
+  import { outlineInvalidJson } from '@/lib/jsonField';
   // Validate metadata JSON on form submit
   const form = document.querySelector('form');
   const metadataField = document.getElementById('metadata_') as HTMLTextAreaElement | null;
 
   if (form && metadataField) {
-    metadataField.addEventListener('blur', () => {
-      const value = metadataField.value.trim();
-      if (!value) return;
-
-      try {
-        JSON.parse(value);
-        metadataField.style.borderColor = 'var(--line)';
-      } catch (error) {
-        metadataField.style.borderColor = '#ef5350';
-      }
-    });
+    outlineInvalidJson(metadataField);
 
     form.addEventListener('submit', async (e) => {
       const metadataValue = metadataField.value.trim();

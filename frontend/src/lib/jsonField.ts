@@ -14,3 +14,17 @@ export function parseJsonObject(text: string | null | undefined, label: string):
   if (typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be a JSON object, like {"key": "value"}.`);
   return value as Record<string, unknown>;
 }
+
+/** Outline a JSON box in red when it is left holding something that does not parse; an empty one is left as it is. */
+export function outlineInvalidJson(box: HTMLTextAreaElement): void {
+  box.addEventListener("blur", () => {
+    const value = box.value.trim();
+    if (!value) return;
+    try {
+      JSON.parse(value);
+      box.style.borderColor = "var(--line)";
+    } catch {
+      box.style.borderColor = "var(--color-error)";
+    }
+  });
+}

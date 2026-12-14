@@ -1954,6 +1954,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
 </style>
 
 <script>
+  import { outlineInvalidJson } from '@/lib/jsonField';
   import { slugify } from '@/lib/slug';
   import { pickerShows } from '@/lib/attachmentPicker';
   import { applyDataJson } from '@/lib/dataJson';
@@ -2678,18 +2679,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   const metadataField = document.getElementById('metadata_json') as HTMLTextAreaElement | null;
 
   if (entryForm && metadataField) {
-    // Add syntax highlighting on blur (basic validation feedback)
-    metadataField.addEventListener('blur', () => {
-      const value = metadataField.value.trim();
-      if (!value) return;
-
-      try {
-        JSON.parse(value);
-        metadataField.style.borderColor = 'var(--line)';
-      } catch (error) {
-        metadataField.style.borderColor = '#ef5350';
-      }
-    });
+    outlineInvalidJson(metadataField);
   }
 </script>
 

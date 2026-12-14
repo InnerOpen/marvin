@@ -250,6 +250,7 @@ if (pastEnd) return Astro.redirect(pastEnd);
 </AppLayout>
 
 <script>
+  import { guardCollectionDelete } from '@/lib/collectionDelete';
   import { fetchApi } from '@/lib/api/client';
   import { isPublicFromForm } from '@/lib/collectionForm';
   import { bindMetadataPreview } from '@/lib/metadataPreview';
@@ -257,39 +258,7 @@ if (pastEnd) return Astro.redirect(pastEnd);
 
   const sdk = createSdkClient();
 
-  // Intercept the delete submit so a failed delete (e.g. 409 — collection still in
-  // use by entries) shows an inline banner instead of navigating to the /delete
-  // endpoint and rendering raw JSON. The button's onclick confirm() already gated it.
-  document.addEventListener('submit', async (e) => {
-    const formEl = e.target as HTMLFormElement;
-    if (!(formEl instanceof HTMLFormElement)) return;
-    if (!/\/api\/collections\/[^/]+\/delete$/.test(formEl.getAttribute('action') || '')) return;
-
-    e.preventDefault();
-    const res = await fetch(formEl.action, { method: 'POST' });
-    if (res.ok) {
-      window.location.href = '/workspace/collections';
-      return;
-    }
-
-    let msg = 'Failed to delete collection';
-    try {
-      const data = await res.json();
-      if (data?.error) msg = data.error;
-    } catch {
-      // keep the generic message
-    }
-    const banner = document.getElementById('delete-error');
-    if (banner) {
-      const strong = document.createElement('strong');
-      strong.textContent = "Couldn't delete collection:";
-      const p = document.createElement('p');
-      p.append(strong, ` ${msg}`);
-      banner.replaceChildren(p);
-      banner.style.display = 'flex';
-      banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  });
+  guardCollectionDelete();
 
   const form = document.getElementById('collection-form') as HTMLFormElement;
   const submitButton = form?.querySelector('button[type="submit"]') as HTMLButtonElement;

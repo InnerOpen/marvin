@@ -210,6 +210,7 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
 </AppLayout>
 
 <script>
+  import { outlineInvalidJson } from '@/lib/jsonField';
   import { createSdkClient } from '@/lib/sdk';
   import { resolveTagIds } from '@/lib/api/tagChips';
   import { bindMetadataPreview } from '@/lib/metadataPreview';
@@ -242,17 +243,7 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
 
   // Validate metadata JSON
   if (metadataField) {
-    metadataField.addEventListener('blur', () => {
-      const value = metadataField.value.trim();
-      if (!value) return;
-
-      try {
-        JSON.parse(value);
-        metadataField.style.borderColor = 'var(--line)';
-      } catch (error) {
-        metadataField.style.borderColor = '#ef5350';
-      }
-    });
+    outlineInvalidJson(metadataField);
   }
 
   // Handle form submission via SDK
