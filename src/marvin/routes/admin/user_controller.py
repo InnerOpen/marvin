@@ -182,8 +182,8 @@ class AdminUserManagementRoutes(BaseAdminController):
         """
         Deletes a user by their unique ID.
 
-        Accessible only by administrators. Note: Self-deletion checks might be needed
-        or handled by service/repository layer depending on policy.
+        Accessible only by administrators. You cannot delete yourself, so the platform can't be left without a
+        super admin by accident.
 
         Args:
             item_id (UUID4): The ID of the user to delete.
@@ -191,10 +191,11 @@ class AdminUserManagementRoutes(BaseAdminController):
         Returns:
             dict: Status message on successful deletion.
         """
-        # TODO: Consider adding a check to prevent an admin from deleting themselves,
-        # or ensure this is handled at a lower level if it's a requirement.
-        # if self.user.id == item_id:
-        #     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrators cannot delete themselves.")
+        if self.user.id == item_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=ErrorResponse.respond("Administrators cannot delete themselves."),
+            )
 
         self.mixins.delete_one(item_id)
         return {"status": "ok", "message": "User deleted successfully"}
