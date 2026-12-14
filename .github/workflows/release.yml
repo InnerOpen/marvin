@@ -219,6 +219,18 @@ jobs:
               ;;
           esac
 
+      # The same guard docker.yml runs: the site-wide plugins (pyproject.toml `plugins` group) are installed and load.
+      - name: Verify baked-in plugins
+        if: matrix.target != 'frontend'
+        run: |
+          set -euo pipefail
+          name=$(printf '%s' "${{ env.IMAGE_NAME }}${{ matrix.suffix }}" | tr '[:upper:]' '[:lower:]')
+          img="${{ env.REGISTRY }}/${name}@${{ steps.build.outputs.digest }}"
+          plugins=$(sed -n '/^plugins = \[/,/^\]/p' pyproject.toml | grep -o '"marvin-[a-z0-9-]* @' | tr -d '" @' | tr '\n' ' ')
+          echo "Expecting: $plugins"
+          docker run --rm -e PLUGINS="$plugins" -v "$PWD/docker/check-plugins.py:/tmp/check-plugins.py:ro" \
+            --entrypoint /app/.venv/bin/python "$img" /tmp/check-plugins.py
+
   # Package and publish Helm chart if release was created
   helm-release:
     name: Package & Publish Helm Chart
