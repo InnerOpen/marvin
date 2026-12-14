@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 
 from ..matcher import interpolate
-from .base import AutomationActionError, register_action
+from .base import AutomationActionError, acting_role, register_action
 
 LEVELS = ("info", "warning", "error")
 MAX_TITLE_CHARS = 200
@@ -80,9 +80,9 @@ def run_alert(session, group_id, action, context, *, user_id=None, authorizer_ro
     from marvin.services import workspace_alerts
 
     from .. import idempotency
-    from ..authz import ALERT_MIN_ROLE, ROLE_OWNER, require_role
+    from ..authz import ALERT_MIN_ROLE, require_role
 
-    require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, ALERT_MIN_ROLE, "alert step")
+    require_role(acting_role(authorizer_role), ALERT_MIN_ROLE, "alert step")
     title = " ".join(_text(action, "title", context).split())[:MAX_TITLE_CHARS]
     if not title:
         raise AutomationActionError("alert step: the title came out empty", code="empty_title")

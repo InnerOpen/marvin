@@ -25,7 +25,7 @@ from secrets import token_hex
 from urllib.parse import urlencode, urlparse, urlsplit, urlunsplit
 
 from ..matcher import interpolate
-from .base import AutomationActionError, register_action
+from .base import AutomationActionError, acting_role, register_action
 from .webhook import _auth_header, _preview_headers
 
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
@@ -41,9 +41,9 @@ RETRY_BASE_SECONDS = 1.0  # 1s, 2s, 4s
 @register_action("request")
 def run_request(session, group_id, action: dict, context: dict, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
     from .. import idempotency
-    from ..authz import ROLE_OWNER, WEBHOOK_MIN_ROLE, require_role
+    from ..authz import WEBHOOK_MIN_ROLE, require_role
 
-    require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, WEBHOOK_MIN_ROLE, "request step")
+    require_role(acting_role(authorizer_role), WEBHOOK_MIN_ROLE, "request step")
 
     method = str(action.get("method") or "GET").upper()
     if method not in METHODS:

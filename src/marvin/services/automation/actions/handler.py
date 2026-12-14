@@ -14,7 +14,7 @@ rejected even though it's a valid registry entry. (New safe handlers must be opt
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, cast
 
-from .base import AutomationActionError, register_action
+from .base import AutomationActionError, acting_role, register_action
 
 if TYPE_CHECKING:
     from marvin.db.models.platform import ScheduledTaskModel
@@ -38,13 +38,13 @@ def run_handler(session, group_id, action, context, *, user_id=None, authorizer_
     from marvin.services.event_bus_service.event_bus_service import EventBusService
     from marvin.services.scheduled_tasks.handlers import TaskHandlerRegistry
 
-    from ..authz import HANDLER_MIN_ROLE, ROLE_OWNER, require_role
+    from ..authz import HANDLER_MIN_ROLE, require_role
     from ..matcher import interpolate
 
     task_type = action.get("task")
     if not task_type:
         raise AutomationActionError("handler action is missing 'task'")
-    require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, HANDLER_MIN_ROLE, f"handler '{task_type}'")
+    require_role(acting_role(authorizer_role), HANDLER_MIN_ROLE, f"handler '{task_type}'")
     if task_type not in AUTOMATION_ALLOWED_HANDLERS:
         # Distinguish "not a task at all" from "real task, not automation-safe" for a useful message.
         if TaskHandlerRegistry.is_registered(task_type):

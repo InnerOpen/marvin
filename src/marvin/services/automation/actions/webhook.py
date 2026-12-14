@@ -13,7 +13,7 @@ APIs like Buttondown that reject Bearer.
 import base64
 import re
 
-from .base import AutomationActionError, register_action
+from .base import AutomationActionError, acting_role, register_action
 
 DEFAULT_TIMEOUT = 15.0
 
@@ -79,10 +79,10 @@ def _log_delivery(webhook_id, group_id, status, http_status, error, request_payl
 
 @register_action("webhook")
 def run_webhook(session, group_id, action, context, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
-    from ..authz import ROLE_OWNER, WEBHOOK_MIN_ROLE, require_role
+    from ..authz import WEBHOOK_MIN_ROLE, require_role
     from ..matcher import interpolate
 
-    require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, WEBHOOK_MIN_ROLE, "webhook action")
+    require_role(acting_role(authorizer_role), WEBHOOK_MIN_ROLE, "webhook action")
 
     method = str(action.get("method") or "POST")
     headers = {"Content-Type": "application/json"}

@@ -155,13 +155,10 @@ def automation_operations(session, group_id) -> list | None:
     from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
     from marvin.services.ai.operations import list_operations
 
-    from .runner import AUTOMATION_SOURCE
+    from .actions.base import AUTOMATION_SOURCE, automation_ai_allowed
 
     settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
-    if not (settings and getattr(settings, "enabled", False)):
-        return None
-    policy = settings.invocation_sources
-    if isinstance(policy, dict) and policy.get(AUTOMATION_SOURCE, True) is False:
+    if not (settings and getattr(settings, "enabled", False)) or not automation_ai_allowed(session, group_id):
         return None
     from marvin.services.ai.operations.custom import CUSTOM
 

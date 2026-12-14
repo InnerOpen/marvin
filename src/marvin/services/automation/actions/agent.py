@@ -15,9 +15,8 @@ from __future__ import annotations
 from dataclasses import replace
 
 from ..matcher import interpolate
-from .base import AutomationActionError, register_action
+from .base import AUTOMATION_SOURCE, AutomationActionError, acting_role, automation_ai_allowed, register_action
 
-AUTOMATION_SOURCE = "automation"
 FRAMING = (
     "## This is an unattended workflow run\n"
     "Nobody can answer questions or approve anything: do the job with the tools you have, then finish with a short, plain answer "
@@ -34,13 +33,11 @@ def run_agent_step(session, group_id, action: dict, context: dict, *, user_id=No
     from marvin.services.ai.tools.builtins_agents import standalone_tools
     from marvin.services.playbooks import PlaybookScope, always_playbooks
 
-    from ..authz import ROLE_OWNER
-
     slug = str(interpolate(action.get("agent") or "", context) or "").strip().lower()
     spec = resolve_agent(session, group_id, slug) if slug else None
     if spec is None:
         raise AutomationActionError(f"no agent '{slug}' in this workspace: name one by its slug (Settings → AI → Agents)")
-    role = ROLE_OWNER if authorizer_role is None else authorizer_role
+    role = acting_role(authorizer_role)
     ok, reason = may_talk(spec, role, AUTOMATION_SOURCE)
     if not ok:
         raise AutomationActionError(reason)
@@ -82,8 +79,7 @@ def run_agent_step(session, group_id, action: dict, context: dict, *, user_id=No
 
     if reason := budget.blocked_reason(session, group_id):
         raise AutomationActionError(f"AI budget: {reason}")
-    settings = _ai_settings(session, group_id)
-    if isinstance((policy := getattr(settings, "invocation_sources", None)), dict) and policy.get(AUTOMATION_SOURCE, True) is False:
+    if not automation_ai_allowed(session, group_id):
         raise AutomationActionError("this workspace has disabled AI from the automation source")
     try:
         provider = get_workspace_ai_provider(session, group_id)
@@ -153,9 +149,3 @@ def _author(session, context: dict):
 
     author_id = (context.get("_step") or {}).get("author_id")
     return session.get(Users, author_id) if author_id else None
-
-
-def _ai_settings(session, group_id):
-    from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-
-    return session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()

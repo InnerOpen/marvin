@@ -380,7 +380,7 @@ class TestActionRegistry:
         from marvin.services.automation.actions import run_action
 
         with pytest.raises(AutomationActionError):
-            run_action(None, "G", {"kind": "does-not-exist"}, {"previous": {}})
+            run_action(None, "G", {"kind": "does-not-exist"}, {"previous": {}}, authorizer_role=4)
 
 
 # ── handler action allowlist (security) ───────────────────────────────────────

@@ -19,19 +19,19 @@ the person who decides is not the author. A dry run is a preview, whatever the m
 from __future__ import annotations
 
 from ..matcher import interpolate
-from .base import AutomationActionError, register_action
+from .base import AutomationActionError, acting_role, register_action
 
 
 @register_action("delete_entries")
 def run_delete_entries_action(session, group_id, action: dict, context: dict, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
     from marvin.services.entries import bulk_delete
 
-    from ..authz import BULK_DELETE_MIN_ROLE, BULK_TRASH_MIN_ROLE, ROLE_OWNER, require_role
+    from ..authz import BULK_DELETE_MIN_ROLE, BULK_TRASH_MIN_ROLE, require_role
 
     mode = action.get("mode") or "preview"
     if mode not in ("preview", *bulk_delete.MODES):
         raise AutomationActionError(f"delete_entries mode must be preview, trash or permanent, not {mode!r}")
-    role = ROLE_OWNER if authorizer_role is None else authorizer_role
+    role = acting_role(authorizer_role)
     require_role(role, BULK_DELETE_MIN_ROLE if mode == "permanent" else BULK_TRASH_MIN_ROLE, f"delete_entries {mode}")
     spec = interpolate(action.get("query") or {}, context)
     # A preview counts what the query selects, nothing left out (entries in the Trash too when its statuses name trashed):
