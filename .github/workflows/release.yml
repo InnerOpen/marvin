@@ -254,6 +254,10 @@ jobs:
           VERSION=${{ needs.release.outputs.version }}
           sed -i "s/^version:.*/version: $VERSION/" marvin-chart/Chart.yaml
           sed -i "s/^appVersion:.*/appVersion: \"$VERSION\"/" marvin-chart/Chart.yaml
+          # The packaged chart installs its own version (an empty tag falls back to appVersion); the chart in the
+          # repository keeps `latest`, its committed appVersion being a placeholder.
+          sed -i 's/^  tag: "latest"/  tag: ""/' marvin-chart/values.yaml
+          grep -q '^  tag: ""' marvin-chart/values.yaml
 
       - name: Package Helm chart
         run: |
