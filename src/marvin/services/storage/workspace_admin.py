@@ -555,7 +555,6 @@ def start_copy(session, group_id, user_id, connection_id, *, verify: bool = True
     """Copy the workspace's files into a verified connection in the background: a workspace scheduled task (never on
     a schedule, run now) whose history shows the outcome. Returns the task."""
     from marvin.db.models.groups import Groups
-    from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
 
     conn = get_connection(session, group_id, connection_id)
     if (conn.purpose or ws.PURPOSE_ASSETS) != ws.PURPOSE_ASSETS:
@@ -564,28 +563,16 @@ def start_copy(session, group_id, user_id, connection_id, *, verify: bool = True
         raise WorkspaceStorageError("Check the connection first: files are only copied into a verified bucket")
     if not ws.policy(session).allowed:
         raise WorkspaceStorageError("The platform doesn't allow workspace storage")
-    slug = f"copy-to-bucket-{str(conn.id)[:8]}"
-    task = session.query(ScheduledTaskModel).filter_by(group_id=group_id, slug=slug).one_or_none()
-    name = f"Copy files to {conn.label or 'own bucket'}"
-    if task is None:
-        task = ScheduledTaskModel(
-            session=session,
-            group_id=group_id,
-            name=name,
-            slug=slug,
-            description="Copies this workspace's existing files into its own bucket (Workspace settings → Storage). Originals are kept.",
-            enabled=False,  # runs only when started from the Storage page (or Run Now)
-            schedule_type="once",
-            schedule_config={},
-            task_type=COPY_TASK_TYPE,
-            task_config={},
-        )
-        session.add(task)
-    task.name = name
-    task.task_config = {"connection_id": str(conn.id), "verify": bool(verify), "started_by": str(user_id) if user_id else None}
-    session.commit()
-    workspace = session.get(Groups, group_id)
-    return task, workspace
+    task = _on_demand_task(
+        session,
+        group_id,
+        slug=f"copy-to-bucket-{str(conn.id)[:8]}",
+        name=f"Copy files to {conn.label or 'own bucket'}",
+        description="Copies this workspace's existing files into its own bucket (Workspace settings → Storage). Originals are kept.",
+        task_type=COPY_TASK_TYPE,
+        config={"connection_id": str(conn.id), "verify": bool(verify), "started_by": str(user_id) if user_id else None},
+    )
+    return task, session.get(Groups, group_id)
 
 
 def set_bundle_includes_own_bucket(session, group_id, user_id, include: bool) -> None:
