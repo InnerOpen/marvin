@@ -337,8 +337,6 @@ class WebhookEventListener(EventListenerBase):
                         "workspace_slug": ws_slug,
                     }
                     base = jsonable_encoder(event, exclude_none=True)
-                    if "eventType" in base and hasattr(event.event_type, "name"):
-                        base["eventType"] = event.event_type.name
                     base["meta"] = apply_substitutions(webhook_config.custom_payload, self.group_id, ctx)
                     payload_override = base
                 self.publisher.publish(
@@ -1079,10 +1077,11 @@ class SiteRebuildReactionListener(BuiltinReaction):
                     return
                 from marvin.services.site_rebuild import request_rebuild
 
+                body = event.message.body if event.message else None
                 request_rebuild(
                     session,
                     self.group_id,
-                    f"content change: {event.message.body if event.message else event.event_type.name}"[:200],
+                    f"content change: {body if body and body != self.EMPTY_BODY else event.event_type.name}"[:200],
                     change=self._change(event),
                 )
         except Exception as e:

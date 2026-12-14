@@ -301,8 +301,6 @@ class WebhookPublisher:
             event_payload = payload_override
         else:
             event_payload = jsonable_encoder(event, exclude_none=True)
-            if "eventType" in event_payload and hasattr(event.event_type, "name"):
-                event_payload["eventType"] = event.event_type.name
         http_method = method.upper()
 
         for url in notification_urls:
