@@ -7,7 +7,7 @@ import { listWorkspaceMembers, type WorkspaceMemberRead } from "@/lib/api/worksp
 import { canManageCurrentWorkspace, getCurrentWorkspace } from "@/lib/api/workspaces";
 import { requireAuth } from "@/lib/auth";
 import { createSdkClient } from "@/lib/sdk";
-import { nullIfForbidden } from "@/lib/workspaceRole";
+import { nullIfForbidden, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/workspaceRole";
 import Icon from "@/components/Icon.astro";
 
 const currentUser = await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
@@ -48,24 +48,6 @@ try {
   console.error("[members] Error loading:", e);
   error = e instanceof Error ? e.message : String(e);
 }
-
-// Role display names
-const roleLabels: Record<WorkspaceRole, string> = {
-  OWNER: "Owner",
-  ADMIN: "Admin",
-  EDITOR: "Editor",
-  AUTHOR: "Author",
-  VIEWER: "Viewer",
-};
-
-// Role descriptions
-const roleDescriptions: Record<WorkspaceRole, string> = {
-  OWNER: "Full control, can delete workspace",
-  ADMIN: "Manage settings, members, and publishing",
-  EDITOR: "Create and edit all content",
-  AUTHOR: "Create and edit own content",
-  VIEWER: "Read-only access",
-};
 
 // Count owners to detect if someone is the last owner
 const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
@@ -131,7 +113,7 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
                     data-user-id={member.userId}
                     data-current-role={member.workspaceRole}
                   >
-                    {Object.entries(roleLabels).map(([role, label]) => (
+                    {Object.entries(ROLE_LABELS).map(([role, label]) => (
                       <option value={role} selected={member.workspaceRole === role}>
                         {label}
                       </option>
@@ -148,16 +130,16 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
               ) : isSelf ? (
                 <div>
                   <span class={`role-badge role-${member.workspaceRole.toLowerCase()}`}>
-                    {roleLabels[member.workspaceRole]} (You)
+                    {ROLE_LABELS[member.workspaceRole]} (You)
                   </span>
                   <span class="role-description">
-                    {roleDescriptions[member.workspaceRole]}
+                    {ROLE_DESCRIPTIONS[member.workspaceRole]}
                   </span>
                 </div>
               ) : isLastOwner ? (
                 <div>
                   <span class={`role-badge role-${member.workspaceRole.toLowerCase()}`}>
-                    {roleLabels[member.workspaceRole]} (Last Owner)
+                    {ROLE_LABELS[member.workspaceRole]} (Last Owner)
                   </span>
                   <span class="role-description">
                     Cannot change role - workspace must have at least one owner
@@ -166,10 +148,10 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
               ) : (
                 <div>
                   <span class={`role-badge role-${member.workspaceRole.toLowerCase()}`}>
-                    {roleLabels[member.workspaceRole]}
+                    {ROLE_LABELS[member.workspaceRole]}
                   </span>
                   <span class="role-description">
-                    {roleDescriptions[member.workspaceRole]}
+                    {ROLE_DESCRIPTIONS[member.workspaceRole]}
                   </span>
                 </div>
               )}
@@ -468,7 +450,6 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
   }
 
 
-
   .alert {
     padding: 16px;
     margin-bottom: 24px;
@@ -481,7 +462,6 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
     color: var(--color-error);
     border: 1px solid var(--color-error);
   }
-
 
   .empty-icon {
     font-size: 48px;

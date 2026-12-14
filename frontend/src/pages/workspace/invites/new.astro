@@ -1,4 +1,5 @@
 ---
+import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/workspaceRole";
 import SaveErrorBanner from "@/components/SaveErrorBanner.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
@@ -9,13 +10,8 @@ import { describeSaveError, type SaveError } from "@/lib/saveError";
 
 const authToken = getAuthToken(Astro.cookies);
 
-const ROLE_OPTIONS = [
-  ["VIEWER", "Viewer - Read-only access"],
-  ["AUTHOR", "Author - Create and edit own content"],
-  ["EDITOR", "Editor - Create and edit all content"],
-  ["ADMIN", "Admin - Manage settings and members"],
-  ["OWNER", "Owner - Full control"],
-];
+// Lowest first, as the list reads on this form.
+const ROLE_OPTIONS = (Object.keys(ROLE_LABELS) as (keyof typeof ROLE_LABELS)[]).reverse().map((role) => [role, `${ROLE_LABELS[role]} - ${ROLE_DESCRIPTIONS[role]}`]);
 // What the form shows: the defaults, or what a refused create was sent with.
 const chosen = { uses: "10", role: "EDITOR" };
 let saveError: SaveError | null = null;

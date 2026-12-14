@@ -12,6 +12,16 @@ type Memberships = Pick<WorkspaceWithMembership, "role" | "isActive">[];
 
 type WorkspaceRoleName = "VIEWER" | "AUTHOR" | "EDITOR" | "ADMIN" | "OWNER";
 
+/** The roles as every screen names and explains them, highest first. */
+export const ROLE_LABELS: Record<WorkspaceRoleName, string> = { OWNER: "Owner", ADMIN: "Admin", EDITOR: "Editor", AUTHOR: "Author", VIEWER: "Viewer" };
+export const ROLE_DESCRIPTIONS: Record<WorkspaceRoleName, string> = {
+  OWNER: "Full control, can delete workspace",
+  ADMIN: "Manage settings, members, and publishing",
+  EDITOR: "Create and edit all content",
+  AUTHOR: "Create and edit own content",
+  VIEWER: "Read-only access",
+};
+
 const RANK: Record<WorkspaceRoleName, number> = { VIEWER: 1, AUTHOR: 2, EDITOR: 3, ADMIN: 4, OWNER: 5 };
 
 /**
