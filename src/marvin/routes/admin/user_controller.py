@@ -182,8 +182,8 @@ class AdminUserManagementRoutes(BaseAdminController):
         """
         Deletes a user by their unique ID.
 
-        Accessible only by administrators. You cannot delete yourself, so the platform can't be left without a
-        super admin by accident.
+        Accessible only by administrators. Note: Self-deletion checks might be needed
+        or handled by service/repository layer depending on policy.
 
         Args:
             item_id (UUID4): The ID of the user to delete.
