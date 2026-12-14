@@ -40,7 +40,7 @@ from marvin.schemas.group.ai_settings import (
 )
 from marvin.schemas.group.ai_thread import AIThreadDetail, AIThreadMessageRead, AIThreadRead, AIThreadResumeRequest, AIThreadUpdate
 from marvin.services.ai.agents import ROUTER_SLUG
-from marvin.services.ai.executions import link_child_execution
+from marvin.services.ai.executions import link_child_execution, logging_policy, record_usage
 from marvin.services.ai.mood import prompt_line
 from marvin.services.ai.operations.base import AGENT_SURFACES
 from marvin.services.ai.parked_runs import ABANDONED_ERROR, ABANDONED_MESSAGE, EXECUTION_STATUS_AWAITING  # noqa: F401 — re-exported
@@ -539,7 +539,6 @@ class AIOperationsController(BaseUserController):
         # Author through the shared service (same brain the agent's compose_entry tool uses).
         from marvin.services.ai.authoring import AuthoringService
 
-        log_inputs, log_outputs = self._logging_policy()
         service = AuthoringService(
             self.session,
             self.group_id,
@@ -557,9 +556,6 @@ class AIOperationsController(BaseUserController):
                 asset_attachments=asset_attachments,
                 source=body.source,
                 register=body.tone_register,
-                log_inputs=log_inputs,
-                log_outputs=log_outputs,
-                max_tokens=self._max_output_tokens(),
             )
         except HTTPException as he:
             if service.last_execution is not None:
@@ -637,7 +633,6 @@ class AIOperationsController(BaseUserController):
 
         from marvin.services.ai.authoring import AuthoringService
 
-        log_inputs, log_outputs = self._logging_policy()
         service = AuthoringService(
             self.session,
             self.group_id,
@@ -653,9 +648,6 @@ class AIOperationsController(BaseUserController):
                 instruction=body.instruction,
                 source=body.source,
                 register=body.tone_register,
-                log_inputs=log_inputs,
-                log_outputs=log_outputs,
-                max_tokens=self._max_output_tokens(),
             )
         except HTTPException as he:
             if service.last_execution is not None:
@@ -2667,6 +2659,8 @@ class AIOperationsController(BaseUserController):
         except Exception as e:
             self._finish_progress(run_id, "failed", f"Agent failed: {e}")
             self._fail_execution(execution, str(e), start)
+            self._emit_ai_event(execution, "failed", str(e))
+            self._maybe_emit_quota(execution, str(e))
             self._discard_empty_thread(thread if opened_here else None)
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Agent failed: {e}") from e
         execution.status = "completed"
@@ -2711,7 +2705,6 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.base import CompletionOptions, Message
         from marvin.services.ai.factory import AIDisabledError, get_workspace_ai_provider
         from marvin.services.ai.operations.base import ROLE_VIEWER
-        from marvin.services.ai.pricing import cost_of
 
         # VIEWER or higher — chat is read-only (it changes nothing).
         if self._user_role() < ROLE_VIEWER:
@@ -2765,19 +2758,18 @@ class AIOperationsController(BaseUserController):
             result = provider.complete(messages, model, opts)
         except Exception as e:
             self._fail_execution(execution, str(e), start)
+            self._emit_ai_event(execution, "failed", str(e))
+            self._maybe_emit_quota(execution, str(e))
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Chat failed: {e}") from e
 
         execution.status = "completed"
         execution.completed_at = datetime.now(UTC)
         execution.duration_ms = int((time.monotonic() - start) * 1000)
-        execution.prompt_tokens = result.prompt_tokens
-        execution.completion_tokens = result.completion_tokens
-        execution.total_tokens = result.total_tokens
-        execution.cached_prompt_tokens = getattr(result, "cached_prompt_tokens", 0) or 0
-        execution.cache_write_tokens = getattr(result, "cache_write_tokens", 0) or 0
-        execution.estimated_cost_usd = cost_of(provider.provider_type, model, result)
+        record_usage(execution, provider.provider_type, model, result)
         execution.output_json = {"reply": result.content} if log_outputs else None
         self.session.commit()
+        self._emit_ai_event(execution, "completed", None)
+        self._emit_budget_thresholds(execution)
 
         return {
             "reply": result.content,
@@ -3033,14 +3025,7 @@ class AIOperationsController(BaseUserController):
         return targets
 
     def _logging_policy(self) -> tuple[bool, bool]:
-        """(log_inputs, log_outputs) from the workspace logging_config.
-
-        Defaults preserve prior behavior: outputs are logged, inputs are not. A workspace can
-        opt into input logging or out of output logging via ai_settings.logging_config.
-        """
-        settings = self.session.query(WorkspaceAISettingsModel).filter_by(group_id=self.group_id).first()
-        cfg = (settings.logging_config if settings else None) or {}
-        return bool(cfg.get("log_inputs", False)), bool(cfg.get("log_outputs", True))
+        return logging_policy(self.session, self.group_id)
 
     def _approval_mode(self) -> str:
         """Workspace approval_mode: suggest-only | allow-draft-update | allow-automatic-update."""

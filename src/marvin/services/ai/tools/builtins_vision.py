@@ -43,10 +43,11 @@ def view_image(ctx: ToolContext, args: dict) -> str:
     from marvin.db.models.groups.ai_executions import AIExecutionModel
     from marvin.db.models.groups.ai_providers import AIModelModel
     from marvin.services.ai.base import CompletionOptions, ImagePart, Message
+    from marvin.services.ai.budget import max_output_tokens
     from marvin.services.ai.context import ContextBuilder
     from marvin.services.ai.entity_resolve import resolve_entity_id
+    from marvin.services.ai.executions import announce_crossing, logging_policy, record_failure, record_usage
     from marvin.services.ai.factory import default_model
-    from marvin.services.ai.pricing import cost_of
 
     ref = str(args.get("asset") or "").strip()
     if not ref:
@@ -89,6 +90,7 @@ def view_image(ctx: ToolContext, args: dict) -> str:
         Message(role="user", content=[instruction, ImagePart(data=asset["image_data"], mime_type=asset.get("mime_type") or "image/png")]),
     ]
 
+    log_inputs, log_outputs = logging_policy(ctx.session, ctx.group_id)
     execution = AIExecutionModel(
         session=ctx.session,
         group_id=ctx.group_id,
@@ -100,33 +102,25 @@ def view_image(ctx: ToolContext, args: dict) -> str:
         trigger_type="agent",
         entity_type="asset",
         entity_id=asset_id,
-        input_json={"asset": str(asset_id), "question": question or None},
+        input_json={"asset": str(asset_id), "question": question or None} if log_inputs else None,
     )
     execution.started_at = datetime.now(UTC)
     ctx.session.add(execution)
     ctx.session.commit()
     start = time.monotonic()
     try:
-        res = provider.complete(messages, model, CompletionOptions(max_tokens=None))
+        res = provider.complete(messages, model, CompletionOptions(max_tokens=max_output_tokens(ctx.session, ctx.group_id)))
     except Exception as e:  # noqa: BLE001 — a vision failure is data for the model, never an exception in the loop
-        execution.status = "failed"
-        execution.error_message = str(e)[:2000]
-        execution.completed_at = datetime.now(UTC)
-        execution.duration_ms = int((time.monotonic() - start) * 1000)
-        ctx.session.commit()
+        record_failure(ctx.session, execution, str(e), start)
         return json.dumps({"error": f"vision call failed: {e}"})
 
     execution.status = "completed"
     execution.completed_at = datetime.now(UTC)
     execution.duration_ms = int((time.monotonic() - start) * 1000)
-    execution.prompt_tokens = getattr(res, "prompt_tokens", 0)
-    execution.completion_tokens = getattr(res, "completion_tokens", 0)
-    execution.total_tokens = getattr(res, "total_tokens", 0)
-    execution.cached_prompt_tokens = getattr(res, "cached_prompt_tokens", 0) or 0
-    execution.cache_write_tokens = getattr(res, "cache_write_tokens", 0) or 0
-    execution.estimated_cost_usd = cost_of(provider.provider_type, model, execution)
-    execution.output_json = {"description": res.content}
+    record_usage(execution, provider.provider_type, model, res)
+    execution.output_json = {"description": res.content} if log_outputs else None
     ctx.session.commit()
+    announce_crossing(ctx.session, ctx.group_id, execution.estimated_cost_usd, user_id=getattr(ctx.user, "id", None))
     return json.dumps(
         {
             "asset": {"id": str(asset_id), "name": asset.get("name"), "slug": asset.get("slug"), "mimeType": asset.get("mime_type")},

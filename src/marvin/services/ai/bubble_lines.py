@@ -340,6 +340,7 @@ def write_lines(session, group_id, name: str, persona: str, user_id=None, *, sou
     from marvin.db.models.groups.ai_executions import AIExecutionModel
     from marvin.services.ai import budget
     from marvin.services.ai.base import CompletionOptions
+    from marvin.services.ai.executions import logging_policy
     from marvin.services.ai.factory import default_model, get_workspace_ai_provider
     from marvin.services.ai.pricing import cost_of
 
@@ -352,8 +353,7 @@ def write_lines(session, group_id, name: str, persona: str, user_id=None, *, sou
     if not model:
         raise BubbleLinesError("No default AI model is configured for this workspace.")
 
-    row = _row(session, group_id)
-    cfg = (row.logging_config if row else None) or {}
+    log_inputs, log_outputs = logging_policy(session, group_id)
     execution = AIExecutionModel(
         session=session,
         group_id=group_id,
@@ -363,7 +363,7 @@ def write_lines(session, group_id, name: str, persona: str, user_id=None, *, sou
         status="running",
         triggered_by=user_id,
         trigger_type=TRIGGER_TYPE,
-        input_json={"assistant_name": name, "persona_chars": len(op_input["persona"])} if cfg.get("log_inputs", False) else None,
+        input_json={"assistant_name": name, "persona_chars": len(op_input["persona"])} if log_inputs else None,
         started_at=datetime.now(UTC),
     )
     session.add(execution)
@@ -384,7 +384,7 @@ def write_lines(session, group_id, name: str, persona: str, user_id=None, *, sou
     execution.status = "completed"
     execution.completed_at = datetime.now(UTC)
     execution.duration_ms = int((time.monotonic() - start_clock) * 1000)
-    execution.output_json = parsed if cfg.get("log_outputs", True) else None
+    execution.output_json = parsed if log_outputs else None
     execution.prompt_tokens = completion.prompt_tokens
     execution.completion_tokens = completion.completion_tokens
     execution.total_tokens = completion.total_tokens

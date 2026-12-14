@@ -191,6 +191,7 @@ def _run_standalone(ctx: ToolContext, args: dict) -> str:
     provider = ctx.provider
     if provider is None:
         return json.dumps({"error": "no AI provider configured for this workspace"})
+    from marvin.services.ai.executions import announce_crossing
     from marvin.services.ai.factory import default_model
 
     model = spec.model_override or default_model(ctx.session, ctx.group_id)
@@ -210,6 +211,7 @@ def _run_standalone(ctx: ToolContext, args: dict) -> str:
         )  # fmt: skip
     except UnattendedRunError as e:
         return json.dumps({"error": str(e), "executionId": e.execution_id})
+    announce_crossing(ctx.session, ctx.group_id, run.cost_usd, user_id=getattr(ctx.user, "id", None))
     return json.dumps(
         {
             "agent": spec.slug,
@@ -294,6 +296,8 @@ def run_unattended(
     from marvin.db.models.groups.ai_executions import AIExecutionModel
     from marvin.services.ai.agent import run_agent_loop
     from marvin.services.ai.base import CompletionOptions, Message
+    from marvin.services.ai.budget import max_output_tokens
+    from marvin.services.ai.executions import logging_policy
     from marvin.services.ai.pricing import estimate_cost
     from marvin.services.ai.tool_gateway import run_tool_limit
     from marvin.services.playbooks import USED_KEY, PlaybookScope, always_playbooks, frame_block, playbooks_used
@@ -317,7 +321,8 @@ def run_unattended(
     messages = [Message(role="system", content=system), *history, Message(role="user", content=message)]
 
     _app = get_app_settings()
-    opts = CompletionOptions(temperature=_app.AI_DEFAULT_TEMPERATURE, max_tokens=None)
+    opts = CompletionOptions(temperature=_app.AI_DEFAULT_TEMPERATURE, max_tokens=max_output_tokens(ctx.session, ctx.group_id))
+    log_inputs, log_outputs = logging_policy(ctx.session, ctx.group_id)
 
     execution = AIExecutionModel(
         session=ctx.session,
@@ -328,7 +333,7 @@ def run_unattended(
         status="running",
         triggered_by=getattr(ctx.user, "id", None),
         trigger_type=trigger_type,
-        input_json={"message": message},
+        input_json={"message": message} if log_inputs else None,
     )
     execution.started_at = datetime.now(UTC)
     ctx.session.add(execution)
@@ -376,7 +381,9 @@ def run_unattended(
     execution.prompt_tokens, execution.completion_tokens, execution.total_tokens = p_tok, c_tok, t_tok
     execution.cached_prompt_tokens, execution.cache_write_tokens = cached_tok, written_tok
     execution.estimated_cost_usd = estimate_cost(provider.provider_type, model, p_tok, c_tok, cached_tok, written_tok)
-    execution.output_json = {"answer": answer, "steps": [{"tool": s.tool, "arguments": s.arguments} for s in steps]}
+    execution.output_json = (
+        {"answer": answer, "steps": [{"tool": s.tool, "arguments": s.arguments} for s in steps]} if log_outputs else {"steps": len(steps)}
+    )
     if check:
         execution.output_json["check"] = check
     execution.metadata_json = {"tools": tool_names, **({USED_KEY: used} if used else {})}

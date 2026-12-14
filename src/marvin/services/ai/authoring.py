@@ -21,7 +21,8 @@ from datetime import UTC, datetime
 from fastapi import HTTPException
 
 from marvin.core.root_logger import get_logger
-from marvin.services.ai.executions import parent_meta
+from marvin.services.ai.budget import max_output_tokens
+from marvin.services.ai.executions import logging_policy, parent_meta
 from marvin.services.ui_links import entry_edit_url, entry_review_link
 
 # The author only sees the brief, so it can't know any page's address; a brief that names other
@@ -130,9 +131,6 @@ class AuthoringService:
         source: str = "api",
         parent_execution_id: str | None = None,
         register: str | None = None,
-        log_inputs: bool = False,
-        log_outputs: bool = True,
-        max_tokens: int | None = None,
         ground: bool = True,
     ) -> dict:
         """Compose a DRAFT entry of ``entry_type`` from a brief (+ optional images).
@@ -209,6 +207,7 @@ class AuthoringService:
         ]
         messages = resolve_prompt_messages(messages, self.group_id, ctx.variables)
 
+        log_inputs, log_outputs = logging_policy(self.session, self.group_id)
         execution = AIExecutionModel(
             session=self.session,
             group_id=self.group_id,
@@ -233,7 +232,7 @@ class AuthoringService:
             execution.started_at = datetime.now(UTC)
             self.session.commit()
 
-            opts = CompletionOptions(temperature=self._temperature(), max_tokens=max_tokens)
+            opts = CompletionOptions(temperature=self._temperature(), max_tokens=max_output_tokens(self.session, self.group_id))
             parsed, completion = self.provider.execute_operation(messages, self.model, output_schema, opts)
 
             fields = dict(parsed or {})
@@ -358,10 +357,7 @@ class AuthoringService:
         instruction: str,
         source: str = "api",
         register: str | None = None,
-        log_inputs: bool = False,
         parent_execution_id: str | None = None,
-        log_outputs: bool = True,
-        max_tokens: int | None = None,
         ground: bool = True,
     ) -> dict:
         """Revise an EXISTING entry in place per an instruction — never recreate it.
@@ -425,6 +421,7 @@ class AuthoringService:
             Message(role="user", content=instruction_msg),
         ]
 
+        log_inputs, log_outputs = logging_policy(self.session, self.group_id)
         execution = AIExecutionModel(
             session=self.session,
             group_id=self.group_id,
@@ -449,7 +446,7 @@ class AuthoringService:
             execution.started_at = datetime.now(UTC)
             self.session.commit()
 
-            opts = CompletionOptions(temperature=self._temperature(), max_tokens=max_tokens)
+            opts = CompletionOptions(temperature=self._temperature(), max_tokens=max_output_tokens(self.session, self.group_id))
             parsed, completion = self.provider.execute_operation(messages, self.model, output_schema, opts)
 
             fields = dict(parsed or {})

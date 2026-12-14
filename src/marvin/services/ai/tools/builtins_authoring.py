@@ -17,6 +17,7 @@ is new, so it projects to MCP normally.
 import json
 import uuid as _uuid
 
+from marvin.services.ai.executions import announce_crossing
 from marvin.services.ui_links import entry_edit_url, entry_review_link
 
 from ..entity_resolve import resolve_entity_id
@@ -39,6 +40,12 @@ def _with_message(result: dict) -> dict:
     """The result of a change to an existing entry, with `message` saying in words what its `outcome` means."""
     message = _OUTCOME_MESSAGES.get(result.get("outcome"))
     return {**result, "message": message} if message else result
+
+
+def _announce_crossing(ctx: ToolContext, svc) -> None:
+    """The HTTP routes announce the monthly budget line themselves; a tool-driven run has to do it here."""
+    cost = getattr(getattr(svc, "last_execution", None), "estimated_cost_usd", None)
+    announce_crossing(ctx.session, ctx.group_id, cost, user_id=getattr(ctx.user, "id", None))
 
 
 def _service(ctx: ToolContext):
@@ -125,6 +132,7 @@ def compose_entry(ctx: ToolContext, args: dict) -> str:
         parent_execution_id=ctx.execution_id,
         register=ctx.tone_register,
     )
+    _announce_crossing(ctx, svc)
     return json.dumps(result)
 
 
@@ -170,6 +178,7 @@ def revise_entry(ctx: ToolContext, args: dict) -> str:
         parent_execution_id=ctx.execution_id,
         register=ctx.tone_register,
     )
+    _announce_crossing(ctx, svc)
     return json.dumps(_with_message(result))
 
 
