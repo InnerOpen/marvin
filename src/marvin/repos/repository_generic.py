@@ -711,8 +711,7 @@ class RepositoryGeneric(Generic[Schema, Model]):
             order_indices = list(range(len(all_ids)))
             # Use provided seed or generate one if not available (e.g., from _random_seed)
             seed_value = request_query.pagination_seed or self._random_seed()
-            random.seed(seed_value)
-            random.shuffle(order_indices)
+            random.Random(seed_value).shuffle(order_indices)  # its own generator: the process's global one is left alone
 
             # Create a mapping from ID to its random sort order
             random_order_map = dict(zip(all_ids, order_indices, strict=True))
