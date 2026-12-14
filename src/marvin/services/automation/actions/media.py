@@ -804,9 +804,9 @@ def vision_handler(session, group_id, kind: str):
         return handlers[0], None
     from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
     from marvin.services.ai import budget
-    from marvin.services.ai.factory import get_workspace_ai_provider
+    from marvin.services.ai.factory import default_model, get_workspace_ai_provider
 
-    from ..runner import AUTOMATION_SOURCE, _model_sees_images, _resolve_model
+    from ..runner import AUTOMATION_SOURCE, _model_sees_images
 
     settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
     policy = settings.invocation_sources if settings else None
@@ -814,7 +814,7 @@ def vision_handler(session, group_id, kind: str):
         return None, "AI is off for workflows here"
     if reason := budget.blocked_reason(session, group_id):
         return None, f"AI budget: {reason}"
-    model = _resolve_model(session, group_id, settings)
+    model = default_model(session, group_id)
     try:
         provider = get_workspace_ai_provider(session, group_id)
     except Exception:  # noqa: BLE001 — no provider is the same as no vision model

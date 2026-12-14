@@ -808,7 +808,7 @@ def provider(monkeypatch):
 
     fake = FakeProvider()
     monkeypatch.setattr("marvin.services.ai.factory.get_workspace_ai_provider", lambda session, gid: fake)
-    monkeypatch.setattr("marvin.services.ai.authoring.default_authoring_model", lambda session, gid, provider=None: "m")
+    monkeypatch.setattr("marvin.services.ai.factory.default_model", lambda session, gid: "m")
     return fake
 
 
@@ -867,7 +867,7 @@ def _mcp_system_prompt(db_session, workspace, monkeypatch, **args) -> str:
         return SimpleNamespace(content="ok", prompt_tokens=0, completion_tokens=0, total_tokens=0)
 
     monkeypatch.setattr(loop_mod, "run_agent_loop", loop)
-    monkeypatch.setattr(ba, "_default_model", lambda ctx: "m")
+    monkeypatch.setattr("marvin.services.ai.factory.default_model", lambda session, gid: "m")
     gid, uid = workspace
     user = SimpleNamespace(id=uid, admin=False, workspace_memberships=[SimpleNamespace(group_id=gid, workspace_role=WorkspaceRole.ADMIN)])
     ctx = ToolContext(session=db_session, group_id=gid, user=user, provider=SimpleNamespace(provider_type="fake", complete=complete), logger=None)

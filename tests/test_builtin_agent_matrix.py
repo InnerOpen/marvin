@@ -237,7 +237,7 @@ def test_stateless_run_agent_binds_the_merged_matrix(db_session, workspace, monk
         return bub._done()
 
     monkeypatch.setattr(loop_mod, "run_agent_loop", loop)
-    monkeypatch.setattr(ba, "_default_model", lambda ctx: "m-default")
+    monkeypatch.setattr("marvin.services.ai.factory.default_model", lambda session, gid: "m-default")
     user = SimpleNamespace(id=workspace.uid, admin=False, workspace_memberships=[SimpleNamespace(group_id=workspace.gid, workspace_role=AD)])
     ctx = ToolContext(session=db_session, group_id=workspace.gid, user=user, provider=SimpleNamespace(provider_type="fake"), logger=None)
     out = json.loads(ba._run_standalone(ctx, {"agent": "marvin", "message": "hi"}))

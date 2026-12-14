@@ -35,29 +35,6 @@ def _gate_source(session, group_id, operation) -> None:
         raise AutomationActionError("this workspace has disabled AI from the automation source")
 
 
-def _resolve_model(session, group_id, settings) -> str | None:
-    """Default model for the workspace — mirrors the operations controller's `_default_model`.
-
-    settings.model → default provider's default model → (platform credential mode) the
-    admin-configured AppSettings model (e.g. OPENAI_MODEL), so platform-mode workspaces with no
-    per-workspace model still resolve.
-    """
-    if settings and settings.model:
-        return settings.model
-    from marvin.db.models.groups.ai_providers import AIModelModel, AIProviderModel
-
-    provider = session.query(AIProviderModel).filter_by(group_id=group_id, is_default=True, enabled=True).first()
-    if provider:
-        model = session.query(AIModelModel).filter_by(provider_id=provider.id, is_default=True, enabled=True).first()
-        if model:
-            return model.model_id
-    if settings and settings.credential_mode == "platform":
-        from marvin.services.ai.factory import platform_model
-
-        return platform_model(settings.provider)
-    return None
-
-
 def run_operation_action(session, group_id, action: dict, context: dict, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
     """Run one ``operation`` action; return its output_json (so ``$previous`` can reference it).
 
@@ -66,8 +43,7 @@ def run_operation_action(session, group_id, action: dict, context: dict, *, user
     resolved from ``$event.entry_id``. Raises :class:`AutomationActionError` on any failure — the
     engine logs and moves on; automations never break event dispatch.
     """
-    from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-    from marvin.services.ai.factory import AIDisabledError, get_workspace_ai_provider
+    from marvin.services.ai.factory import AIDisabledError, default_model, get_workspace_ai_provider
 
     slug = action.get("op")
     if not slug:
@@ -142,8 +118,7 @@ def run_operation_action(session, group_id, action: dict, context: dict, *, user
     except Exception as e:
         raise AutomationActionError(f"provider error: {e}") from e
 
-    settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
-    model = _resolve_model(session, group_id, settings)
+    model = default_model(session, group_id)
     if not model:
         raise AutomationActionError("no default model configured for this workspace")
 

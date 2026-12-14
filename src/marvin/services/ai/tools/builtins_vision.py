@@ -45,9 +45,8 @@ def view_image(ctx: ToolContext, args: dict) -> str:
     from marvin.services.ai.base import CompletionOptions, ImagePart, Message
     from marvin.services.ai.context import ContextBuilder
     from marvin.services.ai.entity_resolve import resolve_entity_id
+    from marvin.services.ai.factory import default_model
     from marvin.services.ai.pricing import cost_of
-
-    from .builtins_agents import _default_model
 
     ref = str(args.get("asset") or "").strip()
     if not ref:
@@ -74,7 +73,7 @@ def view_image(ctx: ToolContext, args: dict) -> str:
     provider = ctx.provider
     if provider is None:
         return json.dumps({"error": "no AI provider configured for this workspace"})
-    model = _default_model(ctx)
+    model = default_model(ctx.session, ctx.group_id)
     if not model:
         return json.dumps({"error": "no model configured — set a default model on the provider"})
     row = ctx.session.query(AIModelModel).filter_by(group_id=ctx.group_id, model_id=model).first()

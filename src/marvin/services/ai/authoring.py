@@ -53,30 +53,6 @@ def closest_field(key: str, fields) -> str | None:
     return by_lower[near[0]] if near else None
 
 
-def default_authoring_model(session, group_id) -> str | None:
-    """The workspace's default model id (settings → default provider/model → platform app default).
-
-    Shared by the agent's authoring tools so they use the same model the compose endpoint would.
-    """
-    from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-
-    settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
-    if settings and settings.model:
-        return settings.model
-    from marvin.db.models.groups.ai_providers import AIModelModel, AIProviderModel
-
-    prov = session.query(AIProviderModel).filter_by(group_id=group_id, is_default=True, enabled=True).first()
-    if prov:
-        model = session.query(AIModelModel).filter_by(provider_id=prov.id, is_default=True, enabled=True).first()
-        if model:
-            return model.model_id
-    if settings and settings.credential_mode == "platform":
-        from marvin.services.ai.factory import platform_model
-
-        return platform_model(settings.provider)
-    return None
-
-
 def _is_empty(value) -> bool:
     return value is None or (isinstance(value, str) and not value.strip()) or (isinstance(value, list | tuple | dict | set) and not value)
 

@@ -191,7 +191,9 @@ def _run_standalone(ctx: ToolContext, args: dict) -> str:
     provider = ctx.provider
     if provider is None:
         return json.dumps({"error": "no AI provider configured for this workspace"})
-    model = spec.model_override or _default_model(ctx)
+    from marvin.services.ai.factory import default_model
+
+    model = spec.model_override or default_model(ctx.session, ctx.group_id)
     if not model:
         return json.dumps({"error": "no model configured — set a default model on the provider"})
 
@@ -498,19 +500,3 @@ def suggest_agent(ctx: ToolContext, args: dict) -> str:
             ),
         }
     )
-
-
-def _default_model(ctx: ToolContext) -> str | None:
-    """The workspace's default model, mirroring the controller's `_default_model` (settings row, then provider)."""
-    from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-
-    row = ctx.session.query(WorkspaceAISettingsModel).filter_by(group_id=ctx.group_id).first()
-    for attr in ("default_model", "model", "model_id"):
-        v = getattr(row, attr, None) if row else None
-        if v:
-            return str(v)
-    for attr in ("default_model", "model"):
-        v = getattr(ctx.provider, attr, None)
-        if v:
-            return str(v)
-    return None

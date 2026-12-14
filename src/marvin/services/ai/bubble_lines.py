@@ -339,9 +339,8 @@ def write_lines(session, group_id, name: str, persona: str, user_id=None, *, sou
     from marvin.core.config import get_app_settings
     from marvin.db.models.groups.ai_executions import AIExecutionModel
     from marvin.services.ai import budget
-    from marvin.services.ai.authoring import default_authoring_model
     from marvin.services.ai.base import CompletionOptions
-    from marvin.services.ai.factory import get_workspace_ai_provider
+    from marvin.services.ai.factory import default_model, get_workspace_ai_provider
     from marvin.services.ai.pricing import cost_of
 
     op_input = {"assistant_name": name, "persona": _norm(persona)}
@@ -349,7 +348,7 @@ def write_lines(session, group_id, name: str, persona: str, user_id=None, *, sou
         provider = get_workspace_ai_provider(session, group_id)
     except Exception as e:  # noqa: BLE001 — AI off, misconfigured or missing a key: all read the same here
         raise BubbleLinesError(f"No AI provider to write with: {e}") from e
-    model = default_authoring_model(session, group_id)
+    model = default_model(session, group_id)
     if not model:
         raise BubbleLinesError("No default AI model is configured for this workspace.")
 

@@ -42,11 +42,12 @@ def _with_message(result: dict) -> dict:
 
 
 def _service(ctx: ToolContext):
-    from marvin.services.ai.authoring import AuthoringService, default_authoring_model
+    from marvin.services.ai.authoring import AuthoringService
+    from marvin.services.ai.factory import default_model
 
     if ctx.provider is None:
         return None, json.dumps({"error": "authoring requires an AI provider (none configured for this workspace)"})
-    model = default_authoring_model(ctx.session, ctx.group_id)
+    model = default_model(ctx.session, ctx.group_id)
     if not model:
         return None, json.dumps({"error": "no AI model configured for this workspace"})
     return AuthoringService(ctx.session, ctx.group_id, ctx.user, ctx.provider, model), None

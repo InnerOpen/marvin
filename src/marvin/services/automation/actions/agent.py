@@ -76,11 +76,9 @@ def run_agent_step(session, group_id, action: dict, context: dict, *, user_id=No
         }
 
     from marvin.services.ai import budget
-    from marvin.services.ai.factory import AIDisabledError, get_workspace_ai_provider
+    from marvin.services.ai.factory import AIDisabledError, default_model, get_workspace_ai_provider
     from marvin.services.ai.tools.builtins_agents import UnattendedRunError, run_unattended
     from marvin.services.event_bus_service.correlation import reaction_depth_at_least
-
-    from ..runner import _resolve_model
 
     if reason := budget.blocked_reason(session, group_id):
         raise AutomationActionError(f"AI budget: {reason}")
@@ -93,7 +91,7 @@ def run_agent_step(session, group_id, action: dict, context: dict, *, user_id=No
         raise AutomationActionError(f"AI disabled: {e}") from e
     except Exception as e:
         raise AutomationActionError(f"provider error: {e}") from e
-    model = spec.model_override or _resolve_model(session, group_id, settings)
+    model = spec.model_override or default_model(session, group_id)
     if not model:
         raise AutomationActionError("no default model configured for this workspace")
 
