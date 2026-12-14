@@ -22,7 +22,7 @@ from fastapi import HTTPException
 
 from marvin.core.root_logger import get_logger
 from marvin.services.ai.budget import max_output_tokens
-from marvin.services.ai.executions import logging_policy, parent_meta
+from marvin.services.ai.executions import logging_policy, parent_meta, record_failure, record_usage
 from marvin.services.ui_links import entry_edit_url, entry_review_link
 
 # The author only sees the brief, so it can't know any page's address; a brief that names other
@@ -112,6 +112,7 @@ class AuthoringService:
         self.user = user
         self.provider = provider
         self.model = model
+        self._helper_calls: list = []  # model calls made beside the main one, counted on its execution row
         self.repos = get_repositories(session, group_id=group_id)
         self._event_bus = event_bus
         self.logger = logger or get_logger(__name__)
@@ -225,6 +226,7 @@ class AuthoringService:
         self.session.add(execution)
         self.session.commit()
         self.last_execution = execution
+        self._helper_calls = []
 
         start = time.monotonic()
         try:
@@ -439,6 +441,7 @@ class AuthoringService:
         self.session.add(execution)
         self.session.commit()
         self.last_execution = execution
+        self._helper_calls = []
 
         start = time.monotonic()
         try:
@@ -455,7 +458,10 @@ class AuthoringService:
             proposed_tags = fields.pop("tags", None)
             proposed_resources = fields.pop("resources", None)
             allowed = schema_def.get_field_keys()
-            new_fields = {k: v for k, v in fields.items() if k in allowed}
+            # The model re-emits an unset field as "" or null, which fails typed validation and would sink the whole
+            # update; a blank over a value that is set stays, since that is how a field is cleared.
+            held = entry.data_json or {}
+            new_fields = {k: v for k, v in fields.items() if k in allowed and not (v in ("", None) and held.get(k) in ("", None))}
             tag_list = list(proposed_tags) if isinstance(proposed_tags, list | tuple) else []
             resource_refs = [str(r).strip() for r in proposed_resources if str(r).strip()] if isinstance(proposed_resources, list | tuple) else []
 
@@ -482,11 +488,7 @@ class AuthoringService:
                 if new_fields:
                     update["data_json"] = {**(entry.data_json or {}), **new_fields}  # merge, don't clobber
                 if update:
-                    try:
-                        self.repos.entries.update(entry.id, update)
-                    except Exception as e:  # a bad field value shouldn't sink the whole revise
-                        self.session.rollback()
-                        self.logger.warning(f"AuthoringService.revise: field update skipped (validation): {e}")
+                    self.repos.entries.update(entry.id, update)  # a refused value fails the run: never report it applied
 
                 self._emit_entry_updated(entry)
                 outcome = "applied"
@@ -760,14 +762,17 @@ class AuthoringService:
         try:
             from marvin.services.ai.media.enrichment import MediaEnrichmentService
 
-            return MediaEnrichmentService(
+            media = MediaEnrichmentService(
                 self.session,
                 self.repos,
                 self.group_id,
                 user_id=getattr(self.user, "id", None),
                 provider=self.provider,
                 model=self.model,
-            ).run_for_entry(entry_id)
+            )
+            produced = media.run_for_entry(entry_id)
+            self._helper_calls.extend(media.model_calls)
+            return produced
         except Exception as e:  # noqa: BLE001
             self.logger.debug("media enrichment skipped: %s", e)
             return []
@@ -813,7 +818,8 @@ class AuthoringService:
                     continue  # unreadable / not actually an image
                 messages = resolve_prompt_messages(op.build_prompt({}, ctx), self.group_id, ctx.variables)
                 opts = CompletionOptions(temperature=self._temperature(), max_tokens=300)
-                parsed, _ = self.provider.execute_operation(messages, self.model, op.output_schema, opts)
+                parsed, usage = self.provider.execute_operation(messages, self.model, op.output_schema, opts)
+                self._helper_calls.append(usage)
                 alt = (parsed or {}).get("alt_text")
                 if alt:
                     from marvin.services.ai.approval import may_apply
@@ -1093,29 +1099,18 @@ class AuthoringService:
         return workspace_approval_mode(self.session, self.group_id)
 
     def _complete_execution(self, execution, completion, start, *, entity_id, output: dict) -> None:
-        from marvin.services.ai.pricing import cost_of
-
         execution.status = "completed"
         execution.completed_at = datetime.now(UTC)
         execution.duration_ms = int((time.monotonic() - start) * 1000)
         execution.entity_type = "entry"
         execution.entity_id = entity_id
         execution.output_json = output
-        execution.prompt_tokens = completion.prompt_tokens
-        execution.completion_tokens = completion.completion_tokens
-        execution.total_tokens = completion.total_tokens
-        execution.cached_prompt_tokens = getattr(completion, "cached_prompt_tokens", 0) or 0
-        execution.cache_write_tokens = getattr(completion, "cache_write_tokens", 0) or 0
-        execution.estimated_cost_usd = cost_of(self.provider.provider_type, self.model, completion)
+        record_usage(execution, self.provider.provider_type, self.model, completion, *self._helper_calls)
         self.session.commit()
 
     def _fail_execution(self, execution, message: str, start) -> None:
         try:
-            execution.status = "failed"
-            execution.error_message = message[:2000]
-            execution.completed_at = datetime.now(UTC)
-            execution.duration_ms = int((time.monotonic() - start) * 1000)
-            self.session.commit()
+            record_failure(self.session, execution, message, start)
         except Exception as e:
             self.session.rollback()
             self.logger.warning(f"AuthoringService: could not record failure: {e}")

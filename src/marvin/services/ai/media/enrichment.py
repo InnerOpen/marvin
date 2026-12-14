@@ -58,6 +58,7 @@ class MediaEnrichmentService:
         # Workspace-effective grade presets (built-in defaults + per-workspace overrides), resolved
         # once per run in run_for_entry. None until resolved.
         self._grade_presets: dict | None = None
+        self.model_calls: list = []  # token usage of the vision calls made here, for whoever records the cost
 
     def run_for_entry(self, entry_id) -> list[str]:
         """Derive media variants for one entry per its type's recipe. Returns human-readable
@@ -223,6 +224,8 @@ class MediaEnrichmentService:
                 "image_b64": base64.b64encode(data).decode("ascii"),
             }
         )
+        if usage := getattr(handler, "last_usage", None):
+            self.model_calls.append(usage)
         box = (result or {}).get("box")
         if not box:
             return None

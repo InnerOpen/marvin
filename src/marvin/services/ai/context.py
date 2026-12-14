@@ -105,7 +105,7 @@ class ContextBuilder:
 
         a = self._session.get(Assets, asset_id)
         if a and a.group_id == self._group_id and not is_playbook_file(a):  # a Playbook's files are not for the asset tools
-            self._ctx.assets = [self._asset_dict(a)]
+            self._ctx.assets = [*self._ctx.assets, self._asset_dict(a)]  # one call per asset: compose attaches several
         return self
 
     def with_assets(self, entry_id: UUID4) -> "ContextBuilder":
