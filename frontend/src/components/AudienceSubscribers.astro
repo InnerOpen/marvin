@@ -73,10 +73,10 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
       <button class="button secondary" type="submit">Search</button>
       <details class="as-dates" open={Boolean(filters.from || filters.to)}>
         <summary>Signed up between…</summary>
-        <label>From
+        <label>From (UTC)
           <input class="input" type="date" name="from" value={filters.from} />
         </label>
-        <label>To
+        <label>To (UTC)
           <input class="input" type="date" name="to" value={filters.to} />
         </label>
       </details>

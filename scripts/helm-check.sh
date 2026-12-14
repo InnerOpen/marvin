@@ -39,3 +39,23 @@ for env in iwobble dev production k8s; do
     || { echo "values-$env.yaml does not render a CloudNativePG Cluster"; exit 1; }
   echo "$env: postgres + CloudNativePG Cluster"
 done
+
+# Combined and split run the same API, so both must hand it the same settings: the public UI address (emailed links) and
+# the backup runner were once set in split mode only. The frontend's own variables are the one difference.
+api_env() { # <mode> <deployment name> <rendered file>: the API container's env names, frontend variables left out
+  render --set "mode=$1" --set config.publicUiUrl=https://ui.example.com --set backup.scheduledTasks.enabled=true \
+    --set 'backup.targets[0].name=r2' --set 'backup.targets[0].type=s3' --set 'backup.targets[0].schedule=0 3 * * *' > "$3"
+  awk -v name="$2" '
+    /^kind: / { kind = $2 }
+    /^  name: / { wanted = (kind == "Deployment" && $2 == name) }
+    wanted && /^        - name: [A-Z_]+$/ { print $3 }
+  ' "$3" | grep -vxE 'FRONTEND_PORT|PUBLIC_MARVIN_API_URL' | sort
+}
+combined="$(api_env combined marvin "$out/env-combined.yaml")"
+split="$(api_env split marvin-backend "$out/env-split.yaml")"
+for name in BASE_URL FRONTEND_URL BACKUP_RUNNER BACKUP_CRONJOB_PREFIX BACKUP_TARGETS; do
+  grep -qx "$name" <<< "$combined" || { echo "combined mode does not set $name"; exit 1; }
+  grep -qx "$name" <<< "$split" || { echo "split mode does not set $name"; exit 1; }
+done
+diff <(echo "$combined") <(echo "$split") || { echo "combined and split give the API different settings (above)"; exit 1; }
+echo "combined and split: the same API settings"

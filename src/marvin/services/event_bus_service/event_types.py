@@ -681,6 +681,10 @@ class EventUserSignupData(EventDocumentDataBase):
     """The username of the newly signed-up user."""
     email: str
     """The email address of the newly signed-up user."""
+    user_full_name: str | None = None
+    """The user's name, for a greeting."""
+    workspace_name: str | None = None
+    """The workspace they joined."""
 
 
 class EventPasswordResetData(EventDocumentDataBase):
@@ -764,6 +768,8 @@ class EventEntryData(EventDocumentDataBase):
     """The unique identifier of the entry."""
     entry_title: str
     """The title of the entry."""
+    entry_slug: str | None = None
+    """The entry's URL slug."""
     entry_type: str | None = None
     """The type/schema of the entry."""
     workspace_id: UUID4
@@ -795,6 +801,22 @@ class EventEntryCollectionData(EventEntryData):
     """The collection the entry joined or left."""
     collection_name: str | None = None
     """The name of that collection."""
+
+
+class EventEntryResourceData(EventEntryData):
+    """Data payload for `entry_resource_attached` / `entry_resource_detached`."""
+
+    resource_id: UUID4 | None = None
+    """The resource that was attached or detached."""
+    resource_name: str | None = None
+    """The name of that resource."""
+
+
+class EventEntryTagData(EventEntryData):
+    """Data payload for `entry_tag_attached` / `entry_tag_detached`."""
+
+    tag_name: str | None = None
+    """The tag that was attached or detached."""
 
 
 class EventScheduledPublishBlockedData(EventEntryData):
@@ -1005,6 +1027,13 @@ class EventAssetData(EventDocumentDataBase):
         )
 
 
+class EventAssetLinkData(EventAssetData):
+    """Data payload for `asset_attached_to_entry` / `asset_detached_from_entry`: the asset, and the entry it is about."""
+
+    entry_title: str | None = None
+    """The title of that entry."""
+
+
 class EventMemberData(EventDocumentDataBase):
     """Data payload for workspace member events."""
 
@@ -1038,6 +1067,10 @@ class EventInvitationData(EventDocumentDataBase):
     """The name of the workspace."""
     inviter_name: str | None = None
     """The name of the user who created the invitation."""
+    username: str | None = None
+    """The username of the person who accepted (`invitation_accepted`)."""
+    user_full_name: str | None = None
+    """Their name."""
     invitee_email: str | None = None
     """The email address of the invited user (if applicable)."""
     uses_left: int | None = None

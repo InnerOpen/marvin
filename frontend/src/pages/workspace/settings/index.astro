@@ -50,7 +50,8 @@ let stats: any = null;
 if (currentTab === "statistics" && workspace?.id) {
   try {
     const [members, entryCounts, assets, apiClients, platformStats] = await Promise.all([
-      listWorkspaceMembers(workspace.id, authToken),
+      // Admin-only, like the API tokens below.
+      nullIfForbidden(listWorkspaceMembers(workspace.id, authToken)),
       // The count, not every entry: the entries outside the Trash, as the Entries list counts them.
       fetchApi<{ total: number }>("/api/platform/entries/counts", { method: "GET" }, authToken),
       getAssets(authToken),
@@ -60,7 +61,7 @@ if (currentTab === "statistics" && workspace?.id) {
     ]);
 
     stats = {
-      users_count: members.length,
+      users_count: members?.length,
       groups_count: 1, // Current workspace
       entries_count: entryCounts.total,
       assets_count: assets.length,

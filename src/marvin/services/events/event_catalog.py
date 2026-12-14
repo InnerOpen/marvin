@@ -100,9 +100,11 @@ COMMON_VARS = [
     EventVariable("message_body", "Optional description passed when the event was dispatched", "", type="string"),
     EventVariable("event_type", "Machine-readable event name", "entry_published", type="string"),
     EventVariable("timestamp", "ISO 8601 timestamp of when the event fired", "2026-07-16T10:00:00Z", type="datetime"),
-    EventVariable("email_address", "Email address from the event (invitee, recipient, etc.)", "user@example.com", type="email"),
     EventVariable("button_link", "Primary URL from the event (invitation link, reset link, etc.)", "https://...", type="url"),
 ]
+
+# Only on the events whose payload carries an email: offering it elsewhere made a "send to" field that never sends.
+_EMAIL_ADDRESS = EventVariable("email_address", "Email address from the event (the invitee or the user)", "user@example.com", type="email")
 
 # A backup target's run (backup_completed / backup_failed): never a credential.
 _BACKUP_VARS = [
@@ -156,6 +158,7 @@ CATALOG: list[CatalogEntry] = [
         + [
             EventVariable("inviter_name", "Name of the person who sent the invite", "Jane Smith", type="name"),
             EventVariable("recipient_email", "Email address of the invited user", "user@example.com", type="email"),
+            _EMAIL_ADDRESS,
         ],
     ),
     CatalogEntry(
@@ -168,6 +171,7 @@ CATALOG: list[CatalogEntry] = [
         + [
             EventVariable("username", "Username of the new member", "jsmith", type="username"),
             EventVariable("first_name", "First name of the new member", "Jane", type="name"),
+            _EMAIL_ADDRESS,
         ],
     ),
     CatalogEntry(
@@ -234,6 +238,7 @@ CATALOG: list[CatalogEntry] = [
             EventVariable("username", "Username of the new user", "jsmith", type="username"),
             EventVariable("first_name", "First name", "Jane", type="name"),
             EventVariable("login_url", "Link to log in", "https://...", type="url"),
+            _EMAIL_ADDRESS,
         ],
     ),
     CatalogEntry(
@@ -264,7 +269,6 @@ CATALOG: list[CatalogEntry] = [
         sent_by=["Asking for a password reset link"],
         variables=[
             EventVariable("username", "Username requesting the reset", "jsmith", type="username"),
-            EventVariable("expiry_hours", "Hours until the link expires", "24", type="count"),
         ],
     ),
     CatalogEntry(
@@ -486,7 +490,6 @@ CATALOG: list[CatalogEntry] = [
             EventVariable("entry_title", "Title of the published entry", "My Post", type="title"),
             EventVariable("entry_slug", "URL slug of the entry", "my-post", type="slug"),
             EventVariable("author_name", "Author's display name", "Jane Smith", type="name"),
-            EventVariable("entry_url", "Public URL of the entry", "https://...", type="url"),
         ],
     ),
     CatalogEntry(
@@ -1031,7 +1034,6 @@ CATALOG: list[CatalogEntry] = [
         variables=COMMON_VARS
         + [
             EventVariable("form_name", "Name of the form", "Contact Form", type="name"),
-            EventVariable("submitter_email", "Email of the submitter (if provided)", "user@example.com", type="email"),
             EventVariable("duplicate", "True when the submitter was already on file and their entry was updated", "false"),
             EventVariable("existing_entry_id", "The entry the submission matched by the type's match field (if any)", "<entry-uuid>"),
             EventVariable("previous_status", "The matched entry's status before this submission (if any)", "published"),
@@ -1212,7 +1214,6 @@ CATALOG: list[CatalogEntry] = [
         variables=COMMON_VARS
         + [
             EventVariable("site_url", "URL of the deployed site", "https://mysite.com", type="url"),
-            EventVariable("duration", "How long the deployment took", "45s", type="duration"),
         ],
     ),
     CatalogEntry(
@@ -1249,7 +1250,6 @@ CATALOG: list[CatalogEntry] = [
         variables=COMMON_VARS
         + [
             EventVariable("site_url", "URL of the deployed site", "https://mysite.com", type="url"),
-            EventVariable("duration", "How long the build took", "45s", type="duration"),
         ],
     ),
     CatalogEntry(
@@ -1818,7 +1818,6 @@ CATALOG: list[CatalogEntry] = [
         variables=COMMON_VARS
         + [
             EventVariable("task_name", "Name of the task", "Daily Cleanup", type="name"),
-            EventVariable("duration_ms", "How long it took (ms)", "1234", type="duration"),
         ],
     ),
     CatalogEntry(

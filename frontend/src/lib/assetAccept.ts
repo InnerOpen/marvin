@@ -6,29 +6,31 @@ export function acceptTokens(accept: string | null | undefined): string[] {
   return String(accept ?? "").split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
 }
 
-/** Whether an asset suits an `accept`: a `type/*` token matches the type, `type/sub` the exact type (parameters ignored), `.ext` the name's ending.
- *  Nothing accepted means everything fits. An asset with no known type fits only by its name's ending. */
-export function matchesAccept(accept: string | null | undefined, asset: { mimeType?: string | null; name?: string | null }): boolean {
+/** Whether an asset suits an `accept`: `.ext` the name's ending, `type/sub` the exact type (parameters ignored), `type/*` the type or,
+ *  where a browser's type does not say, the name's ending (isNamedAs). Nothing accepted means everything fits. The name is the asset's own
+ *  or its file's address: an upload kept under a typed name has no ending of its own. */
+export function matchesAccept(
+  accept: string | null | undefined,
+  asset: { mimeType?: string | null; name?: string | null; publicUrl?: string | null },
+): boolean {
   const tokens = acceptTokens(accept);
   if (tokens.length === 0) return true;
   const mime = String(asset.mimeType ?? "").split(";")[0].trim().toLowerCase();
-  const name = String(asset.name ?? "").trim().toLowerCase();
+  const address = String(asset.publicUrl ?? "").split(/[?#]/)[0];
+  const names = [asset.name, address].map((n) => String(n ?? "").trim().toLowerCase()).filter(Boolean);
   return tokens.some((t) => {
-    if (t.startsWith(".")) return name.endsWith(t);
-    if (t.endsWith("/*")) return mime.startsWith(t.slice(0, -1));
+    if (t.startsWith(".")) return names.some((name) => name.endsWith(t));
+    if (t.endsWith("/*")) return mime.startsWith(t.slice(0, -1)) || isNamedAs(t.slice(0, -2), mime, names);
     return mime === t;
   });
 }
 
-/** What kind of file a field takes, from its `accept`: sounds only, pictures only, video only, or "any" (several kinds, documents, nothing said).
- *  The upload dialog words itself by it (a sound field is not a picture field). */
-export type AcceptKind = "audio" | "image" | "video" | "any";
-
-export function kindOfAccept(accept: string | null | undefined): AcceptKind {
-  const families = new Set(acceptTokens(accept).map((t) => (t.startsWith(".") ? "any" : t.split("/")[0])));
-  if (families.size !== 1) return "any";
-  const only = [...families][0];
-  return only === "audio" || only === "image" || only === "video" ? only : "any";
+/** Whether a file's name makes it one of `type/*`. A `.webm` holds sound or video, and a recorded take reads as video/webm: by its name
+ *  it is a sound, and a video only when nothing gives its type. */
+function isNamedAs(family: string, mime: string, names: string[]): boolean {
+  const extensions = [...(EXTENSIONS_OF[family] ?? [])];
+  if (family === "audio" || (family === "video" && (!mime || mime === "application/octet-stream"))) extensions.push(...EITHER_EXTENSIONS);
+  return names.some((name) => extensions.some((ext) => name.endsWith(ext)));
 }
 
 // ---- What an upload surface offers -------------------------------------------------------------------------------------------------
@@ -44,6 +46,7 @@ const VIDEO_EXTENSIONS = new Set([".mp4", ".m4v", ".mov", ".mkv", ".avi"]);
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".svg", ".heic"]);
 /** `.webm` holds sound or video: it goes with whichever of the two the rest of the accept names, else counts as both. */
 const EITHER_EXTENSIONS = new Set([".webm"]);
+const EXTENSIONS_OF: Record<string, Set<string>> = { audio: AUDIO_EXTENSIONS, video: VIDEO_EXTENSIONS, image: IMAGE_EXTENSIONS };
 const FAMILY_ORDER: FileFamily[] = ["audio", "video", "image", "document"];
 const IMAGE_WORD = "images";
 /** How a document type is named in a hint ("PDF files only"); a type not here is named as written. */
@@ -181,6 +184,15 @@ export function uploadIntro(accept: string | null | undefined, role: string | nu
     ? `It is uploaded now, chosen here, and attached as ${role} when you save.`
     : "It is uploaded to your assets now and chosen here.";
   return `A new ${noun} for this field: ${ways}.${cropper} ${attached}`;
+}
+
+/** What a guided setup calls what a box takes: a sound or a picture when that is all it takes, else a file. */
+export type FileNoun = "sound" | "picture" | "file";
+
+export function fileNoun(accept: string | null | undefined): FileNoun {
+  const families = acceptFamilies(accept);
+  const only = families?.length === 1 ? families[0] : null;
+  return only === "audio" ? "sound" : only === "image" ? "picture" : "file";
 }
 
 /** The choices the schema editor offers for a field's `accept` (label, accept string). */

@@ -3,6 +3,8 @@
 // Used by the workflow editor (pages/automation/workflows.astro) for "Only if" and each step's "Only run this step when…",
 // and by the workflow cards. Pure: the editor hands in what it knows (the trigger's field catalog, run inputs, earlier steps).
 
+import { STATUSES } from "./entryQuery.ts";
+import { ENTRY_STATUSES as STATUS_VALUES } from "./smartRules.ts";
 import { BUCKETS } from "./socialInbox.ts";
 
 export interface CatalogField {
@@ -88,13 +90,7 @@ const OP_PHRASE: Record<string, string> = {
   shorter_than: "is shorter than",
 };
 
-export const ENTRY_STATUSES: Choice[] = [
-  { value: "draft", label: "Draft" },
-  { value: "published", label: "Published" },
-  { value: "needs_review", label: "Needs review" },
-  { value: "inbox", label: "Inbox" },
-  { value: "archived", label: "Archived" },
-];
+export const ENTRY_STATUSES: Choice[] = STATUS_VALUES.map((value) => ({ value, label: STATUSES[value] }));
 
 const DECISIONS: Choice[] = [
   { value: "approved", label: "Approved" },

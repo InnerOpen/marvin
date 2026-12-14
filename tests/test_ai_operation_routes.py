@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from marvin.app import app
 from marvin.db.models.groups.ai_executions import AIExecutionModel
+from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
 from marvin.db.models.platform import Entries, EntryTypes
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.ai import embeddings, factory, reindex_jobs
@@ -86,6 +87,19 @@ def test_execute_runs_the_operation_on_the_entry_and_records_it(db_session, team
     [run] = _executions(db_session, team.gid)
     assert (run.operation_slug, run.total_tokens, run.triggered_by) == ("generate-summary", 5, team.uid)
     assert run.metadata_json["writeback"] in ("applied", "staged")
+
+
+def test_execute_answers_the_caller_when_outputs_are_not_logged(db_session, team, provider, note):  # noqa: F811
+    db_session.add(WorkspaceAISettingsModel(session=db_session, group_id=team.gid, logging_config={"log_outputs": False}))
+    db_session.commit()
+    provider.answer = {"summary": "How to wax a jacket.", "word_count": 5}
+
+    res = team.client(WorkspaceRole.AUTHOR).post(EXECUTE, json=_run(note))
+
+    assert res.status_code == 200, res.text
+    assert res.json()["outputJson"] == provider.answer
+    [run] = _executions(db_session, team.gid)
+    assert run.status == "completed" and run.output_json is None
 
 
 def test_execute_does_not_write_back_to_an_entry_the_caller_may_not_edit(db_session, team, provider, note):  # noqa: F811

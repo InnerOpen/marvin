@@ -29,6 +29,7 @@ from marvin.services.event_bus_service.event_types import (
     EventBusMessage,
     EventEntryCollectionData,
     EventEntryData,
+    EventEntryResourceData,
     EventOperation,
     EventScheduledPublishBlockedData,
     EventTypes,
@@ -668,6 +669,9 @@ class EntryService:
             f"Resource '{resource.name}' attached to entry '{entry.title}'",
             self._names(entry),
             reaction_depth=reaction_depth,
+            data_cls=EventEntryResourceData,
+            resource_id=resource.id,
+            resource_name=resource.name,
         )
         return "attached"
 
@@ -695,6 +699,9 @@ class EntryService:
             f"Resource '{resource.name}' detached from entry '{entry.title}'",
             self._names(entry),
             reaction_depth=reaction_depth,
+            data_cls=EventEntryResourceData,
+            resource_id=resource.id,
+            resource_name=resource.name,
         )
         return "detached"
 
@@ -798,7 +805,7 @@ class EntryService:
     def _emit_asset_link(self, entry, asset, event_type, message: str, reaction_depth: int, role: str | None = None) -> None:
         """Dispatch an asset↔entry link event (EventAssetData, keyed to the entry so automations can
         react on $event.entry_id). Best-effort — never breaks the write."""
-        from marvin.services.event_bus_service.event_types import EventAssetData
+        from marvin.services.event_bus_service.event_types import EventAssetLinkData
 
         _, workspace_name, _ = self._names(entry)
         try:
@@ -806,7 +813,8 @@ class EntryService:
                 integration_id=self.integration_id,
                 group_id=self.group_id,
                 event_type=event_type,
-                document_data=EventAssetData(
+                document_data=EventAssetLinkData(
+                    entry_title=entry.title,
                     operation=EventOperation.update,
                     asset_id=asset.id,
                     slug=asset.slug,
@@ -920,6 +928,7 @@ class EntryService:
             operation=operation,
             entry_id=entry.id,
             entry_title=entry.title,
+            entry_slug=getattr(entry, "slug", None),
             entry_type=entry_type_slug,
             workspace_id=entry.group_id,
             workspace_name=workspace_name,

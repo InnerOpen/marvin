@@ -512,12 +512,13 @@ export function subscriberFiltersToQuery(filters: SubscriberFilters): string {
   return text ? `?${text}` : "";
 }
 
-/** A day as the API's `since` (the start of that local day) or `until` (its end), in UTC. */
+/** A day as the API's `since` (its start) or `until` (its end). Days are UTC days: the server draws the first page and the browser asks for
+ *  the next, and only a zone they share gives both the same list. The inputs say so. */
 export function dayBound(value: string, end: boolean): string | null {
   const d = day(value);
   if (!d) return null;
   const [y, m, dd] = d.split("-").map(Number);
-  const at = end ? new Date(y, m - 1, dd, 23, 59, 59, 999) : new Date(y, m - 1, dd, 0, 0, 0, 0);
+  const at = new Date(end ? Date.UTC(y, m - 1, dd, 23, 59, 59, 999) : Date.UTC(y, m - 1, dd));
   return Number.isNaN(at.getTime()) ? null : at.toISOString();
 }
 

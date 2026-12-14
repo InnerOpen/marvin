@@ -2,6 +2,7 @@
 // mirrors is tested in tests/test_api_clients.py and tests/test_workspace_admin_gate.py.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
 import {
@@ -107,4 +108,19 @@ describe("isForbidden", () => {
       assert.equal(isForbidden(e), false);
     }
   });
+});
+
+// The member list is ADMIN+ (the API answers anyone else 403). A page that reads it to work out the caller's role shows them an error page.
+test("no page needs the admin-only member list to say what the caller may do", () => {
+  const read = (page) => readFileSync(new URL(`../pages/workspace/${page}.astro`, import.meta.url), "utf8");
+
+  for (const page of ["settings/general", "settings/submission-protection"]) {
+    assert.doesNotMatch(read(page), /listWorkspaceMembers/, page);
+    assert.match(read(page), /canManageCurrentWorkspace\(authToken, Astro\.locals\)/, page);
+  }
+  assert.match(read("members"), /canManage = await canManageCurrentWorkspace\(authToken, Astro\.locals\)/);
+  // The two that show members (the list itself, its count) take a member's 403 as "not yours to see".
+  for (const page of ["members", "settings/index"]) {
+    assert.match(read(page), /nullIfForbidden\(listWorkspaceMembers\(/, page);
+  }
 });

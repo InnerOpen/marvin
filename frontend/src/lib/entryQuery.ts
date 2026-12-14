@@ -20,6 +20,7 @@ export interface FieldDef {
 
 export const STATUSES: Record<string, string> = {
   inbox: "Inbox",
+  processing: "Processing",
   draft: "Draft",
   needs_review: "Needs review",
   approved: "Approved",

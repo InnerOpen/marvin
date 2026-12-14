@@ -1,6 +1,6 @@
 /** What posting a wizard step does. Returns the choices after it and whether to stay on the step (a list can add one after another). */
 
-import { acceptKind, assetIsKind, isKind } from "./acceptKind";
+import { fileFits, fileNoun, matchesAccept } from "./assetAccept";
 import { type Ctx, type Step, StepError, type WizardDefinition, assetSpec, entryTypeOf, joinList, listOf, mergePicks, picksAssets, picksProblem, fieldRole, fileWays, galleryAccept, generateAsRun, hasValue, listSpec, measuredSeconds, missingForNewRow, numberedTitle, runInputs, sameValue, suppliedData, titleFor, withoutLater, workingOf, inputKeys } from "./wizard";
 import { latestRunAbout } from "./api/workflowRuns";
 import { runLine, shownRun } from "./runState";
@@ -90,10 +90,10 @@ async function choose(def: WizardDefinition, step: Step, form: FormData, ctx: Ct
     const supplied = suppliedData(step, ctx);
     const fromFile: Record<string, string> = {};
     if (up && given) {
-      const kind = acceptKind(up.accept ?? "image/*");
-      const words = UPLOAD_WORDS[kind];
-      if (!isKind(given, kind)) throw new StepError(words.notOne, ["file"]);
-      if (given.size > MAX_UPLOAD_BYTES) throw new StepError(`That ${words.noun} is too big (25 MB at most).`, ["file"]);
+      const accept = up.accept ?? "image/*";
+      const words = UPLOAD_WORDS[fileNoun(accept)];
+      if (!fileFits(accept, given)) throw new StepError(words.notOne, ["file"]);
+      if (given.size > MAX_UPLOAD_BYTES) throw new StepError(`That ${fileNoun(accept)} is too big (25 MB at most).`, ["file"]);
       const ending = /\.[a-z0-9]{1,5}$/i.exec(given.name)?.[0] ?? "";
       fromFile[up.field] = await uploadAsset(given, `${step.entry_type}-${title}`, authToken, `${title}${ending}`);
     }
@@ -235,9 +235,9 @@ async function editScopedList(step: Step, form: FormData, ctx: Ctx, authToken: s
 
 const MAX_UPLOAD_BYTES = 25_000_000;
 const UPLOAD_WORDS = {
-  image: { noun: "picture", notOne: "That is not a picture." },
-  audio: { noun: "sound", notOne: "That is not a sound." },
-  file: { noun: "file", notOne: "That file cannot go here." },
+  picture: { notOne: "That is not a picture." },
+  sound: { notOne: "That is not a sound." },
+  file: { notOne: "That file cannot go here." },
 } as const;
 
 /** The asset a file box holds, by the id its form posts (`asset_id`: one chosen from the workspace's assets, or one uploaded or recorded in
@@ -247,8 +247,8 @@ async function heldAsset(form: FormData, accept: string | undefined, authToken: 
   if (!id) return "";
   const asset = await assetById(id, authToken);
   if (!asset) throw new StepError("That file is not in your assets any more. Choose another.", ["asset_id"]);
-  const kind = acceptKind(accept ?? "audio/*");
-  if (!assetIsKind(asset, kind)) throw new StepError(UPLOAD_WORDS[kind].notOne, ["asset_id"]);
+  const takes = accept ?? "audio/*";
+  if (!matchesAccept(takes, asset)) throw new StepError(UPLOAD_WORDS[fileNoun(takes)].notOne, ["asset_id"]);
   return id;
 }
 
@@ -263,7 +263,7 @@ async function gallery(step: Step, form: FormData, ctx: Ctx, authToken: string):
     const from = step.name as { from: string; noun: string } | undefined;
     if (!from) return "";
     const parent = await entryBySlug(ctx[from.from], authToken);
-    const count = (await findEntries(listSpec(step, ctx), authToken)).entries.length;
+    const count = (await findEntries(listSpec(step, ctx), authToken, 1)).total;
     return numberedTitle(parent?.title ?? "", from.noun, count);
   };
   if (action === "add") {
@@ -271,9 +271,9 @@ async function gallery(step: Step, form: FormData, ctx: Ctx, authToken: string):
     const button = add?.buttons ? add.buttons[Number(text(form, "do")) || 0] : undefined; // which way of saving was pressed
     // The file box holds an asset by now (chosen, uploaded or recorded there): the form posts its id, never the file.
     const held = add?.file ? await heldAsset(form, add.file.accept, authToken) : "";
-    const kind = acceptKind(add?.file?.accept ?? "audio/*");
-    if (button?.file === "required" && !held) throw new StepError(`${fileWays(!!add?.file?.assets, kind === "audio")} a ${UPLOAD_WORDS[kind].noun} first, or use the other button.`, ["asset_id"]);
-    if (button?.file === "none" && held) throw new StepError(`A ${UPLOAD_WORDS[kind].noun} is chosen. Use the button that saves it, or remove it to have one made.`, ["asset_id"]);
+    const noun = fileNoun(add?.file?.accept ?? "audio/*");
+    if (button?.file === "required" && !held) throw new StepError(`${fileWays(!!add?.file?.assets, noun === "sound")} a ${noun} first, or use the other button.`, ["asset_id"]);
+    if (button?.file === "none" && held) throw new StepError(`A ${noun} is chosen. Use the button that saves it, or remove it to have one made.`, ["asset_id"]);
     const title = text(form, "add_title") || (await named());
     if (!title) throw new StepError("Give it a name.", ["add_title"]);
     const fromFile: Record<string, unknown> = {};
@@ -299,9 +299,9 @@ async function gallery(step: Step, form: FormData, ctx: Ctx, authToken: string):
     if (chosen.file) {
       // A button that asks for a file: the card's file box posts the id of an asset, one chosen from the workspace's (where the step offers
       // them) or one uploaded or recorded there. An upload is an asset before the form posts, so its id is taken either way.
-      const kind = acceptKind(chosen.file.accept ?? "audio/*");
+      const noun = fileNoun(chosen.file.accept ?? "audio/*");
       const held = await heldAsset(form, chosen.file.accept, authToken);
-      if (!held) throw new Error(`${fileWays(!!chosen.file.assets, kind === "audio")} a ${UPLOAD_WORDS[kind].noun} first.`);
+      if (!held) throw new Error(`${fileWays(!!chosen.file.assets, noun === "sound")} a ${noun} first.`);
       attached[chosen.file.field] = held;
     }
     await setData(entry, { ...attached, ...chosen.set }, authToken);
@@ -318,11 +318,11 @@ async function gallery(step: Step, form: FormData, ctx: Ctx, authToken: string):
   }
   if (action === "upload") {
     const file = form.get("file");
-    const kind = acceptKind(galleryAccept(step, (type.schemaJson as { fields?: { key?: string; accept?: string }[] } | undefined)?.fields ?? []));
-    const words = UPLOAD_WORDS[kind];
-    if (!(file instanceof File) || file.size === 0) throw new Error(`Choose a ${words.noun} to upload.`);
-    if (!isKind(file, kind)) throw new Error(words.notOne);
-    if (file.size > MAX_UPLOAD_BYTES) throw new Error(`That ${words.noun} is too big (25 MB at most).`);
+    const accept = galleryAccept(step, (type.schemaJson as { fields?: { key?: string; accept?: string }[] } | undefined)?.fields ?? []);
+    const noun = fileNoun(accept);
+    if (!(file instanceof File) || file.size === 0) throw new Error(`Choose a ${noun} to upload.`);
+    if (!fileFits(accept, file)) throw new Error(UPLOAD_WORDS[noun].notOne);
+    if (file.size > MAX_UPLOAD_BYTES) throw new Error(`That ${noun} is too big (25 MB at most).`);
     const title = text(form, "upload_title") || (await named()) || file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").trim() || "Untitled";
     // The asset carries the name the person gave it (with the file's own ending), not whatever the file was called ("recording.webm").
     const ending = /\.[a-z0-9]{1,5}$/i.exec(file.name)?.[0] ?? "";

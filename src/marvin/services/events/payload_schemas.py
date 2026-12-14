@@ -46,6 +46,8 @@ def get_payload_example(event_type: str) -> dict:
             "workspaceId": "<workspace-uuid>",
             "workspaceName": "My Workspace",
             "inviteeEmail": "user@example.com",
+            "username": "jane.smith",
+            "userFullName": "Jane Smith",
         },
         # --- Workspace events ---
         "workspace_created": {
@@ -123,6 +125,7 @@ def get_payload_example(event_type: str) -> dict:
             "operation": "update",
             "entryId": "<entry-uuid>",
             "entryTitle": "My Blog Post",
+            "entrySlug": "my-blog-post",
             "entryType": "post",
             "workspaceId": "<workspace-uuid>",
             "workspaceName": "My Workspace",
