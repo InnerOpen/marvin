@@ -3623,7 +3623,7 @@
       "failure_behaviour": "A denied or expired approval edits nothing; a provider error fails that picture's row (the others go on).",
       "dependencies": [],
       "notes": [
-        "The edit keeps the subject unchanged (input fidelity high); a transparent background comes back as PNG."
+        "The edit keeps the subject unchanged; a transparent background comes back as PNG."
       ],
       "verification": {
         "level": "fixture-executed",
