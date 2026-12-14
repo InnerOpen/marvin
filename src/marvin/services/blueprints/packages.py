@@ -137,9 +137,9 @@ def _item(blueprint: Blueprint, result: BlueprintApplyResult, *, preview: bool) 
         status = "update" if preview else "updated"
     elif result.needs_confirmation:
         status = "edited"
-    elif (result.detail or "") == "already up to date":
+    elif result.left == "current":
         status = "current"
-    elif "left as it is" in (result.detail or ""):
+    elif result.left == "exists":
         status = "exists"
     else:
         status = "blocked"
@@ -224,7 +224,7 @@ def _playbook_outcome(session, group_id, blueprint: Blueprint) -> BlueprintApply
 
     result = BlueprintApplyResult(slug=blueprint.slug, kind="playbook", created=False, name=blueprint.name)
     if applied_row(session, group_id, blueprint) is not None:
-        result.detail = f"a playbook with slug '{blueprint.slug}' already exists — left as it is"
+        result.leave("exists", f"a playbook with slug '{blueprint.slug}' already exists — left as it is")
     elif conflict := blueprint_conflict(session, group_id, blueprint):
         result.detail = conflict
     else:
@@ -277,14 +277,14 @@ def update(
         if blueprint.kind not in ("workflow", "entry_type"):
             continue
         made = by_slug[(blueprint.kind, blueprint.slug)]
-        if made.created or "left as it is" not in (made.detail or ""):
+        if made.created or made.left != "exists":
             continue  # new here (created) or refused (blocked): as install says
         row = _existing(session, group_id, blueprint, blueprint.slug)
         if row is None:
             continue
         if blueprint.kind == "workflow":
             if getattr(row, "source_package", None) != manifest.slug:
-                made.detail = "a workflow with this slug is here and this package did not install it — left as it is"
+                made.leave("exists", "a workflow with this slug is here and this package did not install it — left as it is")
                 continue
             done = update_blueprint(session, group_id, blueprint, None, replace_edits, actor_id=actor_id, event_bus=event_bus)
         else:
@@ -302,7 +302,7 @@ def update(
             state = state_of(session, row, blueprint)
             found = BlueprintApplyResult(slug=blueprint.slug, kind="playbook", created=False, name=blueprint.name)
             if state == "current":
-                found.detail = "already up to date"
+                found.leave("current", "already up to date")
             elif state in ("update",):
                 found.updated = True
             else:

@@ -183,7 +183,7 @@ def update_playbook(
     state = state_of(session, row, blueprint)
     mine = provenance(row)
     if state == "current":
-        result.detail = "already up to date"
+        result.leave("current", "already up to date")
         if integration_id and str(mine.get("integrationId") or "") != str(integration_id):
             row.metadata_json = {**(row.metadata_json or {}), PROVENANCE_KEY: {**mine, "integrationId": str(integration_id)}}
             flag_modified(row, "metadata_json")
