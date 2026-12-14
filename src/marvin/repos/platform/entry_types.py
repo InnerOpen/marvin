@@ -390,9 +390,7 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
         if "capabilities_json" in data_dict:
             self._validate_capabilities_json(data_dict["capabilities_json"])
             if isinstance(data_dict["capabilities_json"], dict):  # changing a form's destination sets `listed` (a default)
-                data_dict["capabilities_json"] = with_destination_default(
-                    entry_type.capabilities, data_dict["capabilities_json"]
-                )
+                data_dict["capabilities_json"] = with_destination_default(entry_type.capabilities, data_dict["capabilities_json"])
         if "recipe_json" in data_dict:
             self._validate_recipe_json(data_dict["recipe_json"])
         if "schema_json" in data_dict or "capabilities_json" in data_dict:
@@ -403,9 +401,7 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
             )
         if "picture_presets_json" in data_dict:
             data_dict["picture_presets_json"] = self._checked_presets(data_dict["picture_presets_json"])
-        if "templates_json" in data_dict or (
-            ("schema_json" in data_dict or "picture_presets_json" in data_dict) and entry_type.templates
-        ):
+        if "templates_json" in data_dict or (("schema_json" in data_dict or "picture_presets_json" in data_dict) and entry_type.templates):
             # Any side may change alone (a field the templates fill can't be dropped, nor a preset one names), so check them as they will be stored.
             self._check_kept_templates(data_dict, entry_type)
         self._normalize_page_url_pattern(data_dict)

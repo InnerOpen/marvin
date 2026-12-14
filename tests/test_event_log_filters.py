@@ -9,12 +9,12 @@ from marvin.db.models.users.roles import WorkspaceRole
 from tests.signed_in import team  # noqa: F401
 
 
-def _log(db_session, team, *, entity_id, user_id, age_minutes: int, workspace_id=None) -> None:
+def _log(db_session, ws, *, entity_id, user_id, age_minutes: int, workspace_id=None) -> None:
     db_session.add(
         EventLogModel(
             event_id=uuid.uuid4(),
             event_type="entry.updated",
-            workspace_id=workspace_id or team.gid,
+            workspace_id=workspace_id or ws.gid,
             entity_id=entity_id,
             entity_type="entry",
             user_id=user_id,
