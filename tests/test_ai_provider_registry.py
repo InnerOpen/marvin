@@ -409,3 +409,10 @@ def test_with_no_provider_installed_startup_only_warns(entry_points, caplog, mon
     assert registry.default_provider(SimpleNamespace(AI_DEFAULT_PROVIDER="")) is None
     factory.validate_ai_config(SimpleNamespace(AI_DEFAULT_PROVIDER="", model_fields_set=set()))
     assert "no AI provider is installed" in caplog.text
+
+
+def test_core_declares_no_google_model_over_the_plugins(entry_points, monkeypatch):
+    from marvin.core.settings.settings import AppSettings
+
+    for field in ("GOOGLE_MODEL", "GOOGLE_EMBEDDING_MODEL"):
+        assert AppSettings.model_fields[field].default is None, field
