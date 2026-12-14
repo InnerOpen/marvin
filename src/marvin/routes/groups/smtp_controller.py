@@ -6,6 +6,8 @@ never returned. A per-profile test endpoint sends a live message through the pro
 Workspace-admin only.
 """
 
+from html import escape
+
 from fastapi import APIRouter, HTTPException, status
 from pydantic import UUID4
 from sqlalchemy import select
@@ -227,7 +229,8 @@ class SMTPProfilesController(BaseUserController):
         workspace_name = getattr(self.group, "name", "") or ""
         fallback = (
             f"Notification from {workspace_name}" if workspace_name else "Test notification",
-            f"<p>This is a test email sent through the <strong>{profile.name}</strong> SMTP profile. If you received it, the profile works.</p>",
+            f"<p>This is a test email sent through the <strong>{escape(profile.name)}</strong> SMTP profile. "
+            "If you received it, the profile works.</p>",
         )
         try:
             email_service = EmailService(group_id=str(self.group_id))

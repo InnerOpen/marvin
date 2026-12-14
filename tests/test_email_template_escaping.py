@@ -4,8 +4,10 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from html2text import html2text
 
 from marvin.db.models.users.roles import WorkspaceRole
+from marvin.routes.groups.smtp_controller import SMTPProfilesController
 from marvin.services import alerting
 from marvin.services.automation.actions import email as email_step
 from marvin.services.email.email_service import EmailService, EmailTemplate
@@ -193,6 +195,12 @@ def test_custom_html_author_can_still_pass_a_value_through_as_html():
     assert _custom("{% autoescape false %}{{ v }}{% endautoescape %}", v="<b>ok</b>") == "<b>ok</b>"
 
 
+def test_the_plain_text_part_of_a_custom_html_email_reads_as_typed():
+    html = _custom("<p>{{ v }}</p>", v="A & B's <list>")
+
+    assert html2text(html).strip() == "A & B's <list>"
+
+
 # --- The layout ------------------------------------------------------------------------------------
 
 
@@ -218,3 +226,13 @@ def test_platform_test_send_shows_the_typed_message_as_text(team, monkeypatch): 
 
     assert res.json()["success"], res.text
     assert AS_TEXT in outbox.sent[0][1]
+
+
+def test_smtp_profile_test_email_fallback_shows_the_profile_name_as_text(monkeypatch):
+    monkeypatch.setattr(EmailService, "_get_db_template", lambda *args: None)
+    controller = SimpleNamespace(group=None, group_id=uuid.uuid4())
+
+    _, html = SMTPProfilesController._render_notification_email(controller, SimpleNamespace(name=VALUE))
+
+    assert VALUE not in html
+    assert "&lt;img src=&quot;x&quot;&gt;" in html
