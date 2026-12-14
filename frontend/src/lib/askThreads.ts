@@ -8,6 +8,7 @@
  */
 
 import type { Thread } from "@/lib/api/aiAgents";
+import { parseUtc } from "./localDatetime.ts";
 
 export type ThreadGroup = {
   thread: Thread;
@@ -15,12 +16,9 @@ export type ThreadGroup = {
   children: Thread[];
 };
 
-/** Milliseconds of a thread's last activity. The API sends naive UTC timestamps, so a bare one is read as UTC. */
+/** Milliseconds of a thread's last activity; 0 when it has none. */
 export function activityOf(t: Thread): number {
-  const iso = t.lastMessageAt || t.createdAt;
-  if (!iso) return 0;
-  const ms = Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
-  return Number.isNaN(ms) ? 0 : ms;
+  return parseUtc(t.lastMessageAt || t.createdAt)?.getTime() ?? 0;
 }
 
 const byActivity = (a: number, b: number) => b - a;

@@ -1,4 +1,5 @@
 ---
+import { parseUtc } from "@/lib/localDatetime";
 import AudioTimeline from "@/components/AudioTimeline.astro";
 import SaveErrorBanner from "@/components/SaveErrorBanner.astro";
 import InlineVideo from "@/components/InlineVideo.astro";
@@ -288,9 +289,7 @@ const attachedResourceIds = new Set(attachedResources.map((r: any) => r.id));
 // API timestamps as UTC ISO ("…Z") for the date fields; the page script shows them in the
 // viewer's zone. Empty when unset or unparseable.
 function toUtcIso(value: string | Date | null | undefined): string {
-  if (!value) return "";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? "" : d.toISOString();
+  return parseUtc(value ? String(value) : null)?.toISOString() ?? "";
 }
 
 // entry.tags is a list of slugs (see EntryRead); resolve each to the full tag (id + display
@@ -1960,7 +1959,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   import { slugIsCustom } from '@/lib/entryForm';
   import { iconSvg } from '@/lib/icons';
   import { rememberDisclosures } from '@/lib/disclosure';
-  import { formatLocalDateTime, fromDatetimeLocalValue, hasPassed, toDatetimeLocalValue } from '@/lib/localDatetime';
+  import { formatTimestamp, fromDatetimeLocalValue, hasPassed, toDatetimeLocalValue } from '@/lib/localDatetime';
   import { isForbidden } from '@/lib/workspaceRole';
   import { getActiveAgent } from '@/lib/marvin/capabilities';
   import { threadFor } from '@/lib/marvin/pending';
@@ -2205,7 +2204,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   // reformatted locally, and each schedule picker is filled from (and writes back to) a hidden
   // input holding the UTC ISO value that the form actually posts.
   document.querySelectorAll<HTMLElement>('[data-local-datetime]').forEach((el) => {
-    const formatted = formatLocalDateTime(el.dataset.localDatetime);
+    const formatted = formatTimestamp(el.dataset.localDatetime);
     if (formatted) el.textContent = formatted;
   });
 
@@ -2216,7 +2215,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     const defaultNote = note?.textContent?.trim() ?? '';
     const renderNote = () => {
       if (!note) return;
-      const when = formatLocalDateTime(hidden.value);
+      const when = formatTimestamp(hidden.value);
       // An expiration date already past blocks publishing (the API refuses it); say so here first.
       const isPast = Boolean(note.dataset.pastNote) && hasPassed(hidden.value);
       note.textContent = isPast ? (note.dataset.pastNote ?? '') : when ? `${note.dataset.notePrefix} ${when}` : defaultNote;

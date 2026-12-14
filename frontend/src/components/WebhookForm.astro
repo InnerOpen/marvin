@@ -129,7 +129,7 @@ const TYPES = [
 
 <script>
   import { createSdkClient } from '@/lib/sdk';
-  import { toDatetimeLocalValue } from '@/lib/localDatetime';
+  import { fromDatetimeLocalValue, toDatetimeLocalValue } from '@/lib/localDatetime';
   import { subscriptionPatch } from '@/lib/webhookForm';
   const sdk = createSdkClient();
 
@@ -240,7 +240,8 @@ const TYPES = [
         custom_payload: customPayload,
       };
       if (typeSelect.value === 'event_driven') Object.assign(payload, subscriptionPatch(loadedEvents, checkedEvents()));
-      else if (!unscheduled()) payload.scheduled_time = scheduledInput.value;
+      // With its zone: the API would read a bare wall-clock time as its own zone's, not the viewer's.
+      else if (!unscheduled()) payload.scheduled_time = fromDatetimeLocalValue(scheduledInput.value);
 
       try {
         if (webhookId) await sdk.webhooks.update(webhookId, payload as any);

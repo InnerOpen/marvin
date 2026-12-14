@@ -159,6 +159,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
 </AppLayout>
 
 <script>
+  import { formatTimestamp } from "@/lib/localDatetime";
     import { iconSvg } from "@/lib/icons";
   import {
     type Agent,
@@ -443,18 +444,13 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     } catch {
       /* storage unavailable */
     }
-    const when = (iso: string | null | undefined) => {
-      if (!iso) return "";
-      const d = new Date(iso.endsWith("Z") || iso.includes("+") ? iso : `${iso}Z`);
-      return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-    };
     function threadRow(t: Thread, opts: { child?: boolean; showAgent?: boolean; search?: string } = {}): string {
       const active = t.id === threadId ? " active" : "";
       const title = opts.search ? highlight(t.title || "(untitled)", opts.search) : esc(t.title || "(untitled)");
       const match = opts.search && t.match ? `<span class="th-match">${highlight(t.match, opts.search)}</span>` : "";
       const meta = [
         !opts.child && opts.showAgent ? esc(agentLabel(t.agentSlug)) : "",
-        esc(when(t.lastMessageAt || t.createdAt)),
+        esc(formatTimestamp(t.lastMessageAt || t.createdAt)),
         t.status === "awaiting_approval" ? "awaiting approval" : "",
         opts.child ? "" : esc(handOffNote(t) ?? ""),
       ].filter(Boolean);
