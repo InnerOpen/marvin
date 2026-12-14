@@ -167,8 +167,9 @@ def test_listener_ignores_a_stored_override_on_a_locked_type(workspace, db_sessi
 
 
 def test_an_uncatalogued_event_type_is_audited(workspace):
-    assert get_catalog_entry("test_message") is None
-    assert _audited(workspace.gid, "test_message")
+    # Every EventTypes member is catalogued today, so ask about a name that is not one.
+    assert get_catalog_entry("not_in_the_catalog") is None
+    assert audit_settings.is_audited(workspace.gid, "not_in_the_catalog")
 
 
 def test_a_system_event_uses_the_default(workspace):
