@@ -1194,27 +1194,28 @@ def agent_step_warnings(session, group_id, definition: dict, role: int) -> list[
     from marvin.services.ai.agents import resolve_agent
     from marvin.services.ai.tools.builtins_agents import standalone_tools
 
+    from .validation import iter_steps
+
     out = []
-    for list_key, where in (("actions", "action"), ("on_failure", "on_failure")):
-        for i, step in enumerate(definition.get(list_key) or []):
-            if not isinstance(step, dict) or step.get("kind") != "agent" or _templated(step.get("agent")):
-                continue
-            spec = resolve_agent(session, group_id, str(step.get("agent") or "").strip().lower())
-            if spec is None or spec.kind != "persona":
-                continue
-            tools = standalone_tools(spec, SimpleNamespace(), role)
-            issue = None
-            if not tools:
-                issue = f"“{spec.slug}” has no tool it may use on its own here: every one is Ask-first or off for it (Settings → AI → Agents)."
-            elif not any(t.name in ("create_draft", "update_draft") for t in tools) and any(
-                word in str(step.get("message") or "").lower() for word in ("draft", "write", "create", "save")
-            ):
-                issue = (
-                    f"The message asks “{spec.slug}” to write something, but it may not save drafts on its own here: "
-                    "set Entries: author to Allow for it (Settings → AI → Agents)."
-                )
-            if issue:
-                out.append({"level": "warning", "message": issue, "where": where, "index": i, "path": f"{list_key}[{i}].agent"})
+    for _list_key, where, i, path, step in iter_steps(definition):
+        if step.get("kind") != "agent" or _templated(step.get("agent")):
+            continue
+        spec = resolve_agent(session, group_id, str(step.get("agent") or "").strip().lower())
+        if spec is None or spec.kind != "persona":
+            continue
+        tools = standalone_tools(spec, SimpleNamespace(), role)
+        issue = None
+        if not tools:
+            issue = f"“{spec.slug}” has no tool it may use on its own here: every one is Ask-first or off for it (Settings → AI → Agents)."
+        elif not any(t.name in ("create_draft", "update_draft") for t in tools) and any(
+            word in str(step.get("message") or "").lower() for word in ("draft", "write", "create", "save")
+        ):
+            issue = (
+                f"The message asks “{spec.slug}” to write something, but it may not save drafts on its own here: "
+                "set Entries: author to Allow for it (Settings → AI → Agents)."
+            )
+        if issue:
+            out.append({"level": "warning", "message": issue, "where": where, "index": i, "path": f"{path}.agent"})
     return out
 
 
@@ -1224,10 +1225,12 @@ def inbox_items_warnings(session, group_id, definition: dict) -> list[dict]:
     from marvin.db.models.groups.incoming_webhooks import WorkspaceIncomingWebhookModel
     from marvin.services.integrations.social import SOCIAL_INBOX_ITEMS
 
+    from .validation import iter_steps
+
     trigger = definition.get("trigger") if isinstance(definition.get("trigger"), dict) else {}
     if trigger.get("type") != "incoming_webhook":
         return []
-    steps = [(i, s) for i, s in enumerate(definition.get("actions") or []) if isinstance(s, dict) and s.get("capability") == SOCIAL_INBOX_ITEMS]
+    steps = [(i, path, s) for _, _, i, path, s in iter_steps(definition, ("actions",)) if s.get("capability") == SOCIAL_INBOX_ITEMS]
     if not steps:
         return []
     slug = trigger.get("webhook")
@@ -1241,7 +1244,7 @@ def inbox_items_warnings(session, group_id, definition: dict) -> list[dict]:
         f"The incoming webhook {names} isn't signed, so anyone with its URL could put items in the Social inbox through this step. "
         "Set up Signing on it (the network's own scheme, such as meta)."
     )
-    return [{"level": "warning", "message": message, "where": "action", "index": i, "path": f"actions[{i}].capability"} for i, _ in steps]
+    return [{"level": "warning", "message": message, "where": "action", "index": i, "path": f"{path}.capability"} for i, path, _ in steps]
 
 
 def variable_warnings(session, group_id, definition: dict) -> list[dict]:

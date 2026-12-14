@@ -18,7 +18,6 @@ It sends workspace data to an outside address, so it needs the role a webhook st
 
 from __future__ import annotations
 
-import base64
 import json
 import re
 import time
@@ -27,7 +26,7 @@ from urllib.parse import urlencode, urlparse, urlsplit, urlunsplit
 
 from ..matcher import interpolate
 from .base import AutomationActionError, register_action
-from .webhook import DEFAULT_AUTH_SCHEME, _preview_headers, _secret_slug
+from .webhook import _auth_header, _preview_headers
 
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
 BODY_TYPES = ("json", "form", "text")
@@ -141,21 +140,6 @@ def _encode_body(body, body_type: str) -> tuple[bytes | None, str | None]:
     if body_type == "text":
         return ("" if body is None else str(body)).encode(), "text/plain; charset=utf-8"
     return json.dumps(body, default=str).encode(), "application/json"
-
-
-def _auth_header(secret_ref, group_id, scheme) -> dict:
-    ref = _secret_slug(secret_ref)
-    if not ref:
-        return {}
-    from marvin.services.secrets.resolver import resolve_secret
-
-    token = resolve_secret(ref, group_id)
-    if not token:
-        raise AutomationActionError(f"secret {ref} has no value in this workspace")
-    scheme = (scheme or DEFAULT_AUTH_SCHEME).strip()
-    if scheme.lower() == "basic" and ":" in token:  # "user:password" → the encoded form Basic auth expects
-        token = base64.b64encode(token.encode()).decode()
-    return {"Authorization": f"{scheme} {token}"}
 
 
 def _call(method: str, url: str, data, headers: dict, action: dict) -> dict:

@@ -582,7 +582,7 @@ def run_automations_for_event(
                     dry_run=dry_run,
                     trigger_kind=trig.get("type", "event"),
                 )
-                if ran_this and not dry_run:
+                if (ran_this or not ok) and not dry_run:  # not ok with nothing run: the target query failed
                     _announce(session, group_id, automation, ok, depth, user_id, context, run_id=run_id)
             if ran_this:
                 ran += 1
@@ -628,6 +628,7 @@ def _run_targets(
     target = defn.get("target")
     trigger_type = automation.trigger_type or "event"
 
+    base_context.pop("_error", None)  # an earlier workflow matched by the same event is not this run's failure
     if target:
         from .selector import entity_ref, resolve_target_entities, target_entity
 
@@ -637,7 +638,14 @@ def _run_targets(
         except Exception as e:
             if logger:
                 logger.warning("automation '%s' target query failed: %s", automation.slug, e)
-            return 0, True, None
+            # A run that could not choose its targets failed: recorded and announced, never "ran, no steps".
+            base_context["_error"] = f"target query failed: {e}"
+            base_context["_step_log"] = []
+            exec_id = recorder.start(
+                automation, trigger_type, targets_matched=0, capped=False, user_id=user_id, correlation_id=current_correlation_id.get()
+            )
+            recorder.finish(exec_id, status="failed", error=base_context["_error"], targets_run=0, steps_ok=0, steps_failed=0)
+            return 0, False, exec_id or uuid4()
         capped = total > len(entities)
         if logger and capped:
             logger.warning(
@@ -714,6 +722,8 @@ def _run_targets(
                 gated=gate,
                 trigger_kind=trigger_kind or trigger_type,
             )
+        if not ok and ctx is not base_context:
+            base_context.setdefault("_error", ctx.get("_error"))  # the run reports its first failing target's error
         ok_all = ok_all and ok
         steps_ok += s_ok
         steps_failed += s_failed
