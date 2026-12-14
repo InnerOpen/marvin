@@ -33,6 +33,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from markupsafe import Markup
 from sqlalchemy.orm import Session
 
 from marvin.core.root_logger import get_logger
@@ -590,8 +591,8 @@ def _email_template(message: AlertMessage):
     return EmailTemplate(
         subject=message.title,
         header_text=message.title,
-        message_top=top,
-        message_bottom=bottom,
+        message_top=Markup(top),
+        message_bottom=Markup(bottom),
         button_link=message.link if absolute else "",
         button_text="Open in Marvin" if absolute else "",
     )

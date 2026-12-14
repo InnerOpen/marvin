@@ -12,10 +12,11 @@ invitations, and test emails.
 import re
 from html import escape
 from pathlib import Path  # For path manipulation (template directory)
+from typing import Annotated
 
-from jinja2 import Template  # For rendering HTML templates
 from markupsafe import Markup
-from pydantic import BaseModel  # For creating data models like EmailTemplate
+from markupsafe import escape as escape_markup
+from pydantic import BaseModel, BeforeValidator, InstanceOf  # For creating data models like EmailTemplate
 
 from marvin.core.root_logger import get_logger  # Application logger
 from marvin.services import BaseService  # Base service class
@@ -44,14 +45,23 @@ def _anchor(match: re.Match) -> str:
     return f'<a href="{url or bare}">{label or bare}</a>'
 
 
-def render_email_text(text: str | None, group_id, variables: dict) -> str:
+def render_email_text(text: str | None, group_id, variables: dict, *, html: bool = False) -> str:
     """One piece of an email template: `{{UPPER_CASE}}` workspace Variables (never Secrets), then Jinja with `variables`.
 
-    A name in `variables` is left for Jinja, so its value is never part of the template source.
+    A name in `variables` is left for Jinja, so its value is never part of the template source. With `html` the piece is
+    sent as HTML and the values are escaped (services/templating.py); without, it is plain text or markdown.
     """
     left_for_jinja = {name: f"{{{{ {name} }}}}" for name in variables}
     source = resolve(text or "", group_id, allow_secrets=False, context=left_for_jinja)
-    return render_workspace_template(source, variables)
+    return render_workspace_template(source, variables, html=html)
+
+
+def _escape_text(value):
+    return escape_markup(value) if isinstance(value, str) else value  # leaves Markup as it is
+
+
+# A part of an email that is HTML. Only `Markup` is taken as HTML: a plain string is text, and is escaped.
+_HtmlPart = Annotated[InstanceOf[Markup], BeforeValidator(_escape_text)]
 
 
 class EmailTemplate(BaseModel):
@@ -66,12 +76,13 @@ class EmailTemplate(BaseModel):
 
     subject: str
     header_text: str
-    message_top: str
-    message_bottom: str = ""
+    message_top: _HtmlPart
+    message_bottom: _HtmlPart = Markup("")
     button_link: str = ""
     button_text: str = ""
     workspace_name: str = ""
-    # message_top and message_bottom are HTML, so a caller escapes any value it puts in them; the layout escapes the rest.
+    # message_top and message_bottom are HTML: whoever builds HTML for them wraps it in Markup, after escaping the values in
+    # it. The layout escapes the rest.
 
     def render_html(self, template_file: Path, brand: dict | None = None) -> str:
         """
@@ -91,7 +102,6 @@ class EmailTemplate(BaseModel):
         """
         # Read the template file content
         tmpl_str = template_file.read_text(encoding="utf-8")  # Added encoding
-        jinja_template = Template(tmpl_str, autoescape=True)
 
         # The template sees this email's fields plus the brand: brand_name, brand_footer, brand_color.
         if brand is None:
@@ -100,13 +110,13 @@ class EmailTemplate(BaseModel):
             brand = email_branding()
         data = {
             **self.model_dump(),
-            "message_top": Markup(self.message_top),
-            "message_bottom": Markup(self.message_bottom),
+            "message_top": self.message_top,
+            "message_bottom": self.message_bottom,
             "brand_name": brand["product_name"],
             "brand_footer": brand["footer_text"],
             "brand_color": brand["accent_color"],
         }
-        return jinja_template.render(data=data)
+        return render_workspace_template(tmpl_str, {"data": data}, html=True)
 
 
 class EmailService(BaseService):
@@ -234,8 +244,8 @@ class EmailService(BaseService):
         forgot_password_template = EmailTemplate(
             subject="Reset your password",
             header_text="Password Reset Request",
-            message_top=f"We received a request to reset the password for {escape(username or 'your account')}.",
-            message_bottom="If you didn't request this, you can safely ignore this email.",
+            message_top=Markup(f"We received a request to reset the password for {escape(username or 'your account')}."),
+            message_bottom=Markup("If you didn't request this, you can safely ignore this email."),
             button_link=reset_password_url,
             button_text="Reset Password",
         )
@@ -465,10 +475,10 @@ class EmailService(BaseService):
             or variables.get("button_link", "")
         )
 
-        def _render_safe(text: str) -> str:
+        def _render_safe(text: str, *, html: bool = False) -> str:
             """Render Jinja2 template, falling back to raw text on syntax/render errors."""
             try:
-                return render_email_text(text, group_id, variables)
+                return render_email_text(text, group_id, variables, html=html)
             except Exception as exc:
                 self.logger.warning(f"Template render error (sending raw): {exc}")
                 return text
@@ -477,7 +487,7 @@ class EmailService(BaseService):
         raw_custom = db_template.custom_html or ""
         if raw_custom.strip():
             # Mode 1: custom_html — render Jinja2 variables and send as-is (no layout, so no brand either)
-            return subject, _render_safe(raw_custom)
+            return subject, _render_safe(raw_custom, html=True)
 
         # Mode 2: body_markdown — render Jinja2 variables, convert to HTML, place in the layout
         raw_markdown = db_template.body_markdown or ""
@@ -486,8 +496,7 @@ class EmailService(BaseService):
         template_data = EmailTemplate(
             subject=subject,
             header_text=variables.get("message_title", ""),
-            message_top=body_html,
-            message_bottom="",
+            message_top=Markup(body_html),  # _markdown_to_html escapes the text it is given
             button_link=button_link,
             button_text="",
             workspace_name=variables.get("workspace_name", ""),

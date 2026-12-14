@@ -1,10 +1,11 @@
-"""The email layout treats its one-line fields as text; only the message blocks are HTML."""
+"""The email layout treats its one-line fields as text; only message blocks marked as HTML are HTML."""
 
 import time
 from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
+from markupsafe import Markup
 
 from marvin.services import alerting
 from marvin.services.email import email_service
@@ -19,8 +20,8 @@ def test_one_line_fields_are_text_and_message_blocks_are_html(layout):
     html = EmailTemplate(
         subject="<i>subject</i>",
         header_text="<b>heading</b>",
-        message_top="<p>top <strong>kept</strong></p>",
-        message_bottom="bottom<br>kept",
+        message_top=Markup("<p>top <strong>kept</strong></p>"),
+        message_bottom=Markup("bottom<br>kept"),
         button_text="<u>press</u>",
         button_link='https://app.example/x?a=1&b="2"',
         workspace_name="<s>shop</s>",
