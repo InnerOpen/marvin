@@ -804,6 +804,7 @@ def vision_handler(session, group_id, kind: str):
         return handlers[0], None
     from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
     from marvin.services.ai import budget
+    from marvin.services.ai.addresses import AddressRefusedError
     from marvin.services.ai.factory import default_model, get_workspace_ai_provider
 
     from ..runner import _model_sees_images
@@ -816,6 +817,8 @@ def vision_handler(session, group_id, kind: str):
     model = default_model(session, group_id)
     try:
         provider = get_workspace_ai_provider(session, group_id)
+    except AddressRefusedError as e:
+        return None, str(e)
     except Exception:  # noqa: BLE001 — no provider is the same as no vision model
         provider = None
     if not (provider and model and _model_sees_images(session, group_id, model)):

@@ -23,6 +23,7 @@ from marvin.schemas.group.ai_provider import (
     ModelPullRequest,
     ModelPullStatus,
 )
+from marvin.services.ai.addresses import AddressRefusedError, check_workspace_address
 
 router = APIRouter(prefix="/ai", route_class=MarvinCrudRoute)
 
@@ -43,6 +44,10 @@ class AIModelsController(BaseUserController):
 
         row = self.session.query(AIProviderModel).filter_by(group_id=self.group_id, provider_type="ollama").first()
         if row and getattr(row, "base_url", None):
+            try:
+                check_workspace_address(row.base_url)
+            except AddressRefusedError as e:
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
             return row.base_url
         return getattr(get_app_settings(), "OLLAMA_BASE_URL", None) or DEFAULT_OLLAMA_BASE_URL
 

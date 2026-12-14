@@ -19,6 +19,7 @@ from marvin.core.config import get_app_settings
 from marvin.services.plugin_loader import settings_source
 
 from . import registry
+from .addresses import check_provider_addresses
 from .base import AIConfigError, AIProvider
 
 __all__ = ["AIConfigError", "AIDisabledError", "get_ai_provider", "get_workspace_ai_provider", "platform_credentials", "platform_model"]
@@ -46,8 +47,10 @@ def get_ai_provider(
     base_url: str | None = None,
     metadata: dict | None = None,
 ) -> AIProvider:
-    """A configured provider: ``api_key`` and ``base_url`` as given, any other credential (Azure's
-    ``api_version``) from ``metadata``. Raises ``AIConfigError`` for a type nothing provides."""
+    """A provider from a workspace's own settings: ``api_key`` and ``base_url`` as given, any other credential (Azure's
+    ``api_version``) from ``metadata``. Raises ``AIConfigError`` for a type nothing provides, or an address a workspace
+    may not use (addresses.py). The platform's credentials go through ``build_provider``, which restricts nothing."""
+    check_provider_addresses(base_url, metadata)
     return build_provider(provider_type, {**(metadata or {}), "api_key": api_key, "base_url": base_url})
 
 

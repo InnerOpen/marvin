@@ -161,11 +161,23 @@ def call_tool(
 # ── Convenience over a WorkspaceMcpServerModel row ─────────────────────────────
 
 
+def _require_allowed_address(server) -> None:
+    """A registered server's URL is the workspace's to set, so it is checked on every use, before its secret is read."""
+    from marvin.services.ai.addresses import AddressRefusedError, check_workspace_address
+
+    try:
+        check_workspace_address(server.url, "MCP server")
+    except AddressRefusedError as e:
+        raise McpClientError(str(e)) from e
+
+
 def list_server_tools(server, timeout: float = DEFAULT_TIMEOUT) -> list[McpToolInfo]:
+    _require_allowed_address(server)
     return list_tools(server.url, server.transport, headers_for_server(server), timeout)
 
 
 def call_server_tool(server, name: str, args: dict | None = None, timeout: float = DEFAULT_TIMEOUT) -> tuple[str, bool]:
+    _require_allowed_address(server)
     return call_tool(
         server.url,
         server.transport,

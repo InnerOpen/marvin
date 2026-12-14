@@ -728,14 +728,22 @@ class AppSettings(BaseSettings):
 
     Security: This is generated randomly at runtime rather than hardcoded.
     Set via environment variable DEFAULT_PASSWORD, or auto-generated if not set.
-    The generated password is logged during database seeding for admin access.
+    A generated password is logged during database seeding for admin access; one you set is not.
     Masked when serialized, so a settings dump (the startup-info endpoints) never carries it.
     """
+
+    _default_password_generated: bool = False
+
+    @property
+    def default_password_for_log(self) -> str:
+        """The initial password as the seeding log may show it: only one Marvin generated, which is nowhere else."""
+        return self.DEFAULT_PASSWORD if self._default_password_generated else "(the DEFAULT_PASSWORD you set)"
 
     def model_post_init(self, __context) -> None:
         """Generate default password if not provided via environment."""
         if not self.DEFAULT_PASSWORD:
             self.DEFAULT_PASSWORD = secrets.token_urlsafe(16)
+            self._default_password_generated = True
 
     _DEFAULT_INTEGRATION_ID: str = "generic"
     """# Default identifier for integrations if not specified when creating an API token."""
@@ -1003,6 +1011,11 @@ class AppSettings(BaseSettings):
     rejected + hidden in the UI."""
     ANTHROPIC_API_KEY: MaskedNoneString = None
     """Anthropic API key for platform credential mode (masked)."""
+    AI_ALLOWED_PRIVATE_HOSTS: str = ""
+    """Comma-separated host names, IP addresses or CIDR networks on a private network that workspaces may point AI
+    providers and MCP servers at. In PRODUCTION every other non-public address is refused. The platform's own
+    ``<SLUG>_BASE_URL`` settings need no entry."""
+
     ANTHROPIC_BASE_URL: str | None = None
     """Override the Anthropic API base URL. Leave unset for the default endpoint."""
     ANTHROPIC_MODEL: str = "claude-sonnet-5"

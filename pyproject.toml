@@ -12,7 +12,6 @@ dependencies = [
     "dotenv>=0.9.9",
     "email-validator>=2.3.0",
     "fastapi>=0.115.12",
-    "go-task-bin>=3.43.3",
     "html2text>=2025.4.15",
     "httpx>=0.27.0",
     "isodate>=0.7.2",
@@ -67,6 +66,8 @@ allow-direct-references = true  # the git tag pins (SDK, plugins)
 dev = [
     "coverage>=7.8.0",
     "freezegun>=1.5.1",
+    # The Taskfile runner (`task ...`): a developer tool, so the images (`uv sync --no-dev`) don't ship its Go binary.
+    "go-task-bin>=3.43.3",
     # "materialx>=1.39.3",  # Disabled: CMake build fails with version 4.3.4
     "mkdocs>=1.6.1",
     "mkdocs-material>=9.6.14",

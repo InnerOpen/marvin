@@ -18,6 +18,7 @@ from marvin.schemas.group.ai_provider import (
     AIProviderTestResult,
     AIProviderUpdate,
 )
+from marvin.services.ai.addresses import AddressRefusedError, check_provider_addresses
 
 router = APIRouter(prefix="/ai/providers", route_class=MarvinCrudRoute)
 
@@ -37,6 +38,21 @@ def _get_model_or_404(session, model_id: UUID4, provider: AIProviderModel) -> AI
     if not row or row.provider_id != provider.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Model not found.")
     return row
+
+
+def _require_allowed_addresses(base_url: str | None, metadata: dict | None) -> None:
+    try:
+        check_provider_addresses(base_url, metadata)
+    except AddressRefusedError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
+
+
+def _require_allowed_change(row: AIProviderModel, data: AIProviderUpdate) -> None:
+    """Check the addresses a change leaves in use. Switching a provider off is always possible."""
+    sent = data.model_dump(exclude_unset=True)
+    if sent.get("enabled") is False or not sent.keys() & {"base_url", "metadata_json", "enabled"}:
+        return
+    _require_allowed_addresses(sent.get("base_url", row.base_url), sent.get("metadata_json", row.metadata_json))
 
 
 STRUCTURED_CHECK_SCHEMA = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
@@ -82,6 +98,7 @@ class AIProvidersController(BaseUserController):
     def create_provider(self, data: AIProviderCreate) -> AIProviderRead:
         _require_admin(self.user, self.group_id)
         require_installed_provider(data.provider_type)
+        _require_allowed_addresses(data.base_url, data.metadata_json)
 
         existing = self.session.query(AIProviderModel).filter_by(group_id=self.group_id, slug=data.slug).first()
         if existing:
@@ -109,6 +126,7 @@ class AIProvidersController(BaseUserController):
         row = _get_provider_or_404(self.session, provider_id, self.group_id)
         if data.provider_type and data.provider_type != row.provider_type:
             require_installed_provider(data.provider_type)
+        _require_allowed_change(row, data)
 
         if data.is_default:
             self.session.query(AIProviderModel).filter_by(group_id=self.group_id, is_default=True).update({"is_default": False})

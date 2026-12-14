@@ -99,7 +99,7 @@ def default_user_init(db: AllRepositories) -> None:
     }
 
     logger.info("Generating Default User (Platform Admin with SUPER_ADMIN role, no workspace)")
-    logger.info(f"Default admin credentials — email: {settings.DEFAULT_EMAIL}  password: {settings.DEFAULT_PASSWORD}")
+    logger.info(f"Default admin credentials — email: {settings.DEFAULT_EMAIL}  password: {settings.default_password_for_log}")
     admin_user = db.users.create(default_user)
     logger.info(f"Default admin user created: {admin_user.email} (platform_role={admin_user.platform_role.value})")
 
@@ -109,4 +109,6 @@ def default_user_init(db: AllRepositories) -> None:
         logger.info("Demo environment detected, creating sample users.")
         for user_data in dev_users():
             dev_user = db.users.create({**user_data, "group": None})
-            logger.info(f"Development user created: {dev_user.email} / {settings.DEFAULT_PASSWORD} (platform_role={dev_user.platform_role.value})")
+            logger.info(
+                f"Development user created: {dev_user.email} / {settings.default_password_for_log} (platform_role={dev_user.platform_role.value})"
+            )

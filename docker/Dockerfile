@@ -2,8 +2,8 @@ ARG IMAGE="python"
 ARG VARIENT="3.12-slim"
 ARG UV_IMAGE="ghcr.io/astral-sh/uv"
 ARG UV_VARIENT="python3.12-bookworm"
-# node:*-slim is Debian bookworm, matching python:3.12-slim, so the node binary copied into the
-# runtime below is ABI-compatible.
+# node:22-slim is Debian bookworm and python:3.12-slim is trixie: the node binary copied into the
+# runtime below was built against the older glibc, so it runs on the newer one.
 ARG NODE_IMAGE="node"
 ARG NODE_VARIENT="22-slim"
 
@@ -38,6 +38,10 @@ RUN npx astro build
 FROM ${IMAGE}:${VARIENT} AS python-base
 
 ENV MARVIN_HOME="/app"
+
+# Debian's security fixes reach the python tag only when it is rebuilt, so apply them here (backend and
+# production build on this stage).
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 
 RUN useradd -U -d $MARVIN_HOME -s /bin/bash app && \
     usermod -G users app && \
@@ -168,6 +172,12 @@ FROM ${NODE_IMAGE}:${NODE_VARIENT} AS frontend
 # (frontend/src/lib/version.ts → /version.json → the update banner in AppLayout).
 ARG COMMIT
 ENV GIT_COMMIT_HASH=${COMMIT}
+
+# Debian's security fixes ahead of the node tag's next rebuild. npm, npx, corepack and yarn are build tools: the
+# start script and healthcheck run plain `node`, and npm's bundled packages carry their own CVEs.
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+        /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 WORKDIR /app/frontend
 ENV NODE_ENV=production

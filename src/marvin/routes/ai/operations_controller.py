@@ -379,6 +379,7 @@ class AIOperationsController(BaseUserController):
 
     @router.post("/embeddings/reindex", summary="Reindex embeddings for semantic search / RAG")
     def reindex_embeddings(self, body: AIReindexRequest) -> dict:
+        from marvin.services.ai.addresses import AddressRefusedError
         from marvin.services.ai.embeddings import embedder_for, index_entity
         from marvin.services.ai.factory import AIDisabledError, get_workspace_ai_provider
         from marvin.services.ai.operations.base import ROLE_EDITOR
@@ -390,6 +391,8 @@ class AIOperationsController(BaseUserController):
             provider = get_workspace_ai_provider(self.session, self.group_id)
         except AIDisabledError:
             provider = None  # Marvin's built-in embedding model needs none
+        except AddressRefusedError as e:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"AI provider error: {e}") from e
         embedder, model = embedder_for(provider)
         if not model:
             raise HTTPException(
@@ -1679,10 +1682,13 @@ class AIOperationsController(BaseUserController):
     def _configured_provider(self):
         """The workspace's provider, or None when AI is off or not configured. Anything else (a secret that won't
         resolve, a broken plugin, a database error) is a 503, not an "unconfigured" workspace."""
+        from marvin.services.ai.addresses import AddressRefusedError
         from marvin.services.ai.factory import AIConfigError, AIDisabledError, get_workspace_ai_provider
 
         try:
             return get_workspace_ai_provider(self.session, self.group_id)
+        except AddressRefusedError as e:  # configured, but refused: say why rather than carry on without AI
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"AI provider error: {e}") from e
         except (AIDisabledError, AIConfigError) as e:
             self.logger.info("No AI provider for workspace %s: %s", self.group_id, e)
             return None

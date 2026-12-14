@@ -9,9 +9,12 @@ The service supports sending various types of emails, such as password resets,
 invitations, and test emails.
 """
 
+import re
+from html import escape
 from pathlib import Path  # For path manipulation (template directory)
 
 from jinja2 import Template  # For rendering HTML templates
+from markupsafe import Markup
 from pydantic import BaseModel  # For creating data models like EmailTemplate
 
 from marvin.core.root_logger import get_logger  # Application logger
@@ -27,6 +30,18 @@ CWD = Path(__file__).parent
 
 # Logger instance for this module
 logger = get_logger()
+
+# A markdown link `[label](url)`, or a bare URL that isn't quoted or already part of markup. One pattern for both, so an
+# anchor is never written inside another's address. The text is escaped by then, hence `&quot;`. The label is bounded so
+# that a long run of "[" stays quick to read.
+_LINKS = re.compile(
+    r'\[(.{1,500}?)\]\((https?://[^\s)]+)\)|(?<!["\'=>])(?<!&quot;)(https?://(?:(?!&quot;)[^\s<>"\'])+)',
+)
+
+
+def _anchor(match: re.Match) -> str:
+    label, url, bare = match.groups()
+    return f'<a href="{url or bare}">{label or bare}</a>'
 
 
 def render_email_text(text: str | None, group_id, variables: dict) -> str:
@@ -56,6 +71,7 @@ class EmailTemplate(BaseModel):
     button_link: str = ""
     button_text: str = ""
     workspace_name: str = ""
+    # message_top and message_bottom are HTML, so a caller escapes any value it puts in them; the layout escapes the rest.
 
     def render_html(self, template_file: Path, brand: dict | None = None) -> str:
         """
@@ -75,7 +91,7 @@ class EmailTemplate(BaseModel):
         """
         # Read the template file content
         tmpl_str = template_file.read_text(encoding="utf-8")  # Added encoding
-        jinja_template = Template(tmpl_str)  # Create a Jinja2 Template object
+        jinja_template = Template(tmpl_str, autoescape=True)
 
         # The template sees this email's fields plus the brand: brand_name, brand_footer, brand_color.
         if brand is None:
@@ -84,6 +100,8 @@ class EmailTemplate(BaseModel):
             brand = email_branding()
         data = {
             **self.model_dump(),
+            "message_top": Markup(self.message_top),
+            "message_bottom": Markup(self.message_bottom),
             "brand_name": brand["product_name"],
             "brand_footer": brand["footer_text"],
             "brand_color": brand["accent_color"],
@@ -216,7 +234,7 @@ class EmailService(BaseService):
         forgot_password_template = EmailTemplate(
             subject="Reset your password",
             header_text="Password Reset Request",
-            message_top=f"We received a request to reset the password for {username or 'your account'}.",
+            message_top=f"We received a request to reset the password for {escape(username or 'your account')}.",
             message_bottom="If you didn't request this, you can safely ignore this email.",
             button_link=reset_password_url,
             button_text="Reset Password",
@@ -342,10 +360,8 @@ class EmailService(BaseService):
     @staticmethod
     def _markdown_to_html(text: str) -> str:
         """Convert markdown to HTML. Handles headings, bold, italic, links, bare URLs, paragraphs."""
-        import re
-
-        # Escape HTML special characters
-        text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        # Escape HTML special characters, the double quote too: a URL goes into an attribute
+        text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
         # Headings (must run before paragraph splitting, line-by-line)
         text = re.sub(r"^### (.+)$", r"<h3>\1</h3>", text, flags=re.MULTILINE)
@@ -356,11 +372,7 @@ class EmailService(BaseService):
         text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
         text = re.sub(r"\*(.+?)\*", r"<em>\1</em>", text)
 
-        # Markdown links [text](url)
-        text = re.sub(r"\[(.+?)\]\((https?://[^\s)]+)\)", r'<a href="\2">\1</a>', text)
-
-        # Bare URLs not already in an href
-        text = re.sub(r'(?<!["\'=>])(https?://[^\s<>"\']+)', r'<a href="\1">\1</a>', text)
+        text = _LINKS.sub(_anchor, text)
 
         # Split on double newline → paragraphs; wrap non-block lines in <p>
         paragraphs = re.split(r"\n{2,}", text.strip())

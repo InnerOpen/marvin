@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.12.*"
 
 [manifest]
@@ -1120,7 +1120,6 @@ dependencies = [
     { name = "email-validator" },
     { name = "fastapi" },
     { name = "fastembed" },
-    { name = "go-task-bin" },
     { name = "html2text" },
     { name = "httpx" },
     { name = "isodate" },
@@ -1164,6 +1163,7 @@ bitwarden = [
 dev = [
     { name = "coverage" },
     { name = "freezegun" },
+    { name = "go-task-bin" },
     { name = "mkdocs" },
     { name = "mkdocs-material" },
     { name = "moto", extra = ["s3"] },
@@ -1213,7 +1213,6 @@ requires-dist = [
     { name = "email-validator", specifier = ">=2.3.0" },
     { name = "fastapi", specifier = ">=0.115.12" },
     { name = "fastembed", specifier = ">=0.7,<1" },
-    { name = "go-task-bin", specifier = ">=3.43.3" },
     { name = "html2text", specifier = ">=2025.4.15" },
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "isodate", specifier = ">=0.7.2" },
@@ -1255,6 +1254,7 @@ bitwarden = [{ name = "bitwarden-sdk", specifier = ">=1.0.0" }]
 dev = [
     { name = "coverage", specifier = ">=7.8.0" },
     { name = "freezegun", specifier = ">=1.5.1" },
+    { name = "go-task-bin", specifier = ">=3.43.3" },
     { name = "mkdocs", specifier = ">=1.6.1" },
     { name = "mkdocs-material", specifier = ">=9.6.14" },
     { name = "moto", extras = ["s3"], specifier = ">=5" },
