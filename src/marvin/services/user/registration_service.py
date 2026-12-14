@@ -19,8 +19,7 @@ from marvin.schemas.group import GroupCreate, GroupRead  # Pydantic schemas for 
 from marvin.schemas.group.preferences import GroupPreferencesCreate  # Schema for creating group preferences
 from marvin.schemas.user import PrivateUser, UserCreate  # Pydantic schemas for User
 from marvin.schemas.user.registration import UserRegistrationCreate  # Schema for registration data
-from marvin.services.group.group_service import GroupService  # Service for group creation
-from marvin.services.seeders.seeder_service import SeederService  # Service for seeding data (e.g., for new groups)
+from marvin.services.group.group_service import create_group
 
 
 class RegistrationService:
@@ -30,7 +29,7 @@ class RegistrationService:
     This service manages the creation of new users, including validation checks,
     group assignment (either via token or new group creation), and setting
     initial permissions. It interacts with various repositories for data
-    persistence and other services for tasks like group creation or data seeding.
+    persistence, and creates a new group when the registration names one.
     """
 
     logger: Logger
@@ -71,13 +70,6 @@ class RegistrationService:
 
         Returns:
             PrivateUser: The Pydantic schema of the newly created user.
-
-        Note:
-            The original code had a `# TODO: problem with repository type, not type here`
-            and `type: ignore` on `self.repos.users.create(new_user)`. This implies
-            a potential type mismatch or issue with how the `users` repository's `create`
-            method is typed or expects data, versus the `UserCreate` schema.
-            Assuming `UserCreate` is compatible or that the type hint on repo is broad.
         """
         # Prepare user data for creation using the UserCreate schema
         new_user_data = UserCreate(
@@ -95,10 +87,6 @@ class RegistrationService:
             # `admin` (system-wide) status is not set here, defaults to False as per UserCreate.
         )
 
-        # Create the user via the users repository
-        # TODO: Address the type ignore: "problem with repository type, not type here"
-        # This suggests self.repos.users.create might expect a dict or a different Pydantic model.
-        # For now, assuming it works with UserCreate or a compatible dict.
         created_user = self.repos.users.create(new_user_data)  # type: ignore
         self.logger.info(f"User '{created_user.username}' created successfully in group '{target_group.name}'.")
 
@@ -146,20 +134,16 @@ class RegistrationService:
         # Prepare data for the new group
         group_creation_data = GroupCreate(name=self.registration.group)
 
-        # Prepare default preferences for the new group
-        # A UUID for preferences `group_id` is generated here but `GroupService.create_group`
-        # will assign the actual new group's ID to `prefs.group_id`.
-        # This `group_id=uuid4()` is effectively a placeholder if `prefs_data` is passed to `create_group`.
-        # `GroupPreferencesCreate` now includes all fields, so they can be set from `self.registration`.
+        # Default preferences; create_group replaces the placeholder group_id with the new group's.
         group_preferences_data = GroupPreferencesCreate(
-            group_id=uuid4(),  # Placeholder, will be overridden by GroupService.create_group
+            group_id=uuid4(),  # Placeholder
             private_group=self.registration.private,  # Use privacy setting from registration form
             # first_day_of_week will use its default from GroupPreferencesCreate schema
         )
 
-        # Use GroupService to create the group and its preferences
+        # Create the group and its preferences
         # `self.repos` is passed, which should be a non-group-scoped repository instance.
-        newly_created_group = GroupService.create_group(self.repos, group_creation_data, group_preferences_data)
+        newly_created_group = create_group(self.repos, group_creation_data, group_preferences_data)
         self.logger.info(f"New group '{newly_created_group.name}' (ID: {newly_created_group.id}) created successfully.")
         return newly_created_group
 
@@ -168,8 +152,7 @@ class RegistrationService:
         Handles the overall user registration process.
 
         Validates inputs, checks for existing username/email, processes group tokens
-        or creates new groups, creates the user, and handles post-registration actions
-        like data seeding (if applicable) and token usage updates.
+        or creates new groups, creates the user, and updates token usage.
 
         Args:
             registration_data (UserRegistrationCreate): Data submitted by the user for registration.
@@ -228,21 +211,6 @@ class RegistrationService:
         self.logger.info(f"Proceeding to create user '{self.registration.username or self.registration.email}' in group '{target_group.name}'.")
         # Create the new user, associated with the determined group
         new_user = self._create_new_user(target_group, is_new_group_being_created)
-
-        # If a new group was created and seed_data flag is true, seed data for that group
-        if is_new_group_being_created and self.registration.seed_data:
-            self.logger.info(f"Seeding initial data for new group '{target_group.name}'.")
-            # `self.repos` is non-group-scoped here, which is fine for SeederService if it handles scoping.
-            # However, SeederService might expect group-scoped repos or take group_id.
-            # For now, assuming SeederService can work with non-scoped repos or this needs adjustment.
-            # A group-scoped repo for the new group:
-            # new_group_repos = get_repositories(self.repos.session, group_id=target_group.id)
-            # seeder_service = SeederService(new_group_repos)
-            # seeder_service.seed_all_for_group() # Example method
-            _ = SeederService(self.repos)  # Original code instantiates but doesn't call specific seed methods here.
-            # This implies SeederService might have a default seed or this is incomplete.
-            # Assuming it's a placeholder or setup for future specific seeding calls.
-            self.logger.warning("`registration.seed_data` was True, but no specific seeding called in RegistrationService after group creation.")
 
         # If a group invitation token was used, decrement its uses or delete it
         if group_invite_token_entry and new_user:  # Ensure user creation was successful
