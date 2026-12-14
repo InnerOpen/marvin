@@ -305,3 +305,28 @@ def test_installed_provider_reads_normally():
         assert read.last_error is None
     finally:
         INTEGRATION_REGISTRY.pop("stub_feed", None)
+
+
+def test_an_event_never_runs_an_action_that_needs_approval():
+    from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction, register_provider
+
+    from marvin.services.event_bus_service.event_bus_listener import IntegrationEventListener
+
+    calls: list = []
+
+    class _Poster(IntegrationProvider):
+        slug = "poster"
+        name = "Poster"
+        actions = (ProviderAction(key="publish", label="Publish", requires_approval=True),)
+
+        def run_action(self, key, args, ctx):
+            calls.append(key)
+            return {}
+
+    register_provider(_Poster)
+    try:
+        sub = {"name": "P", "provider": "poster", "config": {}, "secret_ref": None, "action": "publish", "args": {}}
+        IntegrationEventListener(group_id=uuid.uuid4()).publish_to_subscribers(_entry_published(title="T"), [sub])
+        assert calls == []
+    finally:
+        INTEGRATION_REGISTRY.pop("poster", None)

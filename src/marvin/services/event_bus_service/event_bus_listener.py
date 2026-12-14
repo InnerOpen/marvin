@@ -1547,6 +1547,7 @@ class IntegrationEventListener(EventListenerBase):
         except ImportError:
             return
         from marvin.services.integrations import errors
+        from marvin.services.integrations.alert_routing import needs_approval
         from marvin.services.secrets.resolver import resolve_secret
 
         ctx_data = self._event_context(event)
@@ -1558,6 +1559,10 @@ class IntegrationEventListener(EventListenerBase):
                 provider = get_provider(sub["provider"])
             except KeyError:
                 self.logger.warning(f"integration provider '{sub['provider']}' not installed; skipping")
+                continue
+            if needs_approval(provider.get_action(sub["action"])):
+                # Nobody is there to approve a run an event starts (a row stored before this was refused, or by a preset).
+                self.logger.warning(f"integration '{sub['name']}' action '{sub['action']}' needs a person's approval; not run on an event")
                 continue
             secret = resolve_secret(sub["secret_ref"], self.group_id) if sub["secret_ref"] else None
             ctx = IntegrationContext(config=sub["config"], secret=secret, logger=self.logger, http=build_http())
