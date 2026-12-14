@@ -22,6 +22,7 @@ from marvin.services.security.email_domain_presets import DISPOSABLE_DOMAINS, PE
 from marvin.services.security.rate_limit_service import RateLimitService
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@([^@\s]+\.[^@\s]+)$")
+_MAX_EMAIL_LENGTH = 254  # the longest address SMTP can carry
 
 # Identifier used for the per-form (not per-IP) counter that feeds surge detection.
 SURGE_COUNTER_IDENTIFIER = "*"
@@ -38,16 +39,20 @@ class Verdict:
 
 def looks_like_email(value) -> bool:
     """True for a string that reads as one email address (surrounding whitespace ignored)."""
-    return isinstance(value, str) and bool(_EMAIL_RE.match(value.strip()))
+    if not isinstance(value, str):
+        return False
+    candidate = value.strip()
+    # Length first: the pattern's matching time grows with the square of the input, and this reads public form data.
+    return len(candidate) <= _MAX_EMAIL_LENGTH and bool(_EMAIL_RE.match(candidate))
 
 
 def find_submitted_email(submission_data: dict) -> str | None:
     """The first value that looks like an email address. Prefers a field literally named ``email``."""
     preferred = submission_data.get("email")
-    if isinstance(preferred, str) and _EMAIL_RE.match(preferred.strip()):
+    if looks_like_email(preferred):
         return preferred.strip().lower()
     for value in submission_data.values():
-        if isinstance(value, str) and _EMAIL_RE.match(value.strip()):
+        if looks_like_email(value):
             return value.strip().lower()
     return None
 
