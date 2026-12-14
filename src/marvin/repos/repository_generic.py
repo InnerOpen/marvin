@@ -25,6 +25,7 @@ from sqlalchemy import (
     Select,  # For type hinting Select statements
     case,
     func,
+    inspect,
     nulls_first,
     nulls_last,
     select,
@@ -43,7 +44,7 @@ from marvin.schemas.response.pagination import (
     PaginationQuery,
     RequestQuery,
 )
-from marvin.schemas.response.query_filter import QueryFilterBuilder  # For advanced query filtering
+from marvin.schemas.response.query_filter import QueryFilterBuilder, QueryFilterBuilderComponent  # For advanced query filtering
 
 from ._utils import NOT_SET, NotSet  # Sentinel for unset parameters
 
@@ -54,6 +55,11 @@ CreateSchema = TypeVar("CreateSchema", bound=BaseModel)  # Pydantic schema for c
 UpdateSchema = TypeVar("UpdateSchema", bound=BaseModel)  # Pydantic schema for updates
 
 T = TypeVar("T", bound="RepositoryGeneric")  # For self-referential types, not strictly used here but good practice
+
+
+# Shown in some responses but not to every caller who may list the rows (an invite token above the caller's own role is
+# dropped from the page after the query), so never searchable.
+_UNQUERYABLE_COLUMNS = frozenset({"token"})
 
 
 class RepositoryGeneric(Generic[Schema, Model]):
@@ -232,7 +238,7 @@ class RepositoryGeneric(Generic[Schema, Model]):
             order_direction=OrderDirection.desc if order_descending else OrderDirection.asc,
             page=1,  # Get the first page
         )
-        results = self.page_all(pq, override_schema=override_schema)  # Pass override_schema
+        results = self.page_all(pq, override_schema=override_schema, internal=True)  # our own order_by, not a caller's
         return results.items
 
     def multi_query(
@@ -484,6 +490,8 @@ class RepositoryGeneric(Generic[Schema, Model]):
         self,
         pagination: PaginationQuery,
         override_schema: type[Schema] | None = None,  # Corrected 'override' to 'override_schema'
+        *,
+        internal: bool = False,
     ) -> PaginationBase[Schema]:
         """
         Retrieves a paginated list of records, with optional filtering.
@@ -496,6 +504,8 @@ class RepositoryGeneric(Generic[Schema, Model]):
                                           ordering, and filtering parameters.
             override_schema (type[Schema] | None, optional): Pydantic schema for serialization.
                                                            Defaults to `self.schema`.
+            internal (bool, optional): True when `order_by` and `query_filter` come from Marvin's own code. Otherwise
+                                       they are a caller's, and limited by `_refuse_unlisted_fields`.
 
         Returns:
             PaginationBase[Schema]: A Pydantic model containing pagination metadata
@@ -505,6 +515,8 @@ class RepositoryGeneric(Generic[Schema, Model]):
             HTTPException: If query filter parsing fails or other query errors occur.
         """
         eff_schema = override_schema or self.schema
+        if not internal:
+            self._refuse_unlisted_fields(pagination, eff_schema)
         # Create a copy of pagination to avoid mutating the input object,
         # especially if it's used elsewhere or in retries.
         pagination_params = pagination.model_copy(deep=True)
@@ -549,6 +561,31 @@ class RepositoryGeneric(Generic[Schema, Model]):
             total_pages=total_pages,
             items=[eff_schema.model_validate(s) for s in db_items],  # Validate and serialize items
         )
+
+    def _refuse_unlisted_fields(self, pagination: PaginationQuery, schema: type[Schema]) -> None:
+        """A caller may filter and order only by what the list shows them: the listed model's own columns that are also
+        fields of `schema`. Anything else (another table through a relationship, a column the response leaves out) would
+        let the matches, the count or the order answer questions about data the caller is never given.
+
+        Raises:
+            HTTPException(400): a filter that can't be read, or a name outside that set.
+        """
+        names: list[str] = []
+        if pagination.query_filter:
+            try:
+                components = QueryFilterBuilder(pagination.query_filter).filter_components
+            except ValueError as e:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+            names += [c.attribute_name for c in components if isinstance(c, QueryFilterBuilderComponent)]
+        if pagination.order_by and pagination.order_by != "random":
+            names += [part.strip().split(":", 1)[0] for part in pagination.order_by.split(",") if part.strip()]
+
+        columns = {attr.key for attr in inspect(self.model).column_attrs}
+        allowed = (columns & set(schema.model_fields)) - _UNQUERYABLE_COLUMNS
+        if refused := [name for name in names if name not in allowed]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail=f"This list can't be filtered or ordered by: {', '.join(sorted(set(refused)))}"
+            )
 
     def add_pagination_to_query(self, query: Select, pagination: PaginationQuery) -> tuple[Select, int, int]:
         """

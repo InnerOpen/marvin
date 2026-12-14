@@ -114,10 +114,12 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
         )
         return query.filter(not_(and_(self.model.group_id.is_(None), shadowed_system)))
 
-    def page_all(self, pagination, override_schema=None):
+    def page_all(self, pagination, override_schema=None, *, internal=False):
         """Override to add custom group_id filtering for system types."""
         # Get the base query from parent
         eff_schema = override_schema or self.schema
+        if not internal:
+            self._refuse_unlisted_fields(pagination, eff_schema)
         pagination_params = pagination.model_copy(deep=True)
 
         base_query = self._query(override_schema=eff_schema, with_options=False)
