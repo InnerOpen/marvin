@@ -372,7 +372,7 @@ const reader = isAsset && !multiple && field.preview === "text";
 <script>
   import { iconSvg } from "@/lib/icons";
   import { fileFits, matchesAccept, wrongFileMessage } from "@/lib/assetAccept";
-  import { assetItem, canAdd, matches, nameFromFile, serialize, uploadSlug } from "@/lib/linkedItems";
+  import { assetItem, canAdd, chosen, matches, nameFromFile, serialize, uploadSlug } from "@/lib/linkedItems";
   import { fetchApi } from "@/lib/api/client";
   import { uploadTooBig } from "@/lib/uploadLimit";
   import { recordingFactsOf, uploadFields } from "@/lib/recording";
@@ -450,6 +450,22 @@ const reader = isAsset && !multiple && field.preview === "text";
       return li;
     }
 
+    // A value set from outside (Apply JSON to Form) draws its cards. The picker's own changes arrive with the cards already drawn.
+    function redraw() {
+      const drawn = new Map(Array.from(chosenEl.querySelectorAll<HTMLLIElement>(".li-card"), (li) => [li.dataset.id!, li]));
+      if (ids().join() === [...drawn.keys()].join()) return;
+      chosenEl.replaceChildren(...ids().map((id) => drawn.get(id) ?? card(options.find((o) => o.dataset.id === id) ?? unlisted(id))));
+      refresh();
+    }
+
+    // An id the picker has no option for gets the placeholder the server draws, so it is seen and can be removed.
+    function unlisted(id: string): HTMLLIElement {
+      const [item] = chosen([id], []);
+      const li = document.createElement("li");
+      Object.assign(li.dataset, { id, name: item.name, meta: item.meta });
+      return li;
+    }
+
     function refresh() {
       const current = ids();
       const showAll = !!picker.querySelector<HTMLInputElement>("[data-linked-showall]")?.checked;
@@ -480,6 +496,7 @@ const reader = isAsset && !multiple && field.preview === "text";
       search.value = "";
     });
 
+    input.addEventListener("change", redraw);
     search.addEventListener("input", refresh);
     picker.querySelector("[data-linked-showall]")?.addEventListener("change", refresh);
     picker.addEventListener("toggle", () => picker.open && search.focus());

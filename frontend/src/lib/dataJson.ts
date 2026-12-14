@@ -7,6 +7,7 @@ interface Control {
   type: string;
   value: string;
   checked?: boolean;
+  dispatchEvent?: (event: Event) => boolean;
 }
 
 /** The text a control holds for a JSON value. An asset or resource list's input (hidden) takes ids joined by commas; any other list or
@@ -25,6 +26,8 @@ export function applyDataJson(form: { querySelectorAll: (selector: string) => It
     if (!Object.hasOwn(data, key)) continue;
     if (control.type === "checkbox") control.checked = !!data[key];
     else control.value = controlText(data[key], control.type);
+    // A hidden input is a picker's: it draws what it holds only when told the value changed.
+    if (control.type === "hidden") control.dispatchEvent?.(new Event("change", { bubbles: true }));
     set += 1;
   }
   return set;

@@ -27,6 +27,18 @@ test("an asset or resource list goes into its picker's input as ids", () => {
   assert.equal(stills.value, "a1,b2");
 });
 
+test("a picker is told its value changed, so it can draw what was put in", () => {
+  const heard = [];
+  const stills = { ...control("stills", "hidden"), dispatchEvent: (event) => heard.push(event.type) };
+  const title = { ...control("title"), dispatchEvent: (event) => heard.push(`title ${event.type}`) };
+  const field = readFileSync(new URL("../components/schema-fields/LinkedItemsField.astro", import.meta.url), "utf8");
+
+  applyDataJson(formOf(stills, title), { stills: ["a1"], title: "Hi" });
+
+  assert.deepEqual(heard, ["change"]);
+  assert.match(field, /input\.addEventListener\("change", redraw\)/);
+});
+
 test("text, numbers, switches and empties, and only the keys the JSON names", () => {
   const [title, order, live, note, kept] = [control("title"), control("order", "number"), control("live", "checkbox"), control("note"), control("kept")];
 
