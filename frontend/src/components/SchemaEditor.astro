@@ -380,7 +380,7 @@ try {
 
     // Update hidden input and preview
     input.value = JSON.stringify(schema);
-    preview.textContent = JSON.stringify(schema, null, 2);
+    preview.value = JSON.stringify(schema, null, 2);
 
     // Clear container
     container.replaceChildren();
@@ -856,7 +856,7 @@ try {
 
     // Update hidden input and preview
     document.getElementById('schema-json-input').value = JSON.stringify(schema);
-    document.getElementById('schema-preview-json').textContent = JSON.stringify(schema, null, 2);
+    document.getElementById('schema-preview-json').value = JSON.stringify(schema, null, 2);
   }
 
   // Add new field
