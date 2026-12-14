@@ -1954,6 +1954,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
 </style>
 
 <script>
+  import { slugify } from '@/lib/slug';
   import { pickerShows } from '@/lib/attachmentPicker';
   import { applyDataJson } from '@/lib/dataJson';
   import { slugIsCustom } from '@/lib/entryForm';
@@ -2165,12 +2166,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
 
     titleInput.addEventListener('input', () => {
       if (statusSelect.value !== 'published' && !slugInput.dataset.manuallyEdited) {
-        const slug = titleInput.value
-          .toLowerCase()
-          .trim()
-          .replace(/[^\w\s-]/g, '')
-          .replace(/[\s_-]+/g, '-')
-          .replace(/^-+|-+$/g, '');
+        const slug = slugify(titleInput.value);
         slugInput.value = slug;
       }
     });

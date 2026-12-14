@@ -9,7 +9,6 @@ import {
   putTemplate,
   renderPattern,
   sampleValues,
-  slugify,
   templateFromForm,
   unknownVariables,
   valueFields,
@@ -55,11 +54,6 @@ describe("renderPattern", () => {
     assert.equal(sampleValues({ name: "", originalFilename: null, filename: "x.png" }, DAY)["asset.name"], "x.png");
     assert.deepEqual(sampleValues(undefined, DAY), { "asset.name": "Snowy Owl", "asset.filename": "IMG_0042.jpg", n: 1, date: "2026-11-03" });
   });
-});
-
-test("slugify makes the page's slugs", () => {
-  assert.equal(slugify("  Bird photo (RAW)! "), "bird-photo-raw");
-  assert.equal(slugify("a_b  c--d"), "a-b-c-d");
 });
 
 test("valueFields leaves out asset, resource and json fields", () => {

@@ -404,11 +404,11 @@ try {
       sendSystemTemplateTestEmail,
     } from '@/lib/api/admin/emailTemplates';
     import { bodyFields, bodyPayload } from '@/lib/emailTemplateForm';
+    import { foldAccents } from '@/lib/slug';
 
     // Slugify function
     function slugify(text: string): string {
-      return text
-        .toString()
+      return foldAccents(text)
         .toLowerCase()
         .trim()
         .replace(/\s+/g, '_')

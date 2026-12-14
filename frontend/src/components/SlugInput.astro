@@ -24,6 +24,7 @@ const { nameFieldId, value = "", required = false } = Astro.props;
 </div>
 
 <script>
+  import { slugify } from '@/lib/slug';
   // Auto-generate slug from name (unless user manually edits it)
   function initSlugField(slugInput: HTMLInputElement) {
     const nameFieldId = slugInput.dataset.nameField;
@@ -35,12 +36,7 @@ const { nameFieldId, value = "", required = false } = Astro.props;
     nameInput.addEventListener('input', () => {
       // Only auto-generate if user hasn't manually edited the slug
       if (!slugInput.dataset.manuallyEdited) {
-        const slug = nameInput.value
-          .toLowerCase()
-          .trim()
-          .replace(/[^\w\s-]/g, '')
-          .replace(/[\s_-]+/g, '-')
-          .replace(/^-+|-+$/g, '');
+        const slug = slugify(nameInput.value);
         slugInput.value = slug;
       }
     });

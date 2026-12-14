@@ -458,6 +458,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
 
 <script>
   import { escapeHtml as esc } from "@/lib/html";
+  import { foldAccents } from "@/lib/slug";
   import {
     createAgent,
     deleteAgent,
@@ -507,7 +508,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
       if (kind) el.classList.add(kind);
     };
     const slugify = (s: string) =>
-      s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+      foldAccents(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
 
     // The Playbook picker under the names: yours, then a "System" group per label; a system one switched off is marked "(off)".
     async function wirePlaybookPicker(form: HTMLFormElement) {

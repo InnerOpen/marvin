@@ -382,6 +382,7 @@ try {
 </style>
 
 <script>
+  import { slugify } from '@/lib/slug';
   import { createSdkClient } from '@/lib/sdk';
   import { isRetryable } from '@/lib/uploadQueue';
   import { queueUpload } from '@/lib/uploadQueueClient';
@@ -708,15 +709,6 @@ try {
   function updateSlug() {
     slugInput.value = slugify(nameInput.value);
   }
-  function slugify(name: string): string {
-    return name
-      .toLowerCase()
-      .trim()
-      .replace(/[^\w\s-]/g, '')
-      .replace(/[\s_-]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-  }
-
   // Format file size
   function formatFileSize(bytes: number): string {
     if (bytes === 0) return '0 Bytes';

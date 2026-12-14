@@ -1,6 +1,7 @@
 // Pure helpers for packages (no network, so `npm test` covers them): reading a chosen file, naming, describing a preview.
 // The calls themselves are in api/packages.ts.
 
+import { foldAccents } from "./slug.ts";
 import type { PackageManifest, PackageResult } from "./api/packages.ts";
 
 /** "3 will be created, 1 already here, 1 blocked" for a preview, or "created" for the result of an install; an update adds "2 will be updated, 4 up to date". */
@@ -24,7 +25,7 @@ export const fileNameFor = (slug: string) => `${slug}.marvin-package.json`;
 
 /** The slug a package gets from its name when the person does not choose one: "Story kit!" -> "story-kit". */
 export function slugFor(name: string): string {
-  return name
+  return foldAccents(name)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")

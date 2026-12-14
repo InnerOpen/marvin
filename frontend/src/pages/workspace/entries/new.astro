@@ -436,6 +436,7 @@ const prefill: Record<string, unknown> = fromAsset && assetField ? { [assetField
 </script>
 
 <script>
+  import { slugify } from '@/lib/slug';
   import { applyDataJson } from '@/lib/dataJson';
 
   // What a change of type keeps of what was typed: the fields every entry has. The type's own fields are another type's.
@@ -477,12 +478,7 @@ const prefill: Record<string, unknown> = fromAsset && assetField ? { [assetField
       titleInput.addEventListener('input', () => {
         // Only auto-generate if user hasn't manually edited the slug
         if (!slugInput.dataset.manuallyEdited) {
-          const slug = titleInput.value
-            .toLowerCase()
-            .trim()
-            .replace(/[^\w\s-]/g, '')
-            .replace(/[\s_-]+/g, '-')
-            .replace(/^-+|-+$/g, '');
+          const slug = slugify(titleInput.value);
           slugInput.value = slug;
         }
       });
