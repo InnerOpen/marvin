@@ -333,7 +333,7 @@ Statuses are defined in [README.md](README.md). A recipe link opens its workflow
   - Sizes from an earlier main picture stay attached; remove them by hand when the picture changes.
 - [background-remover](../../src/marvin/services/automation/recipes/background-remover.json) — **Background remover** · verified-current · `manual`  
   Each picture with your tag is checked with you first, and once approved its background is removed. The result is a transparent PNG kept as a version of the picture.
-  - The edit keeps the subject unchanged (input fidelity high); a transparent background comes back as PNG.
+  - The edit keeps the subject unchanged; a transparent background comes back as PNG.
 - [product-scene-studio](../../src/marvin/services/automation/recipes/product-scene-studio.json) — **Product scene studio** · verified-current · `manual`  
   Each tagged product picture is checked with you first, and once approved it is placed in the scene you describe. The product itself stays exactly as it is.
   - Change the scene variable for another setting; each run makes one scene per picture.
