@@ -63,22 +63,13 @@ def _service(ctx: ToolContext):
 def _entry_type(ctx: ToolContext, ref: str):
     """The workspace's (or a built-in) entry type by slug or id, or None."""
     from marvin.db.models.platform.entry_types import EntryTypes
+    from marvin.services.entries.type_lookup import find_entry_type
     from marvin.services.playbooks import PLAYBOOK_TYPE, ensure_playbook_type
 
-    et = (
-        ctx.session.query(EntryTypes)
-        .filter(EntryTypes.slug == ref)
-        .filter((EntryTypes.group_id == ctx.group_id) | (EntryTypes.group_id.is_(None)))
-        .first()
-    )
-    if not et and ref == PLAYBOOK_TYPE:  # the Playbook type is made when the first one is written: an agent's draft is that
+    et = find_entry_type(ctx.session, ctx.group_id, ref)
+    if et is None and ref == PLAYBOOK_TYPE:  # the Playbook type is made when the first one is written: an agent's draft is that
         et = ctx.session.get(EntryTypes, ensure_playbook_type(ctx.session, ctx.group_id))
-    if not et:
-        try:
-            et = ctx.session.get(EntryTypes, _uuid.UUID(ref))
-        except (ValueError, TypeError):
-            et = None
-    return et if et is not None and et.group_id in (None, ctx.group_id) else None
+    return et
 
 
 @register_tool(

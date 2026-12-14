@@ -222,14 +222,7 @@ class AIOperationsController(BaseUserController):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Operation '{slug}' not found.") from None
 
         # Permission check
-        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
-            role = 0
-            for m in self.user.workspace_memberships:
-                if m.group_id == self.group_id:
-                    role = WORKSPACE_ROLE_HIERARCHY.get(m.workspace_role, 0)
-                    break
-            if role < operation.min_role:
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient role for this operation.")
+        self._require_role(operation.min_role, "Insufficient role for this operation.")
 
         # Invocation-source gate: operation's declared sources ∩ workspace policy.
         body.source = self._check_invocation_source(body.source, operation.invocation_sources)
@@ -391,14 +384,7 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.operations.base import ROLE_EDITOR
 
         # Workspace maintenance — require EDITOR or higher.
-        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
-            role = 0
-            for m in self.user.workspace_memberships:
-                if m.group_id == self.group_id:
-                    role = WORKSPACE_ROLE_HIERARCHY.get(m.workspace_role, 0)
-                    break
-            if role < ROLE_EDITOR:
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="EDITOR role or higher required.")
+        self._require_role(ROLE_EDITOR, "EDITOR role or higher required.")
 
         try:
             provider = get_workspace_ai_provider(self.session, self.group_id)
@@ -471,49 +457,29 @@ class AIOperationsController(BaseUserController):
         the fields a valid entry needs. The result lands as status='inbox' for review — the
         caller (Marvin / MCP / UI) decides whether to publish, which fires the usual pipeline.
         """
-        import uuid
 
-        from marvin.db.models.platform.entry_types import EntryTypes
-        from marvin.schemas.platform.entry_type_recipe import EntryTypeRecipe
         from marvin.schemas.platform.entry_type_schema import EntryTypeSchemaDefinition
         from marvin.services.ai.operations.base import ROLE_AUTHOR
 
         # AUTHOR or higher — composing creates content.
-        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
-            role = 0
-            for m in self.user.workspace_memberships:
-                if m.group_id == self.group_id:
-                    role = WORKSPACE_ROLE_HIERARCHY.get(m.workspace_role, 0)
-                    break
-            if role < ROLE_AUTHOR:
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AUTHOR role or higher required.")
+        self._require_role(ROLE_AUTHOR, "AUTHOR role or higher required.")
 
         # Compose is an authoring verb: reachable from the editor, MCP, the agent, and the API
         # (not forms/scheduled). Gated against the workspace invocation_sources policy.
         body.source = self._check_invocation_source(body.source, ("editor", "mcp", "agent", "api"))
 
         # Resolve entry type by slug (workspace or system), then by id.
-        entry_type = (
-            self.session.query(EntryTypes)
-            .filter(EntryTypes.slug == body.entry_type)
-            .filter((EntryTypes.group_id == self.group_id) | (EntryTypes.group_id.is_(None)))
-            .first()
-        )
-        if not entry_type:
-            try:
-                et = self.session.get(EntryTypes, uuid.UUID(str(body.entry_type)))
-                if et and et.group_id in (None, self.group_id):
-                    entry_type = et
-            except (ValueError, TypeError):
-                entry_type = None
+        from marvin.services.entries.type_lookup import find_entry_type
+
+        entry_type = find_entry_type(self.session, self.group_id, body.entry_type)
         if not entry_type:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Entry type '{body.entry_type}' not found.")
 
         schema_def = EntryTypeSchemaDefinition.model_validate(entry_type.schema_json or {})
-        recipe = EntryTypeRecipe.model_validate(entry_type.recipe_json or {})
-
         # Assign asset roles from the recipe (hero → first) so rendering (getFeaturedAsset) lights up.
-        asset_attachments = self._recipe_asset_attachments(body.asset_ids or [], recipe)
+        from marvin.services.ai.authoring import AuthoringService
+
+        asset_attachments = AuthoringService.recipe_asset_attachments(body.asset_ids or [], entry_type)
 
         # Degrade gracefully: if AI is off or unconfigured, still create a blank
         # skeleton draft of this type so the flow works "at a very dumb level".
@@ -649,15 +615,6 @@ class AIOperationsController(BaseUserController):
         return result
 
     # ── Compose helpers ────────────────────────────────────────────────
-
-    def _recipe_asset_attachments(self, asset_ids: list, recipe) -> list[dict]:
-        """Map provided assets to the recipe's roles (first → hero, then declared order)."""
-        roles = [r.role for r in recipe.assets.roles] if (recipe.assets and recipe.assets.roles) else []
-        out: list[dict] = []
-        for i, aid in enumerate(asset_ids):
-            role = roles[i] if i < len(roles) else (roles[-1] if roles else None)
-            out.append({"asset_id": str(aid), "role": role, "position": i})
-        return out
 
     def _skeleton_data(self, schema_def, brief: str) -> dict:
         """Minimal valid data_json for a no-AI draft: required fields filled with type-appropriate

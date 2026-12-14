@@ -1013,7 +1013,8 @@ class AuthoringService:
         except Exception as e:
             self.logger.error(f"AuthoringService: failed to dispatch entry_updated: {e}")
 
-    def recipe_asset_attachments(self, asset_ids: list, entry_type) -> list[dict]:
+    @staticmethod
+    def recipe_asset_attachments(asset_ids: list, entry_type) -> list[dict]:
         """Map provided assets to the type recipe's roles (first → hero, then declared order)."""
         from marvin.schemas.platform.entry_type_recipe import EntryTypeRecipe
 
