@@ -37,6 +37,7 @@ class WorkspaceSeedLoader:
         """
         self.repos = repos
         self.logger = logger or get_logger(__name__)
+        self._rejected = 0  # bundle rows that failed the validation a save gets
         self._seed_user_id: str | None  # lazily cached by _get_seed_user_id (guarded by hasattr)
 
     def load_seed_file(
@@ -272,6 +273,7 @@ class WorkspaceSeedLoader:
             results["scheduled_tasks"] = self._import_scheduled_tasks(data.get("scheduled_tasks", []))
             results["forms"] = self._import_forms(data.get("forms", []))
             results["packages"] = self._import_packages(data.get("packages", []))
+            results["errors"] += self._rejected
 
         self.logger.info(
             f"Seed loaded: {results['collections']} collections, "
@@ -1181,6 +1183,11 @@ class WorkspaceSeedLoader:
                 self.logger.error(f"Failed to import AI provider {slug}: {e}")
         return count
 
+    def _reject(self, what: str, problem: object) -> None:
+        """A bundle row a save would have refused: it is still restored (nothing is lost), but switched off."""
+        self._rejected += 1
+        self.logger.error(f"Imported {what} switched off, it isn't valid: {problem}")
+
     def _import_mcp_servers(self, rows: list[dict[str, Any]]) -> int:
         from marvin.db.models.groups.mcp_servers import WorkspaceMcpServerModel
 
@@ -1260,16 +1267,35 @@ class WorkspaceSeedLoader:
             }
             if "character" in d:
                 values["character"] = self._restore_character(d["character"])
+            self._check_agent_permissions(slug, values)
             return slug, values
 
         return self._import_simple(WorkspaceAgentModel, "slug", rows, build)
+
+    def _check_agent_permissions(self, slug: str, values: dict) -> None:
+        """What an agent may do is checked as a save checks it. An invalid one is switched off with no writes, open to
+        the most trusted role only."""
+        from pydantic import ValidationError
+
+        from marvin.schemas.group.agent import AgentCreate
+
+        permissions = {key: values[key] for key in ("tool_policy", "min_role", "allow_writes", "sources")}
+        try:
+            AgentCreate.model_validate({"slug": slug, "name": slug, **permissions})
+        except ValidationError as e:
+            self._reject(f"agent {slug!r}", e)
+            highest = AgentCreate.model_fields["min_role"].metadata[1].le
+            values.update(enabled=False, allow_writes=False, min_role=highest, tool_policy=None, sources=None)
 
     def _import_webhooks(self, rows: list[dict[str, Any]]) -> int:
         if not self.repos.group_id or not rows:
             return 0
         from datetime import datetime
 
+        from pydantic import HttpUrl, ValidationError
+
         from marvin.db.models.groups.webhooks import GroupWebhooksModel, Method
+        from marvin.schemas.group.webhook import WebhookCreate
         from marvin.services.event_bus_service.event_types import WebhookMode
 
         def build(d):
@@ -1292,7 +1318,7 @@ class WorkspaceSeedLoader:
                     st = datetime.fromisoformat(d["scheduledTime"])
                 except ValueError:
                     st = None
-            return url, {
+            values = {
                 "name": d.get("name"),
                 "method": method,
                 "webhook_type": wt,
@@ -1303,6 +1329,18 @@ class WorkspaceSeedLoader:
                 "scheduled_time": st,
                 **import_columns(d, "webhooks"),
             }
+            try:
+                HttpUrl(url)
+            except ValidationError as e:  # the column can't read it back: every webhook list would fail on it
+                self._rejected += 1
+                self.logger.error(f"Webhook {d.get('name')!r} not restored, its URL isn't one: {e}")
+                return None, None
+            try:
+                WebhookCreate(name=url, url=url)
+            except ValidationError as e:
+                self._reject(f"webhook {d.get('name')!r}", e)
+                values["enabled"] = False
+            return url, values
 
         return self._import_simple(GroupWebhooksModel, "url", rows, build)
 
@@ -1336,22 +1374,24 @@ class WorkspaceSeedLoader:
     def _import_automations(self, rows: list[dict[str, Any]]) -> int:
         from marvin.db.models.groups.automations import WorkspaceAutomationModel
 
+        from marvin.services.automation.validation import structural_issues
+
         seed_user = self._get_seed_user_id()
-        return self._import_simple(
-            WorkspaceAutomationModel,
-            "slug",
-            rows,
-            lambda d: (
-                d.get("slug"),
-                {
-                    "name": d.get("name", d.get("slug")),
-                    "enabled": d.get("enabled", True),
-                    "definition": d.get("definition"),
-                    "created_by": seed_user,
-                    **import_columns(d, "automations"),
-                },
-            ),
-        )
+
+        def build(d):
+            values = {
+                "name": d.get("name", d.get("slug")),
+                "enabled": d.get("enabled", True),
+                "definition": d.get("definition"),
+                "created_by": seed_user,
+                **import_columns(d, "automations"),
+            }
+            if issues := structural_issues(values["definition"]):
+                self._reject(f"workflow {d.get('slug')!r}", issues)
+                values["enabled"] = False
+            return d.get("slug"), values
+
+        return self._import_simple(WorkspaceAutomationModel, "slug", rows, build)
 
     def _import_scheduled_tasks(self, rows: list[dict[str, Any]]) -> int:
         from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
