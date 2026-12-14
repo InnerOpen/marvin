@@ -279,6 +279,10 @@ import Icon from "@/components/Icon.astro";
     private onCancel: (() => void) | null = null;
 
     constructor() {
+      // One dialog, so one cropper: callers ask for a new one per file, and each new one would listen to the dialog again.
+      const existing = (window as any).imageCropperInstance;
+      if (existing) return existing;
+      (window as any).imageCropperInstance = this;
       this.modal = document.getElementById('imageCropperModal')!;
       this.canvas = document.getElementById('cropCanvas') as HTMLCanvasElement;
       this.ctx = this.canvas.getContext('2d')!;
@@ -347,14 +351,14 @@ import Icon from "@/components/Icon.astro";
       this.image = null;
       this.rotated = null;
       this.canvas.style.filter = 'none';
+      this.onApply = null;
+      this.onCancel = null;
     }
 
     private cancel() {
+      const then = this.onCancel;
       this.hide();
-      if (this.onCancel) {
-        this.onCancel();
-        this.onCancel = null;
-      }
+      then?.();
     }
 
     /** The full-size picture to crop from: the file as it came, or turned when a rotation is set. */
@@ -593,9 +597,11 @@ import Icon from "@/components/Icon.astro";
       this.rememberAdjust();
       // Convert to blob
       outputCanvas.toBlob((blob) => {
-        if (blob && this.onApply) {
-          this.onApply(blob);
+        // Closed before the callback, which may open the next picture.
+        const then = this.onApply;
+        if (blob && then) {
           this.hide();
+          then(blob);
         }
       }, this.outType, quality);
     }
