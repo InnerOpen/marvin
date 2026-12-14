@@ -263,7 +263,7 @@ async function gallery(step: Step, form: FormData, ctx: Ctx, authToken: string):
     const from = step.name as { from: string; noun: string } | undefined;
     if (!from) return "";
     const parent = await entryBySlug(ctx[from.from], authToken);
-    const count = (await findEntries(listSpec(step, ctx), authToken)).entries.length;
+    const count = (await findEntries(listSpec(step, ctx), authToken, 1)).total;
     return numberedTitle(parent?.title ?? "", from.noun, count);
   };
   if (action === "add") {

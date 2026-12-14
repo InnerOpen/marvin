@@ -102,11 +102,23 @@ async function checkedCtx(raw: Ctx): Promise<Ctx> {
   }
   return out;
 }
+// What the address chose and what the step shows are read through the API. A read that fails says so and draws no step: an empty list in
+// its place would invite a second copy of what is in it, and a post made on it would be dropped.
+let loadFailed = false;
+const failedToLoad = (e: unknown) => {
+  loadFailed = true;
+  problem = `${Astro.request.method === "POST" && !stepProblem ? "Nothing was saved. " : ""}This step could not be loaded: ${describeFailure(e)}`;
+};
 // The way back to another setup's step (`see_also`), when the address carries one: kept with the choices so every link here keeps it.
-const ctx = withBack(await checkedCtx(readCtx(Astro.url.searchParams, def ? listKeys(def) : undefined)), Astro.url.searchParams);
+let ctx: Ctx = {};
+try {
+  ctx = withBack(await checkedCtx(readCtx(Astro.url.searchParams, def ? listKeys(def) : undefined)), Astro.url.searchParams);
+} catch (e) {
+  failedToLoad(e);
+}
 const step: Step | null = def ? currentStep(def, ctx, Astro.url.searchParams.get("step")) : null;
 
-if (Astro.request.method === "POST" && authToken && def && step) {
+if (Astro.request.method === "POST" && authToken && def && step && !loadFailed) {
   try {
     const form = await Astro.request.formData();
     const deciding = String(form.get("decide") ?? "");
@@ -223,7 +235,7 @@ let refs: Record<string, RefOption[]> = {};
 const refsFor = (fields: any[]) => refOptionsFor({ fields }, authToken, Object.fromEntries(Object.entries(choicesOnly(ctx)).filter(([k]) => !(k in lists))));
 
 // Drawn whatever happened to a post: an error shows above a complete page, never an empty one.
-if (authToken && def && step) {
+if (authToken && def && step && !loadFailed) try {
   if (selectionStep && selectionRows.length) {
     const type = picksAssets(selectionStep) ? null : await typeBySlug(selectionStep.entry_type, authToken, Astro.locals);
     selectionRole = picksAssets(selectionStep) ? "picture" : fieldRole(type, selectionStep.picture ?? pictureFieldOf(type));
@@ -417,6 +429,8 @@ if (authToken && def && step) {
       }),
     );
   }
+} catch (e) {
+  failedToLoad(e);
 }
 
 const steps = def ? shownSteps(def, ctx) : [];
@@ -524,11 +538,12 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
 
   {ctx[BACK_PARAM] && authToken && <WizardCameFrom value={ctx[BACK_PARAM]} authToken={authToken} />}
   {problem && <div class="alert alert-error">{problem}</div>}
+  {loadFailed && stepProblem && <div class="alert alert-error">{stepProblem}</div>}
   {notice && !problem && <div class="alert alert-info">{notice === NOTICES.added && step?.added ? step.added : notice}</div>}
   {!problem && !wizard && <div class="alert alert-info">There is no guided setup called “{slug}” here. <a href="/workspace/setups">See the ones there are.</a></div>}
 
   {
-    def && step && (
+    def && step && !loadFailed && (
       <>
         <ol class="stepper" aria-label="Steps">
           {steps.map((s, i) => (

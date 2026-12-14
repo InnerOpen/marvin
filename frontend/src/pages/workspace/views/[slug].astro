@@ -79,7 +79,8 @@ const viewerLocale = spec?.spine.start ? localeOf(Astro.request.headers.get("acc
 /** An entry type's fields, as its schema lists them: none when the type is not there or the list is refused (a date is then read by what it
  * holds, and a row is titled by the value it names). */
 const fieldsOf = async (slug: string) => (((await typeBySlug(slug, authToken!, Astro.locals).catch(() => null))?.schemaJson ?? {}) as { fields?: { key?: string; type?: string; ref?: unknown }[] }).fields ?? [];
-if (spec && authToken) {
+// A query that fails says so (`problem`): the view is never drawn as if it had nothing in it.
+if (spec && authToken) try {
   entry = await entryOfType(spec.entry_type, entryRef, authToken);
   shape = spec.aspect && entry ? aspectOf((entry.dataJson as Record<string, unknown> | undefined)?.[spec.aspect]) : null;
   if (!entry) {
@@ -212,6 +213,8 @@ if (spec && authToken) {
       }
     }
   }
+} catch (e) {
+  problem = describeFailure(e);
 }
 
 // The strip is laid out at a fixed width and scrolls sideways past it: a 0.3 s beat still gets a card you can click, so a long story is wider

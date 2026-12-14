@@ -11,6 +11,7 @@ import { listEntryTypes, type EntryTypeRead } from "./api/entryTypes";
 import type { RequestScope } from "./requestCache";
 import { coerceDataJsonValue, fieldTypeMap } from "./schemaFields";
 import { createSdkClient } from "./sdk";
+import { nullIfForbidden } from "./workspaceRole";
 import { inOrder } from "./runList";
 import { type ApprovalCard, type Ctx, type OptionChoice, type Step, templateOptions } from "./wizard";
 import { type Flag, type ListState, type ListView, flagSpec, listView, readListState, scopedSpecs, unionRows, SCOPED_PER } from "./wizardScopedList";
@@ -27,17 +28,20 @@ export interface Row {
 export const MAX_TEXT_UPLOAD_BYTES = 1_000_000;
 const MAX_ROWS = 200;
 
+/** The entries a query finds. A refused or failed query throws: an empty answer would read as an empty list, and a save made on it would
+ *  drop what was typed. */
 export async function findEntries(spec: Record<string, unknown>, authToken: string, limit = MAX_ROWS, offset = 0): Promise<{ entries: Row[]; total: number }> {
   const found = await fetchApi<{ entries?: Row[]; total?: number }>(
     "/api/platform/entries/query",
     { method: "POST", body: JSON.stringify(offset > 0 ? { spec, limit, offset } : { spec, limit }) },
     authToken,
-  ).catch(() => ({ entries: [], total: 0 }));
+  );
   return { entries: found.entries ?? [], total: found.total ?? found.entries?.length ?? 0 };
 }
 
 /** The workspace's library assets that match the Assets library's filters (`params`: `asset_type`, `unused`, `ids`, …), by name, as cards:
- *  an asset is a Row whose picture is itself. Empty when the API says no (a filter that cannot match is a 422 that says why). */
+ *  an asset is a Row whose picture is itself. Empty when the API refuses the filter (a filter that cannot match is a 422 that says why);
+ *  any other failure throws. */
 export async function findAssets(params: Record<string, string | string[]>, authToken: string): Promise<Row[]> {
   const qs = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) for (const v of Array.isArray(value) ? value : [value]) qs.append(key, v);
@@ -45,7 +49,10 @@ export async function findAssets(params: Record<string, string | string[]>, auth
     `/api/platform/assets?${qs}`,
     {},
     authToken,
-  ).catch(() => []);
+  ).catch((e) => {
+    if ((e as { status?: unknown } | null)?.status === 422) return [];
+    throw e;
+  });
   return found.map((a) => ({ id: a.id, slug: a.id, title: a.name || a.slug, assets: [{ role: "picture", publicUrl: a.publicUrl, mimeType: a.mimeType, name: a.name }] }));
 }
 
@@ -196,9 +203,10 @@ export async function runWorkflow(slug: string, inputs: Record<string, unknown>,
 export const MAX_DECIDED_SHOWN = 4;
 
 /** The approvals a wizard step may show: the ones its workflow has waiting, and its latest decided. The server narrows the list to the
- *  workflow, so a step finds its cards however many others wait. Empty for someone below editor (they can't decide). */
+ *  workflow, so a step finds its cards however many others wait. Empty for someone below editor (they can't decide); any other failure
+ *  throws. */
 export async function approvalCards(workflow: string, authToken: string): Promise<{ pending: ApprovalCard[]; decided: ApprovalCard[] }> {
-  const get = (state: "pending" | "decided") => listApprovals(authToken, state, { automation: workflow }).catch(() => [] as ApprovalCard[]);
+  const get = async (state: "pending" | "decided") => (await nullIfForbidden(listApprovals(authToken, state, { automation: workflow }))) ?? [];
   const [pending, decided] = await Promise.all([get("pending"), get("decided")]);
   return { pending, decided };
 }
