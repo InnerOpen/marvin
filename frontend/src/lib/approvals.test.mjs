@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { approvalCardHtml, argsPreview, decidedSummary, decisionsFrom, groupPending, viaText } from "./approvals.ts";
+import { approvalCardHtml, argsPreview, bulkPreviewHtml, decidedSummary, decisionsFrom, groupPending, viaText } from "./approvals.ts";
 
 const esc = (s) =>
   String(s ?? "")
@@ -138,5 +138,22 @@ describe("approvalCardHtml (bubble)", () => {
   test("test_bubble_card_escapes_tool_arguments", () => {
     const html = approvalCardHtml(card({ pending: [{ id: "c1", tool: "x", arguments: { q: "<script>" } }] }), esc);
     assert.doesNotMatch(html, /<script>/);
+  });
+});
+
+describe("a bulk write's card", () => {
+  // Deciding in the bubble has to show what deciding on the Ask page shows: the links, not a filter.
+  const preview = { summary: "Add 2 tags to 3 entries", action: "attach", links: 6, targetType: "entry", targetCount: 3, targets: ["One", "<Two>"], itemKind: "tag", items: ["red", "blue"] };
+
+  test("lists every target and item, escaped", () => {
+    const html = bulkPreviewHtml(preview, "approval-bulk", esc);
+    assert.match(html, /entries \(3\):<\/span> One, &lt;Two&gt; and 1 more/);
+    assert.match(html, /tags \(2\):<\/span> red, blue/);
+  });
+
+  test("is in the bubble's card under the call it belongs to", () => {
+    const html = approvalCardHtml({ cardId: "c", threadId: "t", agent: "marvin", askHref: null, pending: [{ id: "c1", tool: "attach_tag", arguments: {}, preview }] }, esc);
+    assert.match(html, /class="mv-approval-bulk"/);
+    assert.match(html, /red, blue/);
   });
 });

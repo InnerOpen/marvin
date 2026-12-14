@@ -9,7 +9,7 @@
  * only) so it runs under `node --test` (approvals.test.mjs).
  */
 
-import type { PendingCall } from "@/lib/api/aiAgents";
+import type { BulkWritePreview, PendingCall } from "@/lib/api/aiAgents";
 
 type Decision = "approve" | "deny";
 export type Decisions = Record<string, Decision>;
@@ -96,6 +96,18 @@ export function decidedSummary(pending: readonly PendingCall[], decisions: Decis
   return parts.filter(Boolean).join(" · ");
 }
 
+/** A bulk write spelled out: every target (capped by the server, the rest counted) and item, so the person approves the
+ * actual links and not a filter. An ask-first preview with no items lists only its targets. */
+export function bulkPreviewHtml(p: BulkWritePreview, className: string, esc: Esc): string {
+  const plural = (w: string) => (w.endsWith("y") ? `${w.slice(0, -1)}ies` : `${w}s`);
+  const more = p.targetCount - p.targets.length;
+  const targets = p.targets.map(esc).join(", ") + (more > 0 ? ` and ${more} more` : "");
+  const items = p.items.length
+    ? `<div><span>${esc(plural(p.itemKind))} (${p.items.length}):</span> ${p.items.map(esc).join(", ")}</div>`
+    : "";
+  return `<div class="${className}"><div><span>${esc(plural(p.targetType))} (${p.targetCount}):</span> ${targets}</div>${items}</div>`;
+}
+
 // ── The bubble's inline card ─────────────────────────────────────────────────
 // When a bubble run parks, the reply is a card: one checkbox per call grouped by who asked, "Approve
 // selected" / "Deny all", and "Open on Ask page" only while the Ask page is switched on — with it off,
@@ -132,7 +144,8 @@ export function approvalCardHtml(card: ApprovalCard, esc: Esc): string {
           const detail = c.preview ? c.preview.summary : argsPreview(c.arguments, 60);
           return (
             `<li><label><input type="checkbox" data-call-id="${esc(c.id)}"${checked}${disabled} /> <code>${esc(c.tool)}</code>` +
-            `${detail ? ` <span class="mv-approval-args">${esc(detail)}</span>` : ""}</label></li>`
+            `${detail ? ` <span class="mv-approval-args">${esc(detail)}</span>` : ""}</label>` +
+            `${c.preview ? bulkPreviewHtml(c.preview, "mv-approval-bulk", esc) : ""}</li>`
           );
         })
         .join("");
