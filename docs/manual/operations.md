@@ -155,7 +155,8 @@ there replaces the environment variable of the same name for the whole platform;
 them for emails with no workspace: password resets and platform alerts. A workspace's emails (invitations, its
 workflows' sends, its alerts) carry the workspace's own, from **Settings → Email → Branding**; each one left blank falls
 back on its own: the name to the site title, then the workspace's name; the footer to "Sent by <name>"; the colour to
-the Admin one. A template written as custom HTML is sent as written, without the layout or a brand.
+the Admin one. A template written as custom HTML is sent as written, without the layout or a brand; the values of its
+variables are shown as text (`|safe` sends one as HTML).
 
 ## Retention
 
