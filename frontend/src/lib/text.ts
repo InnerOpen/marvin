@@ -20,3 +20,10 @@ export function byCategory<T extends { category: string }>(rows: T[]): [string, 
   }
   return [...groups];
 }
+
+/** A failed API call in words: the server's `detail` where the error carries it (SDK errors), else the message. */
+export function apiErrorText(error: unknown): string {
+  const e = error as { body?: { detail?: unknown }; message?: unknown } | null;
+  if (typeof e?.body?.detail === "string" && e.body.detail) return e.body.detail;
+  return typeof e?.message === "string" && e.message ? e.message : "Something went wrong.";
+}

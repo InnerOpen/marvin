@@ -535,6 +535,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
 </AppLayout>
 
 <script>
+  import { apiErrorText } from "@/lib/text";
   import { checkIntegration, giveUpRetry, resolveAttention, retryNow, setErrorOverrides } from "@/lib/api/integrations";
   import { overridesFrom } from "@/lib/integrationPolicy";
 
@@ -544,13 +545,6 @@ const handledPages = pageCount(handled.total, handled.perPage);
     if (!where) return;
     where.textContent = message;
     where.classList.toggle("is-error", !ok);
-  }
-
-  function errorMessage(e: unknown): string {
-    // API and SDK errors both carry the server's `detail` (e.g. "It's running right now.").
-    const detail = (e as { body?: { detail?: unknown } } | null)?.body?.detail;
-    if (typeof detail === "string") return detail;
-    return e instanceof Error ? e.message : "Something went wrong.";
   }
 
   const ACTIONS: Record<string, (b: HTMLButtonElement) => Promise<string | null>> = {
@@ -587,7 +581,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
         say(message);
         setTimeout(() => window.location.reload(), 900);
       } catch (e) {
-        say(errorMessage(e), false);
+        say(apiErrorText(e), false);
         b.disabled = false;
       }
     }),
@@ -643,7 +637,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
       say("Error handling saved.", true, errorsStatus);
     } catch (e) {
       boxes.forEach((b) => (b.checked = b.dataset.saved === "true"));
-      say(errorMessage(e), false, errorsStatus);
+      say(apiErrorText(e), false, errorsStatus);
     } finally {
       boxes.forEach((b) => (b.disabled = false));
       refresh();

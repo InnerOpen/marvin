@@ -644,6 +644,7 @@ function statusMeta(status: string): { text: string; cls: string } {
 </AppLayout>
 
 <script>
+  import { apiErrorText } from "@/lib/text";
   import { escapeHtml as esc } from "@/lib/html";
   // ?category=<cat>: bring the focused group (the catalog's, where a new one is added) into view.
   (document.querySelector(".cat-group.is-focused[id^='add-']") ?? document.querySelector(".cat-group.is-focused"))?.scrollIntoView({
@@ -694,12 +695,6 @@ function statusMeta(status: string): { text: string; cls: string } {
   function showError(el: HTMLElement, message: string) {
     el.textContent = message;
     el.hidden = false;
-  }
-
-  function errorMessage(e: unknown): string {
-    // SDK errors expose the API detail; fall back to the message.
-    const anyE = e as { body?: { detail?: string }; message?: string };
-    return anyE?.body?.detail || anyE?.message || "Something went wrong.";
   }
 
   function isNotFound(e: unknown): boolean {
@@ -842,7 +837,7 @@ function statusMeta(status: string): { text: string; cls: string } {
       }
       reload();
     } catch (err) {
-      showError(errEl, errorMessage(err));
+      showError(errEl, apiErrorText(err));
       submit.disabled = false;
     }
   });
@@ -853,7 +848,7 @@ function statusMeta(status: string): { text: string; cls: string } {
       try {
         await updateIntegration(t.dataset.id!, { enabled: t.checked });
       } catch (err) {
-        alert(errorMessage(err));
+        alert(apiErrorText(err));
         t.checked = !t.checked;
       }
     }),
@@ -866,7 +861,7 @@ function statusMeta(status: string): { text: string; cls: string } {
         await checkIntegration(b.dataset.id!);
         reload();
       } catch (err) {
-        alert(errorMessage(err));
+        alert(apiErrorText(err));
         b.disabled = false;
       }
     }),
@@ -880,7 +875,7 @@ function statusMeta(status: string): { text: string; cls: string } {
         await resolveAttention(b.dataset.id!);
         reload();
       } catch (err) {
-        toast(errorMessage(err), false);
+        toast(apiErrorText(err), false);
         b.disabled = false;
       }
     }),
@@ -910,7 +905,7 @@ function statusMeta(status: string): { text: string; cls: string } {
       await setErrorOverrides(details.dataset.id!, overridesFrom(rows));
     } catch (err) {
       boxes.forEach((b) => (b.checked = b.dataset.saved === "true"));
-      toast(errorMessage(err), false);
+      toast(apiErrorText(err), false);
       return;
     }
     remember(boxes);
@@ -1036,7 +1031,7 @@ function statusMeta(status: string): { text: string; cls: string } {
           if (!res.ok) toast("Action returned a failure.", false);
           else if (!showResult(action?.label || "Result", res.result)) toast("Done.", true);
         } catch (err) {
-          toast(errorMessage(err), false);
+          toast(apiErrorText(err), false);
         } finally {
           b.disabled = false;
         }
@@ -1107,7 +1102,7 @@ function statusMeta(status: string): { text: string; cls: string } {
       if (!res.ok) toast("Action returned a failure.", false);
       else if (!showResult((document.getElementById("action-title") as HTMLElement).textContent || "Result", res.result)) toast("Sent ✓", true);
     } catch (err) {
-      showError(actionErrEl, errorMessage(err));
+      showError(actionErrEl, apiErrorText(err));
     } finally {
       runBtn.disabled = false;
     }
@@ -1129,7 +1124,7 @@ function statusMeta(status: string): { text: string; cls: string } {
           return;
         }
         b.disabled = false;
-        alert(errorMessage(err));
+        alert(apiErrorText(err));
       }
     }),
   );

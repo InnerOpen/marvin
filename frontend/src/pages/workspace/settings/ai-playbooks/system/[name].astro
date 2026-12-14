@@ -126,8 +126,7 @@ const useRows = uses.map((use) => useRow(use));
 <script>
   import DOMPurify from "dompurify";
   import { marked } from "marked";
-  import { copySystemPlaybook, switchSystemPlaybook } from "@/lib/api/playbooks";
-  import { copyError, editorPath } from "@/lib/playbooks";
+  import { wireSystemPlaybooks } from "@/lib/systemPlaybookControls";
 
   // Render each Markdown block from its source <pre> (sanitized: the text ships with a plugin or Marvin, but is still HTML input).
   document.querySelectorAll<HTMLElement>("[data-markdown]").forEach((target) => {
@@ -154,30 +153,8 @@ const useRows = uses.map((use) => useRow(use));
     message.hidden = !text;
   };
   const box = document.getElementById("sp-switch") as HTMLInputElement | null;
-  box?.addEventListener("change", async () => {
-    box.disabled = true;
-    try {
-      await switchSystemPlaybook(box.dataset.name!, box.checked);
-      location.reload();
-    } catch (e) {
-      box.checked = !box.checked;
-      box.disabled = false;
-      say(copyError(e));
-    }
-  });
   const copy = document.getElementById("sp-copy") as HTMLButtonElement | null;
-  copy?.addEventListener("click", async () => {
-    const chosen = window.prompt(`Name for your copy of ${copy.dataset.name}`, copy.dataset.suggested ?? "");
-    if (chosen === null) return;
-    copy.disabled = true;
-    try {
-      const made = await copySystemPlaybook(copy.dataset.name!, chosen.trim() || undefined);
-      location.assign(`${editorPath(made.id)}?imported=1`);
-    } catch (e) {
-      say(copyError(e));
-      copy.disabled = false;
-    }
-  });
+  wireSystemPlaybooks(box ? [box] : [], copy ? [copy] : [], say);
 </script>
 
 <style>
