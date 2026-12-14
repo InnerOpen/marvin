@@ -3,16 +3,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { deliveryBadge, missingInputs, parseRecipients, targetKey } from "../alerts.ts";
 import {
   buildUpdate,
   connectionPill,
   countUrls,
-  deliveryBadge,
   draftFrom,
   dropRoutesOf,
-  missingInputs,
-  parseRecipients,
-  targetKey,
 } from "./platformAlerts.ts";
 
 describe("parseRecipients", () => {

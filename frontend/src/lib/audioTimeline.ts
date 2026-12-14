@@ -58,8 +58,9 @@ export function findTimeline(data: Record<string, unknown> | null | undefined): 
 
 /** m:ss.s, as a player shows it, so a note like "at 0:41" matches the page. */
 export function timecode(seconds: number): string {
-  const minutes = Math.floor(seconds / 60);
-  return `${minutes}:${(seconds - minutes * 60).toFixed(1).padStart(4, "0")}`;
+  const tenths = Math.round(seconds * 10); // first, or 59.96 reads "0:60.0"
+  const minutes = Math.floor(tenths / 600);
+  return `${minutes}:${((tenths - minutes * 600) / 10).toFixed(1).padStart(4, "0")}`;
 }
 
 /** The row playing at `time`: the last one that has started and not yet ended (a line with no end counts until the next row). */

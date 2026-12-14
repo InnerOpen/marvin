@@ -5,7 +5,7 @@
 // render through Astro's escaping ({...}); the script builds channel and route rows with textContent only.
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import "@/styles/alert-settings.css";
-import { deliveryBadge } from "@/lib/admin/platformAlerts";
+import { deliveryBadge } from "@/lib/alerts";
 import { getPlatformAlerts, type PlatformAlerts } from "@/lib/api/admin/platformAlerts";
 import { getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
@@ -191,12 +191,11 @@ const pushBadge = deliveryBadge(push?.lastDelivery);
     buildUpdate,
     connectionPill,
     countUrls,
-    deliveryBadge,
     draftFrom,
     dropRoutesOf,
     type RouteDraft,
-    targetKey,
   } from "@/lib/admin/platformAlerts";
+  import { deliveryBadge, targetKey } from "@/lib/alerts";
   import {
     createPlatformConnection,
     deletePlatformConnection,

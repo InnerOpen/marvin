@@ -1,6 +1,8 @@
 // Event Log audit coverage: which event types the workspace's log records (GET/PATCH /api/groups/audit-settings).
 // Pure helpers for the Audit coverage panel on workspace/events.astro; tested in auditSettings.test.mjs.
 
+import { byCategory } from "./text.ts";
+
 /** One catalog event type and whether this workspace's Event Log records it. */
 export interface AuditEventSetting {
   eventType: string;
@@ -31,13 +33,7 @@ export function isOverridden(row: Pick<AuditEventSetting, "audited" | "defaultAu
 
 /** Rows grouped by category, keeping the order the API sends (categories in display order). */
 export function groupByCategory<T extends { category: string }>(rows: T[]): { category: string; rows: T[] }[] {
-  const groups = new Map<string, T[]>();
-  for (const row of rows) {
-    const list = groups.get(row.category);
-    if (list) list.push(row);
-    else groups.set(row.category, [row]);
-  }
-  return [...groups].map(([category, list]) => ({ category, rows: list }));
+  return byCategory(rows).map(([category, list]) => ({ category, rows: list }));
 }
 
 /** The text the filter box matches: name, machine name (with and without underscores) and category. */

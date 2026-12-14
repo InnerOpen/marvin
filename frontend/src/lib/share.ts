@@ -4,6 +4,8 @@
  * drafts. Pure; the page does the reading, the uploads (the normal asset upload) and the creates.
  */
 
+import { isUuid } from "./text.ts";
+
 export const SHARE_CACHE = "marvin-share";
 
 export interface SharedFile {
@@ -21,10 +23,9 @@ export interface Share {
   createdAt: number;
 }
 
-const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function isShareId(id: unknown): id is string {
-  return typeof id === "string" && ID.test(id);
+  return typeof id === "string" && isUuid(id);
 }
 
 /** Where a share's parts live in the cache (the worker's shareKeys). */

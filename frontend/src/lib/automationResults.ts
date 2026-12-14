@@ -5,6 +5,7 @@
 // The API: routes/groups/automation_results_controller.py. The words are Marvin's: a connection's own name is the only place
 // a service is named.
 
+import { isUuid } from "./text.ts";
 import { withReturn } from "./entryBack.ts";
 import { excerpt, timeAgo } from "./socialInbox.ts";
 
@@ -254,7 +255,6 @@ export interface Filters {
 }
 
 const clean = (v: string | null | undefined) => (v ?? "").trim();
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function parseFilters(search: URLSearchParams): Filters {
   const status = clean(search.get("status"));
@@ -262,7 +262,7 @@ export function parseFilters(search: URLSearchParams): Filters {
   return {
     status: STATES.some((s) => s.value === status) ? (status as ResultState) : "",
     connection: clean(search.get("connection")),
-    entry: UUID.test(entry) ? entry : "",
+    entry: isUuid(entry) ? entry : "",
     q: clean(search.get("q")).slice(0, 200),
   };
 }

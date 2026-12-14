@@ -3,6 +3,7 @@
 // a filmstrip of the spine's pictures (a story's beat stills, evenly sampled) and a Play button for a video the entry holds (a story's
 // latest render). What a card shows is decided here from rows the page already has; pure, so `npm test` covers it (viewPicker.test.mjs).
 
+import { formatLength } from "./assetRecording.ts";
 import { type Row, type SpineSpec, assetOf } from "./timeline.ts";
 
 /** One part of the line under a card's title: a field key, or the key with a few characters before its value ("Ep "). */
@@ -110,15 +111,11 @@ export function badgeText(value: unknown): string {
 /** A length as a clock: 87.4 → "1:27", 7 → "0:07", an hour and more "1:02:03". Empty for no length. */
 export function lengthText(seconds: number | null | undefined): string {
   if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) return "";
-  const whole = Math.round(seconds);
-  const h = Math.floor(whole / 3600);
-  const m = Math.floor((whole % 3600) / 60);
-  const s = String(whole % 60).padStart(2, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+  return formatLength(seconds);
 }
 
 /** A type's slug as words for people: "speech-line" → "speech line". */
-export const nounOf = (typeSlug: string): string => typeSlug.replace(/[-_]+/g, " ").trim();
+export const nounOf = (typeSlug: string): string => badgeText(typeSlug);
 
 /** The card's counts: "24 beats · 1:27"; either part left out when it is not known. */
 export function countsLine(count: number | null | undefined, noun: string, seconds: number | null | undefined): string {

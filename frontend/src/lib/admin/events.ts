@@ -6,6 +6,8 @@
  * zone. The page says so next to the inputs and shows every time in UTC too.
  */
 
+import { byCategory, isUuid } from "../text.ts";
+
 export interface AdminEventFilters {
   eventType: string;
   workspaceId: string;
@@ -52,7 +54,6 @@ export interface AdminEventPage {
 const PER_PAGE = 50;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EVENT_TYPE = /^[a-z0-9_]+$/;
 
 function isDay(value: string): boolean {
@@ -71,7 +72,7 @@ export function parseFilters(params: URLSearchParams): AdminEventFilters {
   const page = Number.parseInt(get("page"), 10);
   return {
     eventType: EVENT_TYPE.test(eventType) ? eventType : "",
-    workspaceId: UUID.test(workspaceId) ? workspaceId : "",
+    workspaceId: isUuid(workspaceId) ? workspaceId : "",
     from: isDay(from) ? from : "",
     to: isDay(to) ? to : "",
     page: Number.isFinite(page) && page >= 1 ? page : 1,
@@ -114,13 +115,7 @@ export function formatUtc(iso: string | null | undefined): string {
 
 /** Event types grouped by category, in the order the API sent them (categories in display order). */
 export function groupTypesByCategory(types: PlatformEventType[]): { category: string; types: PlatformEventType[] }[] {
-  const groups = new Map<string, PlatformEventType[]>();
-  for (const t of types) {
-    const list = groups.get(t.category) ?? [];
-    list.push(t);
-    groups.set(t.category, list);
-  }
-  return Array.from(groups, ([category, list]) => ({ category, types: list }));
+  return byCategory(types).map(([category, list]) => ({ category, types: list }));
 }
 
 /** "Showing 51–100 of 230"; "No events" when the page is empty. */
