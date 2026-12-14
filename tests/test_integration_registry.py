@@ -106,16 +106,6 @@ def test_event_listener_runs_action_with_templated_args():
 
     register_provider(_RecorderProvider)
 
-    class _EvType:
-        name = "entry-published"
-
-    class _Event:
-        event_type = _EvType()
-        document_data = {"title": "Hello World", "slug": "hello"}
-        entity_id = uuid.uuid4()
-        entity_type = "entry"
-        message = "published"
-
     try:
         listener = IntegrationEventListener(group_id=uuid.uuid4())
         sub = {
@@ -126,10 +116,75 @@ def test_event_listener_runs_action_with_templated_args():
             "action": "do",
             "args": {"text": "New: {{title}} ({{entity_type}})"},
         }
-        listener.publish_to_subscribers(_Event(), [sub])
+        listener.publish_to_subscribers(_entry_published(title="Hello World"), [sub])
         assert calls == [("do", {"text": "New: Hello World (entry)"})]
     finally:
         INTEGRATION_REGISTRY.pop("recorder", None)
+
+
+def _entry_published(title: str, body: str = "", **data):
+    """A real event, as the bus builds it: a typed payload and a message object."""
+    from marvin.services.event_bus_service.event_types import (
+        Event,
+        EventBusMessage,
+        EventDocumentType,
+        EventEntryData,
+        EventOperation,
+        EventTypes,
+    )
+
+    entry_id, workspace_id = uuid.uuid4(), uuid.uuid4()
+    return Event(
+        message=EventBusMessage.from_type(EventTypes.entry_published, body),
+        event_type=EventTypes.entry_published,
+        integration_id="test",
+        document_data=EventEntryData(
+            document_type=EventDocumentType.entry,
+            operation=EventOperation.update,
+            entry_id=entry_id,
+            entry_title=title,
+            workspace_id=workspace_id,
+            workspace_name="Field Notes",
+            **data,
+        ),
+        workspace_id=workspace_id,
+        entity_id=entry_id,
+        entity_type="entry",
+    )
+
+
+def _rendered(event, args: dict) -> dict:
+    from marvin.services.event_bus_service.event_bus_listener import IntegrationEventListener
+
+    listener = IntegrationEventListener(group_id=uuid.uuid4())
+    return listener._template(args, listener._event_context(event))
+
+
+def test_event_placeholders_use_the_same_names_as_email_templates():
+    event = _entry_published("Waxing a jacket")
+
+    out = _rendered(event, {"text": "{{entry_title}} / {{workspace_name}} / {{entry_id}} / {{title}}"})
+
+    assert out == {"text": f"Waxing a jacket / Field Notes / {event.entity_id} / Waxing a jacket"}
+
+
+def test_event_placeholders_keep_the_camel_case_spellings():
+    out = _rendered(_entry_published("Waxing a jacket"), {"text": "{{entryTitle}} / {{workspaceName}}"})
+
+    assert out == {"text": "Waxing a jacket / Field Notes"}
+
+
+def test_an_unset_field_renders_empty_and_an_unknown_one_stays():
+    out = _rendered(_entry_published("Waxing a jacket"), {"text": "[{{author_name}}][{{authorName}}][{{nope}}]"})
+
+    assert out == {"text": "[][][{{nope}}]"}
+
+
+@pytest.mark.parametrize(("body", "message"), [("Ready to read.", "Ready to read."), ("", "Entry Published")], ids=["body", "no body"])
+def test_message_placeholder_is_text(body, message):
+    out = _rendered(_entry_published("Waxing a jacket", body), {"text": "{{message}}", "body": "{{message_body}}"})
+
+    assert out == {"text": message, "body": body}
 
 
 def test_event_listener_skips_uninstalled_provider():

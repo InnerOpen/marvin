@@ -1590,22 +1590,30 @@ class IntegrationEventListener(EventListenerBase):
         )
 
     def _event_context(self, event: Event) -> dict:
-        """Flatten the event into a dict of {{placeholder}} values for action args."""
+        """{{placeholder}} values for action args: the names email templates use (build_event_variables), an unset field
+        as empty, the camelCase spellings of the fields, `message`, and `title` for an entry."""
+        from marvin.services.events.event_variables import build_event_variables
+
         data: dict = {}
         try:
+            data = build_event_variables(event)
             if event.document_data is not None:
-                encoded = jsonable_encoder(event.document_data)
-                if isinstance(encoded, dict):
-                    data.update(encoded)
-        except Exception:  # noqa: BLE001 — templating context is best-effort
-            pass
+                for by_alias in (False, True):
+                    for key, value in jsonable_encoder(event.document_data, by_alias=by_alias).items():
+                        data.setdefault(key, "" if value is None else value)
+        except Exception as e:  # noqa: BLE001 — templating context is best-effort
+            self.logger.warning(f"integration placeholders for {event.event_type.name} could not all be built: {e}")
         data.setdefault("event_type", event.event_type.name)
-        if getattr(event, "entity_id", None) is not None:
+        if event.entity_id is not None:
             data.setdefault("entity_id", str(event.entity_id))
-        if getattr(event, "entity_type", None) is not None:
+        if event.entity_type is not None:
             data.setdefault("entity_type", event.entity_type)
-        if getattr(event, "message", None):
-            data.setdefault("message", event.message)
+        if event.message:
+            body = "" if event.message.body == "generic" else event.message.body  # "generic" stands for no body
+            data["message_body"] = body
+            data.setdefault("message", body or event.message.title)  # never blank: a chat post refuses an empty message
+        if "entry_title" in data:
+            data.setdefault("title", data["entry_title"])
         return data
 
     @staticmethod
