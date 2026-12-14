@@ -139,7 +139,7 @@ class AdminAboutController(BaseAdminController):
             pending_approvals=session.query(WorkflowApprovalModel).filter(WorkflowApprovalModel.status == APPROVAL_PENDING).count(),
             total_agents=session.query(WorkspaceAgentModel).count(),
             total_playbooks=int(playbooks or 0),
-            total_integrations=self.repos.integrations().count_all(),  # a method, not a cached property
+            total_integrations=self.repos.integrations.count_all(),
             total_scheduled_tasks=self.repos.scheduled_tasks.count_all(),
             total_incoming_webhooks=session.query(WorkspaceIncomingWebhookModel).count(),
             total_form_submissions=self.repos.form_submissions.count_all(),

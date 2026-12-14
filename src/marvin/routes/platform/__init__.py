@@ -31,7 +31,6 @@ from . import (
     events_controller,
     forms_controller,
     media_embeds_controller,
-    # CODE_GEN_ID: PLATFORM_ROUTE_IMPORTS
     # END: PLATFORM_ROUTE_IMPORTS
     resources_controller,
     scheduled_tasks_controller,
@@ -65,5 +64,4 @@ router.include_router(email_controller.router, tags=["Platform: Email"])
 router.include_router(site_controller.router, tags=["Platform: Site"])
 router.include_router(media_embeds_controller.router, tags=["Platform: Media Embeds"])
 
-# CODE_GEN_ID: PLATFORM_ROUTE_INCLUDES
 # END: PLATFORM_ROUTE_INCLUDES

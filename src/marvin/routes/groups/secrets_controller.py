@@ -59,7 +59,7 @@ class SecretsController(BaseUserController):
         """List all secrets (slugs + metadata only — no values). OWNER/ADMIN only, like the rest of the
         workspace settings; members who need a slug for {{SLUG}} autocomplete use /slugs."""
         require_workspace_admin(self.user, self.group_id)
-        return self.repos.workspace_secrets().get_all(order_by="name")
+        return self.repos.workspace_secrets.get_all(order_by="name")
 
     @router.get("/slugs", response_model=list[str])
     def list_slugs(self):
@@ -70,7 +70,7 @@ class SecretsController(BaseUserController):
     def create_secret(self, data: WorkspaceSecretCreate):
         """Create a workspace secret. Value is encrypted on write."""
         require_workspace_admin(self.user, self.group_id)
-        existing = self.repos.workspace_secrets().get_all()
+        existing = self.repos.workspace_secrets.get_all()
         if any(s.slug == data.slug for s in existing):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
