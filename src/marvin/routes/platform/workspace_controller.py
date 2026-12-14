@@ -6,6 +6,7 @@ need OWNER.
 """
 
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -28,6 +29,9 @@ def _backup_meta(path: Path) -> dict:
         "size": stat.st_size,
         "created_at": datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(timespec="seconds"),
     }
+
+
+_DATED_BACKUP = re.compile(r"(?P<slug>.+)-backup-\d{4}-\d{2}-\d{2}-")
 
 
 @controller(router)
@@ -152,9 +156,14 @@ class WorkspaceController(BaseUserController):
 
     @staticmethod
     def _is_own_backup(filename: str, prefixes: tuple[str, ...]) -> bool:
-        """Everything before the first ``-backup-`` is the slug: a bare prefix test would give workspace ``a`` the
-        bundles of ``a-backup-x``. With no slug to go by, nothing is filtered."""
-        return not prefixes or f"{filename.split('-backup-', 1)[0]}-backup-" in prefixes and "-backup-" in filename
+        """A bundle is named ``<slug>-backup-<date>-…``, so its owner is what precedes the dated marker: a bare prefix
+        test would give workspace ``a`` the bundles of ``a-backup-x``. A name without one is matched by prefix. With no
+        slug to go by, nothing is filtered."""
+        if not prefixes:
+            return True
+        if dated := _DATED_BACKUP.match(filename):
+            return f"{dated['slug']}-backup-" in prefixes
+        return filename.startswith(prefixes)
 
     @router.get("/backups", summary="List Workspace Backups")
     def list_backups(self) -> list:

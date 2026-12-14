@@ -12,10 +12,11 @@ from marvin.services.playbooks import parse_allowed_tools
 
 
 def test_a_workspace_is_not_given_the_bundles_of_a_slug_that_starts_like_its_own():
-    prefixes = ("acme-backup-",)
+    own, theirs = "a-backup-2026-12-13-0f.zip", "a-backup-x-backup-2026-12-13-0f.zip"
 
-    assert WorkspaceController._is_own_backup("acme-backup-2026.zip", prefixes)
-    assert not WorkspaceController._is_own_backup("other-backup-2026.zip", prefixes)
+    assert WorkspaceController._is_own_backup(own, ("a-backup-",))
+    assert not WorkspaceController._is_own_backup(theirs, ("a-backup-",))
+    assert WorkspaceController._is_own_backup(theirs, ("a-backup-x-backup-",))
 
 
 def test_allowed_tools_are_split_one_way():
