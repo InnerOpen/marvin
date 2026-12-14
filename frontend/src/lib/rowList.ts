@@ -22,7 +22,7 @@ export function wireFilters(form: HTMLFormElement | null, hrefOf: (fields: Recor
     event.preventDefault();
     location.href = hrefOf(Object.fromEntries(new FormData(form).entries()) as Record<string, string>);
   });
-  form.querySelectorAll("select, input[type=date]").forEach((field) => field.addEventListener("change", () => form.requestSubmit()));
+  for (const field of form.querySelectorAll("select, input[type=date]")) field.addEventListener("change", () => form.requestSubmit());
 }
 
 /** "Show more": the button waits while `load` fetches and draws the next page, and `onError` words a failure. */

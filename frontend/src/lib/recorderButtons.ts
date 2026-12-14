@@ -16,7 +16,9 @@ export function recorderFor(kind: string | undefined): RecorderApi | undefined {
 
 /** Show each button whose recorder is on the page, once the page is ready. `kindOf` reads a button's kind. */
 export function revealRecordButtons(buttons: HTMLButtonElement[], kindOf: (button: HTMLButtonElement) => string | undefined): void {
-  const reveal = () => buttons.forEach((b) => (b.hidden = !recorderFor(kindOf(b))));
+  const reveal = () => {
+    for (const b of buttons) b.hidden = !recorderFor(kindOf(b));
+  };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", reveal);
   else setTimeout(reveal);
 }
