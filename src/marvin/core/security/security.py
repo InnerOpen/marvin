@@ -24,9 +24,7 @@ from marvin.schemas.user.auth import CredentialsRequest, CredentialsRequestForm
 # JWT algorithm constant - DO NOT CHANGE without migration plan
 # Used for encoding/decoding JWT tokens across the application
 JWT_ALGORITHM = "HS256"
-
-# Legacy alias for backward compatibility (deprecated - use JWT_ALGORITHM)
-ALGORITHM = JWT_ALGORITHM
+ISS = "marvin"
 
 logger = root_logger.get_logger("security")
 
@@ -80,7 +78,8 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> s
     expire = datetime.now(UTC) + expires_delta
 
     to_encode["exp"] = expire
-    return jwt.encode(to_encode, settings.SECRET, algorithm=ALGORITHM)
+    to_encode["iss"] = ISS
+    return jwt.encode(to_encode, settings.SECRET, algorithm=JWT_ALGORITHM)
 
 
 def validate_file_path(file_path: Path, allowed_base: Path) -> Path:

@@ -63,8 +63,9 @@ try {
   import { fetchApi } from '@/lib/api/client';
   import { batteryHtml, type MoodLines, type MoodState, moodVoice, restState } from '@/lib/marvin/mood';
   import { getMood } from '@/lib/api/aiBubble';
-  import { resolveCapability, helpHtml, esc, setPendingRegister, resumePendingRun, onRunProgress, getActiveAgent, setActiveAgent, getSessionTone, setSessionTone, TONE_EVENT, setAskPageAllowed, resumeBubbleRun, parkedCardFor, type MarvinResult } from '@/lib/marvin/capabilities';
-  import { type ApprovalCard, approvalCardHtml, decisionsFrom } from '@/lib/approvals';
+  import { escapeHtml as esc } from '@/lib/html';
+  import { resolveCapability, helpHtml, setPendingRegister, resumePendingRun, onRunProgress, getActiveAgent, setActiveAgent, getSessionTone, setSessionTone, TONE_EVENT, setAskPageAllowed, resumeBubbleRun, parkedCardFor, type MarvinResult } from '@/lib/marvin/capabilities';
+  import { type ApprovalCard, approvalCardHtml, decisionsFrom } from '@/lib/askApprovals';
   import { OPEN_BUBBLE_EVENT } from '@/lib/activity/toast';
   import { createCast, sameStates, type Cast } from '@/lib/marvin/cast';
   import { createCharacter, dragDirection, type Character, type CharacterEvent, type CharacterStates } from '@/lib/marvin/character';
@@ -1254,6 +1255,8 @@ try {
   .marvin-log :global(.mv-approval-list label) { display: flex; gap: 6px; align-items: baseline; font-size: 13px; cursor: pointer; }
   .marvin-log :global(.mv-approval-args) { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .marvin-log :global(.mv-approval-via) { margin: 6px 0 4px; }
+  .marvin-log :global(.mv-approval-bulk) { margin: 2px 0 0 22px; font-size: 12px; overflow-wrap: anywhere; }
+  .marvin-log :global(.mv-approval-bulk span) { color: var(--muted); }
   .marvin-log :global(.mv-chip) {
     display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 6px;
     border: 1px solid var(--line); background: var(--panel); color: var(--muted);

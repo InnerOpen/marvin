@@ -12,9 +12,8 @@ const pad = (n: number): string => String(n).padStart(2, "0");
 
 /** A UTC timestamp as a datetime-local value ("YYYY-MM-DDTHH:mm") in the viewer's zone; "" if unset/invalid. */
 export function toDatetimeLocalValue(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
+  const d = parseUtc(iso);
+  if (!d) return "";
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
@@ -26,19 +25,10 @@ export function fromDatetimeLocalValue(value: string | null | undefined): string
   return Number.isNaN(d.getTime()) ? "" : d.toISOString();
 }
 
-/** A UTC timestamp for display in the viewer's locale and zone, e.g. "Oct 3, 2026, 2:30 PM"; "" if unset/invalid. */
-export function formatLocalDateTime(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
-
 /** Whether a UTC timestamp is at or before `now` — e.g. an expiration date that blocks publishing. False if unset/invalid. */
 export function hasPassed(iso: string | null | undefined, now: Date = new Date()): boolean {
-  if (!iso) return false;
-  const d = new Date(iso);
-  return !Number.isNaN(d.getTime()) && d.getTime() <= now.getTime();
+  const d = parseUtc(iso);
+  return !!d && d.getTime() <= now.getTime();
 }
 
 /** How a timestamp is shown: a date and time (default), the date, a short "Oct 3", or the time. */

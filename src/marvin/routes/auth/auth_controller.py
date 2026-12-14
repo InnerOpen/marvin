@@ -32,6 +32,7 @@ from marvin.routes._base.controller import controller
 from marvin.routes._base.routers import UserAPIRouter  # Base router for authenticated user endpoints
 from marvin.schemas.user import PrivateUser  # Pydantic schema for user data
 from marvin.schemas.user.auth import CredentialsRequestForm  # Schema for form-based login
+from marvin.services.event_bus_service.event_bus_service import EventBusService
 from marvin.services.event_bus_service.event_types import (
     INTERNAL_INTEGRATION_ID,
     EventLoginFailedData,
@@ -187,7 +188,8 @@ class PublicAuthenticiationController(BasePublicController):
             if attempts > security_policy("SECURITY_MAX_LOGIN_ATTEMPTS")
             else (security_policy("SECURITY_LOGIN_LOCKOUT_MINUTES"))
         )
-        self.event_bus.dispatch(
+        # Published now, not queued: the 401 that follows is raised, and FastAPI drops a raised response's background tasks.
+        EventBusService(bg_tasks=None, session=self.session).dispatch(
             integration_id=INTERNAL_INTEGRATION_ID,
             group_id=None,
             event_type=EventTypes.login_failed_multiple_times,

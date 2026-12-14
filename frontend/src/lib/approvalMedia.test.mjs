@@ -1,10 +1,10 @@
-// What an approval's media URL is (approvalMedia.ts). Run with `npm test`.
+// What an approval's media URL is (workflowApprovals.ts). Run with `npm test`.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 
-import { isAudioUrl, isVideoUrl, mediaKind } from "./approvalMedia.ts";
+import { isAudioUrl, isVideoUrl, mediaKind } from "./workflowApprovals.ts";
 
 describe("isAudioUrl", () => {
   test("a recorded take is audio, whatever the case or query string", () => {

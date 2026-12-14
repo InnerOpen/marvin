@@ -13,7 +13,6 @@ from .scheduled_tasks import ScheduledTaskExecutionLogRepository, ScheduledTasks
 from .tags import TagsRepository
 
 # isort: split
-# CODE_GEN_ID: PLATFORM_REPO_IMPORTS
 # END: PLATFORM_REPO_IMPORTS
 
 __all__ = [
@@ -29,6 +28,5 @@ __all__ = [
     "ScheduledTaskExecutionLogRepository",
     "ScheduledTasksRepository",
     "TagsRepository",
-    # CODE_GEN_ID: PLATFORM_REPO_ALL
     # END: PLATFORM_REPO_ALL
 ]

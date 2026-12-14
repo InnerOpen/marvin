@@ -82,3 +82,15 @@ def test_the_startup_log_carries_no_database_url_password(monkeypatch):
     assert any('"PRODUCTION"' in line for line in lines)  # the settings dump was logged
     leaked = any("url-password-marker" in line for line in lines)  # not asserted directly, so a failure doesn't print it
     assert not leaked
+
+
+@pytest.mark.parametrize(("path", "platform_role"), ROUTES.values(), ids=ROUTES.keys())
+def test_startup_info_carries_no_undeclared_env_file_key(sign_in, monkeypatch, path, platform_role):
+    """A key `.env` holds that AppSettings doesn't declare (a plugin's API key, POSTGRES_PASSWORD) is absorbed as an
+    extra field; nothing knows to mask it, so it is never served."""
+    monkeypatch.setitem(get_app_settings().__pydantic_extra__, "some_plugin_api_key", "undeclared-marker")
+
+    res = sign_in(platform_role).get(path)
+
+    assert res.status_code == 200, res.text
+    assert "undeclared-marker" not in res.text

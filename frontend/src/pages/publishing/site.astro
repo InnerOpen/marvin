@@ -17,13 +17,10 @@ let siteLinks: SiteLinksStatus | null = null;
 let error: string | null = null;
 let success: boolean = false;
 
-// Check for success/error query params
+// Check for the success query param (a failed save is shown in place by the page script)
 const urlParams = Astro.url.searchParams;
 if (urlParams.get("success")) {
   success = true;
-}
-if (urlParams.get("error")) {
-  error = "Failed to save site configuration. Please try again.";
 }
 
 try {
@@ -645,6 +642,9 @@ const noPattern = (siteLinks?.problems ?? [])
         </div>
       </section>
 
+      {/* A refused save is shown here, next to the button, with everything typed still in the form. */}
+      <div id="site-save-error" class="alert alert-error" role="alert" hidden></div>
+
       <div class="form-actions">
         <button type="submit" class="button">Save Site Configuration</button>
         <a href="/publishing/clients" class="button secondary">Manage Clients</a>
@@ -661,6 +661,7 @@ const noPattern = (siteLinks?.problems ?? [])
   import { bindMetadataPreview } from '@/lib/metadataPreview';
   import { siteMetadataPatch } from '@/lib/siteMetadata';
   import { probeSiteLinks } from '@/lib/api/siteLinks';
+  import { describeSaveError, type SaveError } from '@/lib/saveError';
 
   // The zones this browser knows, as suggestions for the free-text Timezone field: a mistyped zone falls back to the
   // default in workflow waits without a word, so pick from the list.
@@ -711,12 +712,21 @@ const noPattern = (siteLinks?.problems ?? [])
   // HttpOnly cookie is automatically sent with credentials: 'include'
   const form = document.getElementById('site-form') as HTMLFormElement;
   if (form) {
+    const saveError = document.getElementById('site-save-error') as HTMLElement;
+    const showSaveError = (error: SaveError) => {
+      saveError.textContent = [error.message, ...error.issues].join(' ');
+      saveError.hidden = false;
+      saveError.scrollIntoView({ block: 'nearest' });
+    };
+    const refuse = (message: string) => showSaveError({ message, issues: [] });
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      saveError.hidden = true;
 
       const workspaceId = form.dataset.workspaceId;
       if (!workspaceId) {
-        alert('Workspace ID not found');
+        refuse('Workspace ID not found');
         return;
       }
 
@@ -781,7 +791,7 @@ const noPattern = (siteLinks?.problems ?? [])
       // Privacy & cookies (stored under metadata.privacy); dropped entirely when nothing is filled in.
       const privacy = collectPrivacy(form);
       if (privacy && (!privacy.controller.legalName || !privacy.controller.contactEmail)) {
-        alert('Privacy & cookies: a legal name and contact email are required for the controller.');
+        refuse('Privacy & cookies: a legal name and contact email are required for the controller.');
         return;
       }
 
@@ -790,7 +800,7 @@ const noPattern = (siteLinks?.problems ?? [])
       try {
         Object.assign(data, siteMetadataPatch(formData.get('siteMetadataJson') as string | null, { seo, privacy, embeds }));
       } catch (err) {
-        alert(err instanceof Error ? err.message : String(err));
+        refuse(err instanceof Error ? err.message : String(err));
         return;
       }
 
@@ -808,8 +818,7 @@ const noPattern = (siteLinks?.problems ?? [])
 
         window.location.href = '/publishing/site?success=1';
       } catch (err) {
-        const errorMessage = err instanceof Error ? err.message : 'Failed to save';
-        window.location.href = '/publishing/site?error=' + encodeURIComponent(errorMessage);
+        showSaveError(describeSaveError(err));
       }
     });
   }
@@ -1087,46 +1096,4 @@ const noPattern = (siteLinks?.problems ?? [])
     padding-top: 8px;
   }
 
-
-  .metadata-preview {
-    margin-top: 1rem;
-    padding: 1rem;
-    background: var(--panel-2);
-    border-radius: 6px;
-  }
-
-  .metadata-preview-title {
-    margin: 0 0 0.75rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-  }
-
-  .metadata-preview-list {
-    display: grid;
-    gap: 0.75rem;
-    margin: 0;
-  }
-
-  .metadata-preview-item {
-    padding: 0.5rem;
-    background: var(--bg);
-    border-radius: 4px;
-  }
-
-  .metadata-preview-item dt {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: capitalize;
-    margin-bottom: 0.25rem;
-  }
-
-  .metadata-preview-item dd {
-    margin: 0;
-    font-size: 0.875rem;
-    word-break: break-word;
-    white-space: pre-wrap;
-    font-family: monospace;
-  }
 </style>

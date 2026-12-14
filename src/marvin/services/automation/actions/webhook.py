@@ -10,9 +10,10 @@ sent as `Authorization: <auth_scheme> <secret>`; the scheme defaults to `Bearer`
 APIs like Buttondown that reject Bearer.
 """
 
+import base64
 import re
 
-from .base import AutomationActionError, register_action
+from .base import AutomationActionError, acting_role, register_action
 
 DEFAULT_TIMEOUT = 15.0
 
@@ -31,15 +32,19 @@ def _secret_slug(secret_ref: str | None) -> str:
     return ref[2:-2].strip() if ref.startswith("{{") and ref.endswith("}}") else ref
 
 
-def _auth_header(secret_ref: str | None, group_id, scheme: str | None = None) -> dict:
+def _auth_header(secret_ref, group_id, scheme) -> dict:
     ref = _secret_slug(secret_ref)
     if not ref:
         return {}
     from marvin.services.secrets.resolver import resolve_secret
 
     token = resolve_secret(ref, group_id)
+    if not token:
+        raise AutomationActionError(f"secret {ref} has no value in this workspace")
     scheme = (scheme or DEFAULT_AUTH_SCHEME).strip()
-    return {"Authorization": f"{scheme} {token}"} if token else {}
+    if scheme.lower() == "basic" and ":" in token:  # "user:password" → the encoded form Basic auth expects
+        token = base64.b64encode(token.encode()).decode()
+    return {"Authorization": f"{scheme} {token}"}
 
 
 def _preview_headers(headers: dict, secret_ref: str | None, scheme: str | None) -> dict:
@@ -74,10 +79,10 @@ def _log_delivery(webhook_id, group_id, status, http_status, error, request_payl
 
 @register_action("webhook")
 def run_webhook(session, group_id, action, context, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
-    from ..authz import ROLE_OWNER, WEBHOOK_MIN_ROLE, require_role
+    from ..authz import WEBHOOK_MIN_ROLE, require_role
     from ..matcher import interpolate
 
-    require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, WEBHOOK_MIN_ROLE, "webhook action")
+    require_role(acting_role(authorizer_role), WEBHOOK_MIN_ROLE, "webhook action")
 
     method = str(action.get("method") or "POST")
     headers = {"Content-Type": "application/json"}

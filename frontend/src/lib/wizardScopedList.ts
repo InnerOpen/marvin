@@ -6,7 +6,8 @@
  * once per flag, and filters, searches and pages those answers.
  */
 
-import { type Ctx, type Step, FACET_PARAM, FILTER_PARAM, referenceFilter, SEARCH_PARAM, substitute } from "./wizard.ts";
+import { type Ctx, type Step, FACET_PARAM, FILTER_PARAM, naturalByTitle, referenceFilter, SEARCH_PARAM, substitute } from "./wizard.ts";
+import { sentenceWords } from "./text.ts";
 
 export interface Cond {
   field: string;
@@ -93,10 +94,7 @@ export function listParams(state: ListState): Record<string, string> {
 const isOn = (v: unknown) => v === true || v === "true";
 
 /** A facet value as words: "small-canvases" reads "Small canvases". */
-export function facetLabel(value: string): string {
-  const words = value.replace(/[-_]+/g, " ").trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
+export const facetLabel = sentenceWords;
 
 export interface ListView<T extends ListRow> {
   /** This page's cards. */
@@ -139,7 +137,7 @@ export function listView<T extends ListRow>(
   };
   const facetOf = (r: T) => String(r.dataJson?.[step.facet] ?? "");
   const words = state.q.toLowerCase();
-  const sorted = [...all].sort((a, b) => (a.title ?? "").localeCompare(b.title ?? "", undefined, { numeric: true, sensitivity: "base" }));
+  const sorted = naturalByTitle(all);
   const narrowed = sorted.filter((r) => (!state.facet || facetOf(r) === state.facet) && (!words || `${r.title} ${r.slug}`.toLowerCase().includes(words)));
   const counts = Object.fromEntries(filtersOf(step).map((k) => [k, narrowed.filter(tests[k]).length]));
   const shown = narrowed.filter(tests[state.filter] ?? tests.all);

@@ -48,13 +48,12 @@ const data = JSON.stringify({ network, list, filter }).replace(/</g, "\\u003c");
 </dialog>
 
 <script>
+  import { byId as $, badgeHtml, wireShowMore, appendNew, wireDialogClose } from "@/lib/rowList";
+  import { escapeHtml as esc } from "@/lib/html";
   import * as api from "@/lib/api/socialInbox";
   import { authorLabel, errorMessage, excerpt, type InboxItem, timeAgo } from "@/lib/socialInbox";
   import { repliesQuery, type ReplyFilter, replyRow } from "@/lib/socialSpace";
 
-  const $ = (id: string): any => document.getElementById(id);
-  const esc = (s: unknown) =>
-    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
   const init = JSON.parse($("sp-data").textContent || "{}");
   const slug: string = init.network.slug;
@@ -62,15 +61,13 @@ const data = JSON.stringify({ network, list, filter }).replace(/</g, "\\u003c");
   let items: InboxItem[] = init.list?.items ?? [];
   let total: number = init.list?.total ?? 0;
 
-  const badge = (b: { label: string; tone: string; title?: string }) =>
-    `<span class="si-badge ${esc(b.tone)}"${b.title ? ` title="${esc(b.title)}"` : ""}>${esc(b.label)}</span>`;
   const when = (iso: string | null) => (iso ? `<time datetime="${esc(iso)}" title="${esc(new Date(iso).toLocaleString())}">${esc(timeAgo(iso))}</time>` : "");
 
   function rowHtml(item: InboxItem): string {
     const row = replyRow(item)!;
     return `<li><button type="button" class="si-row sp-row" data-id="${esc(item.id)}" aria-haspopup="dialog">
       <span class="si-main">
-        <span class="si-line"><strong class="si-author">${esc(row.who)}</strong>${badge(row.badge)}</span>
+        <span class="si-line"><strong class="si-author">${esc(row.who)}</strong>${badgeHtml(row.badge)}</span>
         <span class="si-text">${esc(row.line)}</span>
       </span>
       <span class="si-meta">${when(row.at)}<span class="sr-scope">${esc(row.by)}</span></span>
@@ -88,21 +85,19 @@ const data = JSON.stringify({ network, list, filter }).replace(/</g, "\\u003c");
 
   $("sp-filter").querySelector("select").addEventListener("change", () => $("sp-filter").requestSubmit());
 
-  $("sp-more").addEventListener("click", async () => {
-    const button = $("sp-more") as HTMLButtonElement;
-    button.disabled = true;
-    try {
-      const more = await api.listReplies(repliesQuery(slug, filter, items.length));
-      items = [...items, ...more.items.filter((m) => !items.some((i) => i.id === m.id))];
-      total = more.total;
-      render();
-    } catch (e) {
-      $("sp-count").hidden = false;
-      $("sp-count").textContent = errorMessage(e);
-    } finally {
-      button.disabled = false;
-    }
-  });
+  wireShowMore(
+    $("sp-more"),
+    async () => {
+    const more = await api.listReplies(repliesQuery(slug, filter, items.length));
+    items = appendNew(items, more.items);
+    total = more.total;
+    render();
+    },
+    (e) => {
+    $("sp-count").hidden = false;
+    $("sp-count").textContent = errorMessage(e);
+    },
+  );
 
   const dialog = $("sp-dialog") as HTMLDialogElement;
   function dialogHtml(item: InboxItem): string {
@@ -110,7 +105,7 @@ const data = JSON.stringify({ network, list, filter }).replace(/</g, "\\u003c");
     const reply = item.reply!;
     const line = (label: string, value: string) => `<dt>${esc(label)}</dt><dd>${value}</dd>`;
     return `
-      <div class="si-badges sr-d-badges">${badge(row.badge)}</div>
+      <div class="si-badges sr-d-badges">${badgeHtml(row.badge)}</div>
       <p class="si-muted si-small">${esc(authorLabel(item.author))} wrote${item.createdAt ? ` · ${esc(timeAgo(item.createdAt))}` : ""}</p>
       <p class="si-full">${esc(excerpt(item.text, 600))}</p>
       <p class="si-muted si-small">${esc(row.by)}${reply.at ? ` · ${esc(new Date(reply.at).toLocaleString())}` : ""}</p>
@@ -131,9 +126,7 @@ const data = JSON.stringify({ network, list, filter }).replace(/</g, "\\u003c");
     $("sp-d-body").innerHTML = dialogHtml(item);
     dialog.showModal();
   });
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog || (event.target as HTMLElement).closest("[data-close]")) dialog.close();
-  });
+  wireDialogClose(dialog);
 
   render();
 </script>

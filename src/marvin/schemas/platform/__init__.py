@@ -77,7 +77,6 @@ from .tags import (
 )
 
 # isort: split
-# CODE_GEN_ID: PLATFORM_SCHEMA_IMPORTS
 # END: PLATFORM_SCHEMA_IMPORTS
 
 __all__ = [
@@ -139,7 +138,6 @@ __all__ = [
     "TagRead",
     "TagSummary",
     "TagUpdate",
-    # CODE_GEN_ID: PLATFORM_SCHEMA_ALL
     # END: PLATFORM_SCHEMA_ALL
 ]
 

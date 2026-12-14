@@ -1,4 +1,5 @@
 ---
+import "@/styles/fields.css";
 /**
  * RefField: a text field that holds another entry's slug (`ref: "<entry type>"`), shown as a pick list of that type's entries, each
  * labelled by its title and posting its slug. A value that is not among them (a deleted entry, one outside a wizard's scope) stays as an
@@ -45,7 +46,7 @@ const groups = (list: RefOption[]): [string, RefOption[]][] => {
 };
 ---
 
-<div class="field-group">
+<div class="field-group schema-field">
   {!bare && (
     <label for={inputId}>
       {field.label}
@@ -143,12 +144,7 @@ const groups = (list: RefOption[]): [string, RefOption[]][] => {
   .ref-row { display: flex; align-items: center; gap: 8px; }
   .ref-row select { flex: 1 1 auto; min-width: 0; }
   .ref-open { flex: none; font-size: 0.8125rem; white-space: nowrap; }
-  .field-group { display: grid; gap: 0.5rem; }
-  label { font-weight: 600; font-size: 0.875rem; color: var(--ink); }
-  .required { color: var(--color-error); margin-left: 2px; }
-  .field-select { padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: 0.875rem; cursor: pointer; }
-  .field-select:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-alpha); }
-  .field-select.error { border-color: var(--color-error); }
-  .field-help { margin: 0; font-size: 0.75rem; color: var(--muted); }
-  .field-error { margin: 0; font-size: 0.75rem; color: var(--color-error); }
+  .field-select {
+    cursor: pointer;
+  }
 </style>

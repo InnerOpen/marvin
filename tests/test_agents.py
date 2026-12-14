@@ -369,8 +369,7 @@ def test_view_image_describes_from_pixels_without_writing_back(monkeypatch):
 
     monkeypatch.setattr("marvin.services.ai.context.ContextBuilder", FakeBuilder)
     monkeypatch.setattr("marvin.services.ai.entity_resolve.resolve_entity_id", lambda s, g, t, i: "5161836e-77a0-4ee7-8f3e-25f6d94117e3")
-    monkeypatch.setattr(bv, "_default_model", lambda ctx: "gpt-4o-mini", raising=False)
-    monkeypatch.setattr("marvin.services.ai.tools.builtins_agents._default_model", lambda ctx: "gpt-4o-mini")
+    monkeypatch.setattr("marvin.services.ai.factory.default_model", lambda session, gid: "gpt-4o-mini")
     session = MagicMock()
     session.query.return_value.filter_by.return_value.first.return_value = None  # no ai_models row → can't assert incompatibility
     ctx = SimpleNamespace(session=session, group_id="g1", user=SimpleNamespace(id="u1"), provider=FakeProvider(), logger=MagicMock())

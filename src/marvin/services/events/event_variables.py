@@ -2,7 +2,7 @@
 
 from fastapi.encoders import jsonable_encoder
 
-from marvin.services.event_bus_service.event_types import Event
+from marvin.services.event_bus_service.event_types import EMPTY_BODY, Event
 
 # The names the event catalog offers for a field its payload calls something else: (offered, field, the id that says
 # which kind of payload the field is on, for a field name several kinds share).
@@ -82,7 +82,7 @@ def build_event_variables(event: Event) -> dict:
     # Include the event bus message title and body — useful as email subject/body
     if event.message:
         variables["message_title"] = event.message.title or ""
-        variables["message_body"] = event.message.body or ""
+        variables["message_body"] = "" if event.message.body == EMPTY_BODY else event.message.body or ""
 
     # Convenience alias — whichever email field is in the event
     variables["email_address"] = variables.get("invitee_email") or variables.get("recipient_email") or variables.get("email") or ""

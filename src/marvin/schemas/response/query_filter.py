@@ -58,81 +58,6 @@ class RelationalKeyword(Enum):
     LIKE = "LIKE"  # Performs a case-insensitive LIKE comparison (pattern matching).
     NOT_LIKE = "NOT LIKE"  # Performs a case-insensitive NOT LIKE comparison.
 
-    @classmethod
-    def parse_component(cls, component_str: str) -> list[str] | None:  # Renamed component to component_str
-        """
-        Attempts to parse a string component to extract a relational keyword and its operands.
-
-        It tries to identify if the component string contains one of the defined relational keywords.
-        The parsing logic handles keywords with spaces and attempts to separate the attribute name,
-        keyword, and value.
-
-        Args:
-            component_str (str): A segment of the filter string potentially containing a keyword.
-
-        Returns:
-            list[str] | None: If a keyword is found, returns a list of three strings:
-                              [attribute_name, keyword_value, remaining_value_string_or_placeholder].
-                              Returns None if no keyword is matched.
-        """
-        # First, try to split by space, assuming keyword might be multi-word.
-        # Example: "name IS NOT NULL" -> ["name", "IS NOT NULL"]
-        parsed_parts = component_str.split(maxsplit=1)
-        if len(parsed_parts) < 2:  # Not enough parts for attr + keyword + value
-            return None
-
-        # Try matching keywords that might have spaces (e.g., "IS NOT")
-        # Test if the second part of the split IS a keyword directly
-        # This handles cases like "attribute_name IS NULL" where "IS NULL" is parsed as `possible_keyword_phrase`
-        possible_keyword_phrase = parsed_parts[1].strip().lower()
-        # Sort keywords by length (desc) to match longer keywords first (e.g., "IS NOT" before "IS")
-        for keyword_enum_member in sorted(cls, key=lambda x: len(x.value), reverse=True):
-            if keyword_enum_member.value.lower() == possible_keyword_phrase:
-                # This case is tricky: if `possible_keyword_phrase` is just "NULL" after "IS",
-                # then the value is "NULL", not part of the keyword.
-                # This initial check is more for when value is already separated.
-                # Let's refine: assume `parsed_parts[1]` contains "KEYWORD value" or just "KEYWORD" (if value is implicit like NULL)
-                # Example: "status IS active" -> parsed_parts = ["status", "IS active"]
-                # Example: "name IS NULL" -> parsed_parts = ["name", "IS NULL"] (here "NULL" is the value for "IS")
-
-                # Attempt to extract keyword from the start of `parsed_parts[1]`
-                potential_value_part = parsed_parts[1]  # This contains "KEYWORD value" or just "KEYWORD"
-                for kw_enum in sorted(cls, key=lambda x: len(x.value), reverse=True):
-                    if potential_value_part.lower().startswith(kw_enum.value.lower() + " "):  # Keyword followed by space
-                        value_str = potential_value_part[len(kw_enum.value) :].strip()
-                        return [parsed_parts[0], kw_enum.value, value_str]
-                    elif potential_value_part.lower() == kw_enum.value.lower():  # Keyword exactly matches (e.g. for IS NULL)
-                        # This case is tricky if value is implicit.
-                        # For "IS NULL", keyword is "IS", value is "NULL".
-                        # The parsing logic below handles splitting keyword and value better.
-                        pass  # Let the next block handle it.
-
-        # If no direct match on `parsed_parts[1]`, try splitting `parsed_parts[1]` into keyword and value.
-        # This handles "attribute_name KEYWORD value"
-        try:
-            # `rsplit` helps separate the last word as potential value if keyword is multi-word.
-            # e.g., "name IS NOT provided_value" -> _possible_keyword = "IS NOT", _value = "provided_value"
-            # e.g., "name LIKE pattern" -> _possible_keyword = "LIKE", _value = "pattern"
-            _possible_keyword_candidate, _value_candidate = parsed_parts[1].rsplit(maxsplit=1)
-            # Store potential [attribute, keyword, value]
-            potential_parsed_list = [parsed_parts[0], _possible_keyword_candidate.strip(), _value_candidate.strip()]
-        except ValueError:  # rsplit failed, means parsed_parts[1] was a single word (potential keyword with implicit value like NULL)
-            # This could be "attribute_name KEYWORD" where value is implicit (e.g. for IS NULL, value should be NULL)
-            # For "name IS", if "NULL" is not part of it, it's incomplete.
-            # The current loop structure might not perfectly handle implicit "NULL" if not passed with "IS".
-            # For now, if rsplit fails, assume it's not a valid structure for keyword + value.
-            return None  # Or handle as "attribute_name KEYWORD" if that's a valid syntax for some ops.
-
-        # Check if the extracted `_possible_keyword_candidate` is a valid keyword.
-        final_keyword_candidate = potential_parsed_list[1].lower()
-        for keyword_enum_member in sorted(cls, key=lambda x: len(x.value), reverse=True):
-            if keyword_enum_member.value.lower() == final_keyword_candidate:
-                # Found a valid keyword. Replace the string with the canonical enum value.
-                potential_parsed_list[1] = keyword_enum_member.value
-                return potential_parsed_list
-
-        return None  # No keyword matched
-
 
 class RelationalOperator(Enum):
     """
@@ -146,35 +71,6 @@ class RelationalOperator(Enum):
     LT = "<"  # Less than
     GTE = ">="  # Greater than or equal to
     LTE = "<="  # Less than or equal to
-
-    @classmethod
-    def parse_component(cls, component_str: str) -> list[str] | None:
-        """
-        Attempts to parse a string component to extract a relational operator and its operands.
-
-        It iterates through defined operators (sorted by length to catch multi-char ops like '>=' before '>')
-        and splits the component string if an operator is found.
-
-        Args:
-            component_str (str): A segment of the filter string potentially containing an operator.
-
-        Returns:
-            list[str] | None: If an operator is found, returns a list of three strings:
-                              [attribute_name, operator_value, value_string].
-                              Returns None if no operator is matched.
-        """
-        # Sort operators by length (descending) to match multi-character operators (e.g., ">=", "<=")
-        # before single-character ones (e.g., ">", "<").
-        for op_enum_member in sorted(cls, key=lambda x: len(x.value), reverse=True):
-            op_value = op_enum_member.value
-            if op_value in component_str:
-                # Split the component by the operator
-                # Filter out empty strings that can result from split if operator is at start/end
-                parsed_parts = [part.strip() for part in component_str.split(op_value, 1) if part.strip()]
-                if len(parsed_parts) == 2:  # Expecting [attribute, value] after splitting by operator
-                    # Insert the operator back in the middle
-                    return [parsed_parts[0], op_value, parsed_parts[1]]
-        return None  # No operator matched
 
 
 class LogicalOperator(Enum):
@@ -364,34 +260,13 @@ class QueryFilterBuilder:
         """
         Initializes the QueryFilterBuilder by parsing the provided filter string.
 
-        The parsing involves several steps:
-        1. Breaking the string into major components based on parenthesis.
-        2. Further breaking those components into "base components" by splitting at
-           logical operators and then attempting to identify relational operators/keywords.
-        3. Validating parenthesis balance.
-        4. Parsing these base components into a structured list of
-           `QueryFilterBuilderComponent`, `LogicalOperator`, or grouping separators.
-
         Args:
             filter_string (str): The raw filter string to parse.
 
         Raises:
             ValueError: If the filter string is malformed (e.g., unbalanced parentheses).
         """
-        # Initial breakdown of the filter string by parenthesis structure.
-        components = QueryFilterBuilder._break_filter_string_into_components(filter_string)
-        # Further breakdown into "base" components (attributes, operators, values, logical ops, parens).
-        base_components = QueryFilterBuilder._break_components_into_base_components(components)
-
-        # Validate parenthesis balance
-        if base_components.count(QueryFilterBuilder.l_group_sep) != base_components.count(QueryFilterBuilder.r_group_sep):
-            raise ValueError("Invalid query string: parentheses are unbalanced.")
-
-        # Convert the flat list of base components into a structured list of
-        # QueryFilterBuilderComponent instances, LogicalOperator enums, and parenthesis strings.
-        self.filter_components: list[str | QueryFilterBuilderComponent | LogicalOperator] = (
-            QueryFilterBuilder._parse_base_components_into_filter_components(base_components)
-        )
+        self.filter_components: list[str | QueryFilterBuilderComponent | LogicalOperator] = _FilterParser(filter_string).parse()
 
     def __repr__(self) -> str:
         """Returns a string representation of the parsed filter components for debugging."""
@@ -424,24 +299,22 @@ class QueryFilterBuilder:
         """
         if not group_elements:  # Should not happen if called correctly
             raise ValueError("Cannot consolidate an empty group of filter elements.")
+        if len(logical_operators_stack) < len(group_elements) - 1:
+            raise ValueError("Invalid filter structure: missing logical operator between conditions.")
 
-        # Process in reverse to correctly apply logical operators from the stack
-        # (effectively processing from left to right as originally parsed).
-        consolidated_condition: sa.ColumnElement = group_elements[-1]  # Start with the last element
+        # This group's operators are the last ones pushed: take them, in the order they were written.
+        operators = [logical_operators_stack.pop() for _ in group_elements[1:]][::-1]
 
-        for i in range(len(group_elements) - 2, -1, -1):  # Iterate from second-to-last down to first
-            element = group_elements[i]
-            if not logical_operators_stack:  # Not enough operators for elements
-                raise ValueError("Invalid filter structure: missing logical operator between conditions.")
-
-            operator = logical_operators_stack.pop()  # Get the operator that joins `element` and `consolidated_condition`
-
+        # As in SQL, AND binds tighter than OR: gather each run of ANDs, then OR the runs together.
+        and_runs: list[list[sa.ColumnElement]] = [[group_elements[0]]]
+        for operator, element in zip(operators, group_elements[1:], strict=True):
             if operator is LogicalOperator.AND:
-                consolidated_condition = sa.and_(element, consolidated_condition)
-            elif operator is LogicalOperator.OR:
-                consolidated_condition = sa.or_(element, consolidated_condition)
-            else:  # Should not happen with Enum validation
-                raise ValueError(f"Invalid logical operator encountered: {operator}")
+                and_runs[-1].append(element)
+            else:
+                and_runs.append([element])
+
+        terms = [run[0] if len(run) == 1 else sa.and_(*run) for run in and_runs]
+        consolidated_condition = terms[0] if len(terms) == 1 else sa.or_(*terms)
 
         # Group the final consolidated condition with parentheses in SQL for clarity and precedence
         return consolidated_condition.self_group()
@@ -554,6 +427,9 @@ class QueryFilterBuilder:
         Returns:
             InstrumentedAttribute | Function: The transformed attribute (e.g., `func.lower(model_attr)`).
         """
+        # An Enum is a String to SQLAlchemy, but Postgres has no lower() for its own enum types.
+        if isinstance(model_attr_sqla_type, sqltypes.Enum):
+            return sa.func.lower(sa.cast(model_attr, sa.String))
         # For string comparisons, convert the database column to lowercase for case-insensitivity
         if isinstance(model_attr_sqla_type, sqltypes.String):
             return sa.func.lower(model_attr)  # Apply SQL LOWER function
@@ -625,7 +501,7 @@ class QueryFilterBuilder:
             # The original code had a loop with .any(), which is for 1-to-many relationships, not array contains all.
             # This part likely needs specific implementation based on DB and desired array logic.
             # Placeholder for now, as original was complex and might be specific to a certain setup.
-            raise NotImplementedError(f"'{RelationalKeyword.CONTAINS_ALL.value}' not fully implemented for direct use here.")
+            raise ValueError(f"Invalid query string: '{RelationalKeyword.CONTAINS_ALL.value}' is not supported.")
         elif component.relationship is RelationalKeyword.LIKE:
             # Uses ilike for case-insensitive LIKE. Assumes validated_value is already lowercased if needed.
             return query_model_attr.ilike(f"%{validated_value}%")  # Common pattern: contains
@@ -762,271 +638,115 @@ class QueryFilterBuilder:
         final_filter_condition = self._consolidate_group(current_filter_group, logical_operator_stack)
         return current_query_with_joins.filter(final_filter_condition)
 
+
+# A quoted string, an operator, a bracket or comma, or a bare word ("!" is part of a word unless it starts "!=").
+_TOKEN = re.compile(r'\s*(?:(?P<quoted>"[^"]*")|(?P<punct><>|!=|>=|<=|[=<>()\[\],])|(?P<word>(?:!(?!=)|[^\s()\[\],"=<>!])+))')
+
+
+class _FilterParser:
+    """Reads a filter string into the flat list `filter_query` walks: conditions, AND/OR and parentheses.
+
+    Anything it cannot read is an error: a condition silently dropped would return rows the caller filtered out."""
+
+    def __init__(self, filter_string: str) -> None:
+        self.tokens = self._tokenize(filter_string.strip())
+        self.position = 0
+
     @staticmethod
-    def _break_filter_string_into_components(filter_string: str) -> list[str]:
-        """
-        Recursively breaks the raw filter string into major components based on parenthesis groupings.
-        This is the first stage of parsing, primarily separating grouped expressions.
-        Example: "(A AND B) OR C" -> ["(", "A AND B", ")", "OR", "C"] ( conceptually, actual output is flatter initially)
+    def _tokenize(text: str) -> list[tuple[str, str]]:
+        tokens: list[tuple[str, str]] = []
+        position = 0
+        while position < len(text):
+            match = _TOKEN.match(text, position)
+            if not match:
+                raise ValueError(f"Invalid query string: can't read {text[position:]!r} (an unclosed quote?)")
+            kind = match.lastgroup
+            tokens.append((kind, match[kind][1:-1] if kind == "quoted" else match[kind]))
+            position = match.end()
+        return tokens
 
-        Args:
-            filter_string (str): The raw filter string.
-
-        Returns:
-            list[str]: A list of string components.
-        """
-        components = [filter_string.strip()]  # Start with the whole string, stripped
-        # Loop to handle nested parentheses by repeatedly splitting components
-        # This iterative refinement helps isolate parenthesized groups.
-        while True:
-            subcomponents_after_split = []
-            made_change_in_iteration = False
-            for comp_segment in components:
-                # If segment is just a separator itself, keep it as is.
-                if comp_segment in QueryFilterBuilder.group_seps:
-                    subcomponents_after_split.append(comp_segment)
-                    continue
-
-                # Scan through the component segment character by character
-                current_accumulated_part = ""
-                in_quotes_block = False  # To ignore separators within quoted strings
-                for char_in_segment in comp_segment:
-                    if char_in_segment == '"':  # Toggle quote state
-                        in_quotes_block = not in_quotes_block
-
-                    # If char is a group separator AND we are not inside quotes
-                    if char_in_segment in QueryFilterBuilder.group_seps and not in_quotes_block:
-                        if current_accumulated_part:  # Add preceding accumulated part if any
-                            subcomponents_after_split.append(current_accumulated_part.strip())
-                            made_change_in_iteration = True
-                        subcomponents_after_split.append(char_in_segment)  # Add the separator itself
-                        current_accumulated_part = ""  # Reset accumulator
-                        made_change_in_iteration = True
-                        continue
-
-                    current_accumulated_part += char_in_segment  # Accumulate non-separator chars
-
-                if current_accumulated_part:  # Add any remaining part
-                    subcomponents_after_split.append(current_accumulated_part.strip())
-
-            # If no changes were made in this iteration (no more splits by group_seps possible at this level)
-            if not made_change_in_iteration and components == subcomponents_after_split:
-                break  # Parsing of parenthesis groups is stable
-
-            components = [s for s in subcomponents_after_split if s]  # Filter out empty strings from splits
-
+    def parse(self) -> list[str | QueryFilterBuilderComponent | LogicalOperator]:
+        components: list[str | QueryFilterBuilderComponent | LogicalOperator] = []
+        depth = 0
+        while self.position < len(self.tokens):
+            while self._take("("):
+                components.append(QueryFilterBuilder.l_group_sep)
+                depth += 1
+            components.append(self._condition())
+            while depth and self._take(")"):
+                components.append(QueryFilterBuilder.r_group_sep)
+                depth -= 1
+            if self.position == len(self.tokens):
+                break
+            word = self._next("AND or OR")[1]
+            if word.upper() not in LogicalOperator.__members__:
+                raise ValueError(f"Invalid query string: expected AND or OR, not '{word}' (quote values that contain spaces)")
+            components.append(LogicalOperator[word.upper()])
+            if self.position == len(self.tokens):
+                raise ValueError(f"Invalid query string: nothing follows '{word}'")
+        if depth:
+            raise ValueError("Invalid query string: parentheses are unbalanced.")
         return components
 
-    @staticmethod
-    def _break_components_into_base_components(components: list[str]) -> list[str | list[str]]:
-        """
-        Further breaks down components (obtained from `_break_filter_string_into_components`)
-        by splitting them at logical operators (AND, OR) and then attempting to parse
-        relational expressions (attribute, operator/keyword, value).
-        Handles quoted strings and list syntax (e.g., for "IN [a,b,c]").
+    def _next(self, expected: str) -> tuple[str, str]:
+        if self.position == len(self.tokens):
+            raise ValueError(f"Invalid query string: expected {expected} at the end")
+        token = self.tokens[self.position]
+        self.position += 1
+        return token
 
-        Args:
-            components (list[str]): A list of string components, some of which may be
-                                    parentheses, others complete expressions or parts of them.
+    def _take(self, text: str) -> bool:
+        """Step over the next token when it is this bracket, comma or keyword (never a quoted value)."""
+        if self.position == len(self.tokens):
+            return False
+        kind, value = self.tokens[self.position]
+        if kind == "quoted" or value.upper() != text:
+            return False
+        self.position += 1
+        return True
 
-        Returns:
-            list[str | list[str]]: A flattened list of "base components":
-                                   - Attribute names (str)
-                                   - Relational keywords/operators (str, matching Enum.value)
-                                   - Values (str, or list[str] for IN-like clauses)
-                                   - Logical operators (str, matching Enum.value)
-                                   - Parentheses (str: "(" or ")")
-        """
-        # Regex for logical operators (AND, OR), case-insensitive, ensuring whole word match
-        logical_op_pattern = "|".join([f"\\b{op.value}\\b" for op in LogicalOperator])
-        logical_op_regex = re.compile(f"({logical_op_pattern})", flags=re.IGNORECASE)
+    def _condition(self) -> QueryFilterBuilderComponent:
+        kind, attribute = self._next("an attribute name")
+        if kind != "word":
+            raise ValueError(f"Invalid query string: expected an attribute name, not '{attribute}'")
+        relationship = self._relationship()
+        takes_list = relationship in (RelationalKeyword.IN, RelationalKeyword.NOT_IN, RelationalKeyword.CONTAINS_ALL)
+        value = self._list() if takes_list and self._take("[") else self._value()
+        return QueryFilterBuilderComponent(attribute_name=attribute, relationship=relationship, value=value)
 
-        base_components_list: list[str | list[str]] = []
+    def _relationship(self) -> RelationalKeyword | RelationalOperator:
+        kind, text = self._next("an operator")
+        if kind == "punct":
+            symbol = "<>" if text == "!=" else text
+            if symbol in {operator.value for operator in RelationalOperator}:
+                return RelationalOperator(symbol)
+        elif kind == "word":
+            word = text.upper()
+            if word == "IS":
+                return RelationalKeyword.IS_NOT if self._take("NOT") else RelationalKeyword.IS
+            if word == "IN":
+                return RelationalKeyword.IN
+            if word == "LIKE":
+                return RelationalKeyword.LIKE
+            if word == "NOT" and self._take("IN"):
+                return RelationalKeyword.NOT_IN
+            if word == "NOT" and self._take("LIKE"):
+                return RelationalKeyword.NOT_LIKE
+            if word == "CONTAINS" and self._take("ALL"):
+                return RelationalKeyword.CONTAINS_ALL
+        raise ValueError(f"Invalid query string: expected an operator, not '{text}'")
 
-        # active_list_literal: list[str] | None = None  # To accumulate items within [...]
-        # in_list_parsing_mode = False  # Flag to indicate if currently parsing inside [...]
+    def _value(self) -> str:
+        kind, value = self._next("a value")
+        if kind == "punct":
+            raise ValueError(f"Invalid query string: expected a value, not '{value}'")
+        return value
 
-        for component_str in components:
-            if component_str in QueryFilterBuilder.group_seps:  # Handle parentheses directly
-                base_components_list.append(component_str)
-                continue
-
-            # Handle list parsing for IN (...) or CONTAINS ALL (...)
-            # This simplified logic assumes lists are not deeply nested with other structures
-            # and are self-contained within a component string or split by other logic.
-            # A more robust parser might use tokenization for this.
-
-            # This part of original code was complex and used quote_offset and in_list flags.
-            # Refactoring for clarity and robustness.
-            # The goal is to correctly identify list literals like "[a, b, \"c, d\"]"
-            # and treat them as a single "value" component (a list of strings).
-
-            # Simplified approach: if a component starts with [ and ends with ], treat its content as a list.
-            # This doesn't handle complex nesting within the list string itself well without a proper tokenizer.
-            # The original code's split-based approach is error-prone for complex inputs.
-            # For now, assuming lists are simple or pre-processed.
-
-            # Let's try to roughly follow the original logic structure for list value splitting:
-            # This part is complex because it tries to handle quotes and list separators simultaneously.
-            # A proper tokenizer/parser would be more robust here.
-            # The original code seems to try to split by quotes, then by list separators.
-
-            # For simplicity in this refactoring, assuming lists are passed as actual list[str]
-            # by the time they reach the QueryFilterBuilderComponent constructor if coming from JSON.
-            # If parsing a raw string like "field IN [a,b,c]", the split logic needs to be robust.
-            # The original `_break_components_into_base_components` is very stateful.
-
-            # Simpler conceptual split:
-            # 1. Split by logical operators first.
-            # 2. For each part, try to parse as "attr op value".
-            # This avoids the very complex iterative splitting of the original.
-
-            # Regex to find quoted strings to protect them from splits
-            quoted_string_regex = r"(\"[^\"]*\")"
-            parts_by_quotes = re.split(quoted_string_regex, component_str)
-
-            temp_sub_components = []
-            for i, part in enumerate(parts_by_quotes):
-                if not part:
-                    continue
-                if i % 2 == 1:  # This is a quoted string
-                    temp_sub_components.append(part)  # Keep it as is
-                else:  # This is not quoted, split by logical operators
-                    sub_parts = logical_op_regex.split(part)
-                    temp_sub_components.extend([sp.strip() for sp in sub_parts if sp and sp.strip()])
-
-            # Now, for each of these temp_sub_components, try to parse relational ops/keywords
-            for sub_comp_str in temp_sub_components:
-                if sub_comp_str.upper() in [op.value for op in LogicalOperator]:
-                    base_components_list.append(sub_comp_str)  # It's a logical operator
-                    continue
-                if sub_comp_str.startswith('"') and sub_comp_str.endswith('"'):  # It's a preserved quoted string
-                    base_components_list.append(sub_comp_str)
-                    continue
-                if sub_comp_str.startswith(QueryFilterBuilder.l_list_sep) and sub_comp_str.endswith(
-                    QueryFilterBuilder.r_list_sep
-                ):  # It's a list literal
-                    list_content = sub_comp_str[1:-1]
-                    # This simple split by comma won't handle commas inside quotes within the list.
-                    # A more robust list parser is needed for that.
-                    # E.g. "[ \"apple, inc.\", banana ]"
-                    # For now, assuming simple comma separation or items are pre-quoted if they contain commas.
-                    list_items = [item.strip() for item in list_content.split(QueryFilterBuilder.list_item_sep)]
-                    base_components_list.append(list_items)  # Add as a list of strings
-                    continue
-
-                # Try parsing as "Attribute Operator Value" or "Attribute Keyword Value"
-                parsed_rel_op = RelationalOperator.parse_component(sub_comp_str)
-                if parsed_rel_op:
-                    base_components_list.extend(parsed_rel_op)
-                    continue
-
-                parsed_rel_kw = RelationalKeyword.parse_component(sub_comp_str)
-                if parsed_rel_kw:
-                    base_components_list.extend(parsed_rel_kw)
-                    continue
-
-                # If none of the above, it's an attribute name or a simple value if context allows
-                # (e.g. value for IS NULL which might be "NULL" or "NONE" as string literal)
-                # or an unparsed segment.
-                if sub_comp_str:  # Avoid adding empty strings
-                    base_components_list.append(sub_comp_str)
-
-        return base_components_list
-
-    @staticmethod
-    def _parse_base_components_into_filter_components(
-        base_components: list[str | list[str]],  # Input from _break_components_into_base_components
-    ) -> list[str | QueryFilterBuilderComponent | LogicalOperator]:
-        """
-        Transforms a flat list of "base components" (strings or list of strings for values)
-        into a structured list containing `QueryFilterBuilderComponent` instances,
-        `LogicalOperator` enum members, and parenthesis strings.
-
-        This step constructs the actual filter components by identifying attribute-operator-value
-        triplets and logical operators from the flat list.
-
-        Args:
-            base_components (list[str | list[str]]): The flat list of components.
-
-        Returns:
-            list[str | QueryFilterBuilderComponent | LogicalOperator]: A structured list
-                representing the filter query.
-        """
-        # Get string values from enums for quick lookup
-        rel_keyword_values = {kw.value for kw in RelationalKeyword}
-        rel_operator_values = {op.value for op in RelationalOperator}
-        log_operator_values = {op.value for op in LogicalOperator}
-
-        structured_components: list[str | QueryFilterBuilderComponent | LogicalOperator] = []
-        i = 0
-        while i < len(base_components):
-            component = base_components[i]
-
-            if isinstance(component, list):  # Should not happen if lists are values for components
-                # This implies an error in previous parsing stage or list is not part of A-O-V.
-                # For now, assuming lists are only values within a QueryFilterBuilderComponent.
-                # If a list itself is a component, it's likely an error or unhandled syntax.
-                # Let's skip it for now, or raise error.
-                # raise ValueError(f"Unexpected list component at top level: {component}")
-                i += 1
-                continue
-
-            # Handle parentheses directly
-            if component in QueryFilterBuilder.group_seps:
-                structured_components.append(component)
-                i += 1
-            # Handle logical operators
-            elif isinstance(component, str) and component.upper() in log_operator_values:
-                structured_components.append(LogicalOperator(component.upper()))
-                i += 1
-            # Attempt to parse an "Attribute Operator/Keyword Value" triplet
-            elif i + 2 < len(base_components):  # Need at least 3 parts for A-O-V
-                attr_name_candidate = base_components[i]
-                op_candidate = base_components[i + 1]
-                val_candidate = base_components[i + 2]
-
-                # Ensure candidates are strings for ops, attr_name can be string, val can be string or list[str]
-                if isinstance(attr_name_candidate, str) and isinstance(op_candidate, str):
-                    relationship: RelationalKeyword | RelationalOperator | None = None
-                    if op_candidate in rel_keyword_values:
-                        relationship = RelationalKeyword(op_candidate)
-                    elif op_candidate in rel_operator_values:
-                        relationship = RelationalOperator(op_candidate)
-
-                    if relationship:
-                        # Successfully identified an A-O-V triplet
-                        structured_components.append(
-                            QueryFilterBuilderComponent(
-                                attribute_name=attr_name_candidate,
-                                relationship=relationship,
-                                value=val_candidate,  # Value can be str or list[str]
-                            )
-                        )
-                        i += 3  # Consumed three base components
-                        continue  # Move to next part of base_components
-
-                # If not a valid A-O-V triplet starting at `i`, treat current component as standalone (e.g. error or unparsed)
-                # This path should ideally not be hit if _break_components_into_base_components is perfect.
-                # For robustness, add component if it's a non-empty string.
-                if isinstance(component, str) and component:  # Ensure it's a non-empty string if not parsed
-                    # This might indicate a parsing issue or an unrecognized component.
-                    # Depending on strictness, could raise error or add as unparsed string.
-                    # For now, let's assume valid parsing leads to one of the above conditions.
-                    # If this is reached, it's likely an unconsumed attribute name or value
-                    # that didn't form a triplet.
-                    # This part of logic from original was:
-                    # components.append(QueryFilterBuilderComponent(attribute_name=base_components[i-1]...))
-                    # which relied on `i` being the operator. Here, we are iterating differently.
-                    # Safest is to assume previous stages correctly chunked, and this is an error or needs specific handling.
-                    # For this pass, let's assume this state means an isolated component (which might be an error later)
-                    # or that the loop structure needs to be more careful about consuming parts of A-O-V.
-                    # The original code implicitly consumed A, O, V by how it iterated after finding O.
-                    # This revised loop needs to ensure it doesn't add A or V again if they were part of a triplet.
-                    # The `continue` after forming a triplet handles this.
-                    # So, if this path is reached, `component` is something not fitting other patterns.
-                    pass  # Fall through, effectively skipping this component if it wasn't part of AOV or logical/paren.
-
-            i += 1  # Default increment if no triplet was formed from current `i`
-
-        return structured_components
+    def _list(self) -> list[str]:
+        """The items of a list whose "[" has been read."""
+        items = [self._value()]
+        while self._take(","):
+            items.append(self._value())
+        if not self._take("]"):
+            raise ValueError("Invalid query string: a list must end with ']'")
+        return items

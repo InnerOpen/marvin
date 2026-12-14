@@ -516,7 +516,8 @@ class PruneAutomationResultsHandler(ScheduledTaskHandler):
 
 class ResyncSmartCollectionsHandler(ScheduledTaskHandler):
     """
-    Reconcile smart-collection membership across all workspaces (platform-wide).
+    Reconcile smart-collection membership: the task's workspace when it has one (a workflow's step), else every
+    workspace (the platform task).
 
     Membership is normally kept live by the SmartCollectionReactionListener on entry changes;
     this is a safety net that re-materializes every smart collection from its rules, catching
@@ -528,16 +529,16 @@ class ResyncSmartCollectionsHandler(ScheduledTaskHandler):
     admin_only = True
 
     def execute(self, task: ScheduledTaskModel, event_bus: EventBusService) -> str | None:
-        if task.group_id:
-            return "Skipped: resync_smart_collections is admin-only and cannot run in a workspace context"
-
         from marvin.db.models.platform.collections import Collections
         from marvin.services.collections.smart_collections import sync_collection
 
         collections = 0
         changed = 0
         with session_context() as session:
-            for collection in session.query(Collections).filter_by(is_smart=True).all():
+            query = session.query(Collections).filter_by(is_smart=True)
+            if task.group_id:
+                query = query.filter_by(group_id=task.group_id)
+            for collection in query.all():
                 collections += 1
                 changed += sync_collection(session, collection.group_id, collection)
             session.commit()

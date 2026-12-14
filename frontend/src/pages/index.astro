@@ -1,4 +1,5 @@
 ---
+import { statusBadge } from "@/lib/entryStatusBadge";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { listedTypes, newMenuTypes } from "@/lib/entryTypeListing";
@@ -14,6 +15,7 @@ import type { APIClientRead, CollectionRead, EntryRead, EntryTypeRead, ResourceR
 import { requireAuth } from "@/lib/auth";
 import { nullIfForbidden } from "@/lib/workspaceRole";
 import DashboardPanels from "@/components/DashboardPanels.astro";
+import { type DashboardData, relTime } from "@/lib/dashboard";
 import LocalTime from "@/components/LocalTime.astro";
 import { fetchApi } from "@/lib/api/client";
 import { entityHref, entityTypeLabel } from "@/lib/eventEntity";
@@ -41,7 +43,7 @@ let entryTypes: EntryTypeRead[] = [];
 let resources: ResourceRead[] = [];
 // The workspace's counts and the live panels (/workspace used to show these; the two dashboards are one now).
 let stats: any = null;
-let dashboard: any = null;
+let dashboard: DashboardData | null = null;
 let guided: { slug: string; name: string; description: string; steps: number }[] = []; // the guided setups the workspace's packages bring
 let aiUsage: any = null; // this month and today against the workspace's AI limits
 let metricSummaries: MetricSummary[] = []; // each metric the workspace's workflows have recorded, added up (editors and above; empty otherwise)
@@ -70,7 +72,7 @@ if (!authToken) {
       listEntryTypes(authToken, Astro.locals),
       listResources(authToken),
       fetchApi<any>("/api/platform/stats", { method: "GET" }, authToken).catch(() => null),
-      fetchApi<any>("/api/platform/stats/dashboard", { method: "GET" }, authToken).catch(() => null),
+      fetchApi<DashboardData>("/api/platform/stats/dashboard", { method: "GET" }, authToken).catch(() => null),
       fetchApi<any>("/api/groups/ai-settings/usage", { method: "GET" }, authToken).catch(() => null),
       listWizards(authToken, undefined, Astro.locals).catch(() => []),
     ]);
@@ -110,19 +112,7 @@ const needsAttention = {
 const quickCreate = newMenuTypes(entryTypes, 6);
 
 // Recent Activity: the workspace's event log, newest first (the API already applies the AI-run visibility rule).
-const recentActivity: any[] = dashboard?.recentActivity ?? dashboard?.recent_activity ?? [];
-function relTime(iso?: string | null): string | null {
-  if (!iso) return null;
-  const secs = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-  if (secs < 60) return "just now";
-  const mins = Math.floor(secs / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return days < 7 ? `${days}d ago` : null;
-}
-
+const recentActivity = dashboard?.recentActivity ?? [];
 // At a glance: the workspace's counts, each a link to its page.
 const glance: { label: string; value: number | string; href: string }[] = stats
   ? [
@@ -130,10 +120,10 @@ const glance: { label: string; value: number | string; href: string }[] = stats
       { label: "Assets", value: stats.assets ?? 0, href: "/workspace/assets" },
       { label: "Collections", value: stats.collections ?? 0, href: "/workspace/collections" },
       { label: "Members", value: stats.members ?? 0, href: "/workspace/members" },
-      { label: "Scheduled tasks", value: stats.scheduledTasks ?? stats.scheduled_tasks ?? 0, href: "/workspace/scheduled-tasks" },
+      { label: "Scheduled tasks", value: stats.scheduledTasks ?? 0, href: "/workspace/scheduled-tasks" },
       { label: "Webhooks", value: stats.webhooks ?? 0, href: "/automation/webhooks" },
-      { label: "AI runs this month", value: stats.aiExecutions ?? stats.ai_executions ?? 0, href: "/workspace/settings/ai-executions" },
-      { label: "RAG embeddings", value: stats.aiEmbeddings ?? stats.ai_embeddings ?? 0, href: "/workspace/settings/ai-ask" },
+      { label: "AI runs this month", value: stats.aiExecutions ?? 0, href: "/workspace/settings/ai-executions" },
+      { label: "RAG embeddings", value: stats.aiEmbeddings ?? 0, href: "/workspace/settings/ai-ask" },
     ]
   : [];
 
@@ -151,22 +141,6 @@ function formatRelativeTime(timestamp: string | null | undefined): string {
   if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
   if (diffDays < 365) return `${Math.floor(diffDays / 30)} months ago`;
   return `${Math.floor(diffDays / 365)} years ago`;
-}
-
-// Get status badge class
-function getStatusClass(status: string): string {
-  switch (status) {
-    case "published":
-      return "status-published";
-    case "draft":
-      return "status-draft";
-    case "needs_review":
-      return "status-review";
-    case "approved":
-      return "status-approved";
-    default:
-      return "status-inbox";
-  }
 }
 ---
 
@@ -266,8 +240,8 @@ function getStatusClass(status: string): string {
                               {entryType.name}
                             </span>
                           )}
-                          <span class={`status-badge ${getStatusClass(entry.status)}`}>
-                            {entry.status}
+                          <span class={`status-badge ${statusBadge(entry.status).cls}`}>
+                            {statusBadge(entry.status).label}
                           </span>
                         </div>
                       </div>
@@ -359,7 +333,7 @@ function getStatusClass(status: string): string {
                 {recentActivity.map((ev) => {
                   const entityLabel = entityTypeLabel(ev.entityType);
                   const entityLink = entityHref(ev.entityType, ev.entityId);
-                  const at = ev.occurredAt ?? ev.occurred_at;
+                  const at = ev.occurredAt;
                   return (
                     <li class="activity-row">
                       <span class="activity-dot" aria-hidden="true"></span>
@@ -642,32 +616,8 @@ function getStatusClass(status: string): string {
     border-radius: 4px;
     font-size: 11px;
     font-weight: 500;
-    text-transform: capitalize;
-  }
-
-  .status-published {
-    background: rgb(53 122 85 / 0.15);
-    color: var(--good);
-  }
-
-  .status-draft {
-    background: var(--panel-2);
-    color: var(--muted);
-  }
-
-  .status-review {
-    background: rgb(169 99 47 / 0.15);
-    color: var(--warn);
-  }
-
-  .status-approved {
-    background: rgb(47 111 115 / 0.15);
-    color: var(--accent-2);
-  }
-
-  .status-inbox {
-    background: rgb(169 77 63 / 0.15);
-    color: var(--accent);
+    color: var(--sc, var(--muted));
+    background: color-mix(in srgb, var(--sc, var(--muted)) 14%, transparent);
   }
 
   .recent-work-time {
@@ -813,11 +763,11 @@ function getStatusClass(status: string): string {
 
   /* At a glance: the workspace's counts as a compact list. */
   .metric-tally { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .metric-tally th, .metric-tally td { padding: 6px 4px; text-align: right; border-top: 1px solid var(--border); }
-  .metric-tally thead th { border-top: 0; font-weight: 500; color: var(--muted-foreground); }
+  .metric-tally th, .metric-tally td { padding: 6px 4px; text-align: right; border-top: 1px solid var(--line); }
+  .metric-tally thead th { border-top: 0; font-weight: 500; color: var(--muted); }
   .metric-tally th:first-child, .metric-tally td:first-child { text-align: left; }
   .metric-tally tbody th { font-weight: 400; }
-  .metric-tally .muted { color: var(--muted-foreground); }
+  .metric-tally .muted { color: var(--muted); }
   .glance-list {
     list-style: none;
     margin: 0;

@@ -27,7 +27,7 @@ import re
 from dataclasses import dataclass, replace
 
 from marvin.core.root_logger import get_logger
-from marvin.services.playbooks.skill_md import COMPATIBILITY_MAX, DESCRIPTION_MAX, NAME_MAX, NAME_PATTERN
+from marvin.services.playbooks.skill_md import COMPATIBILITY_MAX, DESCRIPTION_MAX, NAME_MAX, NAME_PATTERN, split_tools
 
 logger = get_logger(__name__)
 
@@ -422,10 +422,7 @@ def playbooks_in_effect(session, group_id, convo=(), thread=None, scope: Playboo
 def parse_allowed_tools(raw) -> list[str]:
     """The tokens of an ``allowed-tools`` value, in order, without duplicates. The standard separates with spaces; a
     token may carry a parenthesised qualifier holding spaces (``Bash(git add:*)``), and commas also separate."""
-    seen: dict[str, None] = {}
-    for token in re.findall(r"[^\s,()]+(?:\([^)]*\))?", str(raw or "")):
-        seen.setdefault(token, None)
-    return list(seen)
+    return list(dict.fromkeys(split_tools(str(raw or ""))))
 
 
 # Re-exported so callers keep importing from ``marvin.services.playbooks``. Last, because each submodule imports names defined above.

@@ -24,7 +24,7 @@ from __future__ import annotations
 from marvin.services import automation_results as results
 
 from ..matcher import interpolate
-from .base import AutomationActionError, register_action
+from .base import AutomationActionError, acting_role, register_action
 
 
 def _text(value) -> str | None:
@@ -50,9 +50,9 @@ def _webhook_connection(session, group_id, context: dict):
 def run_automation_result_action(session, group_id, action: dict, context: dict, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
     from marvin.db.models.groups.integrations import IntegrationModel
 
-    from ..authz import AUTOMATION_RESULT_MIN_ROLE, ROLE_OWNER, require_role
+    from ..authz import AUTOMATION_RESULT_MIN_ROLE, require_role
 
-    require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, AUTOMATION_RESULT_MIN_ROLE, "automation_result")
+    require_role(acting_role(authorizer_role), AUTOMATION_RESULT_MIN_ROLE, "automation_result")
     word = _text(interpolate(action.get("status"), context))
     if word is None:
         raise AutomationActionError("automation_result: `status` came out empty — the report names no status to record")

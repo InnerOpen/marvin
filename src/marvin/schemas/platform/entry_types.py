@@ -18,6 +18,37 @@ from marvin.services.locked_entry_types import lock_reason
 logger = get_logger(__name__)
 
 
+def _check_content_schema(value: dict | None) -> dict | None:
+    if value is None:
+        return None
+    try:
+        EntryTypeSchemaDefinition.model_validate(value)
+    except Exception as e:
+        logger.warning("Schema validation warning (unsupported field types will be preserved): %s", e)
+    return value
+
+
+def _check_rendering(value: dict | None) -> dict | None:
+    if value is None:
+        return None
+    RenderingDefinition.model_validate(value)
+    return value
+
+
+def _check_capabilities(value: dict | None) -> dict | None:
+    if value is None:
+        return None
+    CapabilitiesDefinition.model_validate(value)
+    return value
+
+
+def _check_recipe(value: dict | None) -> dict | None:
+    if value is None:
+        return None
+    EntryTypeRecipe.model_validate(value)
+    return value
+
+
 class EntryTypeCreate(_MarvinModel):
     """Schema for creating an entry type."""
 
@@ -74,45 +105,15 @@ class EntryTypeCreate(_MarvinModel):
         validation_alias=AliasChoices("picturePresetsJson", "picture_presets_json", "picture_presets", "picturePresets"),
     )
 
-    @field_validator("content_schema")
-    @classmethod
-    def validate_content_schema(cls, value: dict | None) -> dict | None:
-        if value is None:
-            return None
-        try:
-            EntryTypeSchemaDefinition.model_validate(value)
-        except Exception as e:
-            logger.warning("Schema validation warning (unsupported field types will be preserved): %s", e)
-        return value
+    validate_content_schema = field_validator("content_schema")(_check_content_schema)
 
-    @field_validator("rendering")
-    @classmethod
-    def validate_rendering(cls, value: dict | None) -> dict | None:
-        if value is None:
-            return None
-        RenderingDefinition.model_validate(value)
-        return value
+    validate_rendering = field_validator("rendering")(_check_rendering)
 
-    @field_validator("capabilities")
-    @classmethod
-    def validate_capabilities(cls, value: dict | None) -> dict | None:
-        if value is None:
-            return None
-        CapabilitiesDefinition.model_validate(value)
-        return value
+    validate_capabilities = field_validator("capabilities")(_check_capabilities)
 
-    @field_validator("recipe")
-    @classmethod
-    def validate_recipe(cls, value: dict | None) -> dict | None:
-        if value is None:
-            return None
-        EntryTypeRecipe.model_validate(value)
-        return value
+    validate_recipe = field_validator("recipe")(_check_recipe)
 
-    @field_validator("page_url_pattern")
-    @classmethod
-    def validate_page_url_pattern(cls, value: str | None) -> str | None:
-        return normalize_page_url_pattern(value)
+    validate_page_url_pattern = field_validator("page_url_pattern")(normalize_page_url_pattern)
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -169,45 +170,15 @@ class EntryTypeUpdate(_MarvinModel):
         validation_alias=AliasChoices("picturePresetsJson", "picture_presets_json", "picture_presets", "picturePresets"),
     )
 
-    @field_validator("content_schema")
-    @classmethod
-    def validate_content_schema(cls, value: dict | None) -> dict | None:
-        if value is None:
-            return None
-        try:
-            EntryTypeSchemaDefinition.model_validate(value)
-        except Exception as e:
-            logger.warning("Schema validation warning (unsupported field types will be preserved): %s", e)
-        return value
+    validate_content_schema = field_validator("content_schema")(_check_content_schema)
 
-    @field_validator("rendering")
-    @classmethod
-    def validate_rendering(cls, value: dict | None) -> dict | None:
-        if value is None:
-            return None
-        RenderingDefinition.model_validate(value)
-        return value
+    validate_rendering = field_validator("rendering")(_check_rendering)
 
-    @field_validator("capabilities")
-    @classmethod
-    def validate_capabilities(cls, value: dict | None) -> dict | None:
-        if value is None:
-            return None
-        CapabilitiesDefinition.model_validate(value)
-        return value
+    validate_capabilities = field_validator("capabilities")(_check_capabilities)
 
-    @field_validator("recipe")
-    @classmethod
-    def validate_recipe(cls, value: dict | None) -> dict | None:
-        if value is None:
-            return None
-        EntryTypeRecipe.model_validate(value)
-        return value
+    validate_recipe = field_validator("recipe")(_check_recipe)
 
-    @field_validator("page_url_pattern")
-    @classmethod
-    def validate_page_url_pattern(cls, value: str | None) -> str | None:
-        return normalize_page_url_pattern(value)
+    validate_page_url_pattern = field_validator("page_url_pattern")(normalize_page_url_pattern)
 
     model_config = ConfigDict(from_attributes=True)
 

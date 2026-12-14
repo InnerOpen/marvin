@@ -17,6 +17,7 @@ is new, so it projects to MCP normally.
 import json
 import uuid as _uuid
 
+from marvin.services.ai.executions import announce_crossing
 from marvin.services.ui_links import entry_edit_url, entry_review_link
 
 from ..entity_resolve import resolve_entity_id
@@ -41,12 +42,19 @@ def _with_message(result: dict) -> dict:
     return {**result, "message": message} if message else result
 
 
+def _announce_crossing(ctx: ToolContext, svc) -> None:
+    """The HTTP routes announce the monthly budget line themselves; a tool-driven run has to do it here."""
+    cost = getattr(getattr(svc, "last_execution", None), "estimated_cost_usd", None)
+    announce_crossing(ctx.session, ctx.group_id, cost, user_id=getattr(ctx.user, "id", None))
+
+
 def _service(ctx: ToolContext):
-    from marvin.services.ai.authoring import AuthoringService, default_authoring_model
+    from marvin.services.ai.authoring import AuthoringService
+    from marvin.services.ai.factory import default_model
 
     if ctx.provider is None:
         return None, json.dumps({"error": "authoring requires an AI provider (none configured for this workspace)"})
-    model = default_authoring_model(ctx.session, ctx.group_id)
+    model = default_model(ctx.session, ctx.group_id)
     if not model:
         return None, json.dumps({"error": "no AI model configured for this workspace"})
     return AuthoringService(ctx.session, ctx.group_id, ctx.user, ctx.provider, model), None
@@ -55,22 +63,13 @@ def _service(ctx: ToolContext):
 def _entry_type(ctx: ToolContext, ref: str):
     """The workspace's (or a built-in) entry type by slug or id, or None."""
     from marvin.db.models.platform.entry_types import EntryTypes
+    from marvin.services.entries.type_lookup import find_entry_type
     from marvin.services.playbooks import PLAYBOOK_TYPE, ensure_playbook_type
 
-    et = (
-        ctx.session.query(EntryTypes)
-        .filter(EntryTypes.slug == ref)
-        .filter((EntryTypes.group_id == ctx.group_id) | (EntryTypes.group_id.is_(None)))
-        .first()
-    )
-    if not et and ref == PLAYBOOK_TYPE:  # the Playbook type is made when the first one is written: an agent's draft is that
+    et = find_entry_type(ctx.session, ctx.group_id, ref)
+    if et is None and ref == PLAYBOOK_TYPE:  # the Playbook type is made when the first one is written: an agent's draft is that
         et = ctx.session.get(EntryTypes, ensure_playbook_type(ctx.session, ctx.group_id))
-    if not et:
-        try:
-            et = ctx.session.get(EntryTypes, _uuid.UUID(ref))
-        except (ValueError, TypeError):
-            et = None
-    return et if et is not None and et.group_id in (None, ctx.group_id) else None
+    return et
 
 
 @register_tool(
@@ -124,6 +123,7 @@ def compose_entry(ctx: ToolContext, args: dict) -> str:
         parent_execution_id=ctx.execution_id,
         register=ctx.tone_register,
     )
+    _announce_crossing(ctx, svc)
     return json.dumps(result)
 
 
@@ -169,6 +169,7 @@ def revise_entry(ctx: ToolContext, args: dict) -> str:
         parent_execution_id=ctx.execution_id,
         register=ctx.tone_register,
     )
+    _announce_crossing(ctx, svc)
     return json.dumps(_with_message(result))
 
 

@@ -3,6 +3,8 @@
 // ("Made from … · resize 800 wide, webp · for the entry … · by the workflow …"). Pure, so `npm test` covers it
 // (assetLineage.test.mjs).
 
+import { isUuid } from "./text.ts";
+
 export interface Lineage {
   sourceId: string | null;
   made: string;
@@ -59,14 +61,13 @@ export function describeDerivation(derivation: string): string {
   return words.length ? `${op} ${words.join(", ")}` : op;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The asset's lineage, or null for an original (nothing made it). */
 export function lineageOf(metadata: unknown): Lineage | null {
   if (!metadata || typeof metadata !== "object") return null;
   const m = metadata as Record<string, unknown>;
   const text = (k: string) => (typeof m[k] === "string" && (m[k] as string).trim() ? (m[k] as string) : null);
-  const id = (k: string) => (UUID.test(text(k) ?? "") ? text(k) : null);
+  const id = (k: string) => (isUuid(text(k) ?? "") ? text(k) : null);
   const sourceId = text("derived_from");
   const derivation = text("derivation") ?? (text("generated_by") ? `generated:${text("generated_by")}` : null);
   if (!sourceId && !derivation) return null;
@@ -97,16 +98,16 @@ export function entryHref(id: string): string {
  *  made from) and `rendered_from` (a render's pictures: {name: id | [ids]}). Anything else, or a value that isn't an
  *  asset id, gives none. */
 export function assetRefs(key: string, value: unknown): string[] {
-  if (key === "derived_from") return typeof value === "string" && UUID.test(value) ? [value] : [];
+  if (key === "derived_from") return typeof value === "string" && isUuid(value) ? [value] : [];
   if (key !== "rendered_from" || !value || typeof value !== "object") return [];
   const ids = Object.values(value as Record<string, unknown>).flat();
-  return [...new Set(ids.filter((id): id is string => typeof id === "string" && UUID.test(id)))];
+  return [...new Set(ids.filter((id): id is string => typeof id === "string" && isUuid(id)))];
 }
 
 /** A metadata entry that names something other than an asset, as a link: the entry a picture was made for
  *  (`made_for_entry`) and the workflow that made it (`workflow_id`). Null for anything else, or a value that isn't an id. */
 export function metaLink(key: string, value: unknown): { kind: "entry" | "workflow"; href: string } | null {
-  if (typeof value !== "string" || !UUID.test(value)) return null;
+  if (typeof value !== "string" || !isUuid(value)) return null;
   if (key === "made_for_entry") return { kind: "entry", href: entryHref(value) };
   if (key === "workflow_id") return { kind: "workflow", href: workflowHref(value) };
   return null;

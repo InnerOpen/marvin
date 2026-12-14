@@ -2,8 +2,9 @@
 // adapter that feeds the shared list kit (organizedList.ts). Pure, so `npm test` covers it (workflowList.test.mjs).
 
 import type { Choice, ListAdapter } from "./organizedList.ts";
-import { menuHtml, switchHtml } from "./organizedListHtml.ts";
+import { RUN_OUTCOMES, attentionHtml as markHtml, intervalParts, menuHtml, reasonText, switchHtml } from "./organizedListHtml.ts";
 import { timeAgo } from "./socialInbox.ts";
+import { escapeHtml as esc } from "./html.ts";
 
 /** A workflow as the list API returns it (camelCase), as far as the list needs. */
 export interface WorkflowRow {
@@ -54,12 +55,7 @@ export function triggerKind(wf: WorkflowRow): StartsKind {
 
 export function humanInterval(secs: number): string {
   if (!secs) return "—";
-  const [n, unit] =
-    secs % 86400 === 0
-      ? [secs / 86400, "day"]
-      : secs % 3600 === 0
-        ? [secs / 3600, "hour"]
-        : [Math.max(1, Math.round(secs / 60)), "minute"];
+  const [n, unit] = intervalParts(secs);
   return `${n} ${unit}${n === 1 ? "" : "s"}`;
 }
 
@@ -112,19 +108,7 @@ export function workflowAdapter(names: NameLookup, packageNames: Record<string, 
   };
 }
 
-const esc = (s: unknown): string =>
-  String(s ?? "").replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
-  );
 
-const RUN_OUTCOMES: Record<string, string> = {
-  success: "succeeded",
-  partial: "partly failed",
-  failed: "failed",
-  running: "running",
-  cancelled: "cancelled",
-};
 
 /** Whether a workflow's last run went wrong (failed, or only partly worked) — the card marks it, and Needs attention can use it. */
 export function lastRunFailed(wf: WorkflowRow): boolean {
@@ -144,15 +128,14 @@ export function failedThisWeek(wf: WorkflowRow): number {
 /** The reason a flagged workflow needs a look, in words ("" when it doesn't): the server's flag, else failed runs this week
  * (a workflow whose last run went fine but failed earlier in the week still needs a look). */
 export function attentionReason(wf: WorkflowRow): string {
-  if (wf.attention) return ATTENTION_REASONS[wf.attention] ?? "Needs a look";
+  if (wf.attention) return reasonText(wf.attention, ATTENTION_REASONS);
   const failed = failedThisWeek(wf);
   return failed ? `${failed} run${failed === 1 ? "" : "s"} failed this week` : "";
 }
 
 /** The small "Needs a look" marker with its reason (empty when the workflow is fine). */
 export function attentionHtml(wf: WorkflowRow): string {
-  const why = attentionReason(wf);
-  return why ? `<div class="wf-attention" title="${esc(why)}"><strong>Needs a look</strong> · ${esc(why)}</div>` : "";
+  return markHtml("wf-attention", attentionReason(wf));
 }
 
 /** A small "Edited" tag on an integration's workflow that was changed here (its Update on the integration then asks first). */

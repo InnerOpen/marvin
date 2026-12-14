@@ -93,16 +93,6 @@ export function sampleValues(
   };
 }
 
-/** A slug from a name, as the page makes one for the type itself. */
-export function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, "")
-    .replace(/[\s_-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
 /** The fields a template can give a value to, in schema order. */
 export function valueFields(fields: SchemaField[]): SchemaField[] {
   return fields.filter((f) => f.key && !SKIPPED_FIELD_TYPES.includes(f.type ?? "text"));

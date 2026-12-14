@@ -58,6 +58,9 @@ def _ldap_sign_in(monkeypatch, db_session, name: str, *, configured: bool, in_gr
     ldapobject.LDAPObject = Connection
     monkeypatch.setitem(sys.modules, "ldap", fake)
     monkeypatch.setitem(sys.modules, "ldap.ldapobject", ldapobject)
+    ldapfilter = types.ModuleType("ldap.filter")
+    ldapfilter.escape_filter_chars = lambda value: value
+    monkeypatch.setitem(sys.modules, "ldap.filter", ldapfilter)
     monkeypatch.delitem(sys.modules, LDAP_MODULE, raising=False)
     provider = importlib.import_module(LDAP_MODULE).LDAPProvider
 

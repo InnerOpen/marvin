@@ -61,7 +61,7 @@ class Groups(SqlAlchemyBase, BaseMixins):
     # Per-workspace Fernet key that wraps secret values inside export bundles, stored encrypted with
     # the instance secret. Generated on first backup, downloadable, never included in a bundle.
     backup_key_encrypted: Mapped[str | None] = mapped_column(
-        sa.Text, nullable=True, doc="Instance-encrypted per-workspace backup key (see services.backup.keys)."
+        sa.Text, nullable=True, doc="Instance-encrypted per-workspace backup key (see repos.seed.bundle_keys)."
     )
 
     # Storage (services/storage/keys.py): the opaque first segment of every key this workspace's files get,

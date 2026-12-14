@@ -19,11 +19,13 @@ reaction depends on). `reaction_depth` is threaded so an automation's write-back
 """
 
 import re
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 
 from marvin.core.root_logger import get_logger
 from marvin.repos.repository_factory import AllRepositories
+from marvin.schemas.platform.entries import TRASH_KEY, TRASHED
 from marvin.services.event_bus_service.event_types import (
     Event,
     EventBusMessage,
@@ -81,11 +83,9 @@ _TRANSITION_EVENTS = (
     EventTypes.entry_trashed,
 )
 
-TRASHED = "trashed"
 # Where a trashed entry came from, kept in its metadata_json while it is in the Trash:
 # {previous_status, trashed_at (ISO, UTC), trashed_by (user id or null)}. Written on the way in, removed on
 # the way out, by whatever path changes the status (EntryService.update), so it can't go stale.
-TRASH_KEY = "trash"
 # Statuses a restore must not return an entry to: restoring never re-publishes by itself (nor does it
 # re-approve an entry that may be scheduled), and "processing" belongs to a run that is long gone.
 _RESTORE_AS_DRAFT = frozenset({"published", "processing", TRASHED})
@@ -259,11 +259,22 @@ class EntryService:
         `data_dict` should already carry created_by."""
         entry = self.repos.entries.create(data_dict)
         entry = self._sync_linked_fields(entry)
+        if entry.status == "published":
+            self._require_publishable(entry, data_dict)
         names = self._names(entry)
         self._emit(entry, EventTypes.entry_created, EventOperation.create, f"Entry '{entry.title}' created", names, reaction_depth=reaction_depth)
         for event_type, message in _job_events(entry, names[0], [], created=True):
             self._emit(entry, event_type, EventOperation.create, message, names, reaction_depth=reaction_depth)
         return entry
+
+    def _require_publishable(self, entry, data_dict: dict) -> None:
+        """An entry created already published meets the same contract a publish does. Checked on the saved row (linked
+        fields attached), before any event; a refused one is removed again."""
+        try:
+            self._gate_publish(entry.id, SimpleNamespace(status=None), {"status": "published", "expire_at": data_dict.get("expire_at")})
+        except HTTPException:
+            self.repos.entries.delete(entry.id)
+            raise
 
     def update(self, entry_id, data, *, reaction_depth: int = 0):
         """Update an entry, emit `entry_updated`, then any status-transition events. Returns the

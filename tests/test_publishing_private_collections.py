@@ -6,7 +6,6 @@ These pin what "private" means to a site: the collection is not listed, its deta
 themselves stay published and readable.
 """
 
-import asyncio
 import uuid
 from types import SimpleNamespace
 
@@ -79,27 +78,25 @@ def _make_private(db_session, ws):
 
 
 def _list_collections(db_session, ws):
-    return asyncio.run(pub.list_published_collections(context=_ctx(ws), session=db_session, limit=PAGE, offset=0))
+    return pub.list_published_collections(context=_ctx(ws), session=db_session, limit=PAGE, offset=0)
 
 
 def _list_entries(db_session, ws, collection=None):
-    return asyncio.run(
-        pub.list_published_entries(
-            context=_ctx(ws),
-            session=db_session,
-            entry_type=None,
-            collection=collection,
-            tag=None,
-            slug=None,
-            updated_since=None,
-            limit=PAGE,
-            offset=0,
-        )
+    return pub.list_published_entries(
+        context=_ctx(ws),
+        session=db_session,
+        entry_type=None,
+        collection=collection,
+        tag=None,
+        slug=None,
+        updated_since=None,
+        limit=PAGE,
+        offset=0,
     )
 
 
 def _get_entry(db_session, ws):
-    return asyncio.run(pub.get_published_entry(slug=ws.entry_slug, context=_ctx(ws), session=db_session))
+    return pub.get_published_entry(slug=ws.entry_slug, context=_ctx(ws), session=db_session)
 
 
 def test_public_collection_is_served_by_publishing_endpoints(db_session, workspace):
@@ -107,7 +104,7 @@ def test_public_collection_is_served_by_publishing_endpoints(db_session, workspa
 
     listed = [c.slug for c in _list_collections(db_session, ws).data]
     filtered = [e.slug for e in _list_entries(db_session, ws, collection="featured").data]
-    detail = asyncio.run(pub.get_published_collection(collection_slug="featured", context=_ctx(ws), session=db_session))
+    detail = pub.get_published_collection(collection_slug="featured", context=_ctx(ws), session=db_session)
 
     assert listed == ["featured"]
     assert filtered == [ws.entry_slug]
@@ -120,7 +117,7 @@ def test_patch_is_public_false_hides_collection_from_list_and_detail(db_session,
 
     listed = _list_collections(db_session, ws)
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(pub.get_published_collection(collection_slug="featured", context=_ctx(ws), session=db_session))
+        pub.get_published_collection(collection_slug="featured", context=_ctx(ws), session=db_session)
 
     assert listed.data == [] and listed.meta.total == 0
     assert exc.value.status_code == 404

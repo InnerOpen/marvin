@@ -93,13 +93,10 @@ class TagsController(BaseUserController):
     @router.post("/{tag_id}/entries/{entry_id}", status_code=status.HTTP_201_CREATED, summary="Attach Tag to Entry")
     def attach_tag(self, tag_id: UUID4, entry_id: UUID4) -> dict:
         """Apply a tag to an entry. Idempotent — re-attaching an existing pair is a no-op."""
-        entry = editable_entry(self.user, self.group_id, self.repos, entry_id)
+        editable_entry(self.user, self.group_id, self.repos, entry_id)
         tag = self.repos.tags.get_one(tag_id)
         if not tag:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tag not found.")
-        if entry.group_id != tag.group_id:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Entry and tag must belong to the same workspace.")
-
         existing = self.session.query(EntryTags).filter(EntryTags.entry_id == entry_id, EntryTags.tag_id == tag_id).first()
         if existing is None:
             self.session.add(EntryTags(entry_id=entry_id, tag_id=tag_id))

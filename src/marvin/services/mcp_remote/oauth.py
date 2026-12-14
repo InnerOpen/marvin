@@ -25,7 +25,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode, urlsplit, urlunsplit
 
+import sqlalchemy as sa
+
 from marvin.core.root_logger import get_logger
+from marvin.db.locking import begin_write
 
 from . import redirects
 from .policy import SCOPE_READ, SCOPE_WRITE, SCOPES, canonical_resource, pinned_slug, resource_url
@@ -411,6 +414,13 @@ def _public(tokens: dict) -> dict:
     return {k: v for k, v in tokens.items() if not k.startswith("_")}
 
 
+def _claim(session, model, *where, **values) -> bool:
+    """Take something that may be used once. True for exactly one caller, however many race; the caller commits the
+    claim together with what it issues."""
+    begin_write(session)  # SQLite: a compare-and-set write; take the lock first so a rival waits for it
+    return session.execute(sa.update(model).where(*where).values(**values)).rowcount == 1
+
+
 def exchange_code(session, client, form: dict, *, policy, issuer: str) -> dict:
     """authorization_code: a single-use, 5-minute code bound to the client, the redirect URI and the PKCE challenge."""
     from marvin.db.models.platform.oauth import OAuthAuthorizationRequestModel, OAuthGrantModel
@@ -437,7 +447,11 @@ def exchange_code(session, client, form: dict, *, policy, issuer: str) -> dict:
     grant = session.get(OAuthGrantModel, row.grant_id) if row.grant_id else None
     if grant is None or grant.revoked_at is not None:
         raise OAuthError("invalid_grant", "the approval was revoked")
-    row.code_used_at = _now()
+    model = OAuthAuthorizationRequestModel
+    if not _claim(session, model, model.id == row.id, model.code_used_at.is_(None), code_used_at=_now()):
+        revoke_grant(session, grant.id, reason="code_reuse")  # someone else took this code since it was read
+        logger.warning("remote MCP: an authorization code was used twice; its grant is revoked")
+        raise OAuthError("invalid_grant", "code already used")
     tokens = _issue(session, grant, access_minutes=policy.access_token_minutes, refresh_days=policy.refresh_token_days)
     client.last_used_at = _now()
     session.commit()
@@ -470,8 +484,10 @@ def refresh(session, client, form: dict, *, policy, on_reuse=None) -> dict:
     asked = form.get("scope")
     if asked and any(s not in grant.scope.split() for s in asked.split()):
         raise OAuthError("invalid_scope", "a refresh can't widen the scope")
+    if not _claim(session, OAuthTokenModel, OAuthTokenModel.id == row.id, OAuthTokenModel.rotated_at.is_(None), rotated_at=_now()):
+        raise OAuthError("invalid_grant", "refresh token already used")  # a concurrent request rotated it first
     tokens = _issue(session, grant, access_minutes=policy.access_token_minutes, refresh_days=policy.refresh_token_days)
-    row.rotated_at, row.replaced_by = _now(), tokens["_refresh_row"].id
+    row.replaced_by = tokens["_refresh_row"].id
     client.last_used_at = _now()
     session.commit()
     return _public(tokens)

@@ -55,7 +55,13 @@ class RecipeUnavailable(Exception):
 
 @lru_cache(maxsize=1)
 def catalogue() -> dict:
-    return json.loads((DIR / "catalogue.json").read_text(encoding="utf-8"))
+    """The catalogue, each workflow recipe's setup variables filled in from its vars file (their one definition)."""
+    data = json.loads((DIR / "catalogue.json").read_text(encoding="utf-8"))
+    for item in data["recipes"]:
+        if item.get("shape") == "workflow":
+            variables = json.loads((DIR / f"{item['id']}.vars.json").read_text(encoding="utf-8")).get("variables") or {}
+            item["setup_variables"] = [{"name": name, **spec} for name, spec in variables.items()]
+    return data
 
 
 def entries() -> list[dict]:

@@ -63,6 +63,7 @@ from marvin.services.integrations import (
     load_reports,
     logos,
 )
+from marvin.services.integrations.alert_routing import needs_approval
 from marvin.services.secrets import get_secret_backend
 from marvin.services.secrets.resolver import resolve_secret
 
@@ -279,8 +280,14 @@ class IntegrationsController(BaseUserController):
         provider = self._provider_or_none(integ.provider)
         if provider is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Provider '{integ.provider}' is not installed.")
-        if provider.get_action(data.action) is None:
+        action = provider.get_action(data.action)
+        if action is None:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"'{integ.provider}' has no action '{data.action}'.")
+        if needs_approval(action):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"'{data.action}' needs a person's approval, so an event can't run it. Use a workflow with an Approval step.",
+            )
 
         row = IntegrationEventSubscriptionModel(
             session=self.session,

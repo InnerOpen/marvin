@@ -14,6 +14,10 @@ import threading
 import time
 from dataclasses import dataclass
 
+from marvin.core.root_logger import get_logger
+
+logger = get_logger(__name__)
+
 SECURITY_KEY = "security_policy"
 EMAIL_BRANDING_KEY = "email_branding"
 REMOTE_MCP_KEY = "remote_mcp"
@@ -67,7 +71,8 @@ def _stored(key: str) -> dict:
         with session_context() as session:
             value = PlatformSettingsService(session).get(key) or {}
     except Exception:  # noqa: BLE001 — no database (a script, a test without one): the environment decides
-        value = {}
+        value = hit[1] if hit else {}  # a blip keeps what was last read
+        logger.warning("platform setting %s could not be read; using %s", key, "the last value read" if hit else "the environment", exc_info=True)
     with _lock:
         _cache[key] = (time.monotonic(), value)
     return value

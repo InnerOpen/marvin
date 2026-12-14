@@ -284,7 +284,7 @@ function renderLine(type: EntryTypeRead): string {
     outline-offset: -2px;
   }
   .types tr:has(.row-link):hover {
-    background: rgba(79, 156, 132, 0.08);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
   }
   .types .actions {
     position: relative;
@@ -406,7 +406,7 @@ function renderLine(type: EntryTypeRead): string {
   .count-badge {
     display: inline-block;
     padding: 4px 8px;
-    background: rgba(79, 156, 132, 0.1);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
     color: var(--accent);
     border: 1px solid var(--accent);
     border-radius: 4px;

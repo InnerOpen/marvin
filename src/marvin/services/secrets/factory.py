@@ -32,7 +32,9 @@ def get_secret_backend() -> SecretBackend:
 
         return EnvSecretBackend()
 
-    # Default: database
-    from .backends.database import DatabaseSecretBackend
+    if backend == "database":
+        from .backends.database import DatabaseSecretBackend
 
-    return DatabaseSecretBackend()
+        return DatabaseSecretBackend()
+
+    raise ValueError(f"Unknown SECRET_BACKEND: {backend!r}")

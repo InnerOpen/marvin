@@ -178,7 +178,7 @@ function summary(sv: any): { text: string; cls: string } {
   .toggle-thumb { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: white; border-radius: 50%; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
   .toggle-input:checked + .toggle-track .toggle-thumb { transform: translateX(18px); }
   .toggle-text { font-size: 14px; font-weight: 500; color: var(--ink); min-width: 24px; }
-  .info-banner { background: rgba(79,156,132,0.08); border: 1px solid rgba(79,156,132,0.25); border-radius: var(--radius); padding: 12px 16px; font-size: 13px; color: var(--ink); }
+  .info-banner { background: color-mix(in srgb, var(--accent) 8%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: var(--radius); padding: 12px 16px; font-size: 13px; color: var(--ink); }
   .info-banner-warn { background: rgba(234,179,8,0.08); border-color: rgba(234,179,8,0.3); }
   .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
   .form-field { display: grid; gap: 8px; align-content: start; }
@@ -224,6 +224,7 @@ function summary(sv: any): { text: string; cls: string } {
 </style>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import {
     createMcpServer,
     updateMcpServer,
@@ -232,8 +233,6 @@ function summary(sv: any): { text: string; cls: string } {
     setExternalMcpEnabled,
   } from "@/lib/api/aiMcpServers";
 
-  const esc = (s: unknown) =>
-    String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
   function status(el: Element | null, msg: string, kind: "" | "success" | "error" = "") {
     if (!el) return;

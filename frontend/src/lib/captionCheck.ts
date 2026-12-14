@@ -3,6 +3,8 @@
 // arguments and draws the result. Used by the workflow editor under a social.post step (pages/automation/workflows.astro).
 // Backend: services/integrations/caption_check.py.
 
+import { escapeHtml as esc } from "./html.ts";
+
 export interface CaptionIssue {
   code: string;
   message: string;
@@ -29,8 +31,6 @@ export interface CaptionRequest {
   integrations?: string[];
 }
 
-const esc = (s: unknown) =>
-  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
 /** What to check from a social.post step: its `args` JSON's text and link, and its integration when one is named. None when there
  * is no text yet or the JSON doesn't parse. */

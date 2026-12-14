@@ -2,8 +2,9 @@
 // feeds the shared list kit (organizedList.ts) and the cards. Pure, so `npm test` covers it (scheduledTaskList.test.mjs).
 
 import type { Choice, ListAdapter } from "./organizedList.ts";
-import { menuHtml, switchHtml } from "./organizedListHtml.ts";
+import { RUN_OUTCOMES, attentionHtml as markHtml, intervalParts, menuHtml, reasonText, switchHtml } from "./organizedListHtml.ts";
 import { timeAgo } from "./socialInbox.ts";
+import { escapeHtml as esc } from "./html.ts";
 
 /** A task as `GET /api/platform/scheduled-tasks/overview` returns it (camelCase), as far as the list needs. */
 export interface ScheduledTaskRow {
@@ -47,11 +48,6 @@ export const SCHEDULE_OPTIONS: Choice[] = [
   { value: "other", label: "Other" },
 ];
 
-const esc = (s: unknown): string =>
-  String(s ?? "").replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
-  );
 
 const pick = (config: Record<string, any> | null | undefined, camel: string, snake: string) => config?.[camel] ?? config?.[snake];
 
@@ -98,8 +94,7 @@ export function scheduleText(task: ScheduledTaskRow): string {
   if (task.scheduleType === "interval") {
     const secs = Number(pick(config, "intervalSeconds", "interval_seconds"));
     if (!secs) return "—";
-    const [n, unit] =
-      secs % 86400 === 0 ? [secs / 86400, "day"] : secs % 3600 === 0 ? [secs / 3600, "hour"] : [Math.max(1, Math.round(secs / 60)), "minute"];
+    const [n, unit] = intervalParts(secs);
     return n === 1 ? `Every ${unit}` : `Every ${plural(n, unit)}`;
   }
   if (task.scheduleType === "once") return `Once: ${pick(config, "runAt", "run_at") || "—"}`;
@@ -130,12 +125,6 @@ export function scheduledTaskAdapter(): ListAdapter<ScheduledTaskRow> {
   };
 }
 
-const RUN_OUTCOMES: Record<string, string> = {
-  success: "succeeded",
-  failed: "failed",
-  timeout: "timed out",
-  cancelled: "cancelled",
-};
 const isFailure = (status: string | null | undefined) => status === "failed" || status === "timeout";
 
 const ATTENTION_REASONS: Record<string, string> = { last_run_failed: "The last run failed" };
@@ -149,9 +138,7 @@ export function lastRunHtml(task: ScheduledTaskRow, now: Date = new Date()): str
 }
 
 export function attentionHtml(task: ScheduledTaskRow): string {
-  if (!task.attention) return "";
-  const why = ATTENTION_REASONS[task.attention] ?? "Needs a look";
-  return `<div class="st-attention" title="${esc(why)}"><strong>Needs a look</strong> · ${esc(why)}</div>`;
+  return markHtml("st-attention", reasonText(task.attention, ATTENTION_REASONS));
 }
 
 /** One compact task card. Everyone who can see the page gets the history; the switch, Run now, Edit and Delete are for admins

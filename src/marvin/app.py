@@ -9,6 +9,7 @@ function to run the application using Uvicorn, primarily for development purpose
 
 import asyncio  # Delayed startup sweep of interrupted AI runs
 import copy  # Deep-copy Uvicorn's logging config before customizing it
+import json
 import logging  # Access-log filtering (silence health probes)
 from collections.abc import AsyncGenerator, Mapping  # Type hints
 from contextlib import asynccontextmanager  # For creating async context managers (lifespan)
@@ -190,12 +191,7 @@ async def lifespan_fn(_app: FastAPI) -> AsyncGenerator[None, None]:  # Renamed a
 
     logger.info("------ APPLICATION SETTINGS (Non-Sensitive) ------")
     # Log application settings, excluding potentially sensitive fields
-    # Pydantic v2 uses model_dump_json
-    loggable_settings = settings.model_dump_json(
-        indent=2,
-        # DB_PROVIDER holds the raw connection fields (POSTGRES_URL_OVERRIDE is a plain string with the password)
-        exclude={"theme", "SECRET", "ENV_SECRETS", "DB_PROVIDER"},
-    )
+    loggable_settings = json.dumps(settings.public_dump(mode="json"), indent=2)
     logger.info(loggable_settings)
     logger.info("------ SYSTEM STARTUP COMPLETE ------")
 

@@ -273,7 +273,7 @@ function formatSchedule(task: ScheduledTaskRead): string {
   }
 
   .scope-badge.workspace {
-    background: rgba(79, 156, 132, 0.1);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
     color: var(--accent);
   }
 
@@ -288,7 +288,7 @@ function formatSchedule(task: ScheduledTaskRead): string {
     white-space: nowrap;
   }
 
-  .status-badge.active { background: rgba(79, 156, 132, 0.1); color: var(--accent); }
+  .status-badge.active { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
   .status-badge.inactive { background: rgba(128, 128, 128, 0.1); color: var(--muted); }
 
   .task-meta {

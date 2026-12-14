@@ -17,10 +17,10 @@ null inherits). 0 means never: entries stay until someone empties the Trash.
 from datetime import UTC, datetime, timedelta
 
 from marvin.core.root_logger import get_logger
+from marvin.schemas.platform.entries import TRASH_KEY, TRASHED
 
 logger = get_logger(__name__)
 
-TRASHED = "trashed"
 PLATFORM_KEY = "trash"
 AUTO_EMPTY_CHOICES = (0, 7, 30, 90)
 """Days an entry may stay in the Trash; 0 = never emptied automatically."""
@@ -93,9 +93,15 @@ def auto_empty_status(session, group_id) -> dict:
     }
 
 
+def effective_days(session, group_id, platform_days: int) -> int:
+    """The auto-empty days in force for a workspace: its own setting, else the platform default (0 = never)."""
+    override = workspace_auto_empty_override(session, group_id)
+    return platform_days if override is None else override
+
+
 def trashed_at(entry) -> datetime | None:
     """When the entry went into the Trash (metadata_json.trash.trashed_at), or None if not recorded."""
-    record = (getattr(entry, "metadata_json", None) or {}).get("trash")
+    record = (getattr(entry, "metadata_json", None) or {}).get(TRASH_KEY)
     raw = record.get("trashed_at") if isinstance(record, dict) else None
     if not raw:
         return None
@@ -129,7 +135,7 @@ def delete_forever(session, group_id, entry_ids, *, actor_id=None, event_bus=Non
     records = session.query(Entries.id, Entries.metadata_json).filter(
         Entries.group_id == group_id, Entries.id.in_(list(entry_ids)), Entries.status == TRASHED
     )
-    bulk = [r[0] for r in records if ((r[1] or {}).get("trash") or {}).get("bulk")] if entry_ids else []
+    bulk = [r[0] for r in records if ((r[1] or {}).get(TRASH_KEY) or {}).get("bulk")] if entry_ids else []
     deleted = purge(session, group_id, bulk) if bulk else 0
     svc = EntryService(session, group_id, event_bus=event_bus, actor_id=actor_id, integration_id=integration_id)
     went_bulk = {str(i) for i in bulk}
@@ -178,8 +184,7 @@ def purge_expired(session, *, event_bus=None, now: datetime | None = None) -> di
     platform = platform_auto_empty_days(session)
     purged: dict = {}
     for group_id in group_ids:
-        override = workspace_auto_empty_override(session, group_id)
-        days = platform if override is None else override
+        days = effective_days(session, group_id, platform)
         ids = expired_ids(session, group_id, days, now=now)
         if not ids:
             continue

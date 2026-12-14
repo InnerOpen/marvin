@@ -36,7 +36,6 @@ LOGS = {
     "integration_retries",
     "ai_thread_messages",
     "webhook_execution_logs",
-    "backup_runs",
     "media_embed_cache",
     "workflow_waits",
     "workflow_approvals",
@@ -64,7 +63,7 @@ TABLES: dict[str, tuple[str, Kept | None]] = {
     "form_submissions": ("Form submissions", None),
     "entries": ("Entries", None),
     "assets": ("Assets (rows; files are in storage)", None),
-    "backup_runs": ("Backup run history", None),
+    "backup_runs": ("Backup run history", None),  # not in LOGS: backup_health.prune_runs trims it at RUN_RETENTION
     "media_embed_cache": ("Media embed cache", None),
     "scheduled_tasks": ("Scheduled tasks", None),
     "entry_types": ("Entry types", None),

@@ -188,7 +188,7 @@ const systemSections = fromId ? [] : systemGroups(system);
   @media (max-width: 720px) { .pb-github { flex-direction: column; } }
   .pb-import-help { margin: -4px 0 16px; max-width: 720px; color: var(--muted); font-size: 13px; line-height: 1.5; }
   .pb-import-msg { margin: 0 0 12px; font-size: 14px; padding: 8px 12px; border-radius: var(--radius); border: 1px solid var(--line); }
-  .pb-import-msg.error { color: var(--bad, #b91c1c); border-color: var(--bad, #b91c1c); }
+  .pb-import-msg.error { color: var(--color-error); border-color: var(--color-error); }
   /* Slim cards, matching the Automation lists' .org-card (components/OrganizedSections.astro). */
   .pb-section { max-width: 900px; }  /* as wide as the Workflows list */
   .pb-summary { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
@@ -222,7 +222,8 @@ const systemSections = fromId ? [] : systemGroups(system);
 </style>
 
 <script>
-  import { copySystemPlaybook, importPlaybook, importPlaybookFromGithub, markUpstreamSeen, switchSystemPlaybook } from "@/lib/api/playbooks";
+  import { importPlaybook, importPlaybookFromGithub, markUpstreamSeen } from "@/lib/api/playbooks";
+  import { wireSystemPlaybooks } from "@/lib/systemPlaybookControls";
   import { githubLink, importError } from "@/lib/playbookReview";
   import { copyError, editorPath } from "@/lib/playbooks";
 
@@ -261,33 +262,10 @@ const systemSections = fromId ? [] : systemGroups(system);
     systemMessage.hidden = !text;
     systemMessage.classList.toggle("error", error);
   };
-  document.querySelectorAll<HTMLInputElement>(".pb-system-switch").forEach((box) =>
-    box.addEventListener("change", async () => {
-      box.disabled = true;
-      try {
-        await switchSystemPlaybook(box.dataset.name!, box.checked);
-        location.reload();
-      } catch (e) {
-        box.checked = !box.checked;
-        box.disabled = false;
-        sayAbout(copyError(e), true);
-      }
-    }),
-  );
-  document.querySelectorAll<HTMLButtonElement>(".pb-copy").forEach((copy) =>
-    copy.addEventListener("click", async () => {
-      const name = copy.dataset.name!;
-      const chosen = window.prompt(`Name for your copy of ${name}`, copy.dataset.suggested ?? "");
-      if (chosen === null) return;
-      copy.disabled = true;
-      try {
-        const made = await copySystemPlaybook(name, chosen.trim() || undefined);
-        location.assign(`${editorPath(made.id)}?imported=1`);
-      } catch (e) {
-        sayAbout(copyError(e), true);
-        copy.disabled = false;
-      }
-    }),
+  wireSystemPlaybooks(
+    document.querySelectorAll<HTMLInputElement>(".pb-system-switch"),
+    document.querySelectorAll<HTMLButtonElement>(".pb-copy"),
+    (text) => sayAbout(text, true),
   );
   document.querySelectorAll<HTMLButtonElement>(".pb-seen").forEach((seen) =>
     seen.addEventListener("click", async () => {

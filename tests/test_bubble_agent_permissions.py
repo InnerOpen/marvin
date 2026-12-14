@@ -97,7 +97,7 @@ def ctl(db_session, monkeypatch):
     stubs = {
         "_user_role": lambda: ROLE_ADMIN,  # run_workflow (ADMIN) is among the tools under test
         "_agent_context_block": lambda t, i: None,
-        "_bounded_history": lambda turns: [],
+        "_bounded_history": lambda turns, max_turns: [],
         "_completion_opts": lambda: None,
         "_emit_budget_thresholds": lambda execution: None,
         "_maybe_emit_quota": lambda execution, error: None,

@@ -25,7 +25,7 @@ class _Provider:
 
 @pytest.fixture
 def workspace(monkeypatch):
-    monkeypatch.setattr("marvin.services.ai.authoring.default_authoring_model", lambda session, group_id, provider=None: "claude-sonnet-5-5")
+    monkeypatch.setattr("marvin.services.ai.factory.default_model", lambda session, group_id: "claude-sonnet-5-5")
     session = MagicMock()
     session.query.return_value.filter_by.return_value.first.return_value = SimpleNamespace(provider="anthropic")
     return session

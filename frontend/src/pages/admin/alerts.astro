@@ -5,7 +5,7 @@
 // render through Astro's escaping ({...}); the script builds channel and route rows with textContent only.
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import "@/styles/alert-settings.css";
-import { deliveryBadge } from "@/lib/admin/platformAlerts";
+import { deliveryBadge } from "@/lib/alerts";
 import { getPlatformAlerts, type PlatformAlerts } from "@/lib/api/admin/platformAlerts";
 import { getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
@@ -186,21 +186,19 @@ const pushBadge = deliveryBadge(push?.lastDelivery);
 </AdminLayout>
 
 <script>
+  import { bindTestButtons, el, missingMessage, routeRow } from "@/lib/alertRoutes";
   import {
     buildUpdate,
     connectionPill,
     countUrls,
-    deliveryBadge,
     draftFrom,
     dropRoutesOf,
-    missingInputs,
     type RouteDraft,
-    targetKey,
   } from "@/lib/admin/platformAlerts";
+  import { deliveryBadge, targetKey } from "@/lib/alerts";
   import {
     createPlatformConnection,
     deletePlatformConnection,
-    type PlatformAlertDelivery,
     type PlatformAlerts,
     type PlatformAlertTarget,
     type PlatformConnection,
@@ -220,87 +218,22 @@ const pushBadge = deliveryBadge(push?.lastDelivery);
     let routes: RouteDraft[] = state.routes.map(draftFrom);
     const targets = () => new Map<string, PlatformAlertTarget>((state?.targets ?? []).map((t) => [targetKey(t), t]));
 
-    const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
-      const node = document.createElement(tag);
-      if (cls) node.className = cls;
-      if (text !== undefined) node.textContent = text;
-      return node;
-    };
-
-    const setStatus = (pill: HTMLElement, detail: HTMLElement, d: PlatformAlertDelivery | null | undefined) => {
-      const b = deliveryBadge(d);
-      pill.className = `pill ${b.tone}`;
-      pill.textContent = b.label;
-      detail.textContent = b.detail;
-    };
-
     function render() {
       if (!list || !state) return;
       list.replaceChildren();
       const byKey = targets();
       routes.forEach((route, index) => {
         const saved = route.id ? state?.routes.find((r) => r.id === route.id) : undefined;
-        const target = byKey.get(targetKey(route));
-        const li = el("li", "route");
-        li.dataset.testid = "route";
-
-        const head = el("div", "route-head");
-        const title = el("strong", "", saved?.label ?? (target ? `${target.integrationName} → ${target.actionLabel}` : route.action));
-        const toggle = el("label", "switch");
-        const box = el("input");
-        box.type = "checkbox";
-        box.checked = route.enabled;
-        box.addEventListener("change", () => (route.enabled = box.checked));
-        toggle.append(box, " On");
-        const remove = el("button", "button secondary small-btn", "Remove");
-        remove.type = "button";
-        remove.addEventListener("click", () => {
-          routes.splice(index, 1);
-          render();
-        });
-        head.append(title, toggle, remove);
-        li.append(head);
-
-        if (saved?.problem) {
-
-          const note = el("p", "notice warn small", saved.problem);
-
-          note.dataset.statusIcon = "warn";
-
-          li.append(note);
-
-        }
-
-        for (const input of target?.inputs ?? []) {
-          const field = el("label", "field");
-          field.append(el("span", "small", input.label + (input.required ? " (required)" : "")));
-          const box = el("input");
-          box.type = "text";
-          box.value = String(route.args[input.key] ?? "");
-          box.required = input.required;
-          box.placeholder = input.description || "";
-          box.addEventListener("input", () => (route.args[input.key] = box.value));
-          field.append(box);
-          li.append(field);
-        }
-        if (target && target.inputs.length === 0) {
-          li.append(el("p", "muted small", "No settings: the channel decides where its messages go."));
-        }
-
-        const foot = el("div", "channel-foot");
-        const pill = el("span", "pill");
-        const detail = el("span", "muted small");
-        setStatus(pill, detail, saved?.lastDelivery);
-        const test = el("button", "button secondary small-btn", "Send test");
-        test.type = "button";
-        if (route.id) test.dataset.testChannel = route.id;
-        else {
-          test.disabled = true;
-          test.title = "Save first";
-        }
-        foot.append(pill, detail, test);
-        li.append(foot);
-        list.append(li);
+        list.append(routeRow({
+          route,
+          saved,
+          target: byKey.get(targetKey(route)),
+          noSettings: "No settings: the channel decides where its messages go.",
+          onRemove: () => {
+            routes.splice(index, 1);
+            render();
+          },
+        }));
       });
       if (routes.length === 0) list.append(el("li", "muted small", "No routes: alerts go out by email and push only."));
     }
@@ -541,39 +474,21 @@ const pushBadge = deliveryBadge(push?.lastDelivery);
       render();
     });
 
-    form.addEventListener("click", async (e) => {
-      const button = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-test-channel]");
-      if (!button) return;
-      const channel = button.dataset.testChannel!;
-      button.disabled = true;
-      try {
-        const res = await testPlatformAlert(channel);
-        const holder = button.parentElement; // the channel's footer: its status pill and detail
-        const pill = holder?.querySelector<HTMLElement>(".pill");
-        const detail = holder?.querySelector<HTMLElement>(".muted.small");
-        if (pill && detail) setStatus(pill, detail, res.delivery);
-        if (state) {
-          if (channel === "email") state.email.lastDelivery = res.delivery;
-          else if (channel === "push") state.push.lastDelivery = res.delivery;
-          else {
-            const r = state.routes.find((x) => x.id === channel);
-            if (r) r.lastDelivery = res.delivery;
-          }
-        }
-      } catch (err) {
-        if (statusEl) statusEl.textContent = `Test failed: ${err instanceof Error ? err.message : String(err)}`;
-      } finally {
-        button.disabled = false;
-      }
+    bindTestButtons(form, {
+      send: testPlatformAlert,
+      state: () => state,
+      onError: (message) => {
+        if (statusEl) statusEl.textContent = message;
+      },
     });
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!state || !statusEl) return;
       const byKey = targets();
-      const missing = routes.flatMap((r) => missingInputs(byKey.get(targetKey(r)), r.args).map((m) => `${byKey.get(targetKey(r))?.integrationName}: ${m}`));
-      if (missing.length) {
-        statusEl.textContent = `Fill in: ${missing.join(", ")}`;
+      const missing = missingMessage(routes, byKey);
+      if (missing) {
+        statusEl.textContent = missing;
         return;
       }
       const types = Object.fromEntries(

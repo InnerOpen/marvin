@@ -1,4 +1,5 @@
 ---
+import "@/styles/fields.css";
 import FountainToolbar from "./FountainToolbar.astro";
 import "../../styles/fountain.css";
 /**
@@ -36,7 +37,7 @@ const fountain = field.format === "fountain";
 const canEmbed = autoEmbed && !field.readOnly && !fountain;
 ---
 
-<div class="field-group markdown-field" data-auto-embed={autoEmbed ? "true" : "false"} data-format={fountain ? "fountain" : undefined}>
+<div class="field-group schema-field markdown-field" data-auto-embed={autoEmbed ? "true" : "false"} data-format={fountain ? "fountain" : undefined}>
   {!bare && (
     <label for={inputId}>
       {field.label}
@@ -99,59 +100,11 @@ const canEmbed = autoEmbed && !field.readOnly && !fountain;
 </div>
 
 <style>
-  .field-group {
-    display: grid;
-    gap: 0.5rem;
-  }
-
-  label {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: var(--ink);
-  }
-
-  .required {
-    color: var(--color-error);
-    margin-left: 2px;
-  }
 
   .field-textarea {
-    padding: 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--bg);
     font-size: 0.875rem;
     font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, monospace;
     line-height: 1.6;
-    resize: vertical;
-    transition: border-color 0.2s;
-  }
-
-  .field-textarea:focus {
-    outline: none;
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px var(--color-primary-alpha);
-  }
-
-  .field-textarea:read-only {
-    background: var(--muted-bg);
-    cursor: not-allowed;
-  }
-
-  .field-textarea.error {
-    border-color: var(--color-error);
-  }
-
-  .field-help {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-
-  .field-error {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--color-error);
   }
 
   .markdown-hint {

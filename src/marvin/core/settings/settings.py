@@ -576,6 +576,16 @@ class AppSettings(BaseSettings):
     SECRET_BACKEND: str = "database"
     """Secret storage backend: 'database' | 'disk' | 'env' | 'vault' | 'bitwarden'. Default: database"""
 
+    @field_validator("SECRET_BACKEND", mode="before")
+    @classmethod
+    def known_secret_backend(cls, v: str | None) -> str:
+        """One spelling for every reader, and a mistyped name stops the start instead of storing secrets elsewhere."""
+        name = str(v or "").strip().lower() or "database"
+        known = ("database", "disk", "env", "vault", "bitwarden")
+        if name not in known:
+            raise ValueError(f"SECRET_BACKEND={v!r}: use one of {', '.join(known)}")
+        return name
+
     SECRETS_DIR: Path | None = None
     """Directory for disk backend secret files. Defaults to {DATA_DIR}/secrets/"""
 
@@ -619,6 +629,13 @@ class AppSettings(BaseSettings):
     TESTING: bool = False
 
     model_config = SettingsConfigDict(arbitrary_types_allowed=True, extra="allow")
+
+    def public_dump(self, **kwargs) -> dict:
+        """The settings that may be logged or served: no secrets, no raw connection fields (`DB_PROVIDER`'s
+        `POSTGRES_URL_OVERRIDE` is a plain string with the password), and none of the undeclared keys `extra="allow"`
+        picks up from `.env`, which nothing here knows to mask."""
+        hidden = {"theme", "SECRET", "ENV_SECRETS", "DB_PROVIDER", "_logger", *(self.model_extra or {})}
+        return self.model_dump(exclude=hidden, **kwargs)
 
     @field_validator("BASE_URL", "FRONTEND_URL", "PUBLIC_API_URL")
     @classmethod
@@ -995,8 +1012,8 @@ class AppSettings(BaseSettings):
     """Google Gemini API key for platform credential mode (masked)."""
     GOOGLE_BASE_URL: str | None = None
     """Override the Google API base URL. Leave unset for the default endpoint."""
-    GOOGLE_MODEL: str = "gemini-2.0-flash"
-    """Default Google model for platform credential mode."""
+    GOOGLE_MODEL: str | None = None
+    """Default Google model for platform credential mode. Unset: the provider plugin's own default."""
 
     AZURE_API_KEY: MaskedNoneString = None
     """Azure OpenAI API key for platform credential mode (masked)."""
@@ -1018,8 +1035,8 @@ class AppSettings(BaseSettings):
     # ── Embeddings / RAG ──
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
     """Embedding model for the OpenAI (and Azure) providers."""
-    GOOGLE_EMBEDDING_MODEL: str = "models/text-embedding-004"
-    """Embedding model for the Google provider."""
+    GOOGLE_EMBEDDING_MODEL: str | None = None
+    """Embedding model for the Google provider. Unset: the provider plugin's own default."""
     OLLAMA_EMBEDDING_MODEL: str = "nomic-embed-text"
     """Embedding model for the Ollama provider."""
     EMBEDDINGS_BUILTIN_ENABLED: bool = True

@@ -121,12 +121,10 @@ class _Skip(Exception):
 
 
 def _ask(session, group_id, batch: list[Item]) -> dict:
-    from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
     from marvin.services.ai import budget
     from marvin.services.ai.context import ContextBuilder
-    from marvin.services.ai.factory import AIDisabledError, get_workspace_ai_provider
+    from marvin.services.ai.factory import AIDisabledError, default_model, get_workspace_ai_provider
     from marvin.services.ai.operations.execute import OperationFailed, run_operation
-    from marvin.services.automation.runner import _resolve_model
 
     if reason := budget.blocked_reason(session, group_id):
         raise _Skip(f"AI sorting skipped: AI budget: {reason}")
@@ -134,7 +132,7 @@ def _ask(session, group_id, batch: list[Item]) -> dict:
         provider = get_workspace_ai_provider(session, group_id)
     except AIDisabledError as e:
         raise _Skip(f"AI sorting skipped: AI is off ({e})") from e
-    model = _resolve_model(session, group_id, session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first())
+    model = default_model(session, group_id)
     if not model:
         raise _Skip("AI sorting skipped: no default model for this workspace")
     items = [{"n": n, "network": r.network, "kind": r.kind, "text": (r.text or "")[:TEXT_LIMIT]} for n, r in enumerate(batch, start=1)]

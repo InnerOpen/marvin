@@ -72,7 +72,7 @@ def workspace(db_session):
 def provider(monkeypatch):
     fake = FakeProvider()
     monkeypatch.setattr("marvin.services.ai.factory.get_workspace_ai_provider", lambda session, gid: fake)
-    monkeypatch.setattr("marvin.services.ai.authoring.default_authoring_model", lambda session, gid, provider=None: "gpt-5.6-luna")
+    monkeypatch.setattr("marvin.services.ai.factory.default_model", lambda session, gid: "gpt-5.6-luna")
     return fake
 
 

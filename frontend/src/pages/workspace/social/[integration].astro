@@ -106,34 +106,12 @@ const data = JSON.stringify({ slug, mode: network?.autoReply ?? "off" }).replace
 </AppLayout>
 
 <script>
-  import { setAutoReply } from "@/lib/api/socialInbox";
-  import { errorMessage } from "@/lib/socialInbox";
+  import { wireModePicker } from "@/lib/socialModePicker";
   import { modeHelp } from "@/lib/socialSpace";
 
   const box = document.getElementById("sp-auto");
   const info = JSON.parse(document.getElementById("sp-auto-data")?.textContent || "{}");
   if (box?.dataset.editable === "1") {
-    box.querySelectorAll<HTMLButtonElement>(".sp-opt").forEach((button) =>
-      button.addEventListener("click", async () => {
-        const mode = button.dataset.mode as "off" | "rehearsal" | "on";
-        const err = document.getElementById("sp-err")!;
-        err.hidden = true;
-        box.querySelectorAll<HTMLButtonElement>(".sp-opt").forEach((b) => (b.disabled = true));
-        try {
-          await setAutoReply(info.slug, mode);
-          box.querySelectorAll<HTMLButtonElement>(".sp-opt").forEach((b) => {
-            const on = b.dataset.mode === mode;
-            b.classList.toggle("on", on);
-            b.setAttribute("aria-checked", on ? "true" : "false");
-          });
-          document.getElementById("sp-help")!.textContent = modeHelp(mode);
-        } catch (e) {
-          err.hidden = false;
-          err.textContent = errorMessage(e);
-        } finally {
-          box.querySelectorAll<HTMLButtonElement>(".sp-opt").forEach((b) => (b.disabled = false));
-        }
-      }),
-    );
+    wireModePicker(box, info.slug, document.getElementById("sp-err")!, (mode) => (document.getElementById("sp-help")!.textContent = modeHelp(mode)));
   }
 </script>

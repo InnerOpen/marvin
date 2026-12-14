@@ -7,7 +7,7 @@ special handling for a demo mode where default user modifications are restricted
 """
 
 from pydantic import UUID4  # For type hinting UUIDs
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 
 from marvin.core.config import get_app_settings  # Access application settings like IS_DEMO
 from marvin.schemas.user.user import PrivateUser, UserCreate, UserUpdate  # Pydantic schemas for User
@@ -53,16 +53,9 @@ class RepositoryUsers(GroupRepositoryGeneric[PrivateUser, UsersModel]):
 
         user_uuid = UUID(str(user_id)) if not isinstance(user_id, UUID) else user_id
 
-        # Debug logging
-        self.logger.debug(f"Searching for user: user_id={user_id} (type={type(user_id)}), user_uuid={user_uuid} (type={type(user_uuid)})")
-
         entry = self.session.query(self.model).filter_by(id=user_uuid).first()
 
         if not entry:
-            # Log all users to debug
-            all_users = self.session.query(self.model).all()
-            self.logger.error(f"User {user_uuid} not found. Available users: {[str(u.id) for u in all_users]}")
-
             from fastapi import HTTPException
             from fastapi import status as http_status
 
@@ -153,9 +146,11 @@ class RepositoryUsers(GroupRepositoryGeneric[PrivateUser, UsersModel]):
         else:
             update_data = dict(new_data)
 
-        # Apply updates to the model instance
+        # Only real columns are written: a whole PrivateUser also carries read-only and relationship fields (`group`,
+        # `group_slug`, `workspace_memberships`) that SQLAlchemy cannot take back.
+        columns = {attr.key for attr in inspect(self.model).column_attrs}
         for key, value in update_data.items():
-            if hasattr(entry, key):
+            if key in columns:
                 setattr(entry, key, value)
 
         self.session.commit()

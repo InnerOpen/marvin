@@ -54,7 +54,7 @@ def init_db(session: orm.Session) -> None:
 
     # Seed workspace-specific data from seeds directory if it exists.
     #
-    # This imports *anything* matching workspace-*.json/zip in {DATA_DIR}/seeds, on every startup.
+    # This imports *anything* matching workspace-*.json/zip in {DATA_DIR}/seeds, when the database is first set up.
     # That is a dev/bootstrap convenience and must not fire implicitly on a production instance —
     # a stray bundle in the data volume would silently import a whole workspace. Production loads
     # bundles explicitly through the admin backup/import endpoints instead. Set SEED_ON_STARTUP=true

@@ -58,14 +58,17 @@ def selection(session, group_id, automation, inputs: dict | None, *, left_out: l
     WorkflowSelection). Raises inputs.RunInputError for inputs it does not take, and AutomationActionError for a
     query the collect itself would refuse."""
     from .actions.collect import collect_limit, run_collect_action
-    from .engine import manual_context
+    from .engine import manual_context, resolve_authorizer_role
     from .matcher import interpolate
 
     step = first_collect(getattr(automation, "definition", None))
     context = manual_context(session, group_id, automation, inputs)  # checks the inputs even when there is no list
     if step is None:
         previewing = first_template_preview(getattr(automation, "definition", None))
-        return {"found": False} if previewing is None else _template_preview(session, group_id, previewing, context)
+        if previewing is None:
+            return {"found": False}
+        role = resolve_authorizer_role(session, group_id, getattr(automation, "created_by", None))  # previewed as it would run
+        return _template_preview(session, group_id, previewing, context, authorizer_role=role)
     gathered = run_collect_action(session, group_id, step, context, dry_run=True)
     base = {k: v for k, v in interpolate(step.get("query") or {}, context).items() if k not in ("where", "sort")}
     return {
@@ -79,12 +82,12 @@ def selection(session, group_id, automation, inputs: dict | None, *, left_out: l
     }
 
 
-def _template_preview(session, group_id, step: dict, context: dict) -> dict:
+def _template_preview(session, group_id, step: dict, context: dict, *, authorizer_role: int) -> dict:
     """The selection a template's preview step gives: the step itself, run as the run would run it (a preview changes
     nothing), with the rows it answers in ``preview``. ``count`` is what the step that writes would confirm, its ``todo``."""
     from .actions.base import run_action
 
-    found = run_action(session, group_id, {**step, "mode": "preview"}, context, dry_run=True)
+    found = run_action(session, group_id, {**step, "mode": "preview"}, context, authorizer_role=authorizer_role, dry_run=True)
     preview = {k: v for k, v in found.items() if k not in ("mode", "dry_run", "would")}
     return {
         "found": True,

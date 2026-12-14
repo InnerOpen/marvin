@@ -29,6 +29,7 @@ import uuid
 from typing import Any
 
 from marvin.db.models.platform.entry_snapshots import EntrySnapshotModel
+from marvin.schemas.platform.entries import TRASH_KEY
 from marvin.services.entry_privacy import metadata_for
 
 MAX_PER_ENTRY = 20
@@ -45,7 +46,6 @@ RESTORE_SENDS = (
 )
 """What a restore may send (a status part adds the transition: entry_published, entry_unpublished, …)."""
 _PREVIEW_CHARS = 200
-_TRASH_KEY = "trash"
 _TRASHED = "trashed"
 
 
@@ -84,7 +84,7 @@ def _entry(session, group_id, entry_id):
 
 def _meta(entry) -> dict:
     meta = entry.metadata_json if isinstance(entry.metadata_json, dict) else {}
-    return {k: v for k, v in meta.items() if k != _TRASH_KEY}
+    return {k: v for k, v in meta.items() if k != TRASH_KEY}
 
 
 def take(session, entry) -> dict:
@@ -321,7 +321,7 @@ def restore(
         if "data" in done["content"]:
             update["data_json"] = dict(snap.get("data") or {})
         if "metadata" in done["content"]:
-            kept = {k: v for k, v in (entry.metadata_json or {}).items() if k == _TRASH_KEY}
+            kept = {k: v for k, v in (entry.metadata_json or {}).items() if k == TRASH_KEY}
             update["metadata_json"] = {**dict(snap.get("metadata") or {}), **kept}
     if "status" in parts and done["status"]["changes"]:
         update["status"] = snap.get("status")

@@ -12,6 +12,7 @@ from marvin.db.db_setup import generate_session
 from marvin.db.models.platform.entry_types import EntryTypes
 from marvin.db.models.platform.form_submissions import FormSubmissions
 from marvin.db.models.platform.forms import Forms
+from marvin.repos.all_repositories import get_repositories
 from marvin.schemas.platform.entry_type_rendering import CapabilitiesDefinition, SubmissionConfig
 from marvin.schemas.platform.entry_type_schema import EntryTypeSchemaDefinition
 from marvin.schemas.platform.forms import FormSchemaDefinition
@@ -294,7 +295,7 @@ async def _submit_to_entry_type(
     response_model=PublishedFormRead,
     summary="Get Form Definition",
 )
-async def get_form(
+def get_form(
     workspace_slug: str,
     form_slug: str,
     context: tuple = Depends(get_publishing_context),
@@ -309,7 +310,7 @@ async def get_form(
     api_client, group, perms = context
 
     # Check permission
-    perms.require_permission(Permissions.READ_PUBLISHED_ENTRIES, "form definition")
+    perms.require_any_permission([Permissions.READ_PUBLISHED_ENTRIES, Permissions.READ_ALL_ENTRIES], "form definition")
 
     # Prefer a submittable entry type with this slug (forms-as-entry-types); fall back to legacy Forms.
     entry_type = session.query(EntryTypes).filter(EntryTypes.group_id == group.id, EntryTypes.slug == form_slug).first()
@@ -463,13 +464,9 @@ async def submit_form(
             submitted_at=datetime.now(UTC),
         )
         session.add(submission)
-        session.commit()
+        # The count goes up in SQL, in the submission's own transaction: submissions arriving together all count.
+        get_repositories(session, group_id=group.id).forms.increment_submission_count(form.id)
         submission_id = submission.id
-
-        # Update form stats
-        form.submissions_count += 1
-        form.last_submission_at = datetime.now(UTC)
-        session.commit()
 
     # Notify subscribers (e.g. an admin email via EmailEventListener). Runs in the background so a
     # notification failure never fails the visitor's submission; the honeypot path returned earlier,

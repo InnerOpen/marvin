@@ -4,6 +4,8 @@
 // The shapes are the ones the workflow executor keeps (services/automation/actions/media.py): `audio_b64` (+ `mime`),
 // `images: [{image_b64}]` and a top-level `image_b64`.
 
+import { foldAccents } from "./slug.ts";
+
 export interface ResultMedia {
   kind: "audio" | "image";
   mime: string;
@@ -88,6 +90,6 @@ export function mediaFile(item: ResultMedia, baseName: string): File {
 
 /** A URL-safe asset slug from an action's name: lowercase words joined by dashes, then a short random tail so two takes never collide. */
 export function assetSlug(label: string, tail: string): string {
-  const words = label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const words = foldAccents(label).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   return `${words || "result"}-${tail}`;
 }

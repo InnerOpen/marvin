@@ -1250,29 +1250,11 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
 </script>
 
 <script>
-  // Auto-generate slug preview from name (if not system type)
-  const nameInput = document.getElementById('name') as HTMLInputElement | null;
-  const slugInput = document.getElementById('slug') as HTMLInputElement | null;
-
-  if (nameInput && slugInput && !nameInput.disabled) {
-    nameInput.addEventListener('input', () => {
-      const slug = nameInput.value
-        .toLowerCase()
-        .trim()
-        .replace(/[^\w\s-]/g, '')
-        .replace(/[\s_-]+/g, '-')
-        .replace(/^-+|-+$/g, '');
-      slugInput.value = slug;
-    });
-  }
-</script>
-
-<script>
   // Picture presets: the list, the editor and saving (lib/picturePresets), as the Templates script below does it. Each Save or
   // Delete sends the whole list to api/entry-types/[id]/picture-presets; the server's message is shown here (also its
   // "a template names it" when a preset in use is deleted or its slug changed). After a save the Templates editor is told
   // (`picture-presets:change`), so its preset select and rows follow.
-  import { slugify } from '@/lib/entryTemplates';
+  import { slugify } from '@/lib/slug';
   import {
     GRADE_SETTINGS,
     formFits,
@@ -1601,6 +1583,7 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
 </script>
 
 <script>
+  import { slugify } from '@/lib/slug';
   // Templates: the list, the editor and saving (lib/entryTemplates). Each Save or Delete sends the whole list to
   // api/entry-types/[id]/templates; the server checks it against the saved schema and its message is shown here.
   import {
@@ -1608,7 +1591,6 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
     putTemplate,
     renderPattern,
     sampleValues,
-    slugify,
     templateFromForm,
     unknownVariables,
     type EntryTemplate,

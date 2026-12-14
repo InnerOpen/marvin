@@ -65,17 +65,10 @@ def _excerpt(value) -> dict | None:
 
 
 def _workflow(ctx: ToolContext, ref: str):
-    from marvin.db.models.groups.automations import WorkspaceAutomationModel
+    from marvin.services.ai.tools.builtins import _find_workflow
 
-    q = ctx.session.query(WorkspaceAutomationModel).filter(WorkspaceAutomationModel.group_id == ctx.group_id)
     ref = str(ref or "").strip()
-    found = q.filter(WorkspaceAutomationModel.slug == ref).first() or q.filter(WorkspaceAutomationModel.name == ref).first()
-    if found is None:
-        try:
-            found = q.filter(WorkspaceAutomationModel.id == ref).first()
-        except Exception:  # noqa: BLE001 — not an id
-            found = None
-    return found
+    return _find_workflow(ctx.session, ctx.group_id, ref) if ref else None
 
 
 # ── workflow runs ─────────────────────────────────────────────────────────────────────────────────────────────────

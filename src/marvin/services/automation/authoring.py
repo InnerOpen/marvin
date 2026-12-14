@@ -155,13 +155,10 @@ def automation_operations(session, group_id) -> list | None:
     from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
     from marvin.services.ai.operations import list_operations
 
-    from .runner import AUTOMATION_SOURCE
+    from .actions.base import AUTOMATION_SOURCE, automation_ai_allowed
 
     settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
-    if not (settings and getattr(settings, "enabled", False)):
-        return None
-    policy = settings.invocation_sources
-    if isinstance(policy, dict) and policy.get(AUTOMATION_SOURCE, True) is False:
+    if not (settings and getattr(settings, "enabled", False)) or not automation_ai_allowed(session, group_id):
         return None
     from marvin.services.ai.operations.custom import CUSTOM
 
@@ -1194,27 +1191,28 @@ def agent_step_warnings(session, group_id, definition: dict, role: int) -> list[
     from marvin.services.ai.agents import resolve_agent
     from marvin.services.ai.tools.builtins_agents import standalone_tools
 
+    from .validation import iter_steps
+
     out = []
-    for list_key, where in (("actions", "action"), ("on_failure", "on_failure")):
-        for i, step in enumerate(definition.get(list_key) or []):
-            if not isinstance(step, dict) or step.get("kind") != "agent" or _templated(step.get("agent")):
-                continue
-            spec = resolve_agent(session, group_id, str(step.get("agent") or "").strip().lower())
-            if spec is None or spec.kind != "persona":
-                continue
-            tools = standalone_tools(spec, SimpleNamespace(), role)
-            issue = None
-            if not tools:
-                issue = f"“{spec.slug}” has no tool it may use on its own here: every one is Ask-first or off for it (Settings → AI → Agents)."
-            elif not any(t.name in ("create_draft", "update_draft") for t in tools) and any(
-                word in str(step.get("message") or "").lower() for word in ("draft", "write", "create", "save")
-            ):
-                issue = (
-                    f"The message asks “{spec.slug}” to write something, but it may not save drafts on its own here: "
-                    "set Entries: author to Allow for it (Settings → AI → Agents)."
-                )
-            if issue:
-                out.append({"level": "warning", "message": issue, "where": where, "index": i, "path": f"{list_key}[{i}].agent"})
+    for _list_key, where, i, path, step in iter_steps(definition):
+        if step.get("kind") != "agent" or _templated(step.get("agent")):
+            continue
+        spec = resolve_agent(session, group_id, str(step.get("agent") or "").strip().lower())
+        if spec is None or spec.kind != "persona":
+            continue
+        tools = standalone_tools(spec, SimpleNamespace(), role)
+        issue = None
+        if not tools:
+            issue = f"“{spec.slug}” has no tool it may use on its own here: every one is Ask-first or off for it (Settings → AI → Agents)."
+        elif not any(t.name in ("create_draft", "update_draft") for t in tools) and any(
+            word in str(step.get("message") or "").lower() for word in ("draft", "write", "create", "save")
+        ):
+            issue = (
+                f"The message asks “{spec.slug}” to write something, but it may not save drafts on its own here: "
+                "set Entries: author to Allow for it (Settings → AI → Agents)."
+            )
+        if issue:
+            out.append({"level": "warning", "message": issue, "where": where, "index": i, "path": f"{path}.agent"})
     return out
 
 
@@ -1224,10 +1222,12 @@ def inbox_items_warnings(session, group_id, definition: dict) -> list[dict]:
     from marvin.db.models.groups.incoming_webhooks import WorkspaceIncomingWebhookModel
     from marvin.services.integrations.social import SOCIAL_INBOX_ITEMS
 
+    from .validation import iter_steps
+
     trigger = definition.get("trigger") if isinstance(definition.get("trigger"), dict) else {}
     if trigger.get("type") != "incoming_webhook":
         return []
-    steps = [(i, s) for i, s in enumerate(definition.get("actions") or []) if isinstance(s, dict) and s.get("capability") == SOCIAL_INBOX_ITEMS]
+    steps = [(i, path, s) for _, _, i, path, s in iter_steps(definition, ("actions",)) if s.get("capability") == SOCIAL_INBOX_ITEMS]
     if not steps:
         return []
     slug = trigger.get("webhook")
@@ -1241,7 +1241,7 @@ def inbox_items_warnings(session, group_id, definition: dict) -> list[dict]:
         f"The incoming webhook {names} isn't signed, so anyone with its URL could put items in the Social inbox through this step. "
         "Set up Signing on it (the network's own scheme, such as meta)."
     )
-    return [{"level": "warning", "message": message, "where": "action", "index": i, "path": f"actions[{i}].capability"} for i, _ in steps]
+    return [{"level": "warning", "message": message, "where": "action", "index": i, "path": f"{path}.capability"} for i, path, _ in steps]
 
 
 def variable_warnings(session, group_id, definition: dict) -> list[dict]:
@@ -1456,23 +1456,23 @@ def _render_step_issues(step: dict, bad) -> None:
 
 
 def _entry_step_issues(step: dict, refs: WorkspaceRefs, bad) -> None:
+    from .validation import missing_entry_value
+
     op = step.get("op")
-    if op in ("add_to_collection", "remove_from_collection"):
+    if missing := missing_entry_value(step):
+        hints = {
+            "collection_slug": f"“{op}” needs collection_slug.",
+            "asset": "attach_asset needs `asset`: the asset's id or slug — a template to a step's picture works "
+            "(${steps.<id>.output.images.0.asset.id}).",
+            "metadata": "set_metadata needs `metadata`: the keys to merge into the entry's metadata.",
+            "data": "set_data needs `data`: the entry type's field keys and their new values.",
+        }
+        bad(missing, hints[missing])
+    elif op in ("add_to_collection", "remove_from_collection"):
         ref = step.get("collection_slug")
         known = {c["slug"] for c in refs.collections} | {c["name"] for c in refs.collections}
-        if not ref and not step.get("collection_id"):
-            bad("collection_slug", f"“{op}” needs collection_slug.")
-        elif isinstance(ref, str) and not _templated(ref) and ref not in known:
+        if isinstance(ref, str) and not _templated(ref) and ref not in known:
             bad("collection_slug", f"No collection “{ref}” here. Collections: {_close(ref, [c['slug'] for c in refs.collections])}.")
-    if op == "attach_asset" and not step.get("asset"):
-        bad(
-            "asset",
-            "attach_asset needs `asset`: the asset's id or slug — a template to a step's picture works (${steps.<id>.output.images.0.asset.id}).",
-        )
-    if op == "set_metadata" and not step.get("metadata"):
-        bad("metadata", "set_metadata needs `metadata`: the keys to merge into the entry's metadata.")
-    if op == "set_data" and not step.get("data"):
-        bad("data", "set_data needs `data`: the entry type's field keys and their new values.")
     if op == "create":
         ref = step.get("entry_type")
         known = {t["slug"]: t for t in refs.entry_types}

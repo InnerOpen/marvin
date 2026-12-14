@@ -41,6 +41,7 @@ describe("timecode and rowAt", () => {
     assert.equal(timecode(41.04), "0:41.0");
     assert.equal(timecode(75.5), "1:15.5");
     assert.equal(timecode(5), "0:05.0");
+    assert.equal(timecode(59.96), "1:00.0");
   });
 
   test("the playing row is the one whose span holds the time; a gap has none", () => {

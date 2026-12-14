@@ -28,12 +28,10 @@ from typing import Any
 
 from marvin.schemas.group.automation_definition import NOT_IN_A_BRANCH
 
-from ..matcher import matches
-from .approval import PARK
-from .base import AutomationActionError, register_action, run_action
+from .base import AutomationActionError, register_action
+from .inner import run_inner_steps, scoped
 
 _SCOPE = ("steps", "previous", "_step")
-_MISSING = object()
 
 
 def _branches(action: dict, limit: int) -> list[tuple[str, list[dict]]]:
@@ -71,13 +69,12 @@ def run_parallel_action(session, group_id, action: dict, context: dict, *, user_
     branches = _branches(action, workflow_max_steps(session, group_id))
     join = "any" if action.get("join") == "any" else "all"
     keep_going = action.get("on_branch_failure") == "continue"
-    saved = {key: context.get(key, _MISSING) for key in _SCOPE}
-    outer = dict(saved["_step"]) if isinstance(saved["_step"], dict) else {}
     results: dict[str, dict] = {}
     errors: list[dict] = []
     winner: str | None = None
     stopped: str | None = None  # why the branches left are skipped
-    try:
+    with scoped(context, _SCOPE) as saved:
+        outer = dict(saved["_step"]) if isinstance(saved["_step"], dict) else {}
         for name, steps in branches:
             preview_only = False
             if winner is not None:  # join any, already satisfied
@@ -90,9 +87,10 @@ def run_parallel_action(session, group_id, action: dict, context: dict, *, user_
                 continue
             context["steps"] = dict(saved["steps"]) if isinstance(saved["steps"], dict) else {}
             context["previous"] = dict(saved["previous"]) if isinstance(saved["previous"], dict) else {}
-            outputs, last, failure = _run_branch(
-                session, group_id, name, steps, context, outer, user_id=user_id, authorizer_role=authorizer_role, dry_run=dry_run
-            )
+            outputs, last, failure = run_inner_steps(
+                session, group_id, steps, context, outer, key_prefix=f"{outer.get('index')}.{name}", inside="a branch",
+                user_id=user_id, authorizer_role=authorizer_role, dry_run=dry_run,
+            )  # fmt: skip
             result: dict[str, Any] = {"status": "ok" if failure is None else "failed", "steps": outputs, "output": last}
             if failure is not None:
                 step, error = failure
@@ -105,12 +103,6 @@ def run_parallel_action(session, group_id, action: dict, context: dict, *, user_
             if preview_only:  # a dry run shows what the branch would do; a real run would have skipped it
                 result = {"status": "skipped", "reason": f"“{winner}” already satisfied the join", "would_run": result}
             results[name] = result
-    finally:
-        for key, value in saved.items():
-            if value is _MISSING:
-                context.pop(key, None)
-            else:
-                context[key] = value
     ok = sum(1 for r in results.values() if r["status"] == "ok")
     failed = len(errors)
     satisfied = ok >= 1 if join == "any" else failed == 0 and ok == len(branches)
@@ -138,28 +130,3 @@ def run_parallel_action(session, group_id, action: dict, context: dict, *, user_
         "text": "\n".join(f"- {e['branch']}: {e['error']}" for e in errors),
     }
     return out
-
-
-def _run_branch(session, group_id, name: str, steps: list[dict], context: dict, outer: dict, **run) -> tuple[dict, dict, tuple | None]:
-    """One branch's steps in order: their outputs by id (or position), the last one's output, and the first failure."""
-    outputs: dict[str, Any] = {}
-    last: dict = {}
-    for j, step in enumerate(steps):
-        key = str(step.get("id") or j)
-        when = step.get("when")
-        if when and not matches(when, context):
-            outputs[key] = {"skipped": True}
-            continue
-        context["_step"] = {**outer, "index": f"{outer.get('index')}.{name}.{j}", "step_id": step.get("id")}
-        try:
-            out = run_action(session, group_id, step, context, **run)
-        except AutomationActionError as e:
-            return outputs, last, (key, e)
-        if PARK in out:  # an executor that parks (none allowed here; a guard, not a path)
-            return outputs, last, (key, AutomationActionError("a step inside a branch can't wait"))
-        outputs[key] = out
-        last = out
-        context["previous"] = out
-        if step.get("id"):
-            context["steps"][str(step["id"])] = {"output": out}
-    return outputs, last, None

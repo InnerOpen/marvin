@@ -112,12 +112,9 @@ class CapabilityHandler:
         return value
 
     def _log_flags(self, session) -> tuple[bool, bool]:
-        """(log_inputs, log_outputs) from the workspace logging_config — inputs off, outputs on by default."""
-        from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
+        from marvin.services.ai.executions import logging_policy
 
-        settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=self.group_id).first()
-        cfg = (settings.logging_config if settings else None) or {}
-        return bool(cfg.get("log_inputs", False)), bool(cfg.get("log_outputs", True))
+        return logging_policy(session, self.group_id)
 
     def _log_execution(self, inputs: dict, output: dict, elapsed_ms: int, error: Exception | None) -> None:
         """Best-effort: write an ai_executions row + emit the ai_operation_executed event."""

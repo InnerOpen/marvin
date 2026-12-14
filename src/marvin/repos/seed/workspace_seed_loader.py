@@ -37,6 +37,7 @@ class WorkspaceSeedLoader:
         """
         self.repos = repos
         self.logger = logger or get_logger(__name__)
+        self._rejected = 0  # bundle rows that failed the validation a save gets
         self._seed_user_id: str | None  # lazily cached by _get_seed_user_id (guarded by hasattr)
 
     def load_seed_file(
@@ -272,6 +273,7 @@ class WorkspaceSeedLoader:
             results["scheduled_tasks"] = self._import_scheduled_tasks(data.get("scheduled_tasks", []))
             results["forms"] = self._import_forms(data.get("forms", []))
             results["packages"] = self._import_packages(data.get("packages", []))
+            results["errors"] += self._rejected
 
         self.logger.info(
             f"Seed loaded: {results['collections']} collections, "
@@ -994,26 +996,19 @@ class WorkspaceSeedLoader:
         """The operator-supplied backup key, or the workspace's stored key (same-workspace restore)."""
         if self._backup_key:
             return self._backup_key
-        from marvin.services.backup.keys import get_stored_backup_key
+        from marvin.repos.seed.bundle_keys import get_stored_backup_key
 
         return get_stored_backup_key(self.repos.session, self.repos.group_id)
 
     def _store_secret_value(self, row, slug: str, value: str) -> None:
-        """Persist a decrypted secret value using the configured backend (mirrors the secrets API)."""
-        from marvin.core.config import get_app_settings
+        """Persist a decrypted secret value using the configured backend (mirrors the secrets API). The row must
+        already be flushed: the database backend writes into it."""
+        from marvin.services.secrets import get_secret_backend
 
-        if get_app_settings().SECRET_BACKEND == "database":
-            from marvin.services.secrets.backends.database import _get_fernet
-
-            row.encrypted_value = _get_fernet().encrypt(value.encode()).decode()
-        else:
-            row.encrypted_value = "_backend_managed_"
-            try:
-                from marvin.services.secrets import get_secret_backend
-
-                get_secret_backend().set(slug, value, self.repos.group_id)
-            except Exception as e:
-                self.logger.error(f"Failed to store secret '{slug}' in backend: {e}")
+        try:
+            get_secret_backend().set(slug, value, self.repos.group_id, self.repos.session)
+        except Exception as e:
+            self.logger.error(f"Failed to store secret '{slug}' in backend: {e}")
 
     def _import_secrets(self, secrets_data: list[dict[str, Any]]) -> int:
         """Recreate workspace secrets, decrypting values with the backup key when available.
@@ -1022,7 +1017,7 @@ class WorkspaceSeedLoader:
         that the operator re-enters later. Existing secrets are skipped unless overwrite.
         """
         from marvin.db.models.groups.secrets import WorkspaceSecret
-        from marvin.services.backup.keys import decrypt_secret_value
+        from marvin.repos.seed.bundle_keys import decrypt_secret_value
 
         backup_key = self._resolve_backup_key()
         count = 0
@@ -1055,14 +1050,13 @@ class WorkspaceSeedLoader:
                 )
                 row.name = s.get("name", slug)
                 row.description = s.get("description")
+                if not existing:
+                    self.repos.session.add(row)
+                    self.repos.session.flush()
                 if value is not None:
                     self._store_secret_value(row, slug, value)
                 else:
                     shells += 1
-                    if not existing:
-                        row.encrypted_value = "_backend_managed_"
-                if not existing:
-                    self.repos.session.add(row)
                 self.repos.session.commit()
                 count += 1
                 self.logger.info(f"Imported secret: {slug}{'' if value is not None else ' (no value — needs re-entry)'}")
@@ -1189,6 +1183,11 @@ class WorkspaceSeedLoader:
                 self.logger.error(f"Failed to import AI provider {slug}: {e}")
         return count
 
+    def _reject(self, what: str, problem: object) -> None:
+        """A bundle row a save would have refused: it is still restored (nothing is lost), but switched off."""
+        self._rejected += 1
+        self.logger.error(f"Imported {what} switched off, it isn't valid: {problem}")
+
     def _import_mcp_servers(self, rows: list[dict[str, Any]]) -> int:
         from marvin.db.models.groups.mcp_servers import WorkspaceMcpServerModel
 
@@ -1268,16 +1267,35 @@ class WorkspaceSeedLoader:
             }
             if "character" in d:
                 values["character"] = self._restore_character(d["character"])
+            self._check_agent_permissions(slug, values)
             return slug, values
 
         return self._import_simple(WorkspaceAgentModel, "slug", rows, build)
+
+    def _check_agent_permissions(self, slug: str, values: dict) -> None:
+        """What an agent may do is checked as a save checks it. An invalid one is switched off with no writes, open to
+        the most trusted role only."""
+        from pydantic import ValidationError
+
+        from marvin.schemas.group.agent import AgentCreate
+
+        permissions = {key: values[key] for key in ("tool_policy", "min_role", "allow_writes")}  # not sources: old names linger
+        try:
+            AgentCreate.model_validate({"slug": slug, "name": slug, **permissions})
+        except ValidationError as e:
+            self._reject(f"agent {slug!r}", e)
+            highest = AgentCreate.model_fields["min_role"].metadata[1].le
+            values.update(enabled=False, allow_writes=False, min_role=highest, tool_policy=None)
 
     def _import_webhooks(self, rows: list[dict[str, Any]]) -> int:
         if not self.repos.group_id or not rows:
             return 0
         from datetime import datetime
 
+        from pydantic import HttpUrl, ValidationError
+
         from marvin.db.models.groups.webhooks import GroupWebhooksModel, Method
+        from marvin.schemas.group.webhook import WebhookCreate
         from marvin.services.event_bus_service.event_types import WebhookMode
 
         def build(d):
@@ -1300,7 +1318,7 @@ class WorkspaceSeedLoader:
                     st = datetime.fromisoformat(d["scheduledTime"])
                 except ValueError:
                     st = None
-            return url, {
+            values = {
                 "name": d.get("name"),
                 "method": method,
                 "webhook_type": wt,
@@ -1311,6 +1329,19 @@ class WorkspaceSeedLoader:
                 "scheduled_time": st,
                 **import_columns(d, "webhooks"),
             }
+            try:
+                HttpUrl(url)
+            except ValidationError as e:  # the column can't read it back: every webhook list would fail on it
+                self._rejected += 1
+                # The message only: the error's own text repeats the address, which can carry a token.
+                self.logger.error(f"Webhook {d.get('name')!r} not restored, its URL isn't one: {e.errors()[0]['msg']}")
+                return None, None
+            try:
+                WebhookCreate(name=url, url=url)
+            except ValidationError as e:
+                self._reject(f"webhook {d.get('name')!r}", e)
+                values["enabled"] = False
+            return url, values
 
         return self._import_simple(GroupWebhooksModel, "url", rows, build)
 
@@ -1343,23 +1374,24 @@ class WorkspaceSeedLoader:
 
     def _import_automations(self, rows: list[dict[str, Any]]) -> int:
         from marvin.db.models.groups.automations import WorkspaceAutomationModel
+        from marvin.services.automation.validation import structural_issues
 
         seed_user = self._get_seed_user_id()
-        return self._import_simple(
-            WorkspaceAutomationModel,
-            "slug",
-            rows,
-            lambda d: (
-                d.get("slug"),
-                {
-                    "name": d.get("name", d.get("slug")),
-                    "enabled": d.get("enabled", True),
-                    "definition": d.get("definition"),
-                    "created_by": seed_user,
-                    **import_columns(d, "automations"),
-                },
-            ),
-        )
+
+        def build(d):
+            values = {
+                "name": d.get("name", d.get("slug")),
+                "enabled": d.get("enabled", True),
+                "definition": d.get("definition"),
+                "created_by": seed_user,
+                **import_columns(d, "automations"),
+            }
+            if issues := structural_issues(values["definition"]):
+                self._reject(f"workflow {d.get('slug')!r}", issues)
+                values["enabled"] = False
+            return d.get("slug"), values
+
+        return self._import_simple(WorkspaceAutomationModel, "slug", rows, build)
 
     def _import_scheduled_tasks(self, rows: list[dict[str, Any]]) -> int:
         from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
@@ -1743,26 +1775,16 @@ class WorkspaceSeedLoader:
             self.logger.info(f"Owner invitation token should be created manually for: {owner_email}")
             return
 
-        # Create an owner-level invitation token with unlimited uses
+        # An owner invitation, good for one sign-up
         token_data = InviteTokenSave(
             token=url_safe_token(),
             group_id=self.repos.group_id,
-            uses_left=-1,  # Unlimited uses for owner
+            uses_left=1,
             workspace_role="OWNER",
         )
 
         created_token = self.repos.group_invite_tokens.create(token_data)
-        self.logger.info(f"Created owner invitation token for {owner_email}: {created_token.token}")
-
-        # Construct registration URL
         registration_url = f"{settings.BASE_URL}/register?token={created_token.token}"
-
-        # ALWAYS display the registration URL in logs (in case email fails)
-        self.logger.info("=" * 80)
-        self.logger.info(f"OWNER INVITATION LINK: {registration_url}")
-        self.logger.info(f"Recipient: {owner_email}")
-        self.logger.info(f"Token: {created_token.token}")
-        self.logger.info("=" * 80)
 
         # Send invitation email
         try:
@@ -1775,9 +1797,9 @@ class WorkspaceSeedLoader:
 
             if success:
                 self.logger.info(f"✓ Owner invitation email sent to {owner_email}")
-            else:
-                self.logger.warning(f"✗ Failed to send owner invitation email to {owner_email}")
-                self.logger.warning("Please share the registration link manually (see above)")
+                return
+            self.logger.warning(f"✗ Failed to send owner invitation email to {owner_email}")
         except Exception as e:
             self.logger.error(f"✗ Error sending owner invitation email: {e}")
-            self.logger.warning("Please share the registration link manually (see above)")
+        # Logged only when the email didn't go out: the link grants OWNER, and this is then the one way to get it.
+        self.logger.warning(f"Please share the registration link with {owner_email} yourself: {registration_url}")

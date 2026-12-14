@@ -72,21 +72,23 @@ export function refFieldsOf(schema: SchemaLike): { key: string; ref: string; via
   });
 }
 
+/** The non-empty text values of a field setting that is a map; {} for anything else. */
+function textEntries(raw: unknown): Record<string, string> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return Object.fromEntries(Object.entries(raw).filter(([k, v]) => k && typeof v === "string" && v)) as Record<string, string>;
+}
+
 /**
  * `ref_match` on a ref field: the entries offered are those whose field (the key) holds what this entry's own field (the value) holds now.
  * A beat's chapter is `{"story": "story"}`: only the chapters of the beat's own story. The form narrows the list as that field is edited.
  */
 export function refMatchOf(field: FieldLike): Record<string, string> {
-  const raw = field.ref_match;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  return Object.fromEntries(Object.entries(raw).filter(([k, v]) => k && typeof v === "string" && v));
+  return textEntries(field.ref_match);
 }
 
 /** `ref_filter` on a ref field: only the entries whose fields hold these values are offered (a music field offers sounds of kind music). */
 export function refFilterOf(field: FieldLike): Record<string, string> {
-  const raw = field.ref_filter;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-  return Object.fromEntries(Object.entries(raw).filter(([k, v]) => k && typeof v === "string" && v));
+  return textEntries(field.ref_filter);
 }
 
 /** `ref_listen` on a ref field: the role of the asset to play beside the pick list, so a sound can be heard before it is chosen. */

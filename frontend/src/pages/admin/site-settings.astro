@@ -419,7 +419,7 @@ function toTitleCase(str: string) {
   .setting-value {
     font-size: 14px;
     font-family: ui-monospace, monospace;
-    color: var(--text);
+    color: var(--ink);
     min-width: 0;
     text-align: right;
     word-break: break-word;
@@ -497,7 +497,7 @@ function toTitleCase(str: string) {
   }
 
   .feature-badge.enabled {
-    background: rgba(79, 156, 132, 0.1);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
     color: var(--accent);
     border: 1px solid var(--accent);
   }

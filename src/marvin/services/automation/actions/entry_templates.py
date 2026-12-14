@@ -19,7 +19,7 @@ the mode.
 from __future__ import annotations
 
 from ..matcher import interpolate
-from .base import AutomationActionError, register_action
+from .base import AutomationActionError, acting_role, register_action
 
 
 def _refs(value, context: dict, what: str) -> list:
@@ -40,12 +40,12 @@ def _refs(value, context: dict, what: str) -> list:
 def _run(session, group_id, action: dict, context: dict, *, kind: str, doing: str, user_id, authorizer_role, dry_run) -> dict:
     from marvin.services.entries import templates
 
-    from ..authz import ROLE_OWNER, TEMPLATE_CREATE_MIN_ROLE, TEMPLATE_FILL_MIN_ROLE, require_role
+    from ..authz import TEMPLATE_CREATE_MIN_ROLE, TEMPLATE_FILL_MIN_ROLE, require_role
 
     mode = action.get("mode") or "preview"
     if mode not in ("preview", doing):
         raise AutomationActionError(f"{kind} mode must be preview or {doing}, not {mode!r}")
-    role = ROLE_OWNER if authorizer_role is None else authorizer_role
+    role = acting_role(authorizer_role)
     entry_type = interpolate(action.get("entry_type"), context)
     template = interpolate(action.get("template"), context)
     replace = bool(action.get("replace"))

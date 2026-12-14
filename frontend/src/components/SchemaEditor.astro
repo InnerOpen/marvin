@@ -673,7 +673,10 @@ try {
     // Auto-generate key from label (like slug)
     labelInput.addEventListener('input', () => {
       if (!keyManuallyEdited) {
+        // An inline script cannot import lib/slug.ts; the same accent folding as its foldAccents.
         const generatedKey = labelInput.value
+          .normalize('NFKD')
+          .replace(/\p{M}/gu, '')
           .toLowerCase()
           .trim()
           .replace(/[^\w\s-]/g, '')

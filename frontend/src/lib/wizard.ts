@@ -4,7 +4,7 @@
  * the context is the set of choices so far, so a wizard keeps nothing of its own and can be left and picked up again.
  */
 
-import type { ApprovalField } from "./approvalFields";
+import type { ApprovalField } from "./workflowApprovals";
 import { isVideoAsset } from "./videoAsset.ts";
 
 export type Ctx = Record<string, string>;
@@ -844,7 +844,7 @@ export interface ApprovalCard {
   createdAt?: string | null;
   decidedAt?: string | null;
   decidedByName?: string | null;
-  /** Boxes to change before approving (the prompt a paid step sends), as asked (lib/approvalFields.ts). */
+  /** Boxes to change before approving (the prompt a paid step sends), as asked (lib/workflowApprovals.ts). */
   fields?: ApprovalField[] | null;
   /** The choice that makes it again: picked with a changed box, the next try starts from the change. */
   redo?: string | null;

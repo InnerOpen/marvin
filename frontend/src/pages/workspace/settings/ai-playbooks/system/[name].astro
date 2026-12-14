@@ -126,8 +126,7 @@ const useRows = uses.map((use) => useRow(use));
 <script>
   import DOMPurify from "dompurify";
   import { marked } from "marked";
-  import { copySystemPlaybook, switchSystemPlaybook } from "@/lib/api/playbooks";
-  import { copyError, editorPath } from "@/lib/playbooks";
+  import { wireSystemPlaybooks } from "@/lib/systemPlaybookControls";
 
   // Render each Markdown block from its source <pre> (sanitized: the text ships with a plugin or Marvin, but is still HTML input).
   document.querySelectorAll<HTMLElement>("[data-markdown]").forEach((target) => {
@@ -154,30 +153,8 @@ const useRows = uses.map((use) => useRow(use));
     message.hidden = !text;
   };
   const box = document.getElementById("sp-switch") as HTMLInputElement | null;
-  box?.addEventListener("change", async () => {
-    box.disabled = true;
-    try {
-      await switchSystemPlaybook(box.dataset.name!, box.checked);
-      location.reload();
-    } catch (e) {
-      box.checked = !box.checked;
-      box.disabled = false;
-      say(copyError(e));
-    }
-  });
   const copy = document.getElementById("sp-copy") as HTMLButtonElement | null;
-  copy?.addEventListener("click", async () => {
-    const chosen = window.prompt(`Name for your copy of ${copy.dataset.name}`, copy.dataset.suggested ?? "");
-    if (chosen === null) return;
-    copy.disabled = true;
-    try {
-      const made = await copySystemPlaybook(copy.dataset.name!, chosen.trim() || undefined);
-      location.assign(`${editorPath(made.id)}?imported=1`);
-    } catch (e) {
-      say(copyError(e));
-      copy.disabled = false;
-    }
-  });
+  wireSystemPlaybooks(box ? [box] : [], copy ? [copy] : [], say);
 </script>
 
 <style>
@@ -191,7 +168,7 @@ const useRows = uses.map((use) => useRow(use));
   .sp-title h2 { margin: 0 0 8px; font-size: 1.4rem; overflow-wrap: anywhere; }
   .sp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .sp-chip { font-size: 12px; padding: 2px 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); white-space: nowrap; }
-  .sp-chip.sp-on { color: var(--mv-ok, #059669); border-color: color-mix(in srgb, var(--mv-ok, #059669) 45%, var(--line)); }
+  .sp-chip.sp-on { color: var(--good); border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
   .sp-chip.sp-off { color: var(--color-error, #b91c1c); border-color: color-mix(in srgb, var(--color-error, #b91c1c) 45%, var(--line)); }
   .sp-actions { display: flex; align-items: center; gap: 12px; }
   .sp-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
@@ -215,7 +192,7 @@ const useRows = uses.map((use) => useRow(use));
   .sp-rendered :global(code) { font-size: 0.9em; }
   .sp-rendered :global(pre) { overflow-x: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2, var(--panel)); }
   .link-btn { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; font-size: 13px; }
-  .sp-text { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono, ui-monospace, monospace); font-size: 13px; line-height: 1.5; margin: 0; }
+  .sp-text { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 13px; line-height: 1.5; margin: 0; }
   .sp-file { border-top: 1px solid var(--line); padding: 10px 0; }
   .sp-file summary { cursor: pointer; }
   .sp-file[open] summary { margin-bottom: 10px; }

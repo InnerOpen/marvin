@@ -31,7 +31,7 @@
                     <span style="font-size:18px; font-weight:700; color:#1a1a1a; letter-spacing:-0.3px;">{{ data.header_text }}</span>
                   </td>
                   <td align="right">
-                    <span style="font-size:12px; font-weight:600; color:{{ data.brand_color or '#4f9c84' }}; letter-spacing:0.5px; text-transform:uppercase;">Marvin</span>
+                    <span style="font-size:12px; font-weight:600; color:{{ data.brand_color or '#4f9c84' }}; letter-spacing:0.5px; text-transform:uppercase;">{{ data.brand_name or 'Marvin' }}</span>
                   </td>
                 </tr>
               </table>
@@ -72,11 +72,8 @@
               <table border="0" cellpadding="0" cellspacing="0" width="100%">
                 <tr>
                   <td style="font-size:12px; color:#aaaaaa; line-height:1.5;">
-                    Sent by <a href="{{ data.button_link }}" style="color:{{ data.brand_color or '#4f9c84' }}; text-decoration:none; font-weight:500;">{{ data.brand_name or 'Marvin' }}</a>
+                    <span style="color:{{ data.brand_color or '#4f9c84' }}; text-decoration:none; font-weight:500;">{{ data.brand_footer or 'Sent by Marvin CMS' }}</span>
                     {% if data.workspace_name %} &middot; {{ data.workspace_name }}{% endif %}
-                  </td>
-                  <td align="right" style="font-size:10px; color:#cccccc; font-family:monospace; letter-spacing:0.3px;">
-                    default.html
                   </td>
                 </tr>
               </table>

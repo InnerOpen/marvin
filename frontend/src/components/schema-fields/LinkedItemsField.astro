@@ -86,12 +86,20 @@ const reader = isAsset && !multiple && field.preview === "text";
     {multiple && (min || max) && <span class="count-hint">({min ?? 0}{max ? `–${max}` : "+"} {noun}s)</span>}
   </label>
 
+  {/* The players a card the script draws gets, from the same components as a server-drawn card, so there is one markup for each. */}
+  {isAsset && !field.readOnly && (
+    <>
+      <template data-linked-play><PlayButton label="Play" /></template>
+      <template data-linked-video><span class="li-video"><InlineVideo src="" label="" /></span></template>
+    </>
+  )}
+
   <input type="hidden" id={inputId} name={name ?? `dataJson.${field.key}`} value={serialize(ids)} data-linked-value />
 
   <ul class="li-chosen" data-linked-chosen>
     {picked.map((item) => (
       <li class="li-card" data-id={item.id}>
-        <span class="li-thumb">{item.imageUrl ? <img src={item.imageUrl} alt={item.alt || item.name} /> : item.audioUrl ? <PlayButton src={item.audioUrl} label={`Play ${item.name}`} /> : <span aria-hidden="true">{item.videoUrl ? "🎬" : isAsset ? "📄" : "🔗"}</span>}</span>
+        <span class="li-thumb">{item.imageUrl ? <img src={item.imageUrl} alt={item.alt || item.name} /> : item.audioUrl ? <PlayButton src={item.audioUrl} label={`Play ${item.name}`} /> : <Icon name={item.videoUrl ? "film" : isAsset ? "file-text" : "link"} />}</span>
         <span class="li-text"><strong><a class="li-open" href={openHref(item.id)} target="_blank" rel="noopener" title={`Open ${item.name}`}>{item.name}</a></strong>{item.meta && <small>{item.meta}</small>}</span>
         {!field.readOnly && <button type="button" class="li-remove" aria-label={`Remove ${item.name}`} data-linked-remove>×</button>}
         {item.videoUrl && <span class="li-video"><InlineVideo src={item.videoUrl} label={item.name} poster={item.posterUrl} href={`${openHref(item.id)}/view`} /></span>}
@@ -123,7 +131,7 @@ const reader = isAsset && !multiple && field.preview === "text";
         )}
         <ul class="li-options" data-linked-options>
           {items.map((item) => (
-            <li class="li-card li-option" data-id={item.id} data-off={offType(item) ? "1" : undefined} data-name={item.name} data-meta={item.meta ?? ""} data-image={item.imageUrl ?? ""} data-alt={item.alt ?? ""} hidden={ids.includes(item.id) || offType(item)}>
+            <li class="li-card li-option" data-id={item.id} data-off={offType(item) ? "1" : undefined} data-name={item.name} data-meta={item.meta ?? ""} data-image={item.imageUrl ?? ""} data-audio={item.audioUrl ?? ""} data-video={item.videoUrl ?? ""} data-poster={item.posterUrl ?? ""} data-alt={item.alt ?? ""} hidden={ids.includes(item.id) || offType(item)}>
               <span class="li-thumb">{item.imageUrl ? <img src={item.imageUrl} alt={item.alt || item.name} loading="lazy" /> : <Icon name={isAsset ? "file-text" : "link"} />}</span>
               <span class="li-text"><strong>{item.name}</strong>{item.meta && <small>{item.meta}</small>}</span>
               <button type="button" class="li-add" aria-label={`Add ${item.name}`} data-linked-add>+</button>
@@ -238,7 +246,7 @@ const reader = isAsset && !multiple && field.preview === "text";
   .li-field .li-upload-label input[type="text"], .li-field .li-upload-label textarea { font: inherit; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
   .li-field .li-dropzone { border: 2px dashed var(--line); border-radius: var(--radius, 10px); padding: 1.25rem; text-align: center; cursor: pointer; transition: border-color 0.2s, background-color 0.2s; }
   .li-field .li-dropzone:hover, .li-field .li-dropzone:focus-visible { border-color: var(--ink); background: var(--panel-2); outline: none; }
-  .li-field .li-dropzone.dragover { border-color: var(--accent, var(--brand)); background: var(--panel-2); }
+  .li-field .li-dropzone.dragover { border-color: var(--accent, var(--accent)); background: var(--panel-2); }
   .li-field .li-dropzone-empty svg { color: var(--muted); }
   .li-field .li-dropzone-empty p { margin: 0.5rem 0 0; }
   .li-field .li-upload-preview { display: grid; gap: 8px; justify-items: center; }
@@ -371,20 +379,13 @@ const reader = isAsset && !multiple && field.preview === "text";
 
 <script>
   import { iconSvg } from "@/lib/icons";
+  import { firstFrameSrc } from "@/lib/videoAsset";
   import { fileFits, matchesAccept, wrongFileMessage } from "@/lib/assetAccept";
   import { assetItem, canAdd, chosen, matches, nameFromFile, serialize, uploadSlug } from "@/lib/linkedItems";
   import { fetchApi } from "@/lib/api/client";
   import { uploadTooBig } from "@/lib/uploadLimit";
   import { recordingFactsOf, uploadFields } from "@/lib/recording";
-
-  type RecorderApi = {
-    open: (o: { suggestedName?: string; script?: { label: string; text: string }[] }) => Promise<File | null>;
-    metadataOf: (f: File) => Record<string, unknown> | null;
-  };
-  type Recorders = { AudioRecorder?: RecorderApi; VideoRecorder?: RecorderApi };
-  /** The page's recorders (components/AudioRecorder.astro, VideoRecorder.astro), looked up when needed: their scripts may run after this one. */
-  const audioRecorder = () => (window as unknown as Recorders).AudioRecorder;
-  const videoRecorder = () => (window as unknown as Recorders).VideoRecorder;
+  import { recorderFor, revealRecordButtons, scriptToRead } from "@/lib/recorderButtons";
 
   // Each field keeps its ids in the hidden input; the cards and the option list are redrawn from it, so the page's own
   // "unsaved changes" tracking (a change event on the input) keeps working.
@@ -415,13 +416,16 @@ const reader = isAsset && !multiple && field.preview === "text";
       li.dataset.id = option.dataset.id!;
       const thumb = document.createElement("span");
       thumb.className = "li-thumb";
+      const { audio, video } = option.dataset;
       if (option.dataset.image) {
         const img = document.createElement("img");
         img.src = option.dataset.image;
         img.alt = option.dataset.alt || option.dataset.name || "";
         thumb.append(img);
+      } else if (audio) {
+        thumb.append(playButton(audio, `Play ${option.dataset.name || ""}`));
       } else {
-        thumb.innerHTML = iconSvg(isAsset ? "file-text" : "link");
+        thumb.innerHTML = iconSvg(video ? "film" : isAsset ? "file-text" : "link");
       }
       const text = document.createElement("span");
       text.className = "li-text";
@@ -447,7 +451,27 @@ const reader = isAsset && !multiple && field.preview === "text";
       remove.setAttribute("aria-label", `Remove ${option.dataset.name || ""}`);
       remove.dataset.linkedRemove = "";
       li.append(thumb, text, remove);
+      if (video) li.append(videoPlayer(video, option.dataset.name || "", option.dataset.poster, `${open.pathname}/view`));
       return li;
+    }
+
+    const fromTemplate = (selector: string) => root.querySelector<HTMLTemplateElement>(selector)!.content.firstElementChild!.cloneNode(true) as HTMLElement;
+    function playButton(src: string, label: string): HTMLElement {
+      const button = fromTemplate("[data-linked-play]");
+      button.dataset.src = src;
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      return button;
+    }
+    function videoPlayer(src: string, label: string, poster: string | undefined, href: string): HTMLElement {
+      const box = fromTemplate("[data-linked-video]");
+      const player = box.querySelector("video")!;
+      if (poster) player.poster = poster;
+      player.src = poster ? src : firstFrameSrc(src);
+      player.setAttribute("aria-label", `Video: ${label}`);
+      box.querySelector<HTMLAnchorElement>(".iv-open")!.href = href;
+      box.querySelector<HTMLAnchorElement>(".iv-fail a")!.href = src;
+      return box;
     }
 
     // A value set from outside (Apply JSON to Form) draws its cards. The picker's own changes arrive with the cards already drawn.
@@ -671,25 +695,15 @@ const reader = isAsset && !multiple && field.preview === "text";
       // or the dialog and hands back a File, which goes the way of a picked one, named after the entry when it has a title. Each button
       // shows once its recorder is on the page (their scripts may run after this one).
       const recordButtons = [...root.querySelectorAll<HTMLButtonElement>("[data-linked-record]")];
-      const recorderOf = (kind: string | undefined) => (kind === "video" ? videoRecorder() : audioRecorder());
-      const revealRecord = () => recordButtons.forEach((b) => (b.hidden = !recorderOf(b.dataset.linkedRecord)));
-      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", revealRecord);
-      else setTimeout(revealRecord);
+      revealRecordButtons(recordButtons, (b) => b.dataset.linkedRecord);
       recordButtons.forEach((button) =>
         button.addEventListener("click", async () => {
           const kind = button.dataset.linkedRecord;
-          const recorder = recorderOf(kind);
+          const recorder = recorderFor(kind);
           if (!recorder) return;
           if (!dialog.contains(button)) startUpload(); // from beside Upload: the dialog starts afresh, as Upload's own button does
           const label = takeLabel();
-          // What the form says now (the words or the direction may have changed for this take) is what the sound recorder shows to read from.
-          const form = root.closest("form");
-          const script = (JSON.parse(root.dataset.script || "[]") as { label: string; field: string }[]).map(({ label, field }) => ({
-            label,
-            text: form?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="dataJson.${field}"]`)?.value ?? "",
-          }));
-          const withScript = kind !== "video" && script.length ? { script } : {};
-          useRecording(await recorder.open({ suggestedName: label, ...withScript }), label);
+          useRecording(await recorder.open({ suggestedName: label, ...scriptToRead(kind, root.dataset.script, root.closest("form")) }), label);
         }),
       );
       again.addEventListener("click", () => take(file.files?.length ? file.files : ready.map((r) => r.original ?? r.send)));
@@ -705,7 +719,7 @@ const reader = isAsset && !multiple && field.preview === "text";
       const uploadOne = async (r: Ready, title: string): Promise<Made> => {
         const source = r.original && !keep.hidden && keepOn.checked ? await send(r.original, uploadSlug(`${title} original`), `${title} (original)`) : null;
         const lineage = source ? { derived_from: source.id, derivation: "edited:cropper" } : null;
-        const recording = recordingFactsOf(r.send, [audioRecorder(), videoRecorder()]);
+        const recording = recordingFactsOf(r.send, [recorderFor("audio"), recorderFor("video")]);
         const meta = lineage || recording ? { ...recording, ...lineage } : undefined;
         try {
           return await send(r.send, uploadSlug(title, ""), title, meta);
@@ -722,6 +736,9 @@ const reader = isAsset && !multiple && field.preview === "text";
         option.dataset.name = item.name;
         option.dataset.meta = item.meta ?? "";
         option.dataset.image = item.imageUrl ?? "";
+        option.dataset.audio = item.audioUrl ?? "";
+        option.dataset.video = item.videoUrl ?? "";
+        option.dataset.poster = item.posterUrl ?? "";
         option.dataset.alt = item.alt ?? "";
         if (!matchesAccept(root.dataset.accept, item)) option.dataset.off = "1";
         option.hidden = true;

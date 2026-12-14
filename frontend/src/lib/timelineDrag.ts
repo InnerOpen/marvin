@@ -32,18 +32,22 @@ const words = (nudge: number) =>
     ? "back where it falls"
     : `nudged ${nudge > 0 ? "+" : "−"}${Math.abs(nudge).toFixed(3).replace(/0$/, "")} s`;
 
-/** Save one field of an entry: read it, set that key (undefined removes it), send it all back. Answers the entry's title. */
-export async function saveField(id: string, field: string, value: unknown): Promise<string> {
+/** Read an entry, change its data, send it all back. Answers the entry's title; `change` returns null to refuse. */
+async function patchEntryData(id: string, change: (data: Record<string, unknown>, title: string) => Record<string, unknown>): Promise<string> {
   const path = `/api/platform/entries/${encodeURIComponent(id)}`;
   const entry = await fetchApi<{ title: string; slug: string; dataJson?: Record<string, unknown> }>(path);
-  const data = { ...(entry.dataJson ?? {}) };
-  if (value === undefined) delete data[field];
-  else data[field] = value;
-  await fetchApi(path, {
-    method: "PATCH",
-    body: JSON.stringify({ title: entry.title, slug: entry.slug, dataJson: data }),
-  });
+  const data = change({ ...(entry.dataJson ?? {}) }, entry.title);
+  await fetchApi(path, { method: "PATCH", body: JSON.stringify({ title: entry.title, slug: entry.slug, dataJson: data }) });
   return entry.title;
+}
+
+/** Save one field of an entry: set that key (undefined removes it). */
+export async function saveField(id: string, field: string, value: unknown): Promise<string> {
+  return patchEntryData(id, (data) => {
+    if (value === undefined) delete data[field];
+    else data[field] = value;
+    return data;
+  });
 }
 
 /** Save a line's nudge (0 clears it). */
@@ -109,15 +113,11 @@ export async function saveListEntry(
   d: Pick<SoundDrag, "item" | "field" | "index" | "refKey" | "ref" | "key">,
   value: number | undefined,
 ): Promise<string> {
-  const path = `/api/platform/entries/${encodeURIComponent(d.item)}`;
-  const entry = await fetchApi<{ title: string; slug: string; dataJson?: Record<string, unknown> }>(path);
-  const data = withListEntry(entry.dataJson ?? {}, d.field, d.index, d.refKey, d.ref, d.key, value);
-  if (!data) throw new Error(`${entry.title} has changed since this page was drawn: reload it and try again`);
-  await fetchApi(path, {
-    method: "PATCH",
-    body: JSON.stringify({ title: entry.title, slug: entry.slug, dataJson: data }),
+  return patchEntryData(d.item, (current, title) => {
+    const data = withListEntry(current, d.field, d.index, d.refKey, d.ref, d.key, value);
+    if (!data) throw new Error(`${title} has changed since this page was drawn: reload it and try again`);
+    return data;
   });
-  return entry.title;
 }
 
 /**

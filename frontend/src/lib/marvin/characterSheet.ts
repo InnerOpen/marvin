@@ -9,6 +9,7 @@
  */
 
 import type { Voice } from "@/lib/marvin/persona";
+import { escapeHtml as esc } from "../html.ts";
 
 const BUBBLE_LISTS = [
   { key: "greetings", label: "Greetings", hint: "When the panel opens." },
@@ -74,12 +75,6 @@ const MOOD_BANDS = [
 ] as const;
 const BAND_LISTS = ["greetings", "taglines"] as const;
 
-const esc = (s: unknown): string =>
-  String(s ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 
 /** A textarea's lines: trimmed, blank rows dropped. */
 export function linesOf(text: string): string[] {

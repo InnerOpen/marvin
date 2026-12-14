@@ -7,6 +7,7 @@ import type { AstroCookies } from "astro";
 import { getAuthToken } from "./api/client";
 import { readProfile } from "./api/self";
 import type { RequestScope } from "./requestCache";
+import { isSignedOut } from "./signedOut";
 
 export type User = UserProfile;
 
@@ -14,7 +15,8 @@ export type User = UserProfile;
  * Check if user is authenticated and get current user data
  * @param cookies - Astro cookies object
  * @param scope - The page's `Astro.locals`, so the request asks the API once (lib/api/self.ts)
- * @returns User data if authenticated, null otherwise
+ * @returns User data if authenticated, null when there is no session or the API refuses it
+ * @throws any other failure of the read (the API down or erroring), so it shows as one
  */
 async function getCurrentUser(cookies: AstroCookies, scope?: RequestScope): Promise<User | null> {
   const token = getAuthToken(cookies);
@@ -25,8 +27,9 @@ async function getCurrentUser(cookies: AstroCookies, scope?: RequestScope): Prom
 
   try {
     return await readProfile(token, scope);
-  } catch (_error) {
-    return null;
+  } catch (error) {
+    if (isSignedOut(error)) return null;
+    throw error;
   }
 }
 
@@ -107,6 +110,7 @@ export async function requireAdmin(
  * @returns true if authenticated, false otherwise
  */
 export async function isAuthenticated(cookies: AstroCookies): Promise<boolean> {
-  const user = await getCurrentUser(cookies);
+  // The sign-in pages ask this: during an outage they still draw, as for a visitor.
+  const user = await getCurrentUser(cookies).catch(() => null);
   return user !== null;
 }

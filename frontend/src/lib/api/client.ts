@@ -1,4 +1,5 @@
 import { getApiUrl, getCookieName, getSiteClientToken, hasApiBackend } from "./config";
+import { readErrorBody } from "./errorBody";
 
 export class ApiRequestError extends Error {
   status: number;
@@ -155,26 +156,7 @@ async function request<T>(path: string, init: RequestInit, authToken?: string): 
 
       // Handle other errors
       if (!response.ok) {
-        let errorBody: any;
-        const contentType = response.headers.get("content-type");
-
-        try {
-          // Clone response to allow reading body multiple times if needed
-          const _responseClone = response.clone();
-
-          if (contentType?.includes("application/json")) {
-            errorBody = await response.json();
-          } else {
-            errorBody = await response.text();
-          }
-        } catch (_parseError) {
-          // If parsing fails, try to get text from the clone
-          try {
-            errorBody = await response.text();
-          } catch {
-            errorBody = `Failed to parse error response (${response.status})`;
-          }
-        }
+        const errorBody: any = await readErrorBody(response);
 
         // FastAPI error `detail` may be a string, or an array/object (e.g. 422 validation
         // errors). Never String() an object — that yields "[object Object]".

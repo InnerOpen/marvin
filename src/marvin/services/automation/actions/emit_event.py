@@ -22,7 +22,7 @@ from marvin.services.event_bus_service.event_types import EventTypes
 from marvin.services.events import custom_events
 from marvin.services.events.event_catalog import EMITTABLE_EVENT_TYPES, canonical_event_type
 
-from .base import AutomationActionError, register_action
+from .base import AutomationActionError, acting_role, register_action
 
 
 @register_action("emit_event")
@@ -30,14 +30,14 @@ def run_emit_event(session, group_id, action, context, *, user_id=None, authoriz
     from marvin.services.event_bus_service.event_bus_service import EventBusService
     from marvin.services.event_bus_service.event_types import EventEntryData, EventOperation
 
-    from ..authz import EMIT_EVENT_MIN_ROLE, ROLE_OWNER, require_role
+    from ..authz import EMIT_EVENT_MIN_ROLE, require_role
     from ..matcher import interpolate
 
     ev_name = action.get("event")
     if not ev_name:
         raise AutomationActionError("emit_event action is missing 'event'")
     ev_name = canonical_event_type(str(ev_name))  # an old name (site_build_*) emits the event it stands for
-    require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, EMIT_EVENT_MIN_ROLE, f"emit_event '{ev_name}'")
+    require_role(acting_role(authorizer_role), EMIT_EVENT_MIN_ROLE, f"emit_event '{ev_name}'")
     if custom_events.is_custom(ev_name):
         return _emit_custom_event(session, group_id, action, context, ev_name, user_id, dry_run)
     try:

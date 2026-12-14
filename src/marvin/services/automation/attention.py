@@ -13,11 +13,14 @@ from typing import Any
 
 import sqlalchemy as sa
 
+from marvin.core.root_logger import get_logger
 from marvin.db.models.groups.automation_executions import AutomationExecutionModel as Run
 from marvin.db.models.groups.automations import WorkspaceAutomationModel
 from marvin.db.models.groups.incoming_webhooks import WorkspaceIncomingWebhookModel
 from marvin.db.models.groups.integrations import IntegrationModel
 from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
+
+logger = get_logger(__name__)
 
 # Why a workflow is flagged (the API's `attention` field; the page words them).
 LAST_RUN_FAILED = "last_run_failed"
@@ -166,6 +169,7 @@ def summary(session, group_id) -> dict:
             n = int(kind.count(session, group_id) or 0)
         except Exception:
             session.rollback()
+            logger.warning("attention: the %s count failed", kind.key, exc_info=True)
             n = 0
         kinds[kind.key] = n
         if n and first_page is None:

@@ -1,0 +1,71 @@
+/*
+ * What the schema form's fields share (components/schema-fields/): the label, the control's box and its focus,
+ * read-only and error states, and the help and error lines. Each field's root carries `schema-field`; what only one
+ * kind of field does stays in its component.
+ */
+
+.schema-field {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.schema-field label {
+  font-weight: 600;
+  font-size: 0.875rem;
+  color: var(--ink);
+}
+
+.schema-field .required {
+  color: var(--color-error);
+  margin-left: 2px;
+}
+
+.schema-field .field-input,
+.schema-field .field-select {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  font-size: 0.875rem;
+  transition: border-color 0.2s;
+}
+
+.schema-field .field-textarea {
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  resize: vertical;
+  transition: border-color 0.2s;
+}
+
+.schema-field .field-input:focus,
+.schema-field .field-select:focus,
+.schema-field .field-textarea:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-alpha);
+}
+
+.schema-field .field-input:read-only,
+.schema-field .field-textarea:read-only {
+  background: var(--muted-bg);
+  cursor: not-allowed;
+}
+
+.schema-field .field-input.error,
+.schema-field .field-select.error,
+.schema-field .field-textarea.error {
+  border-color: var(--color-error);
+}
+
+.schema-field .field-help,
+.schema-field .field-error {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.schema-field .field-error {
+  color: var(--color-error);
+}

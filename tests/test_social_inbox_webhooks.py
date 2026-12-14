@@ -174,7 +174,7 @@ def _step(ws, **extra):
     from marvin.services.automation.actions import run_action
 
     step = {"kind": "integration", "integration": "ig", "capability": "social.inbox_items", "args": {"payload": "${event.payload}"}, **extra}
-    return run_action(ws.session, ws.gid, step, {"event": {"payload": PAYLOAD}})
+    return run_action(ws.session, ws.gid, step, {"event": {"payload": PAYLOAD}}, authorizer_role=4)
 
 
 def test_a_step_hands_the_integration_the_delivery_and_keeps_what_it_returns(ws):

@@ -3,6 +3,7 @@
  * read, create or change what is decided there, not here.
  */
 
+import { foldAccents } from "./slug.ts";
 import { createEntry, updateEntry } from "./api/entries";
 import { fetchApi } from "./api/client";
 import { listApprovals } from "./api/workflowApprovals";
@@ -122,7 +123,7 @@ export async function setData(entry: Row, changes: Record<string, unknown>, auth
 
 /** Store an uploaded file as an asset and say its id; the entry's asset field then holds it (the server attaches it). */
 export async function uploadAsset(file: File, nameHint: string, authToken: string, displayName?: string): Promise<string> {
-  const slug = `${nameHint}-${Date.now().toString(36)}`.toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 80);
+  const slug = foldAccents(`${nameHint}-${Date.now().toString(36)}`).toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 80);
   const asset = await createSdkClient(authToken).assets.upload(file, { slug, name: displayName || file.name || slug });
   return String((asset as { id: string }).id);
 }
@@ -158,7 +159,7 @@ export function askedKeys(type: EntryTypeRead | null, named: string[] | undefine
 /** A required `slug` field left unset takes the name, lowercased with dashes. */
 export function withAutoSlug(type: EntryTypeRead | null, data: Record<string, unknown>, title: string): Record<string, unknown> {
   if (!requiredKeys(type).includes(AUTO_SLUG_FIELD) || data[AUTO_SLUG_FIELD]) return data;
-  return { ...data, [AUTO_SLUG_FIELD]: title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) };
+  return { ...data, [AUTO_SLUG_FIELD]: foldAccents(title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) };
 }
 
 /** The workspace's workflow of this slug: whether it is there and on, and whether the signed-in person may run it. */

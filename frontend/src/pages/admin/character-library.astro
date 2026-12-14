@@ -1,4 +1,5 @@
 ---
+import { listAllWorkspaces } from "@/lib/api/admin/workspaces";
 import CharacterPicker from "@/components/CharacterPicker.astro";
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
@@ -55,8 +56,7 @@ try {
   ]);
   const current = await fetchApi<unknown>("/api/self/workspaces/current", {}, authToken).catch(() => undefined);
   if (current === null) {
-    const all = await fetchApi<{ items?: { id: string; name: string }[] }>("/api/admin/groups", {}, authToken).catch(() => null);
-    billTo = all?.items ?? [];
+    billTo = await listAllWorkspaces<{ id: string; name: string }>(authToken).catch(() => []);
   }
 } catch (e) {
   console.error("[admin/character-library] Failed to load:", e);

@@ -133,20 +133,25 @@ class HttpRepo(Generic[C, R, U]):
         # Determine the user-facing error message
         msg = self.get_exception_message(ex)
 
+        # A database error's text carries the SQL and its bound values (a password hash on a duplicate user): the log
+        # has it, the caller gets only the kind of error.
+        is_database_error = isinstance(ex, sqlalchemy.exc.SQLAlchemyError)
+        reason = type(ex).__name__ if is_database_error else str(ex)
+
         # Convert specific SQLAlchemy exceptions to HTTP status codes
         if isinstance(ex, sqlalchemy.exc.NoResultFound):
             # Typically, NoResultFound from repo.get_one would be caught before this,
             # but if repo.update/delete queries and doesn't find, it might raise this.
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=ErrorResponse.respond(message=msg or "Resource not found.", exception=str(ex)),
+                detail=ErrorResponse.respond(message=msg or "Resource not found.", exception=reason),
             )
         # Add more specific exception type handling here if needed (e.g., IntegrityError for 409)
         else:
             # Default to 400 Bad Request for other handled operational errors
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,  # Or consider 500 for truly unexpected internal errors
-                detail=ErrorResponse.respond(message=msg, exception=str(ex)),
+                detail=ErrorResponse.respond(message=msg, exception=reason),
             )
 
     def create_one(self, data: C) -> R:  # Return type R, as create usually returns the created object

@@ -1,6 +1,7 @@
 // The asset / resource fields of a schema form (LinkedItemsField.astro): what the hidden input holds, how a chosen item
 // is shown, and the search over the picker's list. Pure, so the page's own picker script and the tests share it.
 
+import { foldAccents } from "./slug.ts";
 import { isVideoAsset, videoPosterOf } from "./videoAsset.ts";
 
 export interface LinkedItem {
@@ -76,7 +77,7 @@ export function resourceItem(r: { id: string; name: string; slug?: string | null
 
 /** A slug for an asset uploaded from a field: the name, lowercased with dashes, capped; a short stamp keeps a second "Untitled" apart. */
 export function uploadSlug(name: string, stamp: string = Date.now().toString(36)): string {
-  const base = name
+  const base = foldAccents(name)
     .toLowerCase()
     .replace(/\.[a-z0-9]{1,5}$/, "")
     .replace(/[^a-z0-9]+/g, "-")

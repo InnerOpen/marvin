@@ -231,7 +231,7 @@ def read(entry: Entries, entry_type: EntryTypes, *, full_ip: bool, new: int = 0)
     """One submission as the API returns it."""
     meta = entry.metadata_json if isinstance(entry.metadata_json, dict) else {}
     sub = meta.get("submission") if isinstance(meta.get("submission"), dict) else {}
-    reasons = [*dict.fromkeys(_strings(sub.get("review_reasons")) + _strings(meta.get("review_reasons")))]
+    reasons = _review_reasons(entry)
     return {
         "id": entry.id,
         "form": form_read(entry_type, new),

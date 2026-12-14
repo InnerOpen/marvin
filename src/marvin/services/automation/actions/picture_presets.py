@@ -20,7 +20,7 @@ them in entries needs EDITOR (any entry).
 from __future__ import annotations
 
 from ..matcher import interpolate
-from .base import AutomationActionError, register_action
+from .base import AutomationActionError, acting_role, register_action
 from .entry_templates import _refs
 
 
@@ -28,13 +28,13 @@ from .entry_templates import _refs
 def run_apply_picture_preset_action(session, group_id, action: dict, context: dict, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
     from marvin.services.assets import picture_presets as presets
 
-    from ..authz import ROLE_OWNER, TEMPLATE_CREATE_MIN_ROLE, TEMPLATE_FILL_MIN_ROLE, require_role
+    from ..authz import TEMPLATE_CREATE_MIN_ROLE, TEMPLATE_FILL_MIN_ROLE, require_role
 
     kind = "apply_picture_preset"
     mode = action.get("mode") or "preview"
     if mode not in ("preview", "apply"):
         raise AutomationActionError(f"{kind} mode must be preview or apply, not {mode!r}")
-    role = ROLE_OWNER if authorizer_role is None else authorizer_role
+    role = acting_role(authorizer_role)
     entry_type = interpolate(action.get("entry_type"), context)
     preset = interpolate(action.get("preset"), context) or None
     template = interpolate(action.get("template"), context) or None

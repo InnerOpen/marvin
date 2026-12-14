@@ -68,7 +68,7 @@ class AdminEmailController(BaseAdminController):
         return RepositoryGeneric(self.repos.session, "id", EmailTemplateModel, EmailTemplateRead)
 
     @router.get("", response_model=EmailReady, summary="Check Email Configuration Status")
-    async def check_email_config(self) -> EmailReady:
+    def check_email_config(self) -> EmailReady:
         """
         Checks and returns the status of the SMTP email configuration.
 
@@ -82,7 +82,7 @@ class AdminEmailController(BaseAdminController):
         return EmailReady(ready=email_ready())
 
     @router.post("", response_model=EmailSuccess, summary="Send a Test Email")
-    async def send_test_email(
+    def send_test_email(
         self,
         data: EmailTest,  # Pydantic model containing the recipient email address
         accept_language: Annotated[str | None, Header()] = None,  # Optional language preference from header
