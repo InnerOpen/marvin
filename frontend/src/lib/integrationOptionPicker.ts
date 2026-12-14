@@ -9,6 +9,7 @@
 
 import { iconSvg } from "./icons.ts";
 import { listInputOptions } from "./api/integrations";
+import { apiErrorText } from "./text";
 import { filterOptions, findOption, type InputOption } from "./integrationOptions";
 
 const CUSTOM = "\u0000custom";
@@ -25,10 +26,6 @@ export interface OptionPickerOptions {
   placeholder?: string;
   /** Called with the chosen option's own value (number stays number) or the typed text. */
   onChange?: (value: string | number | boolean) => void;
-}
-
-function message(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
 }
 
 export function optionPicker(o: OptionPickerOptions): HTMLElement {
@@ -104,7 +101,7 @@ export function optionPicker(o: OptionPickerOptions): HTMLElement {
         : "Nothing to choose from. Type a value.";
     } catch (e) {
       options = [];
-      status.textContent = `${message(e)} (type a value instead).`;
+      status.textContent = `${apiErrorText(e)} (type a value instead).`;
       status.classList.add("is-error");
     } finally {
       refresh.disabled = false;

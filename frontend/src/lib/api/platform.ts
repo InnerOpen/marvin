@@ -20,9 +20,7 @@ export type APIClientRead = PlatformAPIClient;
 export type AssetListParams = Record<string, string | number | boolean | string[]>;
 
 export async function getAssets(authToken: string, params?: AssetListParams): Promise<MarvinAsset[]> {
-  if (!params) return createSdkClient(authToken).assets.list();
-  // The filters are newer than the SDK release the frontend pins, so the route is called directly.
-  return fetchApi<MarvinAsset[]>(`/api/platform/assets?${assetQuery(params)}`, {}, authToken);
+  return createSdkClient(authToken).assets.list(params);
 }
 
 /** One page of the library (`limit`/`offset` among the params) and how many match in all (`X-Total-Count`). */

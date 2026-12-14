@@ -7,6 +7,9 @@ import { apiErrorText, byCategory, isUuid, sentenceWords } from "./text.ts";
 
 test("an API error reads as its detail, then its message, then a plain line", () => {
   assert.equal(apiErrorText({ body: { detail: "It's running right now." }, message: "API Error: 409" }), "It's running right now.");
+  // The SDK keeps the body as text, under either name, and its own message repeats the whole of it.
+  assert.equal(apiErrorText({ responseBody: '{"detail":"Already there."}', message: "Marvin API error: 409 at /x" }), "Already there.");
+  assert.equal(apiErrorText({ body: '{"detail":"Down."}', message: "Down. (502)" }), "Down.");
   assert.equal(apiErrorText(new Error("boom")), "boom");
   assert.equal(apiErrorText(null), "Something went wrong.");
 });

@@ -327,6 +327,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
   const RENDER_TEMPLATES = RENDER_TEMPLATES_JSON as Record<string, RenderTemplate>;
   import { triggerableEvents, triggerFromQuery } from "@/lib/eventConnections";
   import { describeSaveError } from "@/lib/saveError";
+  import { apiErrorText } from "@/lib/text";
   import { approvalPolicy, definitionDifferences, inputRequired, freeSlug, parseWorkflowJson, workflowDocument } from "@/lib/workflowJson";
   import { mountOrganizedList } from "@/lib/organizedListView";
   import { humanInterval, prettyEvent, triggerSummary, workflowAdapter, workflowCardHtml } from "@/lib/workflowList";
@@ -2776,7 +2777,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
     if (!isEventTriggered(wf)) {
       panel.innerHTML = `<span class="hint">Resolving plan…</span>`;
       try { panel.innerHTML = planBlock(await dryRunAutomation(wf.id)); }
-      catch (e: any) { panel.innerHTML = `<span class="hint error">${esc(e?.message ?? e)}</span>`; }
+      catch (e: any) { panel.innerHTML = `<span class="hint error">${esc(apiErrorText(e))}</span>`; }
       return;
     }
     const body = panel.querySelector(".dry-body") as HTMLElement | null;
@@ -2811,7 +2812,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
       }
       (panel.querySelector(".dry-body") as HTMLElement).innerHTML = gatesBlock(res, panel.dataset.eventType || null, wf) + planBlock(res);
     } catch (e: any) {
-      (panel.querySelector(".dry-body") ?? panel).innerHTML = `<span class="hint error">${esc(e?.message ?? e)}</span>`;
+      (panel.querySelector(".dry-body") ?? panel).innerHTML = `<span class="hint error">${esc(apiErrorText(e))}</span>`;
     }
   }
 

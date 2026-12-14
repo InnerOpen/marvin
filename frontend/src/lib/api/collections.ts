@@ -11,7 +11,7 @@ import type {
 } from "@inneropen/marvin-sdk/platform";
 import { type RequestScope, readOnce } from "../requestCache";
 import { createSdkClient } from "../sdk";
-import { fetchApi, fetchApiPage } from "./client";
+import { fetchApiPage } from "./client";
 
 // Re-export SDK types with legacy names for backward compatibility
 export type CollectionRead = PlatformCollection;
@@ -119,13 +119,5 @@ export async function previewSmartRules(
   limit = 10,
   authToken?: string,
 ): Promise<SmartRulesPreview> {
-  return fetchApi<SmartRulesPreview>(
-    "/api/platform/collections/preview",
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ targetType, smartRules, limit }),
-    },
-    authToken,
-  );
+  return createSdkClient(authToken).collections.preview({ targetType, smartRules, limit }) as Promise<SmartRulesPreview>;
 }

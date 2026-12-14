@@ -128,29 +128,16 @@ export async function runIntegrationAction(
   return createSdkClient(authToken).integrations.runAction(id, actionKey, args);
 }
 
-// Integration error handling — not in the SDK yet, so plain API calls.
+// Integration error handling.
 
 /** Mark the connection's open alerts (or just `alertId`) resolved ("I fixed it"); re-arms retries waiting on it. */
-export async function resolveAttention(
-  id: string,
-  alertId?: string,
-  authToken?: string,
-): Promise<{ resolved: number }> {
-  const query = alertId ? `?alert_id=${encodeURIComponent(alertId)}` : "";
-  return fetchApi(`/api/groups/integrations/${encodeURIComponent(id)}/resolve${query}`, { method: "POST" }, authToken);
+export async function resolveAttention(id: string, alertId?: string, authToken?: string): Promise<{ resolved: number }> {
+  return createSdkClient(authToken).integrations.resolveAttention(id, alertId);
 }
 
 /** Save the connection's review/alert adjustments to its provider's error policy ({} = all defaults). */
-export async function setErrorOverrides(
-  id: string,
-  overrides: ErrorOverrides,
-  authToken?: string,
-): Promise<IntegrationWithHealth> {
-  return fetchApi(
-    `/api/groups/integrations/${encodeURIComponent(id)}/error-overrides`,
-    { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ overrides }) },
-    authToken,
-  );
+export async function setErrorOverrides(id: string, overrides: ErrorOverrides, authToken?: string): Promise<IntegrationWithHealth> {
+  return createSdkClient(authToken).integrations.setErrorOverrides(id, overrides) as Promise<IntegrationWithHealth>;
 }
 
 /**
@@ -158,17 +145,8 @@ export async function setErrorOverrides(
  * read action the hint names through this connection; a failure throws with a plain message, and the
  * picker falls back to free text.
  */
-export async function listInputOptions(
-  id: string,
-  actionKey: string,
-  input: string,
-  authToken?: string,
-): Promise<InputOption[]> {
-  return fetchApi(
-    `/api/groups/integrations/${encodeURIComponent(id)}/options`,
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ actionKey, input }) },
-    authToken,
-  );
+export async function listInputOptions(id: string, actionKey: string, input: string, authToken?: string): Promise<InputOption[]> {
+  return createSdkClient(authToken).integrations.listOptions(id, actionKey, input) as Promise<InputOption[]>;
 }
 
 // ---- Alerts & health page ----------------------------------------------------------------------

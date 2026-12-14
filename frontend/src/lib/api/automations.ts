@@ -75,19 +75,13 @@ export interface DryRunSample {
  * the result also carries `sample`, `trigger_matched`, `conditions` and `would_fire`.
  */
 export async function dryRunAutomation(id: string, sample?: Pick<DryRunSample, "kind" | "id">, authToken?: string) {
-  if (!sample) return createSdkClient(authToken).automations.dryRun(id);
-  const param = sample.kind === "entry" ? "entry_id" : "event_id";
-  const query = new URLSearchParams({ dry_run: "true", [param]: sample.id });
-  return fetchApi<Record<string, unknown>>(`/api/automations/${encodeURIComponent(id)}/run?${query}`, {
-    method: "POST",
-  });
+  const options = sample && (sample.kind === "entry" ? { entryId: sample.id } : { eventId: sample.id });
+  return createSdkClient(authToken).automations.dryRun(id, options);
 }
 
 /** Recent events (then entries) an event-triggered workflow's dry run can test against. */
 export async function listDryRunSamples(id: string, limit = 10) {
-  return fetchApi<{ event_type: string | null; samples: DryRunSample[] }>(
-    `/api/automations/${encodeURIComponent(id)}/samples?limit=${limit}`,
-  );
+  return createSdkClient().automations.samples(id, limit) as Promise<{ event_type: string | null; samples: DryRunSample[] }>;
 }
 
 /** Recent runs of an automation (history list). */
