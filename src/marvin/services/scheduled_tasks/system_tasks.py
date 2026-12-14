@@ -165,7 +165,7 @@ SYSTEM_SCHEDULED_TASKS: list[SystemTaskDefinition] = [
         task_type="prune_revoked_tokens",
         description=(
             "Delete API tokens and site clients revoked more than 30 days ago (they can never sign in again), "
-            "and expired password-reset links. Admin-only; runs daily."
+            "expired password-reset links, and month-old rate-limit counters. Admin-only; runs daily."
         ),
         schedule_type="interval",
         schedule_config={"interval_seconds": _DAILY_SECONDS},
