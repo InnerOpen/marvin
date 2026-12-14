@@ -1373,7 +1373,6 @@ class WorkspaceSeedLoader:
 
     def _import_automations(self, rows: list[dict[str, Any]]) -> int:
         from marvin.db.models.groups.automations import WorkspaceAutomationModel
-
         from marvin.services.automation.validation import structural_issues
 
         seed_user = self._get_seed_user_id()
