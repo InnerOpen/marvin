@@ -484,28 +484,29 @@ def _step_issues(act, i: int, where: str, ttype: str, has_entry: bool, subject: 
                 i,
             )
         )
-    # A field write with nothing to write fails when it runs ("needs a non-empty metadata object"): say so while editing.
-    empty_write = {"set_metadata": ("metadata", "Set metadata"), "set_data": ("data", "Set fields")}.get(act.get("op")) if kind == "entry" else None
-    if empty_write and not act.get(empty_write[0]):
-        issues.append(_issue("warning", f"Step “{empty_write[1]}” has nothing to set — add a field and its value, or remove the step.", where, i))
-    # A collection-membership entry action needs a target collection.
-    if (
-        kind == "entry"
-        and act.get("op") in ("add_to_collection", "remove_from_collection")
-        and not act.get("collection_slug")
-        and not act.get("collection_id")
-    ):
-        issues.append(
-            _issue(
-                "warning",
-                f"Step “{act.get('op')}” needs a target collection — set collection_slug (e.g. 'featured' or $event.payload.collection_slug).",
-                where,
-                i,
-            )
-        )
+    # What the step would fail for at run time: say so while editing.
+    missing = missing_entry_value(act) if kind == "entry" else None
+    if missing == "collection_slug":
+        message = f"Step “{act.get('op')}” needs a target collection — set collection_slug (e.g. 'featured' or $event.payload.collection_slug)."
+        issues.append(_issue("warning", message, where, i))
+    elif missing == "asset":
+        issues.append(_issue("warning", "Step “Attach asset” needs `asset`: the asset's id or slug.", where, i))
+    elif missing:
+        title = {"metadata": "Set metadata", "data": "Set fields"}[missing]
+        issues.append(_issue("warning", f"Step “{title}” has nothing to set — add a field and its value, or remove the step.", where, i))
     for _, inner in inner_steps(act):  # its inner steps get the same checks, reported at the repeat / parallel step
         issues.extend(_step_issues(inner, i, where, ttype, has_entry, subject))
     return issues
+
+
+def missing_entry_value(step: dict) -> str | None:
+    """The key an entry step's op cannot run without and doesn't have (the one rule behind the editor's warning and a
+    drafted workflow's error; actions/entry.py still refuses at run time)."""
+    op = step.get("op")
+    if op in ("add_to_collection", "remove_from_collection"):
+        return None if step.get("collection_slug") or step.get("collection_id") else "collection_slug"
+    key = {"set_metadata": "metadata", "set_data": "data", "attach_asset": "asset"}.get(op)
+    return key if key and not step.get(key) else None
 
 
 def inner_steps(act) -> list[tuple[str, dict]]:

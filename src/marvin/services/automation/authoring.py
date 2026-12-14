@@ -1459,23 +1459,23 @@ def _render_step_issues(step: dict, bad) -> None:
 
 
 def _entry_step_issues(step: dict, refs: WorkspaceRefs, bad) -> None:
+    from .validation import missing_entry_value
+
     op = step.get("op")
-    if op in ("add_to_collection", "remove_from_collection"):
+    if missing := missing_entry_value(step):
+        hints = {
+            "collection_slug": f"“{op}” needs collection_slug.",
+            "asset": "attach_asset needs `asset`: the asset's id or slug — a template to a step's picture works "
+            "(${steps.<id>.output.images.0.asset.id}).",
+            "metadata": "set_metadata needs `metadata`: the keys to merge into the entry's metadata.",
+            "data": "set_data needs `data`: the entry type's field keys and their new values.",
+        }
+        bad(missing, hints[missing])
+    elif op in ("add_to_collection", "remove_from_collection"):
         ref = step.get("collection_slug")
         known = {c["slug"] for c in refs.collections} | {c["name"] for c in refs.collections}
-        if not ref and not step.get("collection_id"):
-            bad("collection_slug", f"“{op}” needs collection_slug.")
-        elif isinstance(ref, str) and not _templated(ref) and ref not in known:
+        if isinstance(ref, str) and not _templated(ref) and ref not in known:
             bad("collection_slug", f"No collection “{ref}” here. Collections: {_close(ref, [c['slug'] for c in refs.collections])}.")
-    if op == "attach_asset" and not step.get("asset"):
-        bad(
-            "asset",
-            "attach_asset needs `asset`: the asset's id or slug — a template to a step's picture works (${steps.<id>.output.images.0.asset.id}).",
-        )
-    if op == "set_metadata" and not step.get("metadata"):
-        bad("metadata", "set_metadata needs `metadata`: the keys to merge into the entry's metadata.")
-    if op == "set_data" and not step.get("data"):
-        bad("data", "set_data needs `data`: the entry type's field keys and their new values.")
     if op == "create":
         ref = step.get("entry_type")
         known = {t["slug"]: t for t in refs.entry_types}
