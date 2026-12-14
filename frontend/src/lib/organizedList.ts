@@ -13,6 +13,9 @@
 //
 // Rendering lives in organizedListHtml.ts (section headings, cards' ⋯ menu) and organizedListView.ts (the DOM wiring).
 
+import type { KeyValueStore } from "./recording.ts";
+import { sentenceWords } from "./text.ts";
+
 export type SectionKind = "yours" | "package" | "library" | "integration" | "removed" | "system" | "group";
 
 /** Where an item came from. All read-only, as the server records them. */
@@ -120,12 +123,6 @@ export function sectionKey(source: ItemSource | undefined, integrations: Integra
 const kindOf = (key: string): SectionKind =>
   key.startsWith("integration:") ? "integration" : key.startsWith("package:") ? "package" : (key as SectionKind);
 
-/** "story-kit" -> "Story kit": the title of a package whose name the page did not supply. */
-const humanize = (slug: string): string => {
-  const words = slug.replace(/[-_]+/g, " ").trim();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
-
 /** The section an item is in: the page's own grouping if it has one, else by source. */
 function keyOf<T>(item: T, adapter: ListAdapter<T>, integrations: Integrations): string {
   return adapter.groups ? adapter.groups.of(item) : sectionKey(adapter.source(item), integrations);
@@ -149,7 +146,7 @@ function titleOf(key: string, integrations: Integrations, packageNames: Record<s
   const kind = kindOf(key);
   if (kind === "package") {
     const slug = key.slice("package:".length);
-    return packageNames[slug] || humanize(slug);
+    return packageNames[slug] || sentenceWords(slug);
   }
   if (kind !== "integration") return SECTION_TITLE[kind];
   return integrations[key.slice("integration:".length)]?.name ?? "an integration";
@@ -251,7 +248,7 @@ export function statusOptions(options: { attention?: boolean } = {}): Choice[] {
 
 // ── Remembered filters (per browser, per page) ──────────────────────────────
 
-export type KeyValueStore = Pick<Storage, "getItem" | "setItem">;
+export type { KeyValueStore };
 
 /** localStorage, or null where it is blocked (private mode, site data off). */
 export function browserStore(): KeyValueStore | null {

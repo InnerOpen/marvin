@@ -55,7 +55,7 @@
   .si-held { --tone-x: 10px; --tone-y: 8px; margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); }
   .si-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
   .si-attachments a { display: inline-flex; flex-direction: column; gap: 4px; font-size: 13px; color: inherit; max-width: 160px; }
-  .si-attachments img { width: 160px; max-width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; border: 1px solid var(--border, #ddd); }
+  .si-attachments img { width: 160px; max-width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
   .si-links { margin: 0; }
   .si-links a { color: var(--accent); }
   .si-actions { display: flex; flex-wrap: wrap; gap: 8px; }

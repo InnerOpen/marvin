@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { coerceDataJsonValue } from "./schemaFields.ts";
+import { coerceDataJsonValue, readDataJson, withStoredData } from "./schemaFields.ts";
 
 test("a list field's comma-joined ids become an array, and an empty one an empty array", () => {
   assert.deepEqual(coerceDataJsonValue("asset-list", "a,b"), ["a", "b"]);
@@ -26,4 +26,17 @@ test("numbers and booleans coerce as before", () => {
   assert.equal(coerceDataJsonValue("boolean", "true"), true);
   assert.equal(coerceDataJsonValue(undefined, "false"), false);
   assert.equal(coerceDataJsonValue("text", "hi"), "hi");
+});
+
+test("only dataJson.* form fields are read, each coerced to its type", () => {
+  const form = new Map([["title", "T"], ["dataJson.order", "3"], ["dataJson.body", ""]]);
+  assert.deepEqual(readDataJson(form, { order: "number" }), { order: 3, body: null });
+});
+
+test("saving from the plain content box keeps the entry's other data", () => {
+  assert.deepEqual(withStoredData({ body: "old", sourceId: "abc", lines: [1] }, { body: "new" }), { body: "new", sourceId: "abc", lines: [1] });
+  assert.deepEqual(withStoredData({ body: "old" }, { body: null }), { body: null });
+  assert.deepEqual(withStoredData({ sourceId: "abc" }, { body: null }), { sourceId: "abc" });
+  assert.deepEqual(withStoredData({ body: { blocks: [] } }, { body: "[object Object]" }), { body: { blocks: [] } });
+  assert.deepEqual(withStoredData(null, { body: "new" }), { body: "new" });
 });

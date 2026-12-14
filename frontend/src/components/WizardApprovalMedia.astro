@@ -1,6 +1,6 @@
 ---
 // What a guided setup's approval card asks about, shown by what it is: a picture, a recorded take or a moving shot.
-import { mediaKind } from "@/lib/approvalMedia";
+import { mediaKind } from "@/lib/workflowApprovals";
 
 const { url } = Astro.props as { url?: string | null };
 const kind = url ? mediaKind(url) : null;

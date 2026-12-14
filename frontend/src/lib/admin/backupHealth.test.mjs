@@ -33,6 +33,8 @@ describe("formatting", () => {
   test("durations", () => {
     assert.equal(formatDuration(8.73), "8.7 s");
     assert.equal(formatDuration(245), "4 min 05 s");
+    assert.equal(formatDuration(119.6), "2 min 00 s");
+    assert.equal(formatDuration(59.96), "1 min 00 s");
     assert.equal(formatDuration(3720), "1 h 02 min");
     assert.equal(formatDuration(null), "—");
   });

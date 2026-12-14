@@ -1,6 +1,7 @@
 ---
+import { listAllWorkspaces } from "@/lib/api/admin/workspaces";
 import AdminLayout from "@/layouts/AdminLayout.astro";
-import { fetchApi, getAuthToken } from "@/lib/api/client";
+import { getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
 
 const currentUser = await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
@@ -11,8 +12,7 @@ let error: string | null = null;
 
 try {
   // Fetch available workspaces for initial membership
-  const workspacesResponse = await fetchApi<any>("/api/admin/groups", {}, authToken);
-  workspaces = workspacesResponse.items || [];
+  workspaces = await listAllWorkspaces<any>(authToken);
 } catch (e) {
   console.error("[admin/users/new] Error loading workspaces:", e);
   error = e instanceof Error ? e.message : String(e);

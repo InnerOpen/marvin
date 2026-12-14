@@ -15,7 +15,6 @@ import {
   isSystemEmail,
   managedHere,
   newWorkflowHref,
-  parseApiDate,
   systemEmailNote,
   triggerableEvents,
   triggerFromQuery,
@@ -147,12 +146,6 @@ describe("catalog state", () => {
 });
 
 describe("dates", () => {
-  test("API datetimes without a zone are UTC; microseconds are trimmed", () => {
-    assert.equal(parseApiDate("2026-10-06T09:00:00.123456").toISOString(), "2026-10-06T09:00:00.123Z");
-    assert.equal(parseApiDate("2026-10-06T09:00:00+02:00").toISOString(), "2026-10-06T07:00:00.000Z");
-    assert.equal(parseApiDate("2026-10-06T09:00:00Z").toISOString(), "2026-10-06T09:00:00.000Z");
-  });
-
   test("formatWhen: relative, then the date", () => {
     assert.equal(formatWhen("2026-10-06T11:59:30Z", NOW), "just now");
     assert.equal(formatWhen("2026-10-06T11:55:00Z", NOW), "5 min ago");

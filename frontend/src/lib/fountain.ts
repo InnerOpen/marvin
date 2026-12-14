@@ -6,6 +6,8 @@
  * transition with no colon is action), which is also what shows the slip. Pure: no DOM, no network.
  */
 
+import { escapeHtml as escape } from "./html.ts";
+
 export type DialogueLine = { kind: "dialogue" | "parenthetical" | "lyrics"; text: string };
 
 export type DialogueBlock = { kind: "dialogue"; character: string; extension: string; dual: boolean; lines: DialogueLine[] };
@@ -144,8 +146,6 @@ export function parseFountain(source: string): FountainBlock[] {
   return out;
 }
 
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const escape = (text: string): string => text.replace(/[&<>"']/g, (c) => ESCAPES[c]);
 
 /** One piece of writing as HTML: emphasis (`*italic*`, `**bold**`, `***both***`, `_underline_`) read, everything else escaped. Notes are handled by `inline`. */
 function emphasis(text: string): string {

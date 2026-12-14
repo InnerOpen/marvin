@@ -1,4 +1,5 @@
 ---
+import "@/styles/fields.css";
 /**
  * SelectField Component
  * Renders a dropdown select field with predefined options
@@ -30,7 +31,7 @@ const inputName = name ?? `dataJson.${field.key}`;
 const selectedValue = value || field.defaultValue;
 ---
 
-<div class="field-group">
+<div class="field-group schema-field">
   {!bare && (
     <label for={inputId}>
       {field.label}
@@ -70,36 +71,9 @@ const selectedValue = value || field.defaultValue;
 </div>
 
 <style>
-  .field-group {
-    display: grid;
-    gap: 0.5rem;
-  }
-
-  label {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: var(--ink);
-  }
-
-  .required {
-    color: var(--color-error);
-    margin-left: 2px;
-  }
 
   .field-select {
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--bg);
-    font-size: 0.875rem;
     cursor: pointer;
-    transition: border-color 0.2s;
-  }
-
-  .field-select:focus {
-    outline: none;
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px var(--color-primary-alpha);
   }
 
   .field-select:disabled {
@@ -107,23 +81,8 @@ const selectedValue = value || field.defaultValue;
     cursor: not-allowed;
   }
 
-  .field-select.error {
-    border-color: var(--color-error);
-  }
-
   .field-select[multiple] {
     min-height: 120px;
   }
 
-  .field-help {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-
-  .field-error {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--color-error);
-  }
 </style>

@@ -106,11 +106,7 @@ test("labels and sizes", () => {
 });
 
 describe("importError", () => {
-  test("uses the backend's reason", () => {
-    assert.equal(importError({ responseBody: JSON.stringify({ detail: "The name 'x' is already used." }) }), "The name 'x' is already used.");
-    assert.equal(importError({ body: { detail: "Too big." } }), "Too big.");
-  });
-  test("falls back to the error's message, then a plain line", () => {
+  test("is the error's message, else a plain line", () => {
     assert.equal(importError(new Error("boom")), "boom");
     assert.equal(importError(null), "The import failed.");
   });

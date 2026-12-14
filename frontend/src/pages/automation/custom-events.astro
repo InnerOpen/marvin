@@ -97,13 +97,12 @@ const typesJson = JSON.stringify(CUSTOM_EVENT_FIELD_TYPES);
 </AppLayout>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import { deleteCustomEvent, saveCustomEvent } from "@/lib/api/customEvents";
   import { customEventAdapter, customEventCardHtml } from "@/lib/customEventList";
   import { mountOrganizedList } from "@/lib/organizedListView";
 
   const $ = (id: string): any => document.getElementById(id);
-  const esc = (s: unknown) =>
-    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
   let events: any[] = JSON.parse($("ce-list-data").textContent || "[]");
   const senderKinds: Record<string, string[]> = JSON.parse($("ce-senders-data").textContent || "{}");

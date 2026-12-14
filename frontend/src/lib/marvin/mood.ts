@@ -4,6 +4,7 @@
 
 import type { CharacterState, CharacterStates } from "./character";
 import type { Voice } from "./persona";
+import { escapeHtml as esc } from "../html.ts";
 
 export type MoodBand = "low" | "neutral" | "high";
 
@@ -26,8 +27,6 @@ export interface MoodLines {
   high?: MoodBandLines | null;
 }
 
-const esc = (s: unknown) =>
-  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
 const clean = (lines: unknown): string[] =>
   Array.isArray(lines) ? lines.filter((l): l is string => typeof l === "string" && l.trim().length > 0) : [];

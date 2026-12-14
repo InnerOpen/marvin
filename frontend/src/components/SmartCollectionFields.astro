@@ -192,6 +192,7 @@ const vocabJson = JSON.stringify({ entryTypes, tags }).replace(/</g, "\\u003c");
 </fieldset>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import { previewSmartRules, type SmartRulesPreview } from "@/lib/api/collections";
   import {
     ASSET_ORIGINS,
@@ -247,8 +248,6 @@ const vocabJson = JSON.stringify({ entryTypes, tags }).replace(/</g, "\\u003c");
   };
 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
-  const esc = (s: unknown) =>
-    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
   const checkbox = $<HTMLInputElement>("is_smart");
   const rulesField = $("smart-rules-field");

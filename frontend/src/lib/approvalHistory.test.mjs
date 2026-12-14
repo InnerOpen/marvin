@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { deciderLabel, decisionLabel, firstLine } from "./approvalHistory.ts";
+import { deciderLabel, decisionLabel, firstLine } from "./workflowApprovals.ts";
 
 test("a settled approval reads as its decision, with the choice when one was picked", () => {
   assert.equal(decisionLabel("approved"), "Approved");

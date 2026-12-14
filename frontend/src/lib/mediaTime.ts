@@ -3,6 +3,7 @@
 // that play from there. The backend twin is src/marvin/services/media_time.py. Pure, so `npm test` covers it (mediaTime.test.mjs).
 
 import { formatLength } from "./assetRecording.ts";
+import { escapeHtml } from "./html.ts";
 
 /** A transcript's time marker, `[h:mm:ss]` (hours may be 0 or run past 9). */
 const MARKER = /\[(\d+):([0-5]\d):([0-5]\d)\]/g;
@@ -71,15 +72,6 @@ export function timedParts(text: string): TimedPart[] {
   return out;
 }
 
-/** Text made safe to put in HTML, attribute values included. */
-export function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 /** `text` as HTML with each marker a button that plays from its time (`data-seek-to`, which mediaSeek.ts wires); everything else is
  * escaped, so a transcript can never put markup on the page. */

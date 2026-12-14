@@ -274,7 +274,7 @@ function statusClass(status: string): string {
     text-transform: capitalize;
   }
 
-  .status-success { background: rgba(79, 156, 132, 0.1); color: var(--accent); }
+  .status-success { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
   .status-failed { background: rgba(239, 68, 68, 0.1); color: var(--color-error); }
   .status-timeout { background: rgba(217, 119, 6, 0.1); color: #d97706; }
   .status-cancelled { background: rgba(128, 128, 128, 0.1); color: var(--muted); }

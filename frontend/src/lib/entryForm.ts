@@ -2,7 +2,7 @@
 // entry, so nothing they typed is lost. Kept out of the page so it can be tested with plain
 // `node --test` (see entryForm.test.mjs).
 
-import { slugify } from "./entryTemplates.ts";
+import { slugify } from "./slug.ts";
 import { parseJsonObject } from "./jsonField.ts";
 
 type Row = { id: string; [key: string]: any };

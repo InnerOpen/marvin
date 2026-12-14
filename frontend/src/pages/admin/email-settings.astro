@@ -404,11 +404,11 @@ try {
       sendSystemTemplateTestEmail,
     } from '@/lib/api/admin/emailTemplates';
     import { bodyFields, bodyPayload } from '@/lib/emailTemplateForm';
+    import { foldAccents } from '@/lib/slug';
 
     // Slugify function
     function slugify(text: string): string {
-      return text
-        .toString()
+      return foldAccents(text)
         .toLowerCase()
         .trim()
         .replace(/\s+/g, '_')
@@ -819,7 +819,7 @@ try {
   }
 
   .status-indicator.enabled {
-    background: rgba(79, 156, 132, 0.1);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
     color: var(--accent);
     border: 1px solid var(--accent);
   }
@@ -938,13 +938,13 @@ try {
   }
 
   .test-result.info {
-    background: rgba(79, 156, 132, 0.1);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
     color: var(--accent);
     border: 1px solid var(--accent);
   }
 
   .test-result.success {
-    background: rgba(79, 156, 132, 0.1);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
     color: var(--accent);
     border: 1px solid var(--accent);
   }
@@ -1137,7 +1137,7 @@ try {
   }
 
   .modal-close:hover {
-    color: var(--text);
+    color: var(--ink);
   }
 
   .modal form {
@@ -1161,7 +1161,7 @@ try {
     margin: 0 0 20px;
     font-size: 15px;
     font-weight: 600;
-    color: var(--text);
+    color: var(--ink);
     letter-spacing: -0.01em;
   }
 
@@ -1178,7 +1178,7 @@ try {
     margin-bottom: 8px;
     font-size: 14px;
     font-weight: 500;
-    color: var(--text);
+    color: var(--ink);
   }
 
   .modal .form-group input[type="text"],
@@ -1191,7 +1191,7 @@ try {
     font-size: 14px;
     font-family: inherit;
     background: var(--bg);
-    color: var(--text);
+    color: var(--ink);
     transition: border-color 0.15s;
   }
 
@@ -1249,7 +1249,7 @@ try {
     padding: 14px 16px;
     font-size: 14px;
     font-weight: 500;
-    color: var(--text);
+    color: var(--ink);
     cursor: pointer;
     transition: all 0.15s;
     text-align: left;

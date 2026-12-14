@@ -35,31 +35,8 @@ export const OP_FIELDS: Record<string, string[]> = {
   watermark: ["text", "logo", "position", "opacity", "size", "format", "quality"],
 };
 
-export const MEDIA_FIELDS = [
-  "width",
-  "height",
-  "fit",
-  "aspect",
-  "focus",
-  "format",
-  "quality",
-  "preset",
-  "colors",
-  "template",
-  "html",
-  "ocr",
-  "page",
-  "count",
-  "find",
-  "boxes",
-  "files",
-  "name",
-  "text",
-  "logo",
-  "position",
-  "opacity",
-  "size",
-];
+/** Every field any op takes. */
+export const MEDIA_FIELDS = [...new Set(Object.values(OP_FIELDS).flat())];
 /** Where a watermark goes (services/ai/media/watermark.py POSITIONS). */
 export const WATERMARK_POSITIONS: [string, string][] = [
   ["bottom-right", "Bottom right"],

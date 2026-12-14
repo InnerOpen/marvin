@@ -11,8 +11,7 @@ import LocalTime from "@/components/LocalTime.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { listApprovals, type WorkflowApproval } from "@/lib/api/workflowApprovals";
-import { isAudioUrl, isVideoUrl } from "@/lib/approvalMedia";
-import { deciderLabel, decisionLabel, firstLine } from "@/lib/approvalHistory";
+import { deciderLabel, decisionLabel, firstLine, isAudioUrl, isVideoUrl } from "@/lib/workflowApprovals";
 import { captionResultsHtml } from "@/lib/captionCheck";
 import { isForbidden } from "@/lib/workspaceRole";
 
@@ -183,11 +182,11 @@ try {
   .post-checks :global(.cc-card) { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; }
   .post-checks :global(.cc-head) { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
   .post-checks :global(.cc-count) { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
-  .post-checks :global(.cc-count.over) { color: var(--danger, #c0392b); font-weight: 600; }
+  .post-checks :global(.cc-count.over) { color: var(--color-error); font-weight: 600; }
   .post-checks :global(.cc-visible) { font-size: 13px; padding: 6px 8px; background: color-mix(in srgb, var(--line) 35%, transparent); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .post-checks :global(.cc-more) { color: var(--muted); margin-left: 4px; }
   .post-checks :global(.cc-issues) { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: 13px; }
-  .post-checks :global(.cc-error) { color: var(--danger, #c0392b); }
+  .post-checks :global(.cc-error) { color: var(--color-error); }
   .approvals { display: grid; gap: 12px; max-width: 760px; }
   .approval { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; background: var(--panel); }
   .ask { margin: 0 0 6px; font-weight: 600; }

@@ -250,7 +250,7 @@ try {
   }
 
   .file-upload-area.dragover {
-    border-color: var(--brand);
+    border-color: var(--accent);
     background: var(--panel-2);
   }
 
@@ -320,10 +320,10 @@ try {
   .entries-status { margin: 0 0 0.75rem; color: var(--muted); font-size: 0.875rem; }
   .table-wrap { overflow-x: auto; }
   .entries-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
-  .entries-table th, .entries-table td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .entries-table :global(th), .entries-table :global(td) { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
   .entries-table :global(img) { width: 56px; height: 56px; object-fit: cover; border-radius: 4px; background: var(--panel-2); }
   .entries-table :global(.note) { color: var(--muted); font-size: 0.8rem; }
-  .entries-table :global(.error) { color: var(--danger, #b42318); font-size: 0.8rem; }
+  .entries-table :global(.error) { color: var(--color-error); font-size: 0.8rem; }
   .batch-summary { margin: 0 0 0.5rem; font-weight: 600; }
   .batch-adjust { display: flex; gap: 0.5rem; align-items: flex-start; margin: 0 0 0.75rem; font-size: 0.875rem; font-weight: 400; }
   .name-with-ai { margin: 0.75rem 0 0; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-radius: 8px; }
@@ -334,8 +334,8 @@ try {
   .name-with-ai .form-help { margin: 0.4rem 0 0 1.65rem; }
   .batch-adjust[hidden] { display: none; } /* display: flex would otherwise show a hidden option */
   .batch-list { margin: 0 0 1rem; padding: 0; list-style: none; max-height: 240px; overflow: auto; font-size: 0.875rem; }
-  .batch-list li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.25rem 0; border-bottom: 1px solid var(--line); }
-  .batch-size { color: var(--muted); white-space: nowrap; }
+  .batch-list :global(li) { display: flex; justify-content: space-between; gap: 1rem; padding: 0.25rem 0; border-bottom: 1px solid var(--line); }
+  .batch-list :global(.batch-size) { color: var(--muted); white-space: nowrap; }
 
   .progress-bar {
     width: 100%;
@@ -347,7 +347,7 @@ try {
 
   .progress-fill {
     height: 100%;
-    background: var(--brand);
+    background: var(--accent);
     transition: width 0.3s ease;
     width: 0%;
   }
@@ -382,6 +382,7 @@ try {
 </style>
 
 <script>
+  import { slugify } from '@/lib/slug';
   import { createSdkClient } from '@/lib/sdk';
   import { isRetryable } from '@/lib/uploadQueue';
   import { queueUpload } from '@/lib/uploadQueueClient';
@@ -708,15 +709,6 @@ try {
   function updateSlug() {
     slugInput.value = slugify(nameInput.value);
   }
-  function slugify(name: string): string {
-    return name
-      .toLowerCase()
-      .trim()
-      .replace(/[^\w\s-]/g, '')
-      .replace(/[\s_-]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-  }
-
   // Format file size
   function formatFileSize(bytes: number): string {
     if (bytes === 0) return '0 Bytes';

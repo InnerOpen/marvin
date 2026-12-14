@@ -1,4 +1,5 @@
 ---
+import { listAllWorkspaces } from "@/lib/api/admin/workspaces";
 import LocalTime from "@/components/LocalTime.astro";
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
@@ -11,8 +12,7 @@ let workspaces: { id: string; name: string; slug: string }[] = [];
 let allBackups: { filename: string; size: number; created_at: string; workspace_slug: string }[] = [];
 
 try {
-  const response = await fetchApi<any>("/api/admin/groups", {}, authToken);
-  workspaces = (response.items || []).map((w: any) => ({ id: w.id, name: w.name, slug: w.slug }));
+  workspaces = (await listAllWorkspaces<any>(authToken)).map((w: any) => ({ id: w.id, name: w.name, slug: w.slug }));
 } catch (e) {
   console.error("[admin/backups] Failed to load workspaces:", e);
 }
@@ -426,7 +426,7 @@ function fmtSize(bytes: number): string {
 
   :global(.dl-link) {
     font-size: 0.8125rem;
-    color: var(--brand, #0066cc);
+    color: var(--accent);
     text-decoration: none;
   }
 
@@ -477,7 +477,7 @@ function fmtSize(bytes: number): string {
   }
 
   .drop-link {
-    color: var(--brand, #0066cc);
+    color: var(--accent);
     text-decoration: underline;
     cursor: pointer;
   }

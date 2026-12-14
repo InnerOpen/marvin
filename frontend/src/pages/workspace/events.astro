@@ -667,7 +667,7 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
     color: var(--muted);
   }
   .status-pill.s-failed  { color: #ef4444; border-color: rgba(239, 68, 68, 0.32); }
-  .status-pill.s-success { color: var(--accent); border-color: rgba(79, 156, 132, 0.35); }
+  .status-pill.s-success { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
   .status-pill.s-removed { color: #d97706; border-color: rgba(217, 119, 6, 0.32); }
   .status-pill.s-info    { color: var(--muted); }
   /* Reset dot background so the pill's own color classes don't override it */

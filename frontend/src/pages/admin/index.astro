@@ -1,4 +1,5 @@
 ---
+import { parseUtc } from "@/lib/localDatetime";
 import LocalTime from "@/components/LocalTime.astro";
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import { BACKUP_STALE_DAYS, formatAge, summarizeBackups, summarizeTasks } from "@/lib/admin/overview";
@@ -133,8 +134,9 @@ const spendBars = spend.map((d, i) => {
 });
 const usd = (n: number) => (n >= 1 ? `$${n.toFixed(2)}` : n > 0 ? `$${n.toFixed(4)}` : "$0");
 const relDay = (iso: string | null) => {
-  if (!iso) return "never";
-  const days = Math.floor((Date.now() - new Date(iso.endsWith("Z") || iso.includes("+") ? iso : `${iso}Z`).getTime()) / 86_400_000);
+  const at = parseUtc(iso);
+  if (!at) return "never";
+  const days = Math.floor((Date.now() - at.getTime()) / 86_400_000);
   return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
 };
 const backupTargets = backupHealth?.targets ?? [];

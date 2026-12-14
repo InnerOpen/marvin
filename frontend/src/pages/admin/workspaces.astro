@@ -1,6 +1,7 @@
 ---
+import { listAllWorkspaces } from "@/lib/api/admin/workspaces";
 import AdminLayout from "@/layouts/AdminLayout.astro";
-import { fetchApi, getAuthToken } from "@/lib/api/client";
+import { getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
 import Icon from "@/components/Icon.astro";
 
@@ -14,8 +15,7 @@ const deletedName = Astro.url.searchParams.get("deleted");
 const keptDays = Astro.url.searchParams.get("kept");
 
 try {
-  const response = await fetchApi<any>("/api/admin/groups", {}, authToken);
-  groups = response.items || [];
+  groups = await listAllWorkspaces<any>(authToken);
 } catch (e) {
   console.error("[platform/workspaces] Error loading:", e);
   error = e instanceof Error ? e.message : String(e);

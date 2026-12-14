@@ -8,7 +8,7 @@ process.env.TZ = "America/Chicago";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { formatLocalDateTime, formatTimestamp, parseUtc, fromDatetimeLocalValue, hasPassed, toDatetimeLocalValue } from "./localDatetime.ts";
+import { formatTimestamp, parseUtc, fromDatetimeLocalValue, hasPassed, toDatetimeLocalValue } from "./localDatetime.ts";
 
 describe("toDatetimeLocalValue", () => {
   test("shows a UTC timestamp as the viewer's wall-clock time", () => {
@@ -48,16 +48,6 @@ describe("fromDatetimeLocalValue", () => {
   });
 });
 
-describe("formatLocalDateTime", () => {
-  test("is empty for unset input", () => {
-    assert.equal(formatLocalDateTime(null), "");
-  });
-
-  test("renders in the viewer's zone", () => {
-    assert.match(formatLocalDateTime("2026-10-03T15:30:00Z"), /10:30/);
-  });
-});
-
 describe("hasPassed", () => {
   const now = new Date("2026-10-03T15:30:00Z");
 
@@ -89,4 +79,13 @@ test("a zone-less server timestamp is UTC, not local", () => {
   assert.equal(parseUtc("2026-10-12T18:45:17.247863").toISOString(), "2026-10-12T18:45:17.247Z");
   assert.equal(parseUtc("2026-10-12T18:45:17+02:00").toISOString(), "2026-10-12T16:45:17.000Z");
   assert.equal(parseUtc(""), null);
+});
+
+describe("a server time without a zone", () => {
+  // The API writes UTC without a zone; a browser reading it as local time shifts it by the viewer's offset.
+  test("is UTC for the picker and for the passed-already check", () => {
+    assert.equal(toDatetimeLocalValue("2026-10-03T15:30:00.247863"), "2026-10-03T10:30");
+    assert.equal(hasPassed("2026-10-03T15:30:00", new Date("2026-10-03T15:30:01Z")), true);
+    assert.equal(hasPassed("2026-10-03T15:30:00", new Date("2026-10-03T15:29:59Z")), false);
+  });
 });

@@ -159,7 +159,7 @@ if (Astro.request.method === "POST") {
     border-radius: var(--radius);
     font-size: 14px;
     background: var(--bg);
-    color: var(--text);
+    color: var(--ink);
     font-family: inherit;
   }
 
@@ -197,12 +197,12 @@ if (Astro.request.method === "POST") {
   }
 
   .button.primary:hover {
-    background: #8f3f31;
+    background: color-mix(in srgb, var(--accent) 85%, #000);
   }
 
   .button.secondary {
     background: transparent;
-    color: var(--text);
+    color: var(--ink);
     border: 1px solid var(--line);
   }
 

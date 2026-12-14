@@ -1,9 +1,9 @@
 // Whether an asset is a video to play small where it is shown (InlineVideo.astro), and the still it shows before it plays. An approval's
-// media is only a URL, so approvalMedia.ts goes by its extension (a .webm is a recorded take there); an asset says its type, so this goes by
+// media is only a URL, so workflowApprovals.ts goes by its extension (a .webm is a recorded take there); an asset says its type, so this goes by
 // the type first: a video/* file is a video, unless it is a sound kept in a video container (a .webm take picked from disk reads as
 // video/webm) — a take in the `audio` role, or one the audio recorder made. Pure, so `npm test` covers it (videoAsset.test.mjs).
 
-import { isVideoUrl } from "./approvalMedia.ts";
+import { isVideoUrl } from "./workflowApprovals.ts";
 
 export interface VideoLike {
   id?: string | null;

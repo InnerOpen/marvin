@@ -1,4 +1,5 @@
 ---
+import "@/styles/fields.css";
 /**
  * EmbedField Component
  * A media-embed slot: the value is a provider URL (YouTube, Vimeo, Spotify, …) that sites show as a player.
@@ -26,7 +27,7 @@ const inputId = `field-${field.key}`;
 const allowed = Array.isArray(field.providers) ? field.providers.filter(Boolean) : [];
 ---
 
-<div class="field-group embed-field" data-embed-field data-providers={JSON.stringify(allowed)}>
+<div class="field-group schema-field embed-field" data-embed-field data-providers={JSON.stringify(allowed)}>
   <label for={inputId}>
     {field.label}
     {field.required && <span class="required">*</span>}
@@ -60,21 +61,6 @@ const allowed = Array.isArray(field.providers) ? field.providers.filter(Boolean)
 </div>
 
 <style>
-  .field-group {
-    display: grid;
-    gap: 0.5rem;
-  }
-
-  label {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: var(--ink);
-  }
-
-  .required {
-    color: var(--color-error);
-    margin-left: 2px;
-  }
 
   .embed-input-row {
     display: flex;
@@ -84,34 +70,12 @@ const allowed = Array.isArray(field.providers) ? field.providers.filter(Boolean)
   .field-input {
     flex: 1;
     min-width: 0;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--bg);
-    font-size: 0.875rem;
-    transition: border-color 0.2s;
-  }
-
-  .field-input:focus {
-    outline: none;
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px var(--color-primary-alpha);
-  }
-
-  .field-input:read-only {
-    background: var(--muted-bg);
-    cursor: not-allowed;
-  }
-
-  .field-input.error {
-    border-color: var(--color-error);
   }
 
   .embed-preview-button {
     flex: none;
   }
 
-  .field-help,
   .embed-status {
     margin: 0;
     font-size: 0.75rem;
@@ -127,8 +91,7 @@ const allowed = Array.isArray(field.providers) ? field.providers.filter(Boolean)
     color: var(--warn);
   }
 
-  .embed-status.is-error,
-  .field-error {
+  .embed-status.is-error {
     margin: 0;
     font-size: 0.75rem;
     color: var(--color-error);

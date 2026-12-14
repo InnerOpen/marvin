@@ -250,6 +250,7 @@ if (pastEnd) return Astro.redirect(pastEnd);
 </AppLayout>
 
 <script>
+  import { guardCollectionDelete } from '@/lib/collectionDelete';
   import { fetchApi } from '@/lib/api/client';
   import { isPublicFromForm } from '@/lib/collectionForm';
   import { bindMetadataPreview } from '@/lib/metadataPreview';
@@ -257,39 +258,7 @@ if (pastEnd) return Astro.redirect(pastEnd);
 
   const sdk = createSdkClient();
 
-  // Intercept the delete submit so a failed delete (e.g. 409 — collection still in
-  // use by entries) shows an inline banner instead of navigating to the /delete
-  // endpoint and rendering raw JSON. The button's onclick confirm() already gated it.
-  document.addEventListener('submit', async (e) => {
-    const formEl = e.target as HTMLFormElement;
-    if (!(formEl instanceof HTMLFormElement)) return;
-    if (!/\/api\/collections\/[^/]+\/delete$/.test(formEl.getAttribute('action') || '')) return;
-
-    e.preventDefault();
-    const res = await fetch(formEl.action, { method: 'POST' });
-    if (res.ok) {
-      window.location.href = '/workspace/collections';
-      return;
-    }
-
-    let msg = 'Failed to delete collection';
-    try {
-      const data = await res.json();
-      if (data?.error) msg = data.error;
-    } catch {
-      // keep the generic message
-    }
-    const banner = document.getElementById('delete-error');
-    if (banner) {
-      const strong = document.createElement('strong');
-      strong.textContent = "Couldn't delete collection:";
-      const p = document.createElement('p');
-      p.append(strong, ` ${msg}`);
-      banner.replaceChildren(p);
-      banner.style.display = 'flex';
-      banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  });
+  guardCollectionDelete();
 
   const form = document.getElementById('collection-form') as HTMLFormElement;
   const submitButton = form?.querySelector('button[type="submit"]') as HTMLButtonElement;
@@ -806,7 +775,7 @@ if (pastEnd) return Astro.redirect(pastEnd);
     margin-top: 2rem;
   }
 
-  .picker-meta {
+  .entries-section :global(.picker-meta) {
     font-size: 0.75rem;
     color: var(--muted);
     display: flex;
@@ -814,7 +783,7 @@ if (pastEnd) return Astro.redirect(pastEnd);
     gap: 0.5rem;
   }
 
-  .pill {
+  .entries-section :global(.pill) {
     display: inline-block;
     padding: 0.125rem 0.5rem;
     border-radius: 12px;
@@ -823,17 +792,17 @@ if (pastEnd) return Astro.redirect(pastEnd);
     text-transform: capitalize;
   }
 
-  .pill.published {
+  .entries-section :global(.pill.published) {
     background: rgba(34, 197, 94, 0.1);
     color: rgb(34, 197, 94);
   }
 
-  .pill.draft {
+  .entries-section :global(.pill.draft) {
     background: rgba(156, 163, 175, 0.1);
     color: rgb(107, 114, 128);
   }
 
-  .empty-message {
+  .entries-section :global(.empty-message) {
     text-align: center;
     color: var(--muted);
     padding: 2rem;
@@ -845,69 +814,27 @@ if (pastEnd) return Astro.redirect(pastEnd);
     font-size: 0.875rem;
   }
 
-  .metadata-preview {
-    margin-top: 1rem;
-    padding: 1rem;
-    background: var(--panel-2);
-    border-radius: 6px;
-  }
-
-  .metadata-preview-title {
-    margin: 0 0 0.75rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-  }
-
-  .metadata-preview-list {
-    display: grid;
-    gap: 0.75rem;
-    margin: 0;
-  }
-
-  .metadata-preview-item {
-    padding: 0.5rem;
-    background: var(--bg);
-    border-radius: 4px;
-  }
-
-  .metadata-preview-item dt {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: capitalize;
-    margin-bottom: 0.25rem;
-  }
-
-  .metadata-preview-item dd {
-    margin: 0;
-    font-size: 0.875rem;
-    word-break: break-word;
-    white-space: pre-wrap;
-    font-family: monospace;
-  }
-
   .attached-list {
     display: grid;
     gap: 0.5rem;
     margin-bottom: 1rem;
   }
 
-  .attachment-card {
+  .entries-section :global(.attachment-card) {
     background: var(--panel-2);
     border: 1px solid var(--line);
     border-radius: 6px;
     overflow: hidden;
   }
 
-  .attachment-header {
+  .entries-section :global(.attachment-header) {
     display: flex;
     align-items: center;
     gap: 0.5rem;
     padding: 0.5rem 0.75rem;
   }
 
-  .attachment-name {
+  .entries-section :global(.attachment-name) {
     flex: 1;
     min-width: 0;
     display: flex;
@@ -915,7 +842,7 @@ if (pastEnd) return Astro.redirect(pastEnd);
     gap: 0.125rem;
   }
 
-  .attachment-name strong {
+  .entries-section :global(.attachment-name strong) {
     font-size: 0.8125rem;
     font-weight: 500;
     white-space: nowrap;
@@ -923,13 +850,13 @@ if (pastEnd) return Astro.redirect(pastEnd);
     text-overflow: ellipsis;
   }
 
-  .attachment-actions {
+  .entries-section :global(.attachment-actions) {
     display: flex;
     gap: 0.25rem;
     flex-shrink: 0;
   }
 
-  .icon-btn {
+  .entries-section :global(.icon-btn) {
     width: 24px;
     height: 24px;
     border: none;
@@ -945,43 +872,42 @@ if (pastEnd) return Astro.redirect(pastEnd);
     line-height: 1;
   }
 
-  .icon-btn:hover {
+  .entries-section :global(.icon-btn:hover) {
     background: var(--panel);
     color: var(--ink);
   }
 
-  .remove-btn:hover {
+  .entries-section :global(.remove-btn:hover) {
     color: var(--color-error, #ef5350);
   }
 
-  .add-btn {
+  .entries-section :global(.add-btn) {
     font-size: 18px;
     font-weight: 600;
-    color: var(--brand);
+    color: var(--accent);
   }
 
-  .attachment-fields {
+  .entries-section :global(.attachment-fields) {
     padding: 0.5rem 0.75rem;
     border-top: 1px solid var(--line);
     display: grid;
     gap: 0.375rem;
   }
 
-  .field-row {
+  .entries-section :global(.field-row) {
     display: grid;
     grid-template-columns: 5rem 1fr;
     align-items: center;
     gap: 0.5rem;
   }
 
-  .field-row label {
+  .entries-section :global(.field-row label) {
     font-size: 0.75rem;
     font-weight: 500;
     color: var(--muted);
   }
 
-  .field-row input,
-  .field-row textarea {
+  .entries-section :global(.field-row input), .entries-section :global(.field-row textarea) {
     padding: 0.25rem 0.5rem;
     font-size: 0.8125rem;
     border: 1px solid var(--line);
@@ -989,37 +915,37 @@ if (pastEnd) return Astro.redirect(pastEnd);
     background: var(--bg);
   }
 
-  .field-row-full {
+  .entries-section :global(.field-row-full) {
     grid-template-columns: 1fr;
   }
 
-  .field-row-full label {
+  .entries-section :global(.field-row-full label) {
     margin-bottom: 0.125rem;
   }
 
-  .attachment-metadata {
+  .entries-section :global(.attachment-metadata) {
     font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, monospace;
     font-size: 11px;
     line-height: 1.4;
     resize: vertical;
   }
 
-  .attachment-card.dragging {
+  .entries-section :global(.attachment-card.dragging) {
     opacity: 0.5;
   }
 
-  .drag-handle {
+  .entries-section :global(.drag-handle) {
     color: var(--muted);
     font-size: 1rem;
     cursor: grab;
     user-select: none;
   }
 
-  .drag-handle:active {
+  .entries-section :global(.drag-handle:active) {
     cursor: grabbing;
   }
 
-  .sortable-order {
+  .entries-section :global(.sortable-order) {
     min-width: 2rem;
     text-align: center;
     font-weight: 600;
@@ -1037,7 +963,7 @@ if (pastEnd) return Astro.redirect(pastEnd);
   .add-picker summary {
     font-size: 0.8125rem;
     font-weight: 500;
-    color: var(--brand);
+    color: var(--accent);
     cursor: pointer;
     padding: 0.5rem;
     border-radius: 6px;
@@ -1047,7 +973,7 @@ if (pastEnd) return Astro.redirect(pastEnd);
     background: var(--panel-2);
   }
 
-  .add-picker-panel {
+  .entries-section :global(.add-picker-panel) {
     margin-top: 0.5rem;
     padding: 0.75rem;
     background: var(--panel-2);
@@ -1055,11 +981,11 @@ if (pastEnd) return Astro.redirect(pastEnd);
     border-radius: 6px;
   }
 
-  .add-picker-panel .picker-search {
+  .entries-section :global(.add-picker-panel .picker-search) {
     margin-bottom: 0.75rem;
   }
 
-  .add-picker-panel .picker-search input {
+  .entries-section :global(.add-picker-panel .picker-search input) {
     width: 100%;
     padding: 0.5rem 0.75rem;
     border: 1px solid var(--line);
@@ -1068,14 +994,14 @@ if (pastEnd) return Astro.redirect(pastEnd);
     font-size: 0.875rem;
   }
 
-  .add-picker-panel .picker-list {
+  .entries-section :global(.add-picker-panel .picker-list) {
     max-height: 400px;
     overflow-y: auto;
     display: grid;
     gap: 0.5rem;
   }
 
-  .add-picker-panel .attachment-card {
+  .entries-section :global(.add-picker-panel .attachment-card) {
     background: var(--bg);
   }
 </style>

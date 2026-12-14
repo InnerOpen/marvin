@@ -124,7 +124,8 @@ const networks = (summary?.integrations ?? []).map((n) => ({ ...n, sw: autoReply
 </AppLayout>
 
 <script>
-  import { setAiSort, setAutoReply, setLikeSupport } from "@/lib/api/socialInbox";
+  import { setAiSort, setLikeSupport } from "@/lib/api/socialInbox";
+  import { wireModePicker } from "@/lib/socialModePicker";
   import { errorMessage } from "@/lib/socialInbox";
 
   const SETTERS: Record<string, (enabled: boolean) => Promise<unknown>> = { "ai-sort": setAiSort, "like-support": setLikeSupport };
@@ -146,28 +147,7 @@ const networks = (summary?.integrations ?? []).map((n) => ({ ...n, sw: autoReply
   );
 
   document.querySelectorAll<HTMLLIElement>(".ss-row[data-editable='1']").forEach((row) => {
-    const buttons = row.querySelectorAll<HTMLButtonElement>(".sp-opt");
-    buttons.forEach((button) =>
-      button.addEventListener("click", async () => {
-        const mode = button.dataset.mode as "off" | "rehearsal" | "on";
-        const err = row.querySelector<HTMLElement>(".sp-err")!;
-        err.hidden = true;
-        buttons.forEach((b) => (b.disabled = true));
-        try {
-          await setAutoReply(row.dataset.slug!, mode);
-          buttons.forEach((b) => {
-            const on = b.dataset.mode === mode;
-            b.classList.toggle("on", on);
-            b.setAttribute("aria-checked", on ? "true" : "false");
-          });
-        } catch (e) {
-          err.hidden = false;
-          err.textContent = errorMessage(e);
-        } finally {
-          buttons.forEach((b) => (b.disabled = false));
-        }
-      }),
-    );
+    wireModePicker(row, row.dataset.slug!, row.querySelector<HTMLElement>(".sp-err")!);
   });
 </script>
 

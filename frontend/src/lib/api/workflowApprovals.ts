@@ -1,4 +1,4 @@
-import type { ApprovalField } from "@/lib/approvalFields";
+import type { ApprovalField } from "@/lib/workflowApprovals";
 import type { CaptionResult } from "@/lib/captionCheck";
 /**
  * Workflow runs waiting at an Approval step (GET /api/automations/approvals) and deciding one
@@ -6,7 +6,7 @@ import type { CaptionResult } from "@/lib/captionCheck";
  * may ask for admins. Hand-rolled until the SDK ships `automations.approvals()`.
  */
 
-import { type ApprovalFilters, approvalsPath } from "@/lib/approvalFilters";
+import { type ApprovalFilters, approvalsPath } from "@/lib/workflowApprovals";
 import { fetchApi } from "./client";
 
 export interface WorkflowApproval {
@@ -58,7 +58,7 @@ export interface ApprovalEstimate {
 }
 
 /** Waiting for you (`pending`, oldest first), or the latest settled ones (`decided`, newest first, with who, when and the note).
- *  `only` narrows the list on the server to one workflow, some entries or the run that asked (lib/approvalFilters.ts). */
+ *  `only` narrows the list on the server to one workflow, some entries or the run that asked (lib/workflowApprovals.ts). */
 export async function listApprovals(authToken?: string, state: "pending" | "decided" = "pending", only: ApprovalFilters = {}): Promise<WorkflowApproval[]> {
   return fetchApi<WorkflowApproval[]>(approvalsPath(state, only), {}, authToken);
 }

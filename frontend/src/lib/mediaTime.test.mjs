@@ -7,7 +7,6 @@ import { describe, test } from "node:test";
 import {
   assetHref,
   clampTime,
-  escapeHtml,
   firstMarkerSeconds,
   hasTimeMarkers,
   parseMediaTime,
@@ -134,7 +133,6 @@ describe("timedTextHtml", () => {
   });
   test("text without markers is only escaped", () => {
     assert.equal(timedTextHtml("Tom & Jerry"), "Tom &amp; Jerry");
-    assert.equal(escapeHtml(`<>"'&`), "&lt;&gt;&quot;&#39;&amp;");
   });
 });
 

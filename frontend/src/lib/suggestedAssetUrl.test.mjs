@@ -15,3 +15,10 @@ test("the entry editor calls the route the backend has", () => {
   for (const kind of ["approve", "reject"]) assert.ok(backend.includes(`/{item_id}/suggested-assets/{asset_id}/${kind}"`), kind);
   assert.equal(existsSync(new URL("../pages/api/platform/entries", import.meta.url)), false, "no route of its own shadows the proxy");
 });
+
+// The proxy forwards every /api call it isn't shadowed for. A route of its own under these only copies it (and drifts).
+test("nothing shadows the proxy for the backend's own paths", () => {
+  for (const area of ["admin", "platform", "assets", "entries", "resources"]) {
+    assert.equal(existsSync(new URL(`../pages/api/${area}`, import.meta.url)), false, area);
+  }
+});

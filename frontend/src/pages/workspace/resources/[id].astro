@@ -81,7 +81,7 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
 
       {inTrash && <ItemTrashBanner kind="resource" id={id!} canChange={access.canEdit} trashCollectionId={trashCollectionId} />}
       {inTrash ? null : canEdit ? (
-        <SuggestionBanner suggestion={(resource as any)?.suggestionJson} entity={resource} apiBase="/api/resources" entityId={id!} />
+        <SuggestionBanner suggestion={(resource as any)?.suggestionJson} entity={resource} apiBase="/api/platform/resources" entityId={id!} />
       ) : (
         <div class="alert alert-info" role="status">{EDITORS_ONLY}</div>
       )}
@@ -210,6 +210,7 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
 </AppLayout>
 
 <script>
+  import { outlineInvalidJson } from '@/lib/jsonField';
   import { createSdkClient } from '@/lib/sdk';
   import { resolveTagIds } from '@/lib/api/tagChips';
   import { bindMetadataPreview } from '@/lib/metadataPreview';
@@ -242,17 +243,7 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
 
   // Validate metadata JSON
   if (metadataField) {
-    metadataField.addEventListener('blur', () => {
-      const value = metadataField.value.trim();
-      if (!value) return;
-
-      try {
-        JSON.parse(value);
-        metadataField.style.borderColor = 'var(--line)';
-      } catch (error) {
-        metadataField.style.borderColor = '#ef5350';
-      }
-    });
+    outlineInvalidJson(metadataField);
   }
 
   // Handle form submission via SDK
@@ -285,7 +276,7 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
 
       try {
         const resourceId = window.location.pathname.split('/').pop()!;
-        const tagIds = await resolveTagIds(document.getElementById('tags-payload') as HTMLInputElement | null);
+        const tagIds = await resolveTagIds((document.getElementById('tags-payload') as HTMLInputElement | null)?.value);
         await sdk.resources.update(resourceId, {
           name,
           resourceType,
@@ -416,47 +407,5 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
     font-size: 12px;
     line-height: 1.5;
     background: var(--panel-2);
-  }
-
-  .metadata-preview {
-    margin-top: 1rem;
-    padding: 1rem;
-    background: var(--panel-2);
-    border-radius: 6px;
-  }
-
-  .metadata-preview-title {
-    margin: 0 0 0.75rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-  }
-
-  .metadata-preview-list {
-    display: grid;
-    gap: 0.75rem;
-    margin: 0;
-  }
-
-  .metadata-preview-item {
-    padding: 0.5rem;
-    background: var(--bg);
-    border-radius: 4px;
-  }
-
-  .metadata-preview-item dt {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: capitalize;
-    margin-bottom: 0.25rem;
-  }
-
-  .metadata-preview-item dd {
-    margin: 0;
-    font-size: 0.875rem;
-    word-break: break-word;
-    white-space: pre-wrap;
-    font-family: monospace;
   }
 </style>

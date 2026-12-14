@@ -1,0 +1,60 @@
+---
+// The "Schedule" section of the scheduled-task forms (styles/task-form.css draws it). The form reads it back with
+// lib/scheduledTaskForm.ts scheduleFromForm.
+import { runAtInputValue } from "@/lib/scheduledTaskForm";
+
+interface Props {
+  /** The type box's label: Admin says "Schedule Type", a workspace "Repeat". */
+  label: string;
+  scheduleType?: string;
+  config?: Record<string, any> | null;
+}
+const { label, scheduleType = "interval", config } = Astro.props;
+---
+
+<div class="form-section">
+  <h3>Schedule</h3>
+
+  <label class="form-field">
+    <span class="label">{label} *</span>
+    <select name="schedule_type" required class="input" id="schedule-type-select">
+      <option value="interval" selected={scheduleType === "interval"}>Interval (every N seconds)</option>
+      <option value="cron" selected={scheduleType === "cron"}>Cron Expression</option>
+      <option value="once" selected={scheduleType === "once"}>One Time</option>
+    </select>
+  </label>
+
+  <div data-schedule="interval" class="schedule-block" style={scheduleType !== "interval" ? "display:none" : ""}>
+    <label class="form-field">
+      <span class="label">Interval (seconds) *</span>
+      <input type="number" name="interval_seconds" min="60" value={config?.intervalSeconds ?? config?.interval_seconds ?? 3600} class="input" />
+      <small class="hint">Common: 3600 (hourly), 86400 (daily), 604800 (weekly)</small>
+    </label>
+  </div>
+
+  <div data-schedule="cron" class="schedule-block" style={scheduleType !== "cron" ? "display:none" : ""}>
+    <label class="form-field">
+      <span class="label">Cron Expression *</span>
+      <input type="text" name="cron_expression" placeholder="0 * * * *" value={config?.cronExpression ?? config?.cron_expression ?? ""} class="input" />
+      <small class="hint">Examples: "0 * * * *" (hourly), "0 0 * * *" (daily midnight)</small>
+    </label>
+    <label class="form-field">
+      <span class="label">Timezone</span>
+      <input type="text" name="timezone" placeholder="UTC" value={config?.timezone ?? ""} class="input" />
+    </label>
+  </div>
+
+  <div data-schedule="once" class="schedule-block" style={scheduleType !== "once" ? "display:none" : ""}>
+    <label class="form-field">
+      <span class="label">Run At (UTC) *</span>
+      <input type="datetime-local" name="run_at" value={runAtInputValue(config?.runAt ?? config?.run_at)} class="input" />
+    </label>
+  </div>
+</div>
+
+<script>
+  const select = document.getElementById('schedule-type-select') as HTMLSelectElement | null;
+  select?.addEventListener('change', () => {
+    document.querySelectorAll<HTMLElement>('[data-schedule]').forEach((block) => (block.style.display = block.dataset.schedule === select.value ? '' : 'none'));
+  });
+</script>

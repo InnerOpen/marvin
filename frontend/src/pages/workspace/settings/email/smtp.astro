@@ -22,7 +22,7 @@ const apiUrl = getBrowserFetchBaseUrl();
   <div class="toolbar">
     <div>
       <h2>SMTP Configuration</h2>
-      <p>Named SMTP profiles for {workspace?.workspace?.name || 'this workspace'}. The active profile is used to send workspace mail</p>
+      <p>Named SMTP profiles for {workspace?.name || 'this workspace'}. The active profile is used to send workspace mail</p>
     </div>
     <button class="button" id="add-profile-btn">+ Add SMTP Profile</button>
   </div>
@@ -507,7 +507,7 @@ const apiUrl = getBrowserFetchBaseUrl();
   }
   .test-result { margin-top: 16px; padding: 10px 14px; border-radius: var(--radius); font-size: 13px; }
   .test-result.info, .test-result.success {
-    background: rgba(79,156,132,0.1); color: var(--accent); border: 1px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); border: 1px solid var(--accent);
   }
   .test-result.error {
     background: var(--color-error-bg); color: var(--color-error); border: 1px solid var(--color-error);

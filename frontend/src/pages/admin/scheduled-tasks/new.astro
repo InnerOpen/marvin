@@ -1,4 +1,6 @@
 ---
+import ScheduleFields from "@/components/ScheduleFields.astro";
+import "@/styles/task-form.css";
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
@@ -32,7 +34,7 @@ try {
   )}
 
   <div class="form-container">
-    <form id="create-task-form" class="form">
+    <form id="create-task-form" class="form task-form">
       <div class="form-section">
         <h3>Task Details</h3>
 
@@ -58,45 +60,7 @@ try {
         </label>
       </div>
 
-      <div class="form-section">
-        <h3>Schedule</h3>
-
-        <label class="form-field">
-          <span class="label">Schedule Type *</span>
-          <select name="schedule_type" required class="input" id="schedule-type-select">
-            <option value="interval">Interval (every N seconds)</option>
-            <option value="cron">Cron Expression</option>
-            <option value="once">One Time</option>
-          </select>
-        </label>
-
-        <div id="schedule-interval" class="schedule-block">
-          <label class="form-field">
-            <span class="label">Interval (seconds) *</span>
-            <input type="number" name="interval_seconds" min="60" value="3600" class="input" />
-            <small class="hint">Common: 3600 (hourly), 86400 (daily), 604800 (weekly)</small>
-          </label>
-        </div>
-
-        <div id="schedule-cron" class="schedule-block" style="display:none">
-          <label class="form-field">
-            <span class="label">Cron Expression *</span>
-            <input type="text" name="cron_expression" placeholder="0 * * * *" class="input" />
-            <small class="hint">Examples: "0 * * * *" (hourly), "0 0 * * *" (daily midnight)</small>
-          </label>
-          <label class="form-field">
-            <span class="label">Timezone</span>
-            <input type="text" name="timezone" placeholder="UTC" class="input" />
-          </label>
-        </div>
-
-        <div id="schedule-once" class="schedule-block" style="display:none">
-          <label class="form-field">
-            <span class="label">Run At (UTC) *</span>
-            <input type="datetime-local" name="run_at" class="input" />
-          </label>
-        </div>
-      </div>
+      <ScheduleFields label="Schedule Type" />
 
       <div class="form-section">
         <h3>Options</h3>
@@ -115,18 +79,10 @@ try {
 </AdminLayout>
 
 <script>
-  const scheduleTypeSelect = document.getElementById('schedule-type-select') as HTMLSelectElement;
+  import { scheduleFromForm } from '@/lib/scheduledTaskForm';
   const taskTypeSelect = document.getElementById('task-type-select') as HTMLSelectElement;
   const taskTypeHint = document.getElementById('task-type-hint')!;
 
-  function updateScheduleFields() {
-    const val = scheduleTypeSelect.value;
-    document.getElementById('schedule-interval')!.style.display = val === 'interval' ? '' : 'none';
-    document.getElementById('schedule-cron')!.style.display = val === 'cron' ? '' : 'none';
-    document.getElementById('schedule-once')!.style.display = val === 'once' ? '' : 'none';
-  }
-
-  scheduleTypeSelect.addEventListener('change', updateScheduleFields);
   taskTypeSelect.addEventListener('change', () => {
     taskTypeHint.textContent = taskTypeSelect.selectedOptions[0]?.dataset.description || '';
   });
@@ -134,25 +90,11 @@ try {
   document.getElementById('create-task-form')!.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target as HTMLFormElement);
-    const scheduleType = fd.get('schedule_type') as string;
-
-    let scheduleConfig: Record<string, any> = {};
-    if (scheduleType === 'interval') {
-      scheduleConfig = { interval_seconds: parseInt(fd.get('interval_seconds') as string) };
-    } else if (scheduleType === 'cron') {
-      scheduleConfig = { cron_expression: fd.get('cron_expression') as string };
-      const tz = fd.get('timezone') as string;
-      if (tz) scheduleConfig.timezone = tz;
-    } else {
-      scheduleConfig = { run_at: fd.get('run_at') as string };
-    }
-
     const payload = {
       name: fd.get('name') as string,
       description: (fd.get('description') as string) || null,
       task_type: fd.get('task_type') as string,
-      schedule_type: scheduleType,
-      schedule_config: scheduleConfig,
+      ...scheduleFromForm(fd),
       enabled: fd.get('enabled') === 'on',
       task_config: {},
     };
@@ -180,7 +122,6 @@ try {
     border-bottom: 1px solid var(--line);
   }
 
-
   .alert {
     padding: 16px;
     margin-bottom: 24px;
@@ -191,40 +132,4 @@ try {
   }
 
   .form-container { max-width: 700px; }
-
-  .form { display: grid; gap: 24px; }
-
-  .form-section {
-    display: grid;
-    gap: 16px;
-    padding: 24px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-
-  .form-section h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
-
-  .schedule-block { display: grid; gap: 16px; }
-
-  .form-field { display: grid; gap: 6px; }
-
-  .checkbox-field { display: flex; align-items: center; gap: 8px; }
-  .checkbox-field input[type="checkbox"] { width: auto; }
-
-  .label { font-size: 14px; font-weight: 500; }
-
-  .input {
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    font-size: 14px;
-    background: var(--bg);
-    color: var(--ink);
-  }
-
-  .hint { font-size: 12px; color: var(--muted); }
-
-  .form-actions { display: flex; gap: 12px; }
 </style>

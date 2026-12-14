@@ -198,6 +198,7 @@ const holds = (p: PackageInfo) =>
 </AppLayout>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import type { SidebarPlace } from "@/lib/collectionGroups";
   import { describeResult, parseManifestText, slugFor, fileNameFor } from "@/lib/packageFile";
   import {
@@ -215,7 +216,6 @@ const holds = (p: PackageInfo) =>
   } from "@/lib/api/packages";
 
   const $ = (id: string) => document.getElementById(id)!;
-  const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
   const message = (el: HTMLElement | null, text: string, bad = false) => {
     if (!el) return;
     el.textContent = text;

@@ -1,10 +1,8 @@
-// Admin → Platform alerts: the page's pure helpers (building the save payload; the ones every alert page
-// shares are lib/alerts.ts's, re-exported here). Run the tests with `npm test`.
+// Admin → Platform alerts: the page's pure helpers (building the save payload; what every alert page
+// shares is lib/alerts.ts). Run the tests with `npm test`.
 
 import { cleanArgs, parseRecipients } from "../alerts.ts";
 import type { PlatformAlertRoute, PlatformAlertsUpdate, PlatformConnection } from "../api/admin/platformAlerts";
-
-export { deliveryBadge, missingInputs, parseRecipients, type Tone, targetKey } from "../alerts.ts";
 
 /** A route as the page edits it: saved ones have an id, new ones don't yet. */
 export interface RouteDraft {

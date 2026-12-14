@@ -1168,7 +1168,7 @@ const modCfg = s.moderationConfig ?? {};
   }
 
   .radio-card:hover { border-color: var(--accent); }
-  .radio-card.selected { border-color: var(--accent); background: rgba(79,156,132,0.06); }
+  .radio-card.selected { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
   .radio-card.disabled { opacity: 0.5; cursor: not-allowed; }
   .radio-card.disabled:hover { border-color: var(--line); }
 
@@ -1180,8 +1180,8 @@ const modCfg = s.moderationConfig ?? {};
 
   /* ── Info banners ── */
   .info-banner {
-    background: rgba(79,156,132,0.08);
-    border: 1px solid rgba(79,156,132,0.25);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
     border-radius: var(--radius);
     padding: 12px 16px;
     font-size: 13px;
@@ -1271,8 +1271,8 @@ const modCfg = s.moderationConfig ?? {};
   /* Chips + status text are created in JS, so they lack Astro's scope attribute — style via :global(). */
   .installed-list :global(.model-chip) {
     display: inline-block; padding: 2px 9px; border-radius: 6px;
-    background: rgba(79,156,132,0.10); border: 1px solid var(--line);
-    font-size: 12px; font-family: var(--mono, monospace); color: var(--ink);
+    background: color-mix(in srgb, var(--accent) 10%, transparent); border: 1px solid var(--line);
+    font-size: 12px; font-family: var(--font-mono); color: var(--ink);
   }
   .installed-list :global(.hint) { font-size: 12px; color: var(--muted); }
   .installed-list :global(.hint.error) { color: var(--color-error, #c0392b); }

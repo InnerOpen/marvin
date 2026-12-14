@@ -1,4 +1,5 @@
 ---
+import { statusBadge } from "@/lib/entryStatusBadge";
 /**
  * Entries as an inbox-style list: one row each with the status dot, a small picture (the entry's featured / hero
  * image, else its first asset; a play button when that asset is a recording; none when the entry has no picture), title, summary, type, status and date.
@@ -17,21 +18,11 @@ interface Props {
 
 const { entries, typeNames } = Astro.props;
 const typeName = (id: string) => (typeNames instanceof Map ? typeNames.get(id) : typeNames[id]);
-const statusMeta: Record<string, { label: string; cls: string }> = {
-  inbox: { label: "Inbox", cls: "s-inbox" },
-  processing: { label: "Processing", cls: "s-processing" },
-  draft: { label: "Draft", cls: "s-draft" },
-  needs_review: { label: "Needs Review", cls: "s-review" },
-  approved: { label: "Approved", cls: "s-approved" },
-  published: { label: "Published", cls: "s-published" },
-  archived: { label: "Archived", cls: "s-archived" },
-  trashed: { label: "In Trash", cls: "s-archived" },
-};
 ---
 
 <ul class="inbox">
   {entries.map((entry) => {
-    const s = statusMeta[entry.status] ?? { label: entry.status, cls: "s-default" };
+    const s = statusBadge(entry.status);
     const thumb = thumbOf(entry.assets, entry.title);
     const sound = extraSound(entry.assets, entry.title);
     return (
@@ -151,16 +142,7 @@ const statusMeta: Record<string, { label: string; cls: string }> = {
     white-space: nowrap;
   }
 
-  /* status colors (dot + pill tint) */
-  .s-inbox { --sc: #6b7280; }
-  .s-processing { --sc: #8b5cf6; }
-  .s-draft { --sc: #d97706; }
-  .s-review { --sc: #2563eb; }
-  .s-approved { --sc: #059669; }
-  .s-published { --sc: #16a34a; }
-  .s-archived { --sc: #9ca3af; }
-  .s-default { --sc: var(--muted); }
-
+  /* The colour of each status is its `.s-*` class (global.css). */
   .status-dot { background: var(--sc, var(--muted)); }
   .status-pill {
     color: var(--sc, var(--muted));

@@ -177,16 +177,7 @@ export function githubLink(raw: string): string | null {
   return text ? text : null;
 }
 
-/** The line an import failure shows (a 4xx carries the backend's own reason). */
+/** The line an import failure shows: fetchApi's message is already the backend's own reason. */
 export function importError(e: unknown): string {
-  const body = (e as { body?: unknown; responseBody?: unknown } | null) ?? {};
-  const raw = body.responseBody ?? body.body;
-  try {
-    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
-    const detail = (parsed as { detail?: unknown } | undefined)?.detail;
-    if (typeof detail === "string" && detail) return detail;
-  } catch {
-    // fall through to the generic message
-  }
   return e instanceof Error && e.message ? e.message : "The import failed.";
 }
