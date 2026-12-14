@@ -505,7 +505,13 @@ def list_published_entries(
     if entry_type:
         from marvin.db.models.platform import EntryTypes
 
-        entry_type_obj = session.query(EntryTypes).filter(EntryTypes.group_id == group.id, EntryTypes.slug == entry_type).first()
+        # The workspace's types and the global ones, as listing does; the workspace's own wins a shared slug.
+        entry_type_obj = (
+            session.query(EntryTypes)
+            .filter(or_(EntryTypes.group_id == group.id, EntryTypes.group_id.is_(None)), EntryTypes.slug == entry_type)
+            .order_by(EntryTypes.group_id.is_(None))
+            .first()
+        )
 
         if not entry_type_obj:
             # Return empty list if entry type doesn't exist
@@ -703,7 +709,7 @@ def list_published_collections(
 
     # Get entry counts for all collections in ONE query (prevents N+1)
     collection_ids = [c.id for c in collections]
-    entry_counts_query = (
+    counts = (
         session.query(
             EntryCollections.collection_id,
             func.count(Entries.id).label("entry_count"),
@@ -714,8 +720,9 @@ def list_published_collections(
             Entries.status == settings.PUBLISHING_DEFAULT_STATUS,
         )
         .group_by(EntryCollections.collection_id)
-        .all()
     )
+    # The same types the collection's own page serves, so the two counts agree.
+    entry_counts_query = _only_publishable_types(session, group.id, counts).all()
 
     # Create a map of collection_id -> entry_count for O(1) lookup
     entry_count_map = dict(entry_counts_query)

@@ -310,7 +310,7 @@ def get_form(
     api_client, group, perms = context
 
     # Check permission
-    perms.require_permission(Permissions.READ_PUBLISHED_ENTRIES, "form definition")
+    perms.require_any_permission([Permissions.READ_PUBLISHED_ENTRIES, Permissions.READ_ALL_ENTRIES], "form definition")
 
     # Prefer a submittable entry type with this slug (forms-as-entry-types); fall back to legacy Forms.
     entry_type = session.query(EntryTypes).filter(EntryTypes.group_id == group.id, EntryTypes.slug == form_slug).first()
