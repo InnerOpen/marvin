@@ -490,6 +490,32 @@ def _new_entry(row: Row, entry_type, template, parsed, values: dict, overrides: 
     return row
 
 
+def _resolve_refs(session, model, group_id, refs: list, noun: str, not_found: type[Exception]) -> tuple[list, dict]:
+    """(rows found, ref → row) for ids or slugs of one workspace's rows; ``not_found`` naming the first few missing."""
+    import sqlalchemy as sa
+
+    ids, slugs = _ids_and_slugs(refs)
+    conditions = [c for c in (model.id.in_(ids) if ids else None, model.slug.in_(slugs) if slugs else None) if c is not None]
+    found = session.query(model).filter(model.group_id == group_id, sa.or_(*conditions)).all()
+    by_ref = {**{str(row.id): row for row in found}, **{row.slug: row for row in found}}
+    if missing := [r for r in refs if r not in by_ref]:
+        raise not_found(f"no {noun} {', '.join(repr(r) for r in missing[:5])}{' …' if len(missing) > 5 else ''} in this workspace")
+    return found, by_ref
+
+
+def _entry_picture_id(entry, asset_field: str | None, preferred_role: str | None, links: dict) -> uuid.UUID | None:
+    """Which picture is this entry's: the one in the asset field, else the attached one in the preferred role, else the
+    first attached one."""
+    in_field = (entry.data_json or {}).get(asset_field) if asset_field else None
+    in_field = in_field[0] if isinstance(in_field, list) and in_field else in_field
+    attached = sorted(links["by_entry"].get(entry.id, []), key=lambda a: (a[2] != preferred_role, a[1]))
+    pick = in_field if isinstance(in_field, str) and in_field else (str(attached[0][0]) if attached else None)
+    try:
+        return uuid.UUID(pick) if pick else None
+    except ValueError:
+        return None
+
+
 def plan_from_assets(
     session,
     group_id,
@@ -519,13 +545,7 @@ def plan_from_assets(
     refs = _check_size(assets, "pictures")
     entry_type, template, parsed, today = _start(session, group_id, entry_type_ref, template_slug)
     preset, recipe = _preset(session, entry_type, template)
-    ids, slugs = _ids_and_slugs(refs)
-    conditions = [c for c in (Assets.id.in_(ids) if ids else None, Assets.slug.in_(slugs) if slugs else None) if c is not None]
-    found = session.query(Assets).filter(Assets.group_id == group_id, sa.or_(*conditions)).all()
-    by_ref = {**{str(a.id): a for a in found}, **{a.slug: a for a in found}}
-    missing = [r for r in refs if r not in by_ref]
-    if missing:
-        raise TemplateNotFound(f"no picture {', '.join(repr(r) for r in missing[:5])}{' …' if len(missing) > 5 else ''} in this workspace")
+    found, by_ref = _resolve_refs(session, Assets, group_id, refs, "picture", TemplateNotFound)
     if preset is not None:
         from marvin.services.assets.picture_presets import originals
 
@@ -656,7 +676,6 @@ def plan_for_entries(session, group_id, entry_type_ref, template_slug, entries, 
     """One row per entry (in the order given): ``fill`` or ``skip``. An entry's picture (for {asset.name}, and to put in
     the asset field and attach) is the one in its asset field, else the one attached with the template's role, else its
     first attached one. Reads only."""
-    import sqlalchemy as sa
 
     from marvin.db.models.platform.assets import Assets
     from marvin.db.models.platform.entries import Entries
@@ -664,13 +683,7 @@ def plan_for_entries(session, group_id, entry_type_ref, template_slug, entries, 
     refs = _check_size(entries, "entries")
     entry_type, template, parsed, today = _start(session, group_id, entry_type_ref, template_slug)
     preset, recipe = _preset(session, entry_type, template)
-    ids, slugs = _ids_and_slugs(refs)
-    conditions = [c for c in (Entries.id.in_(ids) if ids else None, Entries.slug.in_(slugs) if slugs else None) if c is not None]
-    found = session.query(Entries).filter(Entries.group_id == group_id, sa.or_(*conditions)).all()
-    by_ref = {**{str(e.id): e for e in found}, **{e.slug: e for e in found}}
-    missing = [r for r in refs if r not in by_ref]
-    if missing:
-        raise TemplateNotFound(f"no entry {', '.join(repr(r) for r in missing[:5])}{' …' if len(missing) > 5 else ''} in this workspace")
+    found, by_ref = _resolve_refs(session, Entries, group_id, refs, "entry", TemplateNotFound)
     chosen = []
     for r in refs:
         if by_ref[r] not in chosen:
@@ -678,14 +691,7 @@ def plan_for_entries(session, group_id, entry_type_ref, template_slug, entries, 
     links = _links(session, [e.id for e in chosen])
     picture_ids: dict = {}
     for e in chosen:
-        in_field = (e.data_json or {}).get(template.asset_field) if template.asset_field else None
-        in_field = in_field[0] if isinstance(in_field, list) and in_field else in_field
-        attached = sorted(links["by_entry"].get(e.id, []), key=lambda a: (a[2] != template.asset_role, a[1]))
-        pick = in_field if isinstance(in_field, str) and in_field else (str(attached[0][0]) if attached else None)
-        try:
-            picture_ids[e.id] = uuid.UUID(pick) if pick else None
-        except ValueError:
-            picture_ids[e.id] = None
+        picture_ids[e.id] = _entry_picture_id(e, template.asset_field, template.asset_role, links)
     wanted = {i for i in picture_ids.values() if i}
     pictures = {a.id: a for a in session.query(Assets).filter(Assets.group_id == group_id, Assets.id.in_(wanted))} if wanted else {}
     versions: dict = {}

@@ -356,22 +356,15 @@ def _rows_for(session, group_id, recipe, pairs: list) -> list:
 def plan_for_assets(session, group_id, entry_type_ref, assets, *, preset=None, template=None) -> Plan:
     """One row per picture (in the order given, each original once): ``create`` its treated version, ``reuse`` the one
     made before, or ``skip``. Reads only."""
-    import sqlalchemy as sa
 
     from marvin.db.models.platform.assets import Assets
     from marvin.services.ai.media import transforms
-    from marvin.services.entries.templates import _ids_and_slugs
+    from marvin.services.entries.templates import _resolve_refs
 
     refs = _check_size(assets, "pictures")
     entry_type, p, _ = resolve(session, group_id, entry_type_ref, preset, template)
     recipe = _recipe(p, session, group_id)
-    ids, slugs = _ids_and_slugs(refs)
-    conditions = [c for c in (Assets.id.in_(ids) if ids else None, Assets.slug.in_(slugs) if slugs else None) if c is not None]
-    found = session.query(Assets).filter(Assets.group_id == group_id, sa.or_(*conditions)).all()
-    by_ref = {**{str(a.id): a for a in found}, **{a.slug: a for a in found}}
-    missing = [r for r in refs if r not in by_ref]
-    if missing:
-        raise PresetNotFound(f"no picture {', '.join(repr(r) for r in missing[:5])}{' …' if len(missing) > 5 else ''} in this workspace")
+    found, by_ref = _resolve_refs(session, Assets, group_id, refs, "picture", PresetNotFound)
     root = originals(session, group_id, found)
     pairs, seen = [], set()
     for r in refs:
@@ -392,25 +385,18 @@ def plan_for_entries(session, group_id, entry_type_ref, entries, *, preset=None,
     in the role, else its first attached one; a treated one traced back to its original) treated, and the treated one put
     in its place. ``skip`` for an entry with no picture, of another type, or approved, published, archived or in the
     Trash (change those one at a time). Reads only."""
-    import sqlalchemy as sa
 
     from marvin.db.models.platform.assets import Assets
     from marvin.db.models.platform.entries import Entries
     from marvin.services.ai.media import transforms
-    from marvin.services.entries.templates import _ids_and_slugs, _links
+    from marvin.services.entries.templates import _entry_picture_id, _links, _resolve_refs
 
     refs = _check_size(entries, "entries")
     entry_type, p, tmpl = resolve(session, group_id, entry_type_ref, preset, template)
     recipe = _recipe(p, session, group_id)
     role = (role or (tmpl.treated_role if tmpl is not None else None) or "featured").strip()
     asset_field = tmpl.asset_field if tmpl is not None else None
-    ids, slugs = _ids_and_slugs(refs)
-    conditions = [c for c in (Entries.id.in_(ids) if ids else None, Entries.slug.in_(slugs) if slugs else None) if c is not None]
-    found = session.query(Entries).filter(Entries.group_id == group_id, sa.or_(*conditions)).all()
-    by_ref = {**{str(e.id): e for e in found}, **{e.slug: e for e in found}}
-    missing = [r for r in refs if r not in by_ref]
-    if missing:
-        raise PresetNotFound(f"no entry {', '.join(repr(r) for r in missing[:5])}{' …' if len(missing) > 5 else ''} in this workspace")
+    found, by_ref = _resolve_refs(session, Entries, group_id, refs, "entry", PresetNotFound)
     chosen = []
     for r in refs:
         if by_ref[r] not in chosen:
@@ -418,14 +404,7 @@ def plan_for_entries(session, group_id, entry_type_ref, entries, *, preset=None,
     links = _links(session, [e.id for e in chosen])
     picks: dict = {}
     for e in chosen:
-        in_field = (e.data_json or {}).get(asset_field) if asset_field else None
-        in_field = in_field[0] if isinstance(in_field, list) and in_field else in_field
-        attached = sorted(links["by_entry"].get(e.id, []), key=lambda a: (a[2] != role, a[1]))
-        pick = in_field if isinstance(in_field, str) and in_field else (str(attached[0][0]) if attached else None)
-        try:
-            picks[e.id] = uuid.UUID(pick) if pick else None
-        except ValueError:
-            picks[e.id] = None
+        picks[e.id] = _entry_picture_id(e, asset_field, role, links)
     wanted = {i for i in picks.values() if i}
     pictures = list(session.query(Assets).filter(Assets.group_id == group_id, Assets.id.in_(wanted))) if wanted else []
     root = originals(session, group_id, pictures)
