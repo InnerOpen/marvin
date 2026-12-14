@@ -1408,3 +1408,13 @@ summary.subgroup-label:hover { color: var(--ink); }
   white-space: pre-wrap;
   font-family: monospace;
 }
+
+/* An entry status's colour (lib/entryStatusBadge.ts), for whatever draws its dot or pill from --sc. */
+.s-inbox { --sc: #6b7280; }
+.s-processing { --sc: #8b5cf6; }
+.s-draft { --sc: #d97706; }
+.s-review { --sc: #2563eb; }
+.s-approved { --sc: #059669; }
+.s-published { --sc: #16a34a; }
+.s-archived { --sc: #9ca3af; }
+.s-default { --sc: var(--muted); }
