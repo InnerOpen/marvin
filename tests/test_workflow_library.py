@@ -94,10 +94,10 @@ def test_catalogue_covers_every_recipe_file_and_every_status_is_honest():
         if r["status"] == "verified-current":
             assert r["verification"]["level"] == "fixture-executed", r["id"]
             assert r["verification"]["test"].startswith("tests/test_workflow_library.py::"), r["id"]
-        # Setup variables in the catalogue mirror the vars file exactly, and only workflows have them.
+        # A workflow's setup variables are defined once, in its vars file; loading the catalogue fills them in.
         if r["shape"] == "workflow":
             _, vars_ = _recipe(r["id"])
-            assert {v["name"]: v["type"] for v in r["setup_variables"]} == {k: v["type"] for k, v in vars_.items()}, r["id"]
+            assert {v["name"]: v["type"] for v in recipes.entry(r["id"])["setup_variables"]} == {k: v["type"] for k, v in vars_.items()}, r["id"]
 
 
 def test_every_verified_recipe_has_an_execution_test_here():
@@ -3818,3 +3818,8 @@ def test_the_guide_and_describe_event_say_what_a_run_on_a_submission_reads(ws):
     assert draft_issues(ws.session, ws.gid, ok) == []
     wrong = {**ok, "actions": [{"kind": "operation", "op": "classify-form-submission", "entity_type": "entry"}]}
     assert "runs on form_submission" in draft_issues(ws.session, ws.gid, wrong)[0]["message"]
+
+
+def test_the_catalogue_file_does_not_repeat_the_setup_variables_of_workflow_recipes():
+    raw = json.loads((RECIPES_DIR / "catalogue.json").read_text())
+    assert [r["id"] for r in raw["recipes"] if r["shape"] == "workflow" and "setup_variables" in r] == []
