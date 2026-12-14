@@ -1,0 +1,16 @@
+---
+// What a guided setup's approval card asks about, shown by what it is: a picture, a recorded take or a moving shot.
+import { mediaKind } from "@/lib/approvalMedia";
+
+const { url } = Astro.props as { url?: string | null };
+const kind = url ? mediaKind(url) : null;
+---
+
+{kind === "video" && <video class="approval-picture" src={url} controls playsinline preload="metadata" />}
+{kind === "audio" && <audio class="approval-audio" controls src={url}></audio>}
+{kind === "image" && <img class="approval-picture" src={url} alt="" loading="lazy" />}
+
+<style>
+  .approval-audio { width: 100%; }
+  .approval-picture { max-width: 100%; max-height: 360px; border-radius: var(--radius); }
+</style>
