@@ -943,8 +943,8 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                   <input type="search" id="collection-search" placeholder="Search collections..." />
                 </div>
                 <div class="picker-list">
-                  {sortedCollections.filter((c) => !attachedCollectionIds.has(c.id)).map((collection) => (
-                    <div class="attachment-card add-collection-item" data-collection-id={collection.id} data-collection-name={collection.name} data-collection-slug={collection.slug} data-collection-icon={collection.icon || ''} data-collection-color={collection.color || '#a94d3f'}>
+                  {sortedCollections.map((collection) => (
+                    <div class="attachment-card add-collection-item" data-added={attachedCollectionIds.has(collection.id) ? "" : undefined} style={attachedCollectionIds.has(collection.id) ? "display: none" : undefined} data-collection-id={collection.id} data-collection-name={collection.name} data-collection-slug={collection.slug} data-collection-icon={collection.icon || ''} data-collection-color={collection.color || '#a94d3f'}>
                       <div class="attachment-header">
                         <div class="attachment-preview" style={`background-color: ${collection.color || '#a94d3f'}`}>
                           <span class="attachment-icon" style="font-size:18px;">{collection.icon || <Icon name="folder" />}</span>
@@ -1064,8 +1064,8 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                   <input type="search" id="asset-search" placeholder="Search assets..." />
                 </div>
                 <div class="picker-list">
-                  {allAssets.filter((a: any) => !attachedAssetIds.has(a.id)).map((asset: any) => (
-                    <div class="attachment-card add-asset-item" data-asset-id={asset.id} data-asset-name={asset.name} data-asset-mime={asset.mimeType} data-asset-url={asset.publicUrl || ''} data-asset-alt={asset.altText || ''}>
+                  {allAssets.map((asset: any) => (
+                    <div class="attachment-card add-asset-item" data-added={attachedAssetIds.has(asset.id) ? "" : undefined} style={attachedAssetIds.has(asset.id) ? "display: none" : undefined} data-asset-id={asset.id} data-asset-name={asset.name} data-asset-mime={asset.mimeType} data-asset-url={asset.publicUrl || ''} data-asset-alt={asset.altText || ''}>
                       <div class="attachment-header">
                         <div class="attachment-preview">
                           {asset.publicUrl && asset.mimeType?.startsWith('image/') ? (
@@ -1132,8 +1132,8 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                   <input type="search" id="resource-search" placeholder="Search resources..." />
                 </div>
                 <div class="picker-list">
-                  {allResources.filter((r: any) => !attachedResourceIds.has(r.id)).map((resource: any) => (
-                    <div class="attachment-card add-resource-item" data-resource-id={resource.id} data-resource-name={resource.name} data-resource-type={resource.resourceType} data-resource-url={resource.url || ''}>
+                  {allResources.map((resource: any) => (
+                    <div class="attachment-card add-resource-item" data-added={attachedResourceIds.has(resource.id) ? "" : undefined} style={attachedResourceIds.has(resource.id) ? "display: none" : undefined} data-resource-id={resource.id} data-resource-name={resource.name} data-resource-type={resource.resourceType} data-resource-url={resource.url || ''}>
                       <div class="attachment-header">
                         <div class="attachment-name">
                           <strong>{resource.name}</strong>
@@ -2001,6 +2001,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
 </style>
 
 <script>
+  import { pickerShows } from '@/lib/attachmentPicker';
   import { slugIsCustom } from '@/lib/entryForm';
   import { iconSvg } from '@/lib/icons';
   import { rememberDisclosures } from '@/lib/disclosure';
@@ -2427,10 +2428,37 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       .forEach((field) => field.dispatchEvent(new CustomEvent('linked-field:drop', { detail: { id } })));
   }
 
+  // The "Add …" picker of each kind of attachment (lib/attachmentPicker.ts).
+  const PICKERS: Record<string, { items: string; search: string; idKey: string }> = {
+    collection_attachments: { items: '.add-collection-item', search: 'collection-search', idKey: 'collectionId' },
+    asset_attachments: { items: '.add-asset-item', search: 'asset-search', idKey: 'assetId' },
+    resource_attachments: { items: '.add-resource-item', search: 'resource-search', idKey: 'resourceId' },
+  };
+
+  function filterPicker(prefix: string) {
+    const { items, search } = PICKERS[prefix];
+    const query = (document.getElementById(search) as HTMLInputElement | null)?.value ?? '';
+    document.querySelectorAll<HTMLElement>(items).forEach((item) => {
+      item.style.display = pickerShows(item.textContent, query, 'added' in item.dataset) ? '' : 'none';
+    });
+  }
+
+  function markAdded(prefix: string, id: string, isAdded: boolean) {
+    const { items, idKey } = PICKERS[prefix];
+    document.querySelectorAll<HTMLElement>(items).forEach((item) => {
+      if (item.dataset[idKey] !== id) return;
+      if (isAdded) item.dataset.added = '';
+      else delete item.dataset.added;
+    });
+    filterPicker(prefix);
+  }
+
   function setupCardButtons(card: HTMLElement, container: HTMLElement, prefix: string, countId: string) {
     card.querySelector('.remove-btn')?.addEventListener('click', () => {
       dropFromLinkedField(card, prefix);
+      const id = card.dataset[PICKERS[prefix].idKey];
       card.remove();
+      if (id) markAdded(prefix, id, false);
       reindexAttachments(container, prefix);
       updateCount(countId, container);
     });
@@ -2636,7 +2664,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       attachedCollectionsContainer.appendChild(card);
       setupCardButtons(card, attachedCollectionsContainer, 'collection_attachments', 'collection-count');
       updateCount('collection-count', attachedCollectionsContainer);
-      item.style.display = 'none';
+      markAdded('collection_attachments', id, true);
     });
   });
 
@@ -2674,7 +2702,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       attachedAssetsContainer.appendChild(card);
       setupCardButtons(card, attachedAssetsContainer, 'asset_attachments', 'asset-count');
       updateCount('asset-count', attachedAssetsContainer);
-      item.style.display = 'none';
+      markAdded('asset_attachments', id, true);
     });
   });
 
@@ -2702,50 +2730,14 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       attachedResourcesContainer.appendChild(card);
       setupCardButtons(card, attachedResourcesContainer, 'resource_attachments', 'resource-count');
       updateCount('resource-count', attachedResourcesContainer);
-      item.style.display = 'none';
+      markAdded('resource_attachments', id, true);
     });
   });
 
   // Search filters for add pickers
-  const collectionSearch = document.getElementById('collection-search') as HTMLInputElement;
-  const assetSearch = document.getElementById('asset-search') as HTMLInputElement;
-  const resourceSearch = document.getElementById('resource-search') as HTMLInputElement;
-
-  if (collectionSearch) {
-    collectionSearch.addEventListener('input', (e) => {
-      const query = (e.target as HTMLInputElement).value.toLowerCase();
-      document.querySelectorAll('.add-collection-item').forEach(item => {
-        const el = item as HTMLElement;
-        if (el.style.display === 'none' && !query) return;
-        const text = el.textContent?.toLowerCase() || '';
-        el.style.display = text.includes(query) ? '' : 'none';
-      });
-    });
-  }
-
-  if (assetSearch) {
-    assetSearch.addEventListener('input', (e) => {
-      const query = (e.target as HTMLInputElement).value.toLowerCase();
-      document.querySelectorAll('.add-asset-item').forEach(item => {
-        const el = item as HTMLElement;
-        if (el.style.display === 'none' && !query) return;
-        const text = el.textContent?.toLowerCase() || '';
-        el.style.display = text.includes(query) ? '' : 'none';
-      });
-    });
-  }
-
-  if (resourceSearch) {
-    resourceSearch.addEventListener('input', (e) => {
-      const query = (e.target as HTMLInputElement).value.toLowerCase();
-      document.querySelectorAll('.add-resource-item').forEach(item => {
-        const el = item as HTMLElement;
-        if (el.style.display === 'none' && !query) return;
-        const text = el.textContent?.toLowerCase() || '';
-        el.style.display = text.includes(query) ? '' : 'none';
-      });
-    });
-  }
+  Object.entries(PICKERS).forEach(([prefix, { search }]) => {
+    document.getElementById(search)?.addEventListener('input', () => filterPicker(prefix));
+  });
 
   const entryForm = document.getElementById('entry-form') as HTMLFormElement | null;
   const metadataField = document.getElementById('metadata_json') as HTMLTextAreaElement | null;
