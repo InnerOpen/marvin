@@ -13,7 +13,6 @@ import enum
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 
-from pydantic import ConfigDict
 from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, orm, select
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -253,23 +252,22 @@ class Users(SqlAlchemyBase, BaseMixins):
         "PushSubscriptionModel", back_populates="user", cascade="all, delete, delete-orphan", passive_deletes=True
     )
 
-    model_config = ConfigDict(
-        arbitrary_types_allowed=True,
-        # Fields to exclude from Pydantic model serialization by default for security or verbosity.
-        exclude={
-            "password",  # Never serialize password hashes.
-            "admin",  # Admin status might be exposed via other means if needed.
-            "is_superuser",  # Superuser status should be controlled via specific schemas.
-            "can_manage",  # Permissions might be part of a dedicated permissions endpoint.
+    # Keyword arguments ``auto_init`` does not assign (``__init__`` sets what it needs itself). Not a serialization setting.
+    __auto_init_exclude__ = frozenset(
+        {
+            "password",
+            "admin",
+            "is_superuser",
+            "can_manage",
             "can_invite",
-            "group",  # Group details might be fetched separately or via a nested schema.
-            "tokens",  # Tokens should generally not be listed directly with user details.
-            "password_reset_tokens",  # These are internal and should not be serialized.
-            "push_subscriptions",  # Self-service only (/api/self/push).
-            "locked_at",  # Internal security detail.
-            "login_attemps",  # Internal security detail.
-            "cache_key",  # Internal detail.
-        },
+            "group",
+            "tokens",
+            "password_reset_tokens",
+            "push_subscriptions",
+            "locked_at",
+            "login_attemps",
+            "cache_key",
+        }
     )
 
     @hybrid_property

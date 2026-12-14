@@ -11,7 +11,6 @@ It includes:
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from pydantic import ConfigDict
 from sqlalchemy import Boolean, ForeignKey, String, orm
 from sqlalchemy.orm import Mapped, Session, mapped_column  # Added Session for __init__
 
@@ -103,12 +102,8 @@ class ReportModel(SqlAlchemyBase, BaseMixins):
     # Relationship to the parent Group
     group: Mapped["Groups"] = orm.relationship("Groups", back_populates="group_reports", single_parent=True)
 
-    model_config = ConfigDict(
-        arbitrary_types_allowed=True,  # Standard Pydantic config
-        # Exclude 'entries' from default Pydantic serialization to prevent large data transfers
-        # or circular dependencies if entries are also serialized with back-references.
-        exclude={"entries"},
-    )
+    # Keyword arguments ``auto_init`` does not assign: passing one is ignored. Not a serialization setting.
+    __auto_init_exclude__ = frozenset({"entries"})
 
     @auto_init()
     def __init__(self, session: Session, **kwargs) -> None:
