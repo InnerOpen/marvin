@@ -1,7 +1,8 @@
 ---
+import { listAllWorkspaces } from "@/lib/api/admin/workspaces";
 import LocalTime from "@/components/LocalTime.astro";
 import AdminLayout from "@/layouts/AdminLayout.astro";
-import { fetchApi, getAuthToken } from "@/lib/api/client";
+import { getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
 import { createSdkClient } from "@/lib/sdk";
 
@@ -25,8 +26,7 @@ try {
   user = await sdk.adminUsers.get(id);
 
   // Fetch available workspaces for membership management (SDK gap - no adminWorkspaces module)
-  const workspacesResponse = await fetchApi<any>("/api/admin/groups", {}, authToken);
-  workspaces = workspacesResponse.items || [];
+  workspaces = await listAllWorkspaces<any>(authToken);
 
   // Create workspace map for easy lookup by ID
   workspaces.forEach((ws) => {
