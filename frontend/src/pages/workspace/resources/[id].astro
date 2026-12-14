@@ -276,7 +276,7 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
 
       try {
         const resourceId = window.location.pathname.split('/').pop()!;
-        const tagIds = await resolveTagIds(document.getElementById('tags-payload') as HTMLInputElement | null);
+        const tagIds = await resolveTagIds((document.getElementById('tags-payload') as HTMLInputElement | null)?.value);
         await sdk.resources.update(resourceId, {
           name,
           resourceType,

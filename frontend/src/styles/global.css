@@ -1103,19 +1103,7 @@ code {
   background: var(--color-error-bg);
 }
 
-/* ── AI suggestion (write-back) banner ───────────────────────────────────────
-   Global on purpose: the entry editor re-renders this banner in JS after an AI
-   operation stages a suggestion (so the page needn't reload and lose unsaved
-   edits). Astro scoped styles do not reach JS-created nodes, and a rule whose
-   selector is entirely :global(...) is silently dropped by the compiler. */
-/* AI suggestion (write-back) banner.
-   The banner is re-rendered in JS after an operation stages a suggestion (so the page needn't
-   reload and lose unsaved edits), and Astro's scoped styles don't reach JS-created nodes — so
-   these must be :global().
-   IMPORTANT: they must be anchored on a scoped ancestor (`#suggestion-mount`, which IS in the
-   template). A selector that is ENTIRELY `:global(...)` is silently DROPPED by the Astro
-   compiler — verified here: the rules vanished from every stylesheet while the rules before
-   and after them survived. Same descendant pattern as the message list in Marvin.astro. */
+/* ── AI suggestion (write-back) banner (components/SuggestionBanner.astro) ── */
 .suggestion-banner {
   margin: 0 0 1.25rem;
   padding: 1rem 1.25rem;

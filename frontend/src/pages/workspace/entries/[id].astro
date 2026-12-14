@@ -2,6 +2,8 @@
 import { parseUtc } from "@/lib/localDatetime";
 import AudioTimeline from "@/components/AudioTimeline.astro";
 import SaveErrorBanner from "@/components/SaveErrorBanner.astro";
+import SuggestionBanner from "@/components/SuggestionBanner.astro";
+import TagChips from "@/components/TagChips.astro";
 import InlineVideo from "@/components/InlineVideo.astro";
 import SchemaForm from "@/components/SchemaForm.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
@@ -27,7 +29,8 @@ import { strayHomes } from "@/lib/cueHomes";
 import { wordTimings } from "@/lib/timeline";
 import type { CueOption } from "@/components/schema-fields/CueListField.astro";
 import { listResources } from "@/lib/api/resources";
-import { createTag, listTags, type TagRead } from "@/lib/api/tags";
+import { listTags, type TagRead } from "@/lib/api/tags";
+import { resolveTagIds } from "@/lib/api/tagChips";
 import { keysHint } from "@/lib/disclosure";
 import { ENTRIES_PATH, entryBackPath, returnPathOf } from "@/lib/entryBack";
 import { parseAttachments, viewOnSite, withSubmittedValues } from "@/lib/entryForm";
@@ -119,35 +122,9 @@ if (Astro.request.method === "POST" && id && authToken) {
     const attachmentError = collections.error ?? assets.error ?? resources.error;
     if (attachmentError) throw new Error(attachmentError);
 
-    // Resolve the tag chips → tag_ids. Each chip is {name, id?}: an id means an existing tag
-    // (use it directly); a bare name is create-on-type — POST /tags is find-or-create by slug,
-    // so it resolves both brand-new names and typos-of-existing to the right id. Field always
-    // present (hidden input), so an empty array clears the entry's tags.
-    let tagIds: string[] | undefined;
-    const tagsPayloadStr = formData.get("tags_payload") as string | null;
-    if (tagsPayloadStr !== null) {
-      tagIds = [];
-      const seen = new Set<string>();
-      let chips: Array<{ name?: string; id?: string }> = [];
-      try {
-        chips = JSON.parse(tagsPayloadStr || "[]");
-      } catch {
-        chips = [];
-      }
-      for (const chip of chips) {
-        let tagId = chip.id;
-        if (!tagId && chip.name?.trim()) {
-          const tag = await createTag({ name: chip.name.trim() }, authToken);
-          tagId = tag.id;
-        }
-        if (tagId && !seen.has(tagId)) {
-          seen.add(tagId);
-          tagIds.push(tagId);
-        }
-      }
-    }
-
-    if (tagIds !== undefined) updateData.tag_ids = tagIds;
+    // The tag chips' value (components/TagChips.astro). The field is always posted, so no chips clears the entry's tags.
+    const tagsPayload = formData.get("tags_payload") as string | null;
+    if (tagsPayload !== null) updateData.tag_ids = await resolveTagIds(tagsPayload, authToken);
 
     await updateEntry(id, updateData, authToken);
     // Back where the editor was opened from (`?return=`, which the form posts to), else where Back points (a hidden field).
@@ -418,30 +395,6 @@ const ASK_PROMPT = "Review this entry, then revise it with your specific improve
 // Where the button goes when the bubble is off: the Ask page, same question, this entry as the context.
 const askHref = entry ? `/workspace/settings/ai-ask?entity=entry:${entry.id}&q=${encodeURIComponent(ASK_PROMPT)}` : "";
 
-// Pending AI suggestion (write-back): proposed field changes staged for human review.
-const suggestion = (entry as any)?.suggestionJson as Record<string, any> | null | undefined;
-function suggestionCurrent(target: string): any {
-  if (!entry) return undefined;
-  if (target.startsWith("data_json.")) return (entry as any).dataJson?.[target.slice("data_json.".length)];
-  if (target.startsWith("metadata_json.")) return (entry as any).metadataJson?.[target.slice("metadata_json.".length)];
-  return (entry as any)[target];
-}
-function suggestionFormat(v: any): string {
-  if (v == null || v === "") return "—";
-  if (Array.isArray(v)) return v.join(", ");
-  if (typeof v === "object") return JSON.stringify(v);
-  return String(v);
-}
-const suggestionFields = suggestion
-  ? Object.keys(suggestion)
-      .filter((k) => k !== "_meta")
-      .map((target) => ({
-        label: target.replace(/^data_json\./, "").replace(/^metadata_json\./, ""),
-        current: suggestionFormat(suggestionCurrent(target)),
-        proposed: suggestionFormat(suggestion[target]),
-      }))
-  : [];
-const suggestionOp = suggestion?._meta?.operation as string | undefined;
 ---
 
 <AppLayout
@@ -503,35 +456,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       )}
       {!canEditThis && !inTrash && <div class="alert alert-info" role="status">{EDITORS_ONLY}</div>}
 
-      {/* Always mounted (even when empty) so a staged suggestion can be rendered in place
-          after an AI action, without reloading and discarding unsaved form edits. */}
-      <div id="suggestion-mount">
-      {suggestionFields.length > 0 && (
-        <div class="suggestion-banner">
-          <div class="suggestion-head">
-            <span class="suggestion-title"><Icon name="sparkles" /> AI suggested changes</span>
-            {suggestionOp && <span class="suggestion-op">from <code>{suggestionOp}</code></span>}
-          </div>
-          <ul class="suggestion-list">
-            {suggestionFields.map((f) => (
-              <li class="suggestion-field">
-                <span class="suggestion-label">{f.label}</span>
-                <div class="suggestion-diff">
-                  <div class="diff-row diff-current"><span class="diff-tag">current</span><span class="diff-val">{f.current}</span></div>
-                  <div class="diff-row diff-proposed"><span class="diff-tag">proposed</span><span class="diff-val">{f.proposed}</span></div>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {canEditThis && (
-            <div class="suggestion-actions">
-              <button type="button" id="apply-suggestion" class="button">Apply changes</button>
-              <button type="button" id="reject-suggestion" class="button secondary">Reject</button>
-            </div>
-          )}
-        </div>
-      )}
-      </div>
+      <SuggestionBanner suggestion={(entry as any)?.suggestionJson} entity={entry} apiBase="/api/platform/entries" entityId={id!} canDecide={canEditThis} />
 
       {actions.length > 0 && (
         <nav class="entry-actions" aria-label="Open this entry">
@@ -870,32 +795,13 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             </div>
           )}
 
-          <div class="sidebar-section">
-            <h3>Tags (<span id="tag-count">{attachedTags.length}</span>)</h3>
-            <p class="section-help">Lightweight labels; smart collections can match on them</p>
-
-            <div id="tag-chips" class="tag-chips">
-              {attachedTags.map((t) => (
-                <span class="tag-chip" data-tag-id={t.id} data-tag-name={t.name}>
-                  <span class="tag-chip-label">{t.name}</span>
-                  <button type="button" class="tag-chip-remove" title="Remove" aria-label={`Remove ${t.name}`}>×</button>
-                </span>
-              ))}
-            </div>
-
-            <div class="tag-input-row">
-              <input type="text" id="tag-input" list="tag-suggestions" placeholder="Add a tag…" autocomplete="off" />
-            </div>
-            <datalist id="tag-suggestions">
-              {allTags.map((t) => (<option value={t.name}></option>))}
-            </datalist>
-            <small class="tag-help">Press Enter or comma to add. New tags are created on save.</small>
-
-            {/* The source of truth the server reads on save: a JSON array of {name, id?}. */}
-            <input type="hidden" name="tags_payload" id="tags-payload" form="entry-form" />
-            {/* Workspace vocabulary for client-side name→id resolution (reuse existing tags). */}
-            <script type="application/json" id="all-tags-data" set:html={JSON.stringify(allTags.map((t) => ({ id: t.id, name: t.name, slug: t.slug }))).replace(/</g, "\\u003c")}></script>
-          </div>
+          <TagChips
+            attachedTags={attachedTags}
+            allTags={allTags.map((t) => ({ id: t.id, name: t.name, slug: t.slug }))}
+            name="tags_payload"
+            form="entry-form"
+            help="Lightweight labels; smart collections can match on them"
+          />
 
           <div class="sidebar-section">
             <h3>Collections (<span id="collection-count">{attachedCollections.length}</span>)</h3>
@@ -1208,9 +1114,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     justify-content: space-between;
     gap: 1rem;
   }
-
-  /* AI suggestion banner styles live in src/styles/global.css — the banner is
-     rendered by JS, and Astro drops rules whose selector is entirely :global(). */
 
   .error-banner p {
     margin: 0;
@@ -1542,55 +1445,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     color: #fff;
     font-size: 0.875rem;
     font-weight: 600;
-  }
-
-  /* Tags chip input. In the is:global block so JS-created chips are styled too. */
-  .tag-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem;
-    margin-bottom: 0.5rem;
-    min-height: 0.5rem;
-  }
-  .tag-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.15rem 0.35rem 0.15rem 0.55rem;
-    background: var(--panel-2);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    font-size: 0.75rem;
-    line-height: 1.4;
-    color: var(--ink);
-  }
-  .tag-chip-label { white-space: nowrap; }
-  .tag-chip-remove {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1rem;
-    height: 1rem;
-    padding: 0;
-    border: none;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--muted);
-    font-size: 0.9rem;
-    line-height: 1;
-    cursor: pointer;
-  }
-  .tag-chip-remove:hover { background: var(--line); color: var(--ink); }
-  .tag-input-row input {
-    width: 100%;
-    padding: 0.4rem 0.55rem;
-    font-size: 0.8rem;
-  }
-  .tag-help {
-    display: block;
-    margin-top: 0.35rem;
-    font-size: 0.7rem;
-    color: var(--muted);
   }
 
   .metadata-editor,
@@ -1971,27 +1825,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   rememberDisclosures();
   const deleteButton = document.getElementById('delete-entry-button') as HTMLButtonElement;
 
-  // AI suggestion (write-back) apply / reject
-  const applySuggestionBtn = document.getElementById('apply-suggestion') as HTMLButtonElement | null;
-  const rejectSuggestionBtn = document.getElementById('reject-suggestion') as HTMLButtonElement | null;
-  async function suggestionAction(kind: 'apply' | 'reject') {
-    const entryId = document.body.dataset.entityId || window.location.pathname.split('/').pop();
-    if (!entryId) return;
-    applySuggestionBtn?.setAttribute('disabled', 'true');
-    rejectSuggestionBtn?.setAttribute('disabled', 'true');
-    try {
-      const res = await fetch(`/api/platform/entries/${entryId}/${kind}-suggestion`, { method: 'POST' });
-      if (!res.ok) throw Object.assign(new Error(String(res.status)), { status: res.status });
-      window.location.reload();
-    } catch (e) {
-      alert(isForbidden(e) ? "You don't have permission to do this." : `Failed to ${kind} suggestion.`);
-      applySuggestionBtn?.removeAttribute('disabled');
-      rejectSuggestionBtn?.removeAttribute('disabled');
-    }
-  }
-  applySuggestionBtn?.addEventListener('click', () => suggestionAction('apply'));
-  rejectSuggestionBtn?.addEventListener('click', () => suggestionAction('reject'));
-
   // AI-suggested asset review (approve / reject a pending generated image on this entry).
   const suggestedAssetsEl = document.getElementById('suggested-assets') as HTMLElement | null;
   if (suggestedAssetsEl) {
@@ -2021,91 +1854,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       rejectBtn?.addEventListener('click', () => reviewAsset('reject'));
     });
   }
-
-  // ── Tags chip input ───────────────────────────────────────────────────────
-  // Maintains a JSON array of {name, id?} in the hidden #tags-payload field the SSR save reads.
-  // A chip carrying an id is an existing tag; a name-only chip is create-on-type (the server's
-  // find-or-create resolves it). New chips are created client-side, so their styles live in the
-  // is:global <style> block below, not scoped CSS.
-  (() => {
-    const chipsEl = document.getElementById('tag-chips');
-    const inputEl = document.getElementById('tag-input') as HTMLInputElement | null;
-    const payloadEl = document.getElementById('tags-payload') as HTMLInputElement | null;
-    const countEl = document.getElementById('tag-count');
-    const dataEl = document.getElementById('all-tags-data');
-    if (!chipsEl || !inputEl || !payloadEl) return;
-
-    type Chip = { name: string; id?: string };
-    const vocab = new Map<string, { id: string; name: string }>();
-    try {
-      for (const t of JSON.parse(dataEl?.textContent || '[]')) {
-        vocab.set(String(t.name).toLowerCase(), { id: t.id, name: t.name });
-      }
-    } catch { /* no vocabulary — every chip is treated as new */ }
-
-    const keyOf = (c: Chip) => (c.id ? `id:${c.id}` : `name:${c.name.toLowerCase()}`);
-    const chipFromEl = (el: HTMLElement): Chip => ({ name: el.dataset.tagName || '', id: el.dataset.tagId || undefined });
-
-    // Seed from the server-rendered chips.
-    const state: Chip[] = Array.from(chipsEl.querySelectorAll('.tag-chip')).map((el) => chipFromEl(el as HTMLElement));
-
-    function sync() {
-      payloadEl!.value = JSON.stringify(state);
-      if (countEl) countEl.textContent = String(state.length);
-    }
-
-    function makeChip(c: Chip): HTMLElement {
-      const span = document.createElement('span');
-      span.className = 'tag-chip';
-      if (c.id) span.dataset.tagId = c.id;
-      span.dataset.tagName = c.name;
-      span.innerHTML = '<span class="tag-chip-label"></span><button type="button" class="tag-chip-remove" title="Remove">×</button>';
-      (span.querySelector('.tag-chip-label') as HTMLElement).textContent = c.name;
-      span.querySelector('.tag-chip-remove')!.setAttribute('aria-label', `Remove ${c.name}`);
-      return span;
-    }
-
-    function addTag(raw: string) {
-      const name = raw.replace(/,+$/, '').trim();
-      if (!name) return;
-      const match = vocab.get(name.toLowerCase());
-      const chip: Chip = match ? { name: match.name, id: match.id } : { name };
-      if (state.some((c) => keyOf(c) === keyOf(chip))) return; // dedupe
-      state.push(chip);
-      chipsEl!.appendChild(makeChip(chip));
-      sync();
-    }
-
-    // Remove via delegation — covers both server- and JS-rendered chips.
-    chipsEl.addEventListener('click', (e) => {
-      const btn = (e.target as HTMLElement).closest('.tag-chip-remove');
-      if (!btn) return;
-      const chipEl = btn.closest('.tag-chip') as HTMLElement;
-      const key = keyOf(chipFromEl(chipEl));
-      const idx = state.findIndex((c) => keyOf(c) === key);
-      if (idx >= 0) state.splice(idx, 1);
-      chipEl.remove();
-      sync();
-    });
-
-    inputEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ',') {
-        e.preventDefault();
-        addTag(inputEl.value);
-        inputEl.value = '';
-      } else if (e.key === 'Backspace' && !inputEl.value && state.length) {
-        state.pop();
-        chipsEl.querySelector('.tag-chip:last-child')?.remove();
-        sync();
-      }
-    });
-    // Picking a datalist suggestion fires 'change' without a keydown.
-    inputEl.addEventListener('change', () => {
-      if (inputEl.value.trim()) { addTag(inputEl.value); inputEl.value = ''; }
-    });
-
-    sync(); // make the hidden payload reflect the initial chips before any edit
-  })();
 
   // Auto-generate slug from title for unpublished entries
   const titleInput = document.getElementById('title') as HTMLInputElement;

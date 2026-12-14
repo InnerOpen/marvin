@@ -628,7 +628,7 @@ const showAiPanel = aiEnabled && isImage;
       // Metadata only when the box was edited: background work (transcripts, analysis) adds to it after the page
       // loaded, and sending the old text back would drop that. An emptied box clears it.
       if (metadataField.value !== metadataField.defaultValue) updateData.metadataJson = metadata;
-      updateData.tag_ids = await resolveTagIds(document.getElementById('tags-payload') as HTMLInputElement | null);
+      updateData.tag_ids = await resolveTagIds((document.getElementById('tags-payload') as HTMLInputElement | null)?.value);
 
       await sdk.assets.update(assetId, updateData);
       window.location.href = '/workspace/assets';
