@@ -281,10 +281,6 @@ class Users(SqlAlchemyBase, BaseMixins):
         """
         return self.group.slug if self.group else None
 
-    def is_platform_admin(self) -> bool:
-        """Check if user is a platform administrator (SUPER_ADMIN)."""
-        return self.platform_role == PlatformRole.SUPER_ADMIN
-
     def get_workspace_role(self, group_id: str) -> "WorkspaceRole | None":
         """
         Get the user's role in a specific workspace.
@@ -362,56 +358,6 @@ class Users(SqlAlchemyBase, BaseMixins):
             self.username = full_name
 
         # Set permissions based on kwargs (e.g., admin status)
-        self._set_permissions(**kwargs)
-
-    @auto_init()  # auto_init might re-apply some fields from kwargs if not careful.
-    def update(
-        self,
-        session: Session,
-        full_name: str | None = None,
-        email: str | None = None,
-        group: str | None = None,
-        username: str | None = None,
-        **kwargs,
-    ) -> None:
-        """
-        Updates attributes of an existing User instance.
-
-        The `auto_init` decorator assists in setting attributes from `kwargs`.
-        This method specifically handles updates to core fields like name, email, group, and username.
-
-        Args:
-            session (Session): The SQLAlchemy session.
-            full_name (str | None, optional): New full name.
-            email (str | None, optional): New email address.
-            group (str | None, optional): Name of the new group to assign the user to.
-            username (str | None, optional): New username.
-            **kwargs: Additional attributes to update, processed by `auto_init`.
-        """
-        # Attributes directly passed are set. kwargs might override them if auto_init runs after these lines.
-        # However, auto_init wraps this, so these explicit assignments happen within the wrapped function.
-        # It's generally safer for auto_init to handle fields passed in kwargs.
-        # Fields explicitly in signature are for clarity or specific logic.
-
-        if username is not None:
-            self.username = username
-        if full_name is not None:
-            self.full_name = full_name
-        if email is not None:
-            self.email = email
-
-        if group:
-            from marvin.db.models.groups import Groups  # Local import
-
-            queried_group = session.execute(select(Groups).filter(Groups.name == group)).scalars().one_or_none()
-            if queried_group is None:
-                raise ValueError(f"Group '{group}' does not exist; cannot update user's group.")
-            self.group = queried_group
-
-        # Fallback for username if it ends up None and full_name is available
-        if self.username is None and self.full_name:
-            self.username = self.full_name
-
         self._set_permissions(**kwargs)
 
     def update_password(self, password: str) -> None:
