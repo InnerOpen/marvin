@@ -66,7 +66,9 @@ Credential modes work as before:
   (`OPENAI_API_KEY`, `OPENAI_BASE_URL`, `AZURE_API_VERSION`, `ACME_API_KEY` for a plugin). The model
   is `<SLUG>_MODEL`, else the provider's `default_model`.
 - **workspace**: the workspace's default Providers row (key from its secret, `base_url`, options from
-  its metadata), else the AI Settings provider + secret.
+  its metadata), else the AI Settings provider + secret. In production a `base_url` (or another URL in
+  the metadata) must be public or allowed by the operator: see
+  [Addresses a workspace can set](../operations.md#addresses-a-workspace-can-set).
 
 A missing required credential isn't refused when the provider is built; the vendor's own error says
 so on the first call, and **Test connection** reports it.

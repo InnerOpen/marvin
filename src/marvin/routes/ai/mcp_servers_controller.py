@@ -22,6 +22,7 @@ from marvin.schemas.group.mcp_server import (
     McpServerToolInfo,
     McpServerUpdate,
 )
+from marvin.services.ai.addresses import AddressRefusedError, check_workspace_address
 
 router = APIRouter(prefix="/ai/mcp-servers", route_class=MarvinCrudRoute)
 
@@ -43,6 +44,21 @@ def _get_or_404(session, server_id: UUID4, group_id: UUID4) -> WorkspaceMcpServe
     return row
 
 
+def _require_allowed_address(url: str | None) -> None:
+    try:
+        check_workspace_address(url or "", "MCP server")
+    except AddressRefusedError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
+
+
+def _require_allowed_change(row: WorkspaceMcpServerModel, data: McpServerUpdate) -> None:
+    """Check the address a change leaves in use. Switching a server off is always possible."""
+    sent = data.model_dump(exclude_unset=True)
+    if sent.get("enabled") is False or not sent.keys() & {"url", "enabled"}:
+        return
+    _require_allowed_address(sent.get("url", row.url))
+
+
 @controller(router)
 class McpServersController(BaseUserController):
     """Manage the workspace's external MCP servers (ADMIN/OWNER only)."""
@@ -61,6 +77,7 @@ class McpServersController(BaseUserController):
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"transport must be one of {ALLOWED_TRANSPORTS}; stdio is not supported.",
             )
+        _require_allowed_address(data.url)
         slug = data.slug or _slugify(data.name)
         if self.session.query(WorkspaceMcpServerModel).filter_by(group_id=self.group_id, slug=slug).first():
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"MCP server slug '{slug}' already exists.")
@@ -87,6 +104,7 @@ class McpServersController(BaseUserController):
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=f"transport must be one of {ALLOWED_TRANSPORTS}; stdio is not supported.",
             )
+        _require_allowed_change(row, data)
         for field, value in data.model_dump(exclude_unset=True).items():
             setattr(row, field, value)
         self.session.commit()

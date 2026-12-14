@@ -1011,6 +1011,11 @@ class AppSettings(BaseSettings):
     rejected + hidden in the UI."""
     ANTHROPIC_API_KEY: MaskedNoneString = None
     """Anthropic API key for platform credential mode (masked)."""
+    AI_ALLOWED_PRIVATE_HOSTS: str = ""
+    """Comma-separated host names, IP addresses or CIDR networks on a private network that workspaces may point AI
+    providers and MCP servers at. In PRODUCTION every other non-public address is refused. The platform's own
+    ``<SLUG>_BASE_URL`` settings need no entry."""
+
     ANTHROPIC_BASE_URL: str | None = None
     """Override the Anthropic API base URL. Leave unset for the default endpoint."""
     ANTHROPIC_MODEL: str = "claude-sonnet-5"
