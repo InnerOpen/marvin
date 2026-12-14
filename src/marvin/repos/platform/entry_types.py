@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 from pydantic import UUID4, ValidationError
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from marvin.core.root_logger import get_logger
@@ -33,6 +34,16 @@ def follow_listing(session, row: EntryTypes, commit: bool = True) -> None:
             purge_embeddings(session, entry.group_id, "entry", entry.id)
     if entries:
         session.commit() if commit else session.flush()
+
+
+_COLUMN_NAMES = {
+    "content_schema": "schema_json",
+    "rendering": "rendering_json",
+    "capabilities": "capabilities_json",
+    "recipe": "recipe_json",
+    "templates": "templates_json",
+    "picture_presets": "picture_presets_json",
+}
 
 
 class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
@@ -143,14 +154,14 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
             items=schema_items,
         )
 
-    def get_one(self, match_value, match_key=None, override_schema=None):
+    def get_one(self, value, key=None, any_case=False, override_schema=None):
         """Override to include system types in lookup."""
         eff_schema = override_schema or self.schema
-        key = match_key or self.primary_key
+        column = getattr(self.model, key or self.primary_key)
 
         query = self._query(override_schema=eff_schema)
         query = self._apply_group_filter(query)
-        query = query.filter(getattr(self.model, key) == match_value)
+        query = query.filter(func.lower(column) == str(value).lower() if any_case else column == value)
 
         item = self.session.scalars(query).unique().one_or_none()
         return eff_schema.model_validate(item) if item else None
@@ -179,6 +190,13 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
 
         items = list(self.session.scalars(query).unique())
         return [eff_schema.model_validate(item) for item in items]
+
+    @staticmethod
+    def _rename_to_columns(data: dict) -> None:
+        """Pydantic field names to the columns that hold them."""
+        for field, column in _COLUMN_NAMES.items():
+            if field in data:
+                data[column] = data.pop(field)
 
     def _validate_schema_json(self, schema_json: dict | None) -> None:
         if schema_json is None:
@@ -313,19 +331,7 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
             if data_dict.get(field) is None:
                 data_dict[field] = default
 
-        # Map Pydantic field names to DB column names
-        if "content_schema" in data_dict:
-            data_dict["schema_json"] = data_dict.pop("content_schema")
-        if "rendering" in data_dict:
-            data_dict["rendering_json"] = data_dict.pop("rendering")
-        if "capabilities" in data_dict:
-            data_dict["capabilities_json"] = data_dict.pop("capabilities")
-        if "recipe" in data_dict:
-            data_dict["recipe_json"] = data_dict.pop("recipe")
-        if "templates" in data_dict:
-            data_dict["templates_json"] = data_dict.pop("templates")
-        if "picture_presets" in data_dict:
-            data_dict["picture_presets_json"] = data_dict.pop("picture_presets")
+        self._rename_to_columns(data_dict)
 
         # Validate JSON fields if provided
         if "schema_json" in data_dict:
@@ -368,19 +374,7 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
         # to avoid breaking references in entries and external integrations
         data_dict.pop("slug", None)
 
-        # Map Pydantic field names to DB column names
-        if "content_schema" in data_dict:
-            data_dict["schema_json"] = data_dict.pop("content_schema")
-        if "rendering" in data_dict:
-            data_dict["rendering_json"] = data_dict.pop("rendering")
-        if "capabilities" in data_dict:
-            data_dict["capabilities_json"] = data_dict.pop("capabilities")
-        if "recipe" in data_dict:
-            data_dict["recipe_json"] = data_dict.pop("recipe")
-        if "templates" in data_dict:
-            data_dict["templates_json"] = data_dict.pop("templates")
-        if "picture_presets" in data_dict:
-            data_dict["picture_presets_json"] = data_dict.pop("picture_presets")
+        self._rename_to_columns(data_dict)
 
         # Validate JSON fields if provided
         if "schema_json" in data_dict:
@@ -407,7 +401,6 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
         self._normalize_page_url_pattern(data_dict)
 
         warnings = self._check_renderer_warnings(data_dict)
-        data_dict.pop("slug", None)
         data_dict.pop("group_id", None)
         row = self._query_one(match_value=match_value, match_key=match_key)
         was_listed = is_listed_type(row)

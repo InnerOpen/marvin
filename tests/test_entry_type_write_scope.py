@@ -34,3 +34,20 @@ def test_another_workspaces_type_is_not_found(db_session, write):
         db_session.query(EntryTypes).filter(EntryTypes.group_id == theirs.id).delete()
         db_session.query(Groups).filter(Groups.id.in_([mine.id, theirs.id])).delete()
         db_session.commit()
+
+
+def test_get_one_takes_the_base_repositorys_arguments(db_session):
+    tag = uuid.uuid4().hex[:8]
+    group = Groups(session=db_session, name=f"scope-{tag}", slug=f"scope-{tag}")
+    db_session.add(group)
+    db_session.flush()
+    db_session.add(EntryTypes(session=db_session, group_id=group.id, name="Mine", slug="mine"))
+    db_session.commit()
+    try:
+        repo = get_repositories(db_session, group_id=group.id).entry_types
+        assert repo.get_one("MINE", key="slug", any_case=True).name == "Mine"
+    finally:
+        db_session.rollback()
+        db_session.query(EntryTypes).filter(EntryTypes.group_id == group.id).delete()
+        db_session.query(Groups).filter(Groups.id == group.id).delete()
+        db_session.commit()
