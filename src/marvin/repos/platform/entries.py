@@ -365,7 +365,7 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
             if target == "_meta":
                 continue
             if target == "tags":
-                self._apply_tag_names(entry, value)
+                self._apply_tag_names(entry, value, lambda tag_id: EntryTags(entry_id=entry.id, tag_id=tag_id))
             elif target == "resources":
                 self._apply_resource_refs(entry, value)
             elif target.startswith("data_json."):
@@ -379,31 +379,6 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
             else:
                 setattr(entry, target, value)
         self.session.commit()
-
-    def _apply_tag_names(self, entry: Entries, names: Any) -> None:
-        """Find-or-create each tag name (group-scoped, by slug) and link it to the entry.
-
-        Additive (union with existing tags) — generate-tags SUGGESTS tags, it doesn't replace
-        the curated set. No-op for a non-list value.
-        """
-        if not isinstance(names, list | tuple):
-            return
-        from slugify import slugify
-
-        from marvin.db.models.platform import Tags
-
-        have = {t.slug for t in entry.tags}
-        for raw in names:
-            slug = slugify(str(raw))
-            if not slug or slug in have:
-                continue
-            tag = self.session.query(Tags).filter(Tags.group_id == entry.group_id, Tags.slug == slug).first()
-            if tag is None:
-                tag = Tags(session=self.session, group_id=entry.group_id, name=str(raw).strip(), slug=slug)
-                self.session.add(tag)
-                self.session.flush()
-            self.session.add(EntryTags(entry_id=entry.id, tag_id=tag.id))
-            have.add(slug)
 
     def _apply_resource_refs(self, entry: Entries, refs: Any) -> None:
         """Attach existing resources (reuse-only) referenced by id, slug, OR name — additive.
