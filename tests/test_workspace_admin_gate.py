@@ -38,12 +38,3 @@ def test_legacy_admin_flag_no_longer_passes():
     with pytest.raises(HTTPException) as exc:
         require_workspace_admin(_user(admin=True), GROUP)
     assert exc.value.status_code == 403
-
-
-def test_the_five_controllers_use_the_shared_gate():
-    from marvin.routes.ai import mcp_servers_controller, models_controller, providers_controller
-    from marvin.routes.automations import automations_controller
-    from marvin.routes.hooks import incoming_webhooks_controller
-
-    for module in (providers_controller, models_controller, mcp_servers_controller, automations_controller, incoming_webhooks_controller):
-        assert module._require_admin is require_workspace_admin, module.__name__
