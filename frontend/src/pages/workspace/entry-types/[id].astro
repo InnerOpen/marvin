@@ -1254,7 +1254,7 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
   // Delete sends the whole list to api/entry-types/[id]/picture-presets; the server's message is shown here (also its
   // "a template names it" when a preset in use is deleted or its slug changed). After a save the Templates editor is told
   // (`picture-presets:change`), so its preset select and rows follow.
-  import { slugify } from '@/lib/slug';
+  import { keepOption, listEditor, showMessage } from '@/lib/listEditor';
   import {
     GRADE_SETTINGS,
     formFits,
@@ -1279,78 +1279,12 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
   if (data) {
     const canEdit: boolean = data.canEdit === true;
     let presets: PicturePreset[] = Array.isArray(data.presets) ? data.presets : [];
-    let editing: string | null = null; // the slug being edited; null for a new preset
-    let slugTouched = false;
-
-    const listEl = document.getElementById('pp-list') as HTMLUListElement;
-    const emptyEl = document.getElementById('pp-empty') as HTMLElement;
-    const countEl = document.getElementById('pp-count');
-    const messageEl = document.getElementById('pp-message') as HTMLElement;
     const editor = document.getElementById('pp-editor') as HTMLFormElement | null;
-    const editorMessage = document.getElementById('pp-editor-message') as HTMLElement | null;
-    const addButton = document.getElementById('pp-add') as HTMLButtonElement | null;
     const el = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
     const jsonMode = () => el('pp_json_mode').checked;
 
-    function show(target: HTMLElement | null, text: string, ok = false) {
-      if (!target) return;
-      target.textContent = text;
-      target.classList.toggle('is-ok', ok);
-      target.hidden = !text;
-    }
-
-    function announce() {
-      document.dispatchEvent(new CustomEvent('picture-presets:change', { detail: presets }));
-    }
-
-    function renderList() {
-      listEl.replaceChildren(
-        ...presets.map((p) => {
-          const li = document.createElement('li');
-          li.className = 'tpl-row';
-          const text = document.createElement('div');
-          text.className = 'tpl-row-text';
-          const name = document.createElement('div');
-          name.className = 'tpl-row-name';
-          name.textContent = p.name;
-          const slug = document.createElement('div');
-          slug.className = 'tpl-row-slug';
-          slug.textContent = p.slug;
-          const steps = document.createElement('div');
-          steps.className = 'tpl-row-title';
-          steps.textContent = `Steps: ${stepsWords(p.steps)}`;
-          text.append(name, slug, steps);
-          li.append(text);
-          if (canEdit) {
-            const actions = document.createElement('div');
-            actions.className = 'tpl-row-actions';
-            const edit = document.createElement('button');
-            edit.type = 'button';
-            edit.className = 'button secondary';
-            edit.textContent = 'Edit';
-            edit.addEventListener('click', () => openEditor(p));
-            const del = document.createElement('button');
-            del.type = 'button';
-            del.className = 'button secondary danger';
-            del.textContent = 'Delete';
-            del.addEventListener('click', () => remove(p));
-            actions.append(edit, del);
-            li.append(actions);
-          }
-          return li;
-        }),
-      );
-      emptyEl.hidden = presets.length > 0;
-      if (countEl) countEl.textContent = String(presets.length);
-    }
-
     function sliders() {
       return [...document.querySelectorAll<HTMLInputElement>('[data-pp-slider]')];
-    }
-
-    // A stored value the select doesn't offer (a workspace's named grade) is shown, not lost.
-    function keepOption(select: HTMLSelectElement, value: string) {
-      if (value && ![...select.options].some((o) => o.value === value)) select.add(new Option(value, value));
     }
 
     function fillEditor(form: PresetForm) {
@@ -1408,7 +1342,7 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
     }
 
     function storedPreset() {
-      return editing == null ? null : presets.find((p) => p.slug === editing) ?? null;
+      return list.stored();
     }
 
     /** Show what is switched on, the slider values, the steps in words and the preview. */
@@ -1457,7 +1391,7 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
         beforeJson = steps ?? stepsFromForm(readEditor(), storedPreset());
         box.value = JSON.stringify(beforeJson, null, 2);
         el('pp_json_mode').checked = true;
-        show(el('pp_json_note'), '');
+        showMessage(el('pp_json_note'), '');
       } else {
         const left = leaveJson(box.value, beforeJson);
         if (left.to === 'json') {
@@ -1469,121 +1403,76 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
           fillEditor({ ...form, name: kept.name, slug: kept.slug, description: kept.description });
           el('pp_json_mode').checked = false;
         }
-        show(el('pp_json_note'), left.note);
+        showMessage(el('pp_json_note'), left.note);
       }
       refresh();
     }
 
-    function openEditor(preset: PicturePreset | null) {
-      if (!editor) return;
-      editing = preset ? preset.slug : null;
-      slugTouched = preset != null;
+    function openPreset(preset: PicturePreset | null) {
       fillEditor(formFromPreset(preset));
       const fits = !preset || formFits(preset.steps);
       el('pp_json_mode').checked = false;
-      show(el('pp_json_note'), '');
+      showMessage(el('pp_json_note'), '');
       if (!fits && preset) {
         setJsonMode(true, preset.steps);
-        show(
+        showMessage(
           el('pp_json_note'),
           "This preset's steps don't fit the form (a treatment twice, out of the form's order, or a value its controls can't hold), so they are shown as JSON to keep them as they are.",
         );
       }
-      (document.getElementById('pp-editor-title') as HTMLElement).textContent = preset ? `Edit ${preset.name}` : 'New picture preset';
-      show(editorMessage, '');
-      show(messageEl, '');
       refresh();
-      editor.hidden = false;
-      if (addButton) addButton.hidden = true;
-      editor.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      el('pp_name').focus({ preventScroll: true });
     }
 
-    function closeEditor() {
-      if (!editor) return;
-      editor.hidden = true;
-      editing = null;
-      if (addButton) addButton.hidden = false;
-    }
-
-    /** Send the whole list; true when the server took it (and the list is then what it stored). */
-    async function save(next: PicturePreset[], messageTarget: HTMLElement | null): Promise<boolean> {
-      show(messageTarget, '');
-      try {
-        const res = await fetch(`/api/entry-types/${encodeURIComponent(data.id)}/picture-presets`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ presets: next }),
-        });
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          show(messageTarget, body.error || `The picture presets could not be saved (${res.status}).`);
-          return false;
-        }
-        presets = Array.isArray(body.presets) ? body.presets : next;
-        renderList();
-        announce();
-        return true;
-      } catch {
-        show(messageTarget, 'The picture presets could not be saved: no answer from the server.');
-        return false;
+    function readPreset(stored: PicturePreset | null): { item: PicturePreset } | { error: string } {
+      const form = readEditor();
+      if (!jsonMode()) {
+        const errors = validateForm(form);
+        return errors.length ? { error: errors.join(' ') } : { item: presetFromForm(form, stored) };
       }
+      const parsed = parseSteps(el<HTMLTextAreaElement>('pp_json').value);
+      // The name and slug are checked as the form checks them; the steps by the server.
+      const errors = validateForm({ ...form, crop: false, resize: false, grade: false, format: 'jpeg', quality: '' });
+      if ('error' in parsed) errors.push(parsed.error);
+      if (errors.length) return { error: errors.join(' ') };
+      return { item: { ...presetFromForm(form, stored), steps: 'steps' in parsed ? parsed.steps : [] } };
     }
 
-    async function remove(preset: PicturePreset) {
-      if (!confirm(`Delete the picture preset "${preset.name}"? Pictures already made with it are kept.`)) return;
-      if (await save(presets.filter((p) => p.slug !== preset.slug), messageEl)) {
-        if (editing === preset.slug) closeEditor();
-        show(messageEl, `Deleted "${preset.name}".`, true);
-      }
-    }
+    const list = listEditor<PicturePreset>({
+      prefix: 'pp',
+      items: presets,
+      canEdit,
+      url: `/api/entry-types/${encodeURIComponent(data.id)}/picture-presets`,
+      key: 'presets',
+      noun: 'picture preset',
+      plural: 'picture presets',
+      details: (p) => {
+        const steps = document.createElement('div');
+        steps.className = 'tpl-row-title';
+        steps.textContent = `Steps: ${stepsWords(p.steps)}`;
+        return steps;
+      },
+      confirmDelete: (p) => `Delete the picture preset "${p.name}"? Pictures already made with it are kept.`,
+      fill: openPreset,
+      read: readPreset,
+      put: putPreset,
+      saved: (items) => {
+        presets = items;
+        document.dispatchEvent(new CustomEvent('picture-presets:change', { detail: presets }));
+      },
+    });
 
     if (editor) {
-      addButton?.addEventListener('click', () => openEditor(null));
-      el('pp-cancel').addEventListener('click', closeEditor);
       el('pp_json_mode').addEventListener('change', () => setJsonMode(el('pp_json_mode').checked));
       editor.addEventListener('input', refresh);
       editor.addEventListener('change', refresh);
-      el('pp_name').addEventListener('input', () => {
-        if (!slugTouched) el('pp_slug').value = slugify(el('pp_name').value);
-      });
-      el('pp_slug').addEventListener('input', () => {
-        slugTouched = el('pp_slug').value !== '';
-      });
-      editor.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const form = readEditor();
-        const stored = storedPreset();
-        let preset: PicturePreset;
-        if (jsonMode()) {
-          const parsed = parseSteps(el<HTMLTextAreaElement>('pp_json').value);
-          // The name and slug are checked as the form checks them; the steps by the server.
-          const errors = validateForm({ ...form, crop: false, resize: false, grade: false, format: 'jpeg', quality: '' });
-          if ('error' in parsed) errors.push(parsed.error);
-          if (errors.length) return show(editorMessage, errors.join(' '));
-          preset = { ...presetFromForm(form, stored), steps: 'steps' in parsed ? parsed.steps : [] };
-        } else {
-          const errors = validateForm(form);
-          if (errors.length) return show(editorMessage, errors.join(' '));
-          preset = presetFromForm(form, stored);
-        }
-        const saveButton = el<HTMLButtonElement>('pp-save');
-        saveButton.disabled = true;
-        const ok = await save(putPreset(presets, preset, editing), editorMessage);
-        saveButton.disabled = false;
-        if (ok) {
-          closeEditor();
-          show(messageEl, `Saved "${preset.name}".`, true);
-        }
-      });
     }
 
-    renderList();
+    list.render();
   }
 </script>
 
 <script>
-  import { slugify } from '@/lib/slug';
+  import { keepOption, listEditor, showMessage } from '@/lib/listEditor';
   // Templates: the list, the editor and saving (lib/entryTemplates). Each Save or Delete sends the whole list to
   // api/entry-types/[id]/templates; the server checks it against the saved schema and its message is shown here.
   import {
@@ -1604,80 +1493,30 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
     const fields: SchemaField[] = data.fields ?? [];
     const canEdit: boolean = data.canEdit === true;
     const sample = sampleValues(data.sample);
-    let templates: EntryTemplate[] = Array.isArray(data.templates) ? data.templates : [];
-    let editing: string | null = null; // the slug being edited; null for a new template
+    const templates: EntryTemplate[] = Array.isArray(data.templates) ? data.templates : [];
     // The type's picture presets (#pp-data), kept current by the Picture presets script above as they are saved.
     const presetsEl = document.getElementById('pp-data');
     let presets: { slug: string; name: string }[] = (() => {
       const list = presetsEl ? JSON.parse(presetsEl.textContent || '{}').presets : null;
       return Array.isArray(list) ? list : [];
     })();
-    let slugTouched = false;
-
-    const listEl = document.getElementById('tpl-list') as HTMLUListElement;
-    const emptyEl = document.getElementById('tpl-empty') as HTMLElement;
-    const countEl = document.getElementById('tpl-count');
-    const messageEl = document.getElementById('tpl-message') as HTMLElement;
     const editor = document.getElementById('tpl-editor') as HTMLFormElement | null;
-    const editorMessage = document.getElementById('tpl-editor-message') as HTMLElement | null;
-    const addButton = document.getElementById('tpl-add') as HTMLButtonElement | null;
     const input = (id: string) => document.getElementById(id) as HTMLInputElement;
     const nameInput = input('tpl_name');
     const slugInput = input('tpl_slug');
     const titleInput = input('tpl_title');
 
-    function show(el: HTMLElement | null, text: string, ok = false) {
-      if (!el) return;
-      el.textContent = text;
-      el.classList.toggle('is-ok', ok);
-      el.hidden = !text;
-    }
-
-    function renderList() {
-      listEl.replaceChildren(
-        ...templates.map((t) => {
-          const li = document.createElement('li');
-          li.className = 'tpl-row';
-          const text = document.createElement('div');
-          text.className = 'tpl-row-text';
-          const name = document.createElement('div');
-          name.className = 'tpl-row-name';
-          name.textContent = t.name;
-          const slug = document.createElement('div');
-          slug.className = 'tpl-row-slug';
-          slug.textContent = t.slug;
-          const title = document.createElement('div');
-          title.className = 'tpl-row-title';
-          const code = document.createElement('code');
-          code.textContent = t.title || '{asset.name}';
-          title.append('Title: ', code);
-          if (t.picturePreset) {
-            const preset = presets.find((p) => p.slug === t.picturePreset);
-            title.append(` · treated with ${preset?.name ?? t.picturePreset}`);
-          }
-          text.append(name, slug, title);
-          li.append(text);
-          if (canEdit) {
-            const actions = document.createElement('div');
-            actions.className = 'tpl-row-actions';
-            const edit = document.createElement('button');
-            edit.type = 'button';
-            edit.className = 'button secondary';
-            edit.textContent = 'Edit';
-            edit.addEventListener('click', () => openEditor(t));
-            const del = document.createElement('button');
-            del.type = 'button';
-            del.className = 'button secondary danger';
-            del.textContent = 'Delete';
-            del.addEventListener('click', () => remove(t));
-            actions.append(edit, del);
-            li.append(actions);
-          }
-          return li;
-        }),
-      );
-      emptyEl.hidden = templates.length > 0;
-      if (countEl) countEl.textContent = String(templates.length);
+    function details(t: EntryTemplate) {
+      const title = document.createElement('div');
+      title.className = 'tpl-row-title';
+      const code = document.createElement('code');
+      code.textContent = t.title || '{asset.name}';
+      title.append('Title: ', code);
+      if (t.picturePreset) {
+        const preset = presets.find((p) => p.slug === t.picturePreset);
+        title.append(` · treated with ${preset?.name ?? t.picturePreset}`);
+      }
+      return title;
     }
 
     function renderPreview() {
@@ -1688,7 +1527,7 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
       const from = data.sample ? 'the newest picture in the library' : 'a sample picture';
       preview.replaceChildren('Preview: ', strong, ` (${from}, ${sample['asset.filename']}, entry 1, today)`);
       const unknown = unknownVariables(pattern);
-      show(
+      showMessage(
         document.getElementById('tpl_title_warning'),
         unknown.length
           ? `${unknown.map((v) => `{${v}}`).join(', ')} ${unknown.length > 1 ? 'are not variables' : 'is not a variable'}: use {asset.name}, {asset.filename}, {n} or {date}. The template can't be saved with it.`
@@ -1759,11 +1598,6 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
       }
     }
 
-    // A stored value the select doesn't offer (an option since removed) is shown, not lost.
-    function keepOption(select: HTMLSelectElement, value: string) {
-      if (value && ![...select.options].some((o) => o.value === value)) select.add(new Option(value, value));
-    }
-
     function readEditor(): TemplateForm {
       const fieldValues: Record<string, string> = {};
       for (const el of fieldInputs()) fieldValues[el.dataset.tplField as string] = el.value;
@@ -1785,92 +1619,36 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
       };
     }
 
-    function openEditor(template: EntryTemplate | null) {
-      if (!editor) return;
-      editing = template ? template.slug : null;
-      slugTouched = template != null;
-      fillEditor(formFromTemplate(template, fields));
-      (document.getElementById('tpl-editor-title') as HTMLElement).textContent = template ? `Edit ${template.name}` : 'New template';
-      show(editorMessage, '');
-      show(messageEl, '');
-      renderPreview();
-      editor.hidden = false;
-      if (addButton) addButton.hidden = true;
-      editor.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      nameInput.focus({ preventScroll: true });
-    }
-
-    function closeEditor() {
-      if (!editor) return;
-      editor.hidden = true;
-      editing = null;
-      if (addButton) addButton.hidden = false;
-    }
-
-    /** Send the whole list; true when the server took it (and the list is then what it stored). */
-    async function save(next: EntryTemplate[], messageTarget: HTMLElement | null): Promise<boolean> {
-      show(messageTarget, '');
-      try {
-        const res = await fetch(`/api/entry-types/${encodeURIComponent(data.id)}/templates`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ templates: next }),
-        });
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          show(messageTarget, body.error || `The templates could not be saved (${res.status}).`);
-          return false;
-        }
-        templates = Array.isArray(body.templates) ? body.templates : next;
-        renderList();
-        return true;
-      } catch {
-        show(messageTarget, 'The templates could not be saved: no answer from the server.');
-        return false;
-      }
-    }
-
-    async function remove(template: EntryTemplate) {
-      if (!confirm(`Delete the template "${template.name}"?`)) return;
-      if (await save(templates.filter((t) => t.slug !== template.slug), messageEl)) {
-        if (editing === template.slug) closeEditor();
-        show(messageEl, `Deleted "${template.name}".`, true);
-      }
-    }
+    const list = listEditor<EntryTemplate>({
+      prefix: 'tpl',
+      items: templates,
+      canEdit,
+      url: `/api/entry-types/${encodeURIComponent(data.id)}/templates`,
+      key: 'templates',
+      noun: 'template',
+      plural: 'templates',
+      details,
+      confirmDelete: (t) => `Delete the template "${t.name}"?`,
+      fill: (template) => {
+        fillEditor(formFromTemplate(template, fields));
+        renderPreview();
+      },
+      read: (stored) => ({ item: templateFromForm(readEditor(), fields, stored) }),
+      put: putTemplate,
+    });
 
     if (editor) {
-      addButton?.addEventListener('click', () => openEditor(null));
-      document.getElementById('tpl-cancel')?.addEventListener('click', closeEditor);
       titleInput.addEventListener('input', renderPreview);
       document.getElementById('tpl_picture_preset')?.addEventListener('change', showTreatedRole);
-      nameInput.addEventListener('input', () => {
-        if (!slugTouched) slugInput.value = slugify(nameInput.value);
-      });
-      slugInput.addEventListener('input', () => {
-        slugTouched = slugInput.value !== '';
-      });
-      editor.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const stored = editing == null ? null : templates.find((t) => t.slug === editing) ?? null;
-        const template = templateFromForm(readEditor(), fields, stored);
-        const saveButton = document.getElementById('tpl-save') as HTMLButtonElement;
-        saveButton.disabled = true;
-        const ok = await save(putTemplate(templates, template, editing), editorMessage);
-        saveButton.disabled = false;
-        if (ok) {
-          closeEditor();
-          show(messageEl, `Saved "${template.name}".`, true);
-        }
-      });
     }
 
     document.addEventListener('picture-presets:change', (event) => {
-      const list = (event as CustomEvent).detail;
-      presets = Array.isArray(list) ? list : [];
+      const saved = (event as CustomEvent).detail;
+      presets = Array.isArray(saved) ? saved : [];
       fillPresetOptions();
-      renderList();
+      list.render();
     });
 
-    renderList();
+    list.render();
   }
 </script>
