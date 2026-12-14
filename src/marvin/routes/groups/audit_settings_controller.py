@@ -21,7 +21,7 @@ router = APIRouter(prefix="/groups/audit-settings")
 
 @controller(router)
 class AuditSettingsController(BaseUserController):
-    def _settings(self) -> list[AuditEventSetting]:
+    def _event_settings(self) -> list[AuditEventSetting]:
         overrides = audit_settings.read_overrides(self.session, self.group_id)
         return [AuditEventSetting.model_validate(s, from_attributes=True) for s in audit_settings.settings(overrides)]
 
@@ -29,7 +29,7 @@ class AuditSettingsController(BaseUserController):
     def get_audit_settings(self):
         """Every catalog event type: its default, what this workspace records, and whether it's locked."""
         require_workspace_admin(self.user, self.group_id)
-        return self._settings()
+        return self._event_settings()
 
     @router.get("/excluded", response_model=list[AuditExcludedEvent], summary="List the event types the Event Log leaves out")
     def get_excluded_event_types(self):
@@ -68,4 +68,4 @@ class AuditSettingsController(BaseUserController):
                 entity_id=self.group_id,
                 entity_type="workspace",
             )
-        return self._settings()
+        return self._event_settings()

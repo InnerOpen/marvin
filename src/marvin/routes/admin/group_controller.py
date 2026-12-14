@@ -279,7 +279,7 @@ class AdminGroupManagementRoutes(BaseAdminController):
                 workspace_slug=result.slug,
             ),
             message=f"Workspace '{result.name}' updated",
-            user_id=None,  # Admin endpoints don't have current_user in this method
+            user_id=self.user.id,
             entity_id=item_id,
             entity_type="workspace",
         )

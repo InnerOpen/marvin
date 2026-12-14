@@ -150,6 +150,12 @@ class WorkspaceController(BaseUserController):
             return ()
         return tuple(f"{slug}-backup-" for slug in [workspace.slug, *former_slugs(self.repos.session, self.group_id)])
 
+    @staticmethod
+    def _is_own_backup(filename: str, prefixes: tuple[str, ...]) -> bool:
+        """Everything before the first ``-backup-`` is the slug: a bare prefix test would give workspace ``a`` the
+        bundles of ``a-backup-x``. With no slug to go by, nothing is filtered."""
+        return not prefixes or f"{filename.split('-backup-', 1)[0]}-backup-" in prefixes and "-backup-" in filename
+
     @router.get("/backups", summary="List Workspace Backups")
     def list_backups(self) -> list:
         """List all backup zips for the current workspace, newest first.
@@ -166,8 +172,7 @@ class WorkspaceController(BaseUserController):
 
         zips = sorted(backup_dir.glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)
 
-        if prefixes:
-            zips = [p for p in zips if p.name.startswith(prefixes)]
+        zips = [p for p in zips if self._is_own_backup(p.name, prefixes)]
 
         return [_backup_meta(p) for p in zips]
 
@@ -191,7 +196,7 @@ class WorkspaceController(BaseUserController):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid filename")
 
         prefixes = self._backup_prefixes()
-        if prefixes and not filename.startswith(prefixes):
+        if not self._is_own_backup(filename, prefixes):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
         zip_path = self.directories.BACKUP_DIR / filename
