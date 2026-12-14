@@ -213,6 +213,10 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
     gap: 1rem;
   }
 
+  @media (max-width: 640px) {
+    .form-row { grid-template-columns: minmax(0, 1fr); }
+  }
+
   label {
     font-weight: 600;
     font-size: 0.875rem;
@@ -307,22 +311,15 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
 <script>
   import { foldRecipe } from '@/lib/recipeForm';
   import { parseJsonObject } from '@/lib/jsonField';
+  import { renderingFromBoxes } from '@/lib/entryTypeForm';
+  import { openWithRendered } from '@/lib/entryTypeSections';
 
   function syncRenderingJson() {
     const name = (document.getElementById('renderer_name') as HTMLInputElement).value.trim();
     const pkg = (document.getElementById('renderer_package') as HTMLInputElement).value.trim();
     const version = (document.getElementById('renderer_version') as HTMLInputElement).value.trim();
     const hidden = document.getElementById('rendering_json') as HTMLInputElement;
-
-    if (!name && !pkg && !version) {
-      hidden.value = '';
-      return;
-    }
-    hidden.value = JSON.stringify({
-      ...(name && { renderer: name }),
-      ...(pkg && { package: pkg }),
-      ...(version && { version }),
-    });
+    hidden.value = renderingFromBoxes({}, { renderer: name, package: pkg, version });
   }
 
   function syncCapabilitiesJson() {
@@ -341,19 +338,7 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
   document.getElementById('cap_submittable')?.addEventListener('change', syncCapabilitiesJson);
   document.getElementById('cap_routable')?.addEventListener('change', syncCapabilitiesJson);
 
-  const isRenderedCheckbox = document.getElementById('is_rendered') as HTMLInputElement;
-  const renderingDetails = document.getElementById('rendering-details') as HTMLDetailsElement;
-  const capabilitiesDetails = document.getElementById('capabilities-details') as HTMLDetailsElement;
-
-  isRenderedCheckbox?.addEventListener('change', () => {
-    if (isRenderedCheckbox.checked) {
-      renderingDetails.open = true;
-      capabilitiesDetails.open = true;
-    } else {
-      renderingDetails.open = false;
-      capabilitiesDetails.open = false;
-    }
-  });
+  openWithRendered();
 
   // Fold the Voice box into recipe_json on create (lib/recipeForm); this page has no instructions box, so any
   // typed in the JSON are kept.
