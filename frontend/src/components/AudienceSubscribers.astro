@@ -126,7 +126,8 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
     type SubscriberDetail,
     type SubscriberFilters,
   } from "@/lib/audience";
-  import { errorMessage, newBadgeText, timeAgo } from "@/lib/socialInbox";
+  import { errorMessage, newBadgeText } from "@/lib/socialInbox";
+  import { timeAgo } from "@/lib/format";
 
 
   const init = JSON.parse($("as-data").textContent || "{}");

@@ -3,7 +3,8 @@
 // `playbook` type (backend: services/playbooks, routes/groups/playbooks_controller.py); the list comes from that route and the
 // editor saves through the ordinary entries API. No DOM and no fetch, so `npm test` covers it (playbooks.test.mjs).
 
-import { excerpt, timeAgo } from "./socialInbox.ts";
+import { timeAgo } from "./format.ts";
+import { excerpt } from "./text.ts";
 
 export const PLAYBOOKS_PATH = "/workspace/settings/ai-playbooks";
 export const NEW_PLAYBOOK_PATH = `${PLAYBOOKS_PATH}/new`;

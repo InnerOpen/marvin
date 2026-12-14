@@ -1,4 +1,5 @@
 ---
+import { formatBytes } from "@/lib/format";
 import type { PlatformAsset } from "@inneropen/marvin-sdk/platform";
 import AssetLineage from "@/components/AssetLineage.astro";
 import AssetTextPreview from "@/components/AssetTextPreview.astro";
@@ -152,7 +153,7 @@ const isText = isTextMime(asset?.mimeType);
           <div class="file-info">
             <div class="file-icon"><Icon name="file" /></div>
             <h3>{asset.originalFilename}</h3>
-            <p class="file-meta">{asset.mimeType} • {(asset.fileSize / 1024).toFixed(1)} KB</p>
+            <p class="file-meta">{asset.mimeType} • {formatBytes(asset.fileSize)}</p>
             <p style="color:var(--muted);margin-top:1rem;">
               Preview not available for this file type. Use the Download or Open Raw buttons above.
             </p>
@@ -191,7 +192,7 @@ const isText = isTextMime(asset?.mimeType);
         <div class="metadata-panel">
           <dl class="info-list">
             <dt>File Size</dt>
-            <dd>{(asset.fileSize / 1024).toFixed(1)} KB</dd>
+            <dd>{formatBytes(asset.fileSize)}</dd>
 
             {asset.width && asset.height && (
               <>

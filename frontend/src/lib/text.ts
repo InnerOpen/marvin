@@ -30,3 +30,14 @@ export function apiErrorText(error: unknown): string {
   if (typeof detail === "string" && detail) return detail;
   return typeof e?.message === "string" && e.message ? e.message : "Something went wrong.";
 }
+
+/** One line of the text: whitespace collapsed, cut at a word with an ellipsis once past `max` characters. */
+export function excerpt(text: string, max = 140): string {
+  const flat = (text ?? "").replace(/\s+/g, " ").trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max);
+  const endsAtWord = /[\s,.;:!?-]/.test(flat[max] ?? " "); // the limit fell between words: keep every word before it
+  const atWord = cut.lastIndexOf(" ");
+  const kept = endsAtWord || atWord <= max * 0.6 ? cut : cut.slice(0, atWord);
+  return `${kept.replace(/[\s,.;:!?-]+$/, "")}…`;
+}

@@ -1,4 +1,5 @@
 ---
+import { formatBytes } from "@/lib/format";
 import { listAllWorkspaces } from "@/lib/api/admin/workspaces";
 import LocalTime from "@/components/LocalTime.astro";
 import AdminLayout from "@/layouts/AdminLayout.astro";
@@ -28,13 +29,6 @@ try {
   console.error("[admin/backups] Failed to load backups:", e);
 }
 
-function fmtSize(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const k = 1024,
-    sizes = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${(bytes / k ** i).toFixed(1)} ${sizes[i]}`;
-}
 ---
 
 <AdminLayout width="wide" crumb="admin.backups">
@@ -138,7 +132,7 @@ function fmtSize(bytes: number): string {
               <tr>
                 <td class="slug-cell">{b.workspace_slug}</td>
                 <td class="filename-cell">{b.filename}</td>
-                <td class="num-cell">{fmtSize(b.size)}</td>
+                <td class="num-cell">{formatBytes(b.size)}</td>
                 <td class="num-cell"><LocalTime iso={b.created_at} /></td>
                 <td class="action-cell">
                   <a

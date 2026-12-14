@@ -195,32 +195,6 @@ export function authorLabel(author: InboxItem["author"] | undefined): string {
   return (author?.name ?? "").trim() || (author?.id ?? "").trim() || "Someone";
 }
 
-/** One line of the text: whitespace collapsed, cut at a word with an ellipsis once past `max` characters. */
-export function excerpt(text: string, max = 140): string {
-  const flat = (text ?? "").replace(/\s+/g, " ").trim();
-  if (flat.length <= max) return flat;
-  const cut = flat.slice(0, max);
-  const endsAtWord = /[\s,.;:!?-]/.test(flat[max] ?? " "); // the limit fell between words: keep every word before it
-  const atWord = cut.lastIndexOf(" ");
-  const kept = endsAtWord || atWord <= max * 0.6 ? cut : cut.slice(0, atWord);
-  return `${kept.replace(/[\s,.;:!?-]+$/, "")}…`;
-}
-
-/** "just now", "5 min ago", "3 h ago", "2 d ago"; past a month, the date. A time in the future (clock skew) is "just now". */
-export function timeAgo(iso: string | null | undefined, now: Date = new Date()): string {
-  const then = iso ? new Date(iso) : null;
-  if (!then || Number.isNaN(then.getTime())) return "";
-  const seconds = Math.max(0, Math.floor((now.getTime() - then.getTime()) / 1000));
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 31) return `${days} d ago`;
-  return then.toISOString().slice(0, 10);
-}
-
 export type Tone = "neutral" | "new" | "good" | "warn" | "muted";
 
 export interface Badge {

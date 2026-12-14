@@ -105,37 +105,9 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
   import { escapeHtml as esc } from "@/lib/html";
   import * as api from "@/lib/api/socialInbox";
   import { installLogoFallback, markHtml } from "@/lib/integrationLogo";
-  import {
-    type ActionButton,
-    actionButtons,
-    authorLabel,
-    type Can,
-    confirmText,
-    emptyNotice,
-    excerpt,
-    type Filters,
-    filtersToQuery,
-    hasFilters,
-    type InboxItem,
-    type InboxSummary,
-    kindLabel,
-    attachmentLinks,
-    itemText,
-    DIRECT_KINDS,
-    openHref,
-    replyAgainText,
-    replyBadge,
-    heldBadge,
-    heldText,
-    BUCKETS,
-    bucketBadge,
-    replyForm,
-    replyText,
-    type SocialNetwork,
-    statusBadge,
-    timeAgo,
-    errorMessage,
-  } from "@/lib/socialInbox";
+  import { type ActionButton, actionButtons, authorLabel, type Can, confirmText, emptyNotice, type Filters, filtersToQuery, hasFilters, type InboxItem, type InboxSummary, kindLabel, attachmentLinks, itemText, DIRECT_KINDS, openHref, replyAgainText, replyBadge, heldBadge, heldText, BUCKETS, bucketBadge, replyForm, replyText, type SocialNetwork, statusBadge, errorMessage } from "@/lib/socialInbox";
+  import { timeAgo } from "@/lib/format";
+  import { excerpt } from "@/lib/text";
 
 
   const init = JSON.parse($("si-data").textContent || "{}");

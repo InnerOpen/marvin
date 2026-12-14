@@ -51,7 +51,9 @@ const data = JSON.stringify({ network, list, filter }).replace(/</g, "\\u003c");
   import { byId as $, badgeHtml, wireShowMore, appendNew, wireDialogClose } from "@/lib/rowList";
   import { escapeHtml as esc } from "@/lib/html";
   import * as api from "@/lib/api/socialInbox";
-  import { authorLabel, errorMessage, excerpt, type InboxItem, timeAgo } from "@/lib/socialInbox";
+  import { authorLabel, errorMessage, type InboxItem } from "@/lib/socialInbox";
+  import { timeAgo } from "@/lib/format";
+  import { excerpt } from "@/lib/text";
   import { repliesQuery, type ReplyFilter, replyRow } from "@/lib/socialSpace";
 
 

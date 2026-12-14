@@ -255,6 +255,7 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
 </AppLayout>
 
 <script>
+  import { formatBytes } from "@/lib/format";
   import { fetchApi } from "@/lib/api/client";
   import { getApiUrl } from "@/lib/api/config";
 
@@ -364,7 +365,6 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
     }),
   );
 
-  const mb = (bytes: number) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`);
   type CopyPlan = { files: number; bytes: number; entriesWithLinks: number; uploadsGoHere: boolean };
 
   document.querySelectorAll<HTMLButtonElement>("[data-copy-plan]").forEach((button) =>
@@ -383,7 +383,7 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
           return;
         }
         p.textContent =
-          `${plan.files.toLocaleString()} file${plan.files === 1 ? "" : "s"} (${mb(plan.bytes)}) would be copied here, each checked ` +
+          `${plan.files.toLocaleString()} file${plan.files === 1 ? "" : "s"} (${formatBytes(plan.bytes)}) would be copied here, each checked ` +
           `before it moves. The originals stay where they are, so links already published keep working` +
           (plan.entriesWithLinks ? ` (${plan.entriesWithLinks} entr${plan.entriesWithLinks === 1 ? "y links" : "ies link"} to them).` : ".") +
           (plan.uploadsGoHere ? "" : " New uploads don't go to this bucket yet: switch above first, or files uploaded meanwhile stay behind.");
@@ -470,7 +470,7 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
         });
         const size = document.createElement("span");
         size.className = "backup-size";
-        size.textContent = mb(b.size);
+        size.textContent = formatBytes(b.size);
         li.append(link, size);
         list.appendChild(li);
       }

@@ -1,4 +1,5 @@
 ---
+import { daysAgo } from "@/lib/format";
 import ApiTokenRevealModal from "@/components/ApiTokenRevealModal.astro";
 import LocalTime from "@/components/LocalTime.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
@@ -27,16 +28,8 @@ try {
   error = e instanceof Error ? e.message : String(e);
 }
 
-/** "Never" / "Today" / "Nd ago" for recent dates; null when the caller should show the absolute date. */
-function relativeDate(date: string | null | undefined): string | null {
-  if (!date) return "Never";
-  const d = new Date(date);
-  const now = new Date();
-  const diff = Math.floor((now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
-  if (diff === 0) return "Today";
-  if (diff < 7) return `${diff}d ago`;
-  return null;
-}
+/** "Never", or "Today", "3 days ago" for the past week; null when the caller should show the absolute date. */
+const relativeDate = (date: string | null | undefined): string | null => (date ? daysAgo(date, Date.now(), 7) : "Never");
 ---
 
 <AppLayout title="API Tokens" eyebrow="User Settings">

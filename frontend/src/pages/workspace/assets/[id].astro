@@ -1,4 +1,5 @@
 ---
+import { formatBytes } from "@/lib/format";
 import type { PlatformAsset } from "@inneropen/marvin-sdk/platform";
 import UsedIn from "@/components/UsedIn.astro";
 import AssetLineage from "@/components/AssetLineage.astro";
@@ -285,7 +286,7 @@ const showAiPanel = aiEnabled && isImage;
               )}
 
               <dt>File Size</dt>
-              <dd>{(asset.fileSize / 1024).toFixed(1)} KB</dd>
+              <dd>{formatBytes(asset.fileSize)}</dd>
 
               <dt>Stored on</dt>
               <dd><code>{asset.storageProvider}</code></dd>

@@ -12,7 +12,6 @@ import {
   confirmText,
   emptyNotice,
   errorMessage,
-  excerpt,
   filtersToQuery,
   hasFilters,
   integrationOptions,
@@ -32,8 +31,9 @@ import {
   replyForm,
   replyText,
   statusBadge,
-  timeAgo,
 } from "./socialInbox.ts";
+import { timeAgo } from "./format.ts";
+import { excerpt } from "./text.ts";
 
 const NOW = new Date("2026-10-20T12:00:00Z");
 const ALL = ["reply", "like", "hide", "delete", "message"];

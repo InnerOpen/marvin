@@ -1,4 +1,5 @@
 ---
+import { timeAgo } from "@/lib/format";
 import ConnectionGroup from "@/components/events/ConnectionGroup.astro";
 import ConnectionRow from "@/components/events/ConnectionRow.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
@@ -13,7 +14,6 @@ import {
   type EventConnections,
   type EventReaction,
   eventLogHref,
-  formatWhen,
   groupReactions,
   groupSenders,
   isSystemEmail,
@@ -437,7 +437,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
                         <span class="recent-title">{ev.messageTitle}</span>
                         {ev.messageBody && <span class="recent-body">{ev.messageBody}</span>}
                       </span>
-                      <time class="recent-when" datetime={ev.occurredAt} title={ev.occurredAt}>{formatWhen(ev.occurredAt, now)}</time>
+                      <time class="recent-when" datetime={ev.occurredAt} title={ev.occurredAt}>{timeAgo(ev.occurredAt, now)}</time>
                     </a>
                   </li>
                 ))}

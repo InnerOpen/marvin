@@ -107,7 +107,8 @@ const data = JSON.stringify({ summary: counts, list, filters }).replace(/</g, "\
   } from "@/lib/automationResults";
   import { iconSvg } from "@/lib/icons";
   import { installLogoFallback, markHtml } from "@/lib/integrationLogo";
-  import { errorMessage, timeAgo } from "@/lib/socialInbox";
+  import { errorMessage } from "@/lib/socialInbox";
+  import { timeAgo } from "@/lib/format";
 
 
   const init = JSON.parse($("ar-data").textContent || "{}");

@@ -15,7 +15,8 @@ import type { APIClientRead, CollectionRead, EntryRead, EntryTypeRead, ResourceR
 import { requireAuth } from "@/lib/auth";
 import { nullIfForbidden } from "@/lib/workspaceRole";
 import DashboardPanels from "@/components/DashboardPanels.astro";
-import { type DashboardData, relTime } from "@/lib/dashboard";
+import { type DashboardData } from "@/lib/dashboard";
+import { agoWithin, daysAgo } from "@/lib/format";
 import LocalTime from "@/components/LocalTime.astro";
 import { fetchApi } from "@/lib/api/client";
 import { entityHref, entityTypeLabel } from "@/lib/eventEntity";
@@ -126,22 +127,6 @@ const glance: { label: string; value: number | string; href: string }[] = stats
       { label: "RAG embeddings", value: stats.aiEmbeddings ?? 0, href: "/workspace/settings/ai-ask" },
     ]
   : [];
-
-// Helper to format relative time
-function formatRelativeTime(timestamp: string | null | undefined): string {
-  if (!timestamp) return "Never";
-  const date = new Date(timestamp);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays} days ago`;
-  if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
-  if (diffDays < 365) return `${Math.floor(diffDays / 30)} months ago`;
-  return `${Math.floor(diffDays / 365)} years ago`;
-}
 ---
 
 <AppLayout title="Dashboard">
@@ -245,7 +230,7 @@ function formatRelativeTime(timestamp: string | null | undefined): string {
                           </span>
                         </div>
                       </div>
-                      <span class="recent-work-time">{formatRelativeTime(entry.updateAt)}</span>
+                      <span class="recent-work-time">{daysAgo(entry.updateAt) ?? "Never"}</span>
                     </a>
                   );
                 })}
@@ -292,7 +277,7 @@ function formatRelativeTime(timestamp: string | null | undefined): string {
                   <div class="activity-content">
                     <strong>Last Published</strong>
                     <a href={`/workspace/entries/${lastPublishedEntry.id}`}>{lastPublishedEntry.title}</a>
-                    <span class="activity-time">{formatRelativeTime(lastPublishedEntry.publishedAt)}</span>
+                    <span class="activity-time">{daysAgo(lastPublishedEntry.publishedAt) ?? "Never"}</span>
                   </div>
                 </div>
               ) : (
@@ -343,7 +328,7 @@ function formatRelativeTime(timestamp: string | null | undefined): string {
                           <a class="activity-meta activity-entity" href={entityLink}>{entityLabel}</a>
                         ) : entityLabel && <span class="activity-meta">{entityLabel}</span>}
                       </div>
-                      <span class="activity-when">{relTime(at) ?? <LocalTime iso={at} format="date" />}</span>
+                      <span class="activity-when">{agoWithin(at, Date.now(), 7) ?? <LocalTime iso={at} format="date" />}</span>
                     </li>
                   );
                 })}

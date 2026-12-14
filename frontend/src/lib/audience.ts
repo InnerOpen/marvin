@@ -4,7 +4,8 @@
 // (audience.test.mjs). The API: routes/groups/audience_controller.py; the word for an entry status is the backend's `state_of`.
 
 import { withReturn } from "./entryBack.ts";
-import { type Badge, excerpt, newBadgeText } from "./socialInbox.ts";
+import { type Badge, newBadgeText } from "./socialInbox.ts";
+import { excerpt } from "./text.ts";
 
 export const AUDIENCE_PATH = "/workspace/audience";
 export const SUBMISSIONS_PATH = `${AUDIENCE_PATH}/submissions`;
