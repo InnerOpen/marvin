@@ -173,11 +173,16 @@ def test_compose_entry_refusals_create_nothing(db_session, team, provider, note,
 # ── /embeddings/reindex and /embeddings/status ────────────────────────
 
 
-def test_reindexing_an_entry_shows_up_in_the_index_status(team, provider, note):  # noqa: F811
+def test_reindexing_an_entry_shows_up_in_the_index_status(db_session, team, provider, note):  # noqa: F811
     client = team.client(WorkspaceRole.EDITOR)
     before = client.get("/api/ai/embeddings/status").json()
+    target = {"entityType": "entry", "entityId": str(note.entry_id)}
+    draft = client.post("/api/ai/embeddings/reindex", json=target)
+    assert (draft.status_code, draft.json()["entities_indexed"]) == (200, 0), "a draft stays out of search, as in a full reindex"
+    db_session.query(Entries).filter_by(id=note.entry_id).update({"status": "published"})
+    db_session.commit()
 
-    res = client.post("/api/ai/embeddings/reindex", json={"entityType": "entry", "entityId": str(note.entry_id)})
+    res = client.post("/api/ai/embeddings/reindex", json=target)
 
     assert res.status_code == 200, res.text
     assert res.json()["entities_indexed"] == 1 and res.json()["chunks_indexed"] >= 1

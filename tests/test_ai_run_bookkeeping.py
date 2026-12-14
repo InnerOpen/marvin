@@ -247,3 +247,24 @@ def test_revise_fails_when_the_update_is_refused(db_session, workspace, note_typ
     assert refused.value.status_code == 400
     row = db_session.query(AIExecutionModel).filter_by(group_id=workspace).one()
     assert row.status == "failed"
+
+
+def test_a_provider_that_cannot_be_built_is_an_error_not_an_unconfigured_workspace(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from marvin.routes.ai.operations_controller import AIOperationsController
+    from marvin.services.ai import factory
+
+    def boom(*_):
+        raise RuntimeError("secret backend unavailable")
+
+    monkeypatch.setattr(factory, "get_workspace_ai_provider", boom)
+    with pytest.raises(HTTPException) as err:
+        AIOperationsController._configured_provider(MagicMock())
+    assert err.value.status_code == 503
+
+    def off(*_):
+        raise factory.AIDisabledError("off")
+
+    monkeypatch.setattr(factory, "get_workspace_ai_provider", off)
+    assert AIOperationsController._configured_provider(MagicMock()) is None
