@@ -899,14 +899,21 @@ function statusMeta(status: string): { text: string; cls: string } {
     });
   }
 
+  // The last saved state of each box, to put it back if a save fails.
+  const remember = (boxes: NodeListOf<HTMLInputElement>) => boxes.forEach((b) => (b.dataset.saved = String(b.checked)));
+  remember(document.querySelectorAll<HTMLInputElement>("details.policy .js-policy"));
+
   async function savePolicy(details: HTMLElement) {
     const rows = policyState(details);
+    const boxes = details.querySelectorAll<HTMLInputElement>(".js-policy");
     try {
       await setErrorOverrides(details.dataset.id!, overridesFrom(rows));
     } catch (err) {
+      boxes.forEach((b) => (b.checked = b.dataset.saved === "true"));
       toast(errorMessage(err), false);
       return;
     }
+    remember(boxes);
     let adjusted = false;
     for (const row of rows) {
       const changed = row.review !== row.defaults.review || row.notify !== row.defaults.notify;

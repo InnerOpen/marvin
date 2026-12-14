@@ -22,7 +22,7 @@ let branding: (BrandValues & { effective: BrandValues }) | null = null;
 
 try {
   workspace = await getCurrentWorkspace(authToken, Astro.locals);
-  const wsId = (workspace as any)?.id ?? (workspace as any)?.groupId;
+  const wsId = workspace?.id;
   const base = getBrowserApiBaseUrl();
   const hdrs = authToken ? { Authorization: `Bearer ${authToken}` } : {};
   if (wsId) {
@@ -49,7 +49,7 @@ try {
   error = e instanceof Error ? e.message : String(e);
 }
 
-const groupId = (workspace as any)?.id ?? (workspace as any)?.groupId;
+const groupId = workspace?.id;
 const apiUrl = getBrowserFetchBaseUrl();
 
 // Build template_id → [event_type, ...] and (template_id|event_type) → subscription_id
@@ -109,7 +109,7 @@ function isSuperseded(template: any): boolean {
   <div class="toolbar">
     <div>
       <h2>Email Templates</h2>
-      <p>Customize the emails sent from {workspace?.workspace?.name || 'this workspace'}</p>
+      <p>Customize the emails sent from {workspace?.name || 'this workspace'}</p>
     </div>
     {canManage && (
       <button class="button" id="create-template-btn">
