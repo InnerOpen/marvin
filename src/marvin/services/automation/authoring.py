@@ -481,10 +481,11 @@ def _step_doc(kind: str) -> dict:
     return _kind_doc(ACTION_MODELS[kind])
 
 
-def _actions(max_steps: int) -> dict:
+def _actions(max_steps: int | None = None) -> dict:
     from marvin.schemas.group.automation_definition import ACTION_MODELS
 
     from .actions.entry import ENTRY_OPS, OP_SENDS, REVIEW_STATUS
+    from .engine import MAX_ACTIONS
 
     kinds = {
         kind: {"description": f"{_first_sentence(_doc(model))} section={OWN_SECTION_KINDS[kind]} has its fields and rules."}
@@ -506,7 +507,7 @@ def _actions(max_steps: int) -> dict:
         "entry_ops": entry_ops,
         "entry_ops_note": entry_ops_note + CREATE_NOTE,
         "asset_resource_ops": _item_ops(),
-        "max_steps": max_steps,
+        "max_steps": max_steps or MAX_ACTIONS,
         "step_id": "Give a step an `id` to read its output later as ${steps.<id>.output.<key>}; any step takes `when` (run only if).",
         "when": WHEN_NOTE,
         "collect": COLLECT_NOTE,
