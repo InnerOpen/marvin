@@ -3,8 +3,6 @@
  * One field of a schema form: the component for its type. SchemaForm.astro lays these out, flat or inside a field's `group`.
  */
 import BooleanField from "./schema-fields/BooleanField.astro";
-import DateField from "./schema-fields/DateField.astro";
-import DateTimeField from "./schema-fields/DateTimeField.astro";
 import EmbedField from "./schema-fields/EmbedField.astro";
 import CueListField, { type CueOption } from "./schema-fields/CueListField.astro";
 import WordCueField, { type WordCueData } from "./schema-fields/WordCueField.astro";
@@ -65,10 +63,8 @@ const own = { name, id, bare }; // passed on to the types that can be drawn in a
         return <SelectField field={field as any} value={value} error={error} {...own} />;
 
       case 'date':
-        return <DateField field={field as any} value={value} error={error} {...own} />;
-
       case 'datetime':
-        return <DateTimeField field={field as any} value={value} error={error} {...own} />;
+        return <TextField field={field as any} value={value} error={error} {...own} />;
 
       case 'asset':
       case 'asset-list':

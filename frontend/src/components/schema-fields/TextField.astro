@@ -1,13 +1,14 @@
 ---
+import "@/styles/fields.css";
 /**
  * TextField Component
- * Renders a single-line text input field based on schema definition
+ * Renders the single-line input fields: text, date and datetime.
  */
 export interface Props {
   field: {
     key: string;
     label: string;
-    type: "text";
+    type: "text" | "date" | "datetime";
     required?: boolean;
     defaultValue?: string;
     placeholder?: string;
@@ -28,9 +29,12 @@ export interface Props {
 const { field, value, error, name, id, bare = false } = Astro.props;
 const inputId = id ?? `field-${field.key}`;
 const inputName = name ?? `dataJson.${field.key}`;
+const inputType = field.type === "date" ? "date" : field.type === "datetime" ? "datetime-local" : "text";
+// Length and pattern limits are a text field's.
+const limits = inputType === "text" ? { minlength: field.min, maxlength: field.max, pattern: field.pattern } : {};
 ---
 
-<div class="field-group">
+<div class="field-group schema-field">
   {!bare && (
     <label for={inputId}>
       {field.label}
@@ -39,73 +43,17 @@ const inputName = name ?? `dataJson.${field.key}`;
   )}
 
   <input
-    type="text"
+    type={inputType}
     id={inputId}
     name={inputName}
     value={value || field.defaultValue || ''}
     placeholder={field.placeholder}
     required={field.required}
     readonly={field.readOnly}
-    minlength={field.min}
-    maxlength={field.max}
-    pattern={field.pattern}
+    {...limits}
     class:list={['field-input', { error }]}
   />
 
   {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
   {!bare && error && <p class="field-error">{error}</p>}
 </div>
-
-<style>
-  .field-group {
-    display: grid;
-    gap: 0.5rem;
-  }
-
-  label {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: var(--ink);
-  }
-
-  .required {
-    color: var(--color-error);
-    margin-left: 2px;
-  }
-
-  .field-input {
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--bg);
-    font-size: 0.875rem;
-    transition: border-color 0.2s;
-  }
-
-  .field-input:focus {
-    outline: none;
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px var(--color-primary-alpha);
-  }
-
-  .field-input:read-only {
-    background: var(--muted-bg);
-    cursor: not-allowed;
-  }
-
-  .field-input.error {
-    border-color: var(--color-error);
-  }
-
-  .field-help {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-
-  .field-error {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--color-error);
-  }
-</style>
