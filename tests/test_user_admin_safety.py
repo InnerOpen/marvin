@@ -71,3 +71,12 @@ def test_a_super_admin_cannot_delete_themselves(world, db_session):
     assert res.status_code == 403, res.text
     db_session.expire_all()
     assert db_session.get(Users, world.admin) is not None
+
+
+def test_a_duplicate_user_error_does_not_echo_the_statement(world, db_session):
+    email = db_session.get(Users, world.member).email
+
+    res = world.client.post("/api/admin/users", json={"email": email, "username": "other-name", "fullName": "D", "password": "A-long-passw0rd!"})
+
+    assert res.status_code == 400, res.text
+    assert "INSERT" not in res.text and "$2" not in res.text and email not in res.text
