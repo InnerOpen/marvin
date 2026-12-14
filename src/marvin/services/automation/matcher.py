@@ -27,7 +27,8 @@ _OPS = (
 # Number comparisons: both sides read as numbers (typed-in text too); anything else fails closed.
 _COMPARE = {"gt": lambda a, b: a > b, "gte": lambda a, b: a >= b, "lt": lambda a, b: a < b, "lte": lambda a, b: a <= b}
 
-_BRACED = re.compile(r"\$\{([^}]+)\}")
+# An expression holds no other "${": each attempt stops at the next one, so unfinished text is read in one pass.
+_BRACED = re.compile(r"\$\{((?:[^}$]++|\$(?!\{))++)\}")
 # A workspace Variable as the Variables page writes it, `{{SHOP_URL}}`: upper case, as its slug is. A lower-case `{{name}}` is
 # a recipe's setup placeholder (filled before a workflow is saved) or an email template's own, and is left alone.
 VARIABLE_REF = re.compile(r"\{\{\s*([A-Z][A-Z0-9_]*)\s*\}\}")

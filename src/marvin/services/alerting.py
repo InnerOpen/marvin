@@ -28,15 +28,16 @@ from __future__ import annotations
 
 import html
 import os
-import re
 import uuid
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from markupsafe import Markup
 from sqlalchemy.orm import Session
 
 from marvin.core.root_logger import get_logger
+from marvin.services.security.submission_protection import looks_like_email
 
 logger = get_logger(__name__)
 
@@ -353,7 +354,6 @@ def route_label(target: Target | None, route: Route) -> str:
 # Saving
 # --------------------------------------------------------------------------------------------------
 
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _ARG_TYPES = (str, int, float, bool)
 
 
@@ -369,7 +369,7 @@ def _clean_recipients(scope: AlertScope, recipients: list[str] | None) -> list[s
         addr = (raw or "").strip()
         if not addr:
             continue
-        if not _EMAIL.match(addr):
+        if not looks_like_email(addr):
             raise InvalidAlertSettings(f"'{addr}' isn't an email address.")
         seen.setdefault(addr.lower(), addr)
     if not seen:
@@ -590,9 +590,9 @@ def _email_template(message: AlertMessage):
     bottom = f"Scope: {esc(message.scope)}<br>{esc(message.reason)}" + ("" if absolute else f"<br>{esc(message.link)}")
     return EmailTemplate(
         subject=message.title,
-        header_text=esc(message.title),
-        message_top=top,
-        message_bottom=bottom,
+        header_text=message.title,
+        message_top=Markup(top),
+        message_bottom=Markup(bottom),
         button_link=message.link if absolute else "",
         button_text="Open in Marvin" if absolute else "",
     )

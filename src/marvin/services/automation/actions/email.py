@@ -23,6 +23,7 @@ from __future__ import annotations
 import re
 import uuid
 
+from markupsafe import Markup
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
@@ -150,7 +151,7 @@ def render_email(session, group_id, action: dict, context: dict, dry_run: bool):
     template = EmailTemplate(
         subject=subject,
         header_text=heading,
-        message_top=EmailService._markdown_to_html(body),
+        message_top=Markup(EmailService._markdown_to_html(body)),
         button_text=button_text,
         button_link=button_link,
         workspace_name=getattr(group, "name", "") or "",

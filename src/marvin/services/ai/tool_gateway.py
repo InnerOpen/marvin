@@ -188,6 +188,7 @@ def invoke_unattended(
     Returns the tool's JSON result as a dict (`{"result": raw}` when it isn't JSON), or `{"error": …}` when the
     matrix, the scope or the bulk-write gate refuses or the handler raises.
     """
+    from marvin.services.ai.addresses import AddressRefusedError
     from marvin.services.ai.agents import external_agent, unattended_refusal
     from marvin.services.ai.factory import get_workspace_ai_provider
     from marvin.services.ai.tools import bulk_writes, get_tool
@@ -226,8 +227,12 @@ def invoke_unattended(
         if reason:
             raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=reason)
 
+    refused = None
     try:
         provider = get_workspace_ai_provider(session, group_id)
+    except AddressRefusedError as e:
+        provider, refused = None, str(e)
+        log.warning("AI tool '%s' runs without the workspace's provider: %s", name, e)
     except Exception:
         provider = None  # read tools work without a provider; search reports it's unavailable
 
@@ -242,6 +247,9 @@ def invoke_unattended(
         return {"error": str(e)}
     # Handlers return a JSON string; hand back a JSON object to the caller.
     try:
-        return json.loads(raw)
+        result = json.loads(raw)
     except (TypeError, ValueError):
         return {"result": raw}
+    if refused and isinstance(result, dict) and "error" in result:
+        result["error"] = f"{result['error']}. {refused}"  # "no AI provider configured" alone would mislead
+    return result

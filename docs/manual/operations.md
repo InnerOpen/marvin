@@ -92,6 +92,27 @@ A static site is rebuilt by an outgoing webhook (a deploy hook) subscribed to `w
 
 Integration providers call outside services through Marvin's HTTP client. A response larger than `INTEGRATION_HTTP_MAX_BYTES` (default 5,000,000 bytes) is refused and the provider sees an error. Raise it for providers that move files such as images.
 
+## Addresses a workspace can set
+
+A workspace admin chooses the **base URL** of an AI provider and the URL of an external MCP server, and Marvin's server is what connects to it. With `PRODUCTION` on, it connects only to an `http(s)` address that resolves to public addresses: not to localhost or to a private or link-local network, where most cloud providers put their metadata service. Outgoing webhooks are held to the same test of what is public. That test counts the shared range `100.64.0.0/10` (carrier-grade NAT, Tailscale, Alibaba Cloud's metadata service) as public. With `PRODUCTION` off nothing is restricted.
+
+A server you run on a private network (Ollama in the same cluster or Compose project, a self-hosted OpenAI-compatible server, an internal MCP server, a private endpoint of a hosted service) has to be allowed with `AI_ALLOWED_PRIVATE_HOSTS`, a comma-separated list of:
+
+- **host names**, exactly as they appear in the URL, without scheme or port: `ollama`, `ollama.ai.svc.cluster.local`
+- **IP addresses or CIDR networks** that the host resolves to: `192.168.1.20`, `10.42.0.0/16`
+
+```bash
+AI_ALLOWED_PRIVATE_HOSTS=ollama,192.168.1.0/24
+```
+
+In the Helm chart, set it through `extraEnv`. Every entry is open to every workspace admin on the installation, so name single hosts where you can.
+
+The address is checked when a provider or server is saved and again every time it is used, so an address saved earlier, or a name that now resolves somewhere else, is refused too, with a message that names this setting. Agent runs leave a refused MCP server out and log why; **Choose tools** on the server shows the message. A provider or server can always be switched off or deleted.
+
+The platform's own settings (`OLLAMA_BASE_URL`, `OPENAI_BASE_URL` and the other `<SLUG>_BASE_URL`s) are never restricted: workspaces in platform credential mode need no entry. A workspace's own provider that names the same private server does.
+
+This check is not a network boundary. Where workspace admins are not trusted with your network, also restrict the backend's outgoing traffic (a Kubernetes NetworkPolicy or a firewall).
+
 ## Storage
 
 `STORAGE_PROVIDER` is `local` (default) or `s3`. Local files live in `STORAGE_LOCAL_ROOT` (default `DATA_DIR/assets`) and mount at `STORAGE_LOCAL_PUBLIC_URL` (default `/assets`, must stay a `/`-rooted path). Set `STORAGE_LOCAL_PUBLIC_BASE_URL` (new in rc.40, e.g. `https://api.example.com/assets`) when a site is served from another origin so asset URLs are absolute. S3-compatible storage (`s3`) is the `marvin-storage-s3` plugin, baked into the image (core's own S3 provider was removed in storage slice 7); its settings are `STORAGE_S3_ENDPOINT`, `STORAGE_S3_BUCKET`, `STORAGE_S3_REGION` (default `auto`), `STORAGE_S3_ACCESS_KEY`, `STORAGE_S3_SECRET_KEY` and optionally `STORAGE_REMOTE_PUBLIC_URL` for a CDN domain.
@@ -134,7 +155,8 @@ there replaces the environment variable of the same name for the whole platform;
 them for emails with no workspace: password resets and platform alerts. A workspace's emails (invitations, its
 workflows' sends, its alerts) carry the workspace's own, from **Settings → Email → Branding**; each one left blank falls
 back on its own: the name to the site title, then the workspace's name; the footer to "Sent by <name>"; the colour to
-the Admin one. A template written as custom HTML is sent as written, without the layout or a brand.
+the Admin one. A template written as custom HTML is sent as written, without the layout or a brand; the values of its
+variables are shown as text (`|safe` sends one as HTML).
 
 ## Retention
 
@@ -195,6 +217,7 @@ These are per-workspace content exports kept on the data volume. For the whole i
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM_NAME`, `SMTP_FROM_EMAIL`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_AUTH_STRATEGY` | unset / `587` / `Marvin` / unset / unset / unset / `TLS` | email |
 | `AI_PRICE_FEED_URL` | LiteLLM's `model_prices_and_context_window.json` on GitHub | the daily AI price feed's default URL (LiteLLM's format, https); Admin → AI Pricing can override it or switch the feed off |
 | `AI_DEFAULT_PROVIDER` | empty | Empty: the first installed of `openai`, `anthropic`, `google`, `azure`, `ollama` (then any other installed provider), logged at startup; with no provider installed it only warns and platform AI is off. Set to a provider nothing provides, startup stops. OpenAI and Azure OpenAI come from the `marvin-ai-openai` plugin (baked into the image with the other site-wide plugins). `OPENAI_API_KEY`, `OPENAI_MODEL` (`gpt-4o-mini`), `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `GOOGLE_BASE_URL`, `AZURE_BASE_URL`, `OLLAMA_BASE_URL`. The official OpenAI API is called through the Responses API; an `OPENAI_BASE_URL` pointing elsewhere (an OpenAI-compatible server) uses Chat Completions |
+| `AI_ALLOWED_PRIVATE_HOSTS` | empty | private host names, IP addresses or CIDR networks that workspaces may point AI providers and MCP servers at in production; see [Addresses a workspace can set](#addresses-a-workspace-can-set) |
 | `AI_DEFAULT_TEMPERATURE` | unset | sent with every AI call only when set; unset (the default since rc.149; it was `0.7`) lets each model use its own, and some reasoning models refuse any other value |
 | `AI_DEFAULT_MAX_TOKENS` | unset | output-token cap when a workspace sets no **Max output tokens per request** |
 | `AI_BUDGET_WARNING_PERCENT` | `80` | percent of a workspace's monthly AI cost limit that fires `ai_budget_threshold_reached` and its toast; `0` turns the warning off |
