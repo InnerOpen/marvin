@@ -5,8 +5,7 @@ closures, moved here as ``handler(ctx, args) -> str`` functions so the internal 
 MarvinMCP share one definition. Handlers return a JSON string (fed back to the model verbatim
 for the agent; parsed to a JSON object for the invoke endpoint).
 
-``compose_entry`` is intentionally NOT here — it stays controller-wired (it has its own endpoint,
-SDK method, and MCP tool, and needs the full execution/write-back machinery).
+``compose_entry`` is not here: it writes, so it is in ``builtins_authoring.py`` with ``revise_entry``.
 """
 
 import json

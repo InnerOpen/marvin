@@ -1,7 +1,7 @@
 """Shared AI authoring service — the one "brain" behind composing and revising entries.
 
 Both entry points call this:
-  - the ``POST /ai/compose-entry`` (and, later, ``/ai/revise-entry``) endpoints, and
+  - the ``POST /ai/compose-entry`` and ``/ai/revise-entry`` endpoints, and
   - the agent's ``compose_entry`` / ``revise_entry`` tools.
 
 So "create such-and-such entry" from chat and the Compose button do the *same* thing, grounded the
@@ -9,8 +9,6 @@ same way. The service owns the authoring flow — grounding, the structured LLM 
 write, the execution record, cost, and lifecycle events — decoupled from FastAPI (plain deps:
 session, group_id, user, provider, model). The calling surface still owns request concerns
 (role/source/budget gating, response shaping).
-
-Stage 1 moves the compose flow here behavior-preservingly; grounding + revise layer on next.
 """
 
 from __future__ import annotations

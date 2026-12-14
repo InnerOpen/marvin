@@ -1,7 +1,7 @@
 """Admin → AI pricing: a platform admin's own price per provider/model, and the price list it is set against.
 
 The lookup (services/ai/pricing.py `estimate_cost`) is: an admin override here, then the provider's own table
-(its plugin's `prices`; self-hosted → 0), then core's fallback table. An override fixes what nothing else
+(its plugin's `prices`; self-hosted → 0), then the daily price feed. An override fixes what nothing else
 prices (a model newer than its plugin's table) or what a table gets wrong, without waiting for a release.
 
 Overrides live in `platform_settings` (`ai_price_overrides`). `estimate_cost` runs without a session, often

@@ -1,7 +1,7 @@
 """The daily AI price feed: a public price list as the last source a model's price can come from.
 
 The lookup (services/ai/pricing.py `estimate_cost`): an admin's override, the provider's own table, self-hosted
-(0), **this feed**, then core's old table. No vendor publishes a price API for its own models, so the feed is a
+(0), **this feed**. No vendor publishes a price API for its own models, so the feed is a
 maintained list in LiteLLM's format (`model_prices_and_context_window.json`, MIT): keys are model ids, each with
 ``litellm_provider`` and ``input_cost_per_token`` / ``output_cost_per_token`` in USD.
 
