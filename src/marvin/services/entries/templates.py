@@ -879,7 +879,9 @@ def execute(
     if asks:  # an entry shows only library pictures: a chat attachment moves there, as attach_asset does
         move_to_library(session, group_id, asks, actor_id=actor_id, event_bus=event_bus, commit=False)
     tag_ids = _make_tags(session, group_id, plan)
-    smart = _smart_collections(session, group_id)
+    from marvin.services.collections.smart_collections import smart_collections_of
+
+    smart = smart_collections_of(session, group_id)
     made: dict = {}
     created = updated = 0
     for start in range(0, len(work), max(1, chunk_size)):
@@ -1007,20 +1009,12 @@ def _write_chunk(session, group_id, plan: Plan, rows: list, tag_ids: dict, actor
     return made
 
 
-def _smart_collections(session, group_id) -> list:
-    from marvin.db.models.platform.collections import Collections
-
-    return [c for c in session.query(Collections).filter_by(group_id=group_id, is_smart=True).all() if (c.target_type or "entry") == "entry"]
-
-
 def _sync_smart(session, group_id, entry_ids: list, smart: list) -> None:
-    """Smart-collection membership for these entries, as the listener keeps it for one: a query per smart collection,
-    whatever the number of entries. Does not commit."""
+    """Smart-collection membership for these entries, re-read with what the rules look at. Does not commit."""
     from sqlalchemy.orm import selectinload
 
     from marvin.db.models.platform.entries import Entries
-    from marvin.db.models.platform.entry_collections import EntryCollections
-    from marvin.services.collections.smart_collections import matches_rules
+    from marvin.services.collections.smart_collections import sync_items
 
     if not smart or not entry_ids:
         return
@@ -1031,21 +1025,7 @@ def _sync_smart(session, group_id, entry_ids: list, smart: list) -> None:
         .execution_options(populate_existing=True)
         .all()
     )
-    for collection in smart:
-        held = {
-            i
-            for (i,) in session.query(EntryCollections.entry_id).filter(
-                EntryCollections.collection_id == collection.id, EntryCollections.entry_id.in_(entry_ids)
-            )
-        }
-        want = {e.id for e in rows if matches_rules(e, collection.smart_rules, "entry")}
-        add = [{"id": uuid.uuid4(), "entry_id": i, "collection_id": collection.id, "sort_order": 0} for i in want - held]
-        if add:
-            session.execute(EntryCollections.__table__.insert(), add)
-        if gone := held - want:
-            session.query(EntryCollections).filter(EntryCollections.collection_id == collection.id, EntryCollections.entry_id.in_(gone)).delete(
-                synchronize_session=False
-            )
+    sync_items(session, group_id, rows, collections=smart)
 
 
 def _emit(session, group_id, plan: Plan, result: dict, *, actor_id, event_bus, integration_id: str, reaction_depth: int) -> None:

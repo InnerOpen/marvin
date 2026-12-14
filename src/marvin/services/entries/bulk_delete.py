@@ -211,26 +211,14 @@ def aside_slug(slug: str, entry_id) -> str:
     return slug if slug.endswith(tail) else f"{slug}{tail}"
 
 
-def _smart_collections(session, group_id) -> tuple[list, list]:
-    """(ids of the entry smart collections a trashed entry leaves, the collections that ask for trashed entries)."""
-    from marvin.db.models.platform.collections import Collections
-
-    from .trash import is_trash_collection
-
-    rows = [c for c in session.query(Collections).filter_by(group_id=group_id, is_smart=True).all() if (c.target_type or "entry") == "entry"]
-    return [c.id for c in rows if not is_trash_collection(c)], [c for c in rows if is_trash_collection(c)]
-
-
-def _trash_chunk(session, group_id, ids: list, actor_id, smart: tuple[list, list]) -> list:
+def _trash_chunk(session, group_id, ids: list, actor_id, smart: list) -> list:
     """Move these entries (those still out of the Trash) to the Trash. Returns (id, entry_type_id, status before) of
     each one moved. Does not commit."""
     from sqlalchemy.orm import selectinload
 
     from marvin.db.models.platform.entries import Entries
-    from marvin.db.models.platform.entry_collections import EntryCollections
-    from marvin.services.collections.smart_collections import matches_rules
+    from marvin.services.collections.smart_collections import sync_items
 
-    leave, trash_collections = smart
     rows = (
         session.query(Entries)
         .options(selectinload(Entries.entry_type), selectinload(Entries.tags))
@@ -256,21 +244,9 @@ def _trash_chunk(session, group_id, ids: list, actor_id, smart: tuple[list, list
         e.scheduled_publish_blocked = None
         e.slug = aside_slug(e.slug, e.id)
     session.flush()
-    moved_ids = [m[0] for m in moved]
-    if moved_ids and leave:
-        session.query(EntryCollections).filter(EntryCollections.entry_id.in_(moved_ids), EntryCollections.collection_id.in_(leave)).delete(
-            synchronize_session=False
-        )
-    for collection in trash_collections:
-        held = {
-            r[0]
-            for r in session.query(EntryCollections.entry_id).filter(
-                EntryCollections.collection_id == collection.id, EntryCollections.entry_id.in_(moved_ids)
-            )
-        }
-        for e in rows:
-            if e.id not in held and matches_rules(e, collection.smart_rules, "entry"):
-                session.add(EntryCollections(entry_id=e.id, collection_id=collection.id, sort_order=0))
+    moved_ids = {m[0] for m in moved}
+    # A trashed entry matches only the collections that ask for trashed ones: it leaves the rest and joins those.
+    sync_items(session, group_id, [e for e in rows if e.id in moved_ids], collections=smart)
     return moved
 
 
@@ -349,7 +325,9 @@ def execute(
 
     ids = [r[0] for r in rows]
     started = time.monotonic()
-    smart = _smart_collections(session, group_id) if mode == "trash" else ([], [])
+    from marvin.services.collections.smart_collections import smart_collections_of
+
+    smart = smart_collections_of(session, group_id) if mode == "trash" else []
     done: list = []
     chunks, error = 0, None
     try:
