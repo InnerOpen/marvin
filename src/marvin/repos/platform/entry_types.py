@@ -261,7 +261,7 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid picture presets: {e}") from e
 
     def _check_kept_templates(self, data_dict: dict, entry_type) -> None:
-        schema = data_dict["schema_json"] if "schema_json" in data_dict else (entry_type.content_schema if entry_type else None)
+        schema = data_dict["schema_json"] if "schema_json" in data_dict else entry_type.content_schema
         if "picture_presets_json" in data_dict:
             presets = data_dict["picture_presets_json"]
         else:
@@ -354,10 +354,9 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
         return result
 
     def update(self, match_value: Any, new_data: Any, match_key: str | None = None) -> EntryTypeRead:
-        # Check if this is a system entry type
-        entry_type = self.get_one(match_value)
+        entry_type = self._visible_or_404(match_value, match_key)
         self._refuse_locked(entry_type)
-        if entry_type and entry_type.is_system and entry_type.group_id is None:
+        if entry_type.is_system and entry_type.group_id is None:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="System entry types cannot be modified.",
@@ -392,20 +391,20 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
             self._validate_capabilities_json(data_dict["capabilities_json"])
             if isinstance(data_dict["capabilities_json"], dict):  # changing a form's destination sets `listed` (a default)
                 data_dict["capabilities_json"] = with_destination_default(
-                    entry_type.capabilities if entry_type else None, data_dict["capabilities_json"]
+                    entry_type.capabilities, data_dict["capabilities_json"]
                 )
         if "recipe_json" in data_dict:
             self._validate_recipe_json(data_dict["recipe_json"])
         if "schema_json" in data_dict or "capabilities_json" in data_dict:
             # Either side may change alone, so check the pair as it will be stored.
             self._validate_match_field(
-                data_dict["schema_json"] if "schema_json" in data_dict else (entry_type.content_schema if entry_type else None),
-                data_dict["capabilities_json"] if "capabilities_json" in data_dict else (entry_type.capabilities if entry_type else None),
+                data_dict["schema_json"] if "schema_json" in data_dict else entry_type.content_schema,
+                data_dict["capabilities_json"] if "capabilities_json" in data_dict else entry_type.capabilities,
             )
         if "picture_presets_json" in data_dict:
             data_dict["picture_presets_json"] = self._checked_presets(data_dict["picture_presets_json"])
         if "templates_json" in data_dict or (
-            ("schema_json" in data_dict or "picture_presets_json" in data_dict) and entry_type is not None and entry_type.templates
+            ("schema_json" in data_dict or "picture_presets_json" in data_dict) and entry_type.templates
         ):
             # Any side may change alone (a field the templates fill can't be dropped, nor a preset one names), so check them as they will be stored.
             self._check_kept_templates(data_dict, entry_type)
@@ -423,6 +422,14 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
             result.warnings = warnings
         return result
 
+    def _visible_or_404(self, value: Any, match_key: str | None) -> EntryTypeRead:
+        """The type being written, among those this workspace sees. The base write path finds rows without the
+        workspace filter (see `_filter_builder`), so another workspace's type must be stopped here."""
+        entry_type = self.get_one(value, match_key)
+        if entry_type is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Entry type not found.")
+        return entry_type
+
     @staticmethod
     def _refuse_locked(entry_type) -> None:
         """A type a feature is built on (services/locked_entry_types.py) is never edited or deleted here."""
@@ -434,10 +441,9 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
         follow_listing(self.session, row)
 
     def delete(self, value: Any, match_key: str | None = None) -> EntryTypeRead:
-        # Check if this is a system entry type
-        entry_type = self.get_one(value)
+        entry_type = self._visible_or_404(value, match_key)
         self._refuse_locked(entry_type)
-        if entry_type and entry_type.is_system and entry_type.group_id is None:
+        if entry_type.is_system and entry_type.group_id is None:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="System entry types cannot be deleted.",
