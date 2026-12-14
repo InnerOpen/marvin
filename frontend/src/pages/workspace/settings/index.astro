@@ -1,12 +1,21 @@
 ---
 import AppLayout from "@/layouts/AppLayout.astro";
 import { ApiRequestError, fetchApi, getAuthToken } from "@/lib/api/client";
-import { listEntries } from "@/lib/api/entries";
 import { getAssets, getSiteClients } from "@/lib/api/platform";
 import { listWorkspaceMembers } from "@/lib/api/workspaceMembers";
 import { getCurrentWorkspace } from "@/lib/api/workspaces";
 import { navHref, navTitle } from "@/lib/navTree";
 import { nullIfForbidden } from "@/lib/workspaceRole";
+import { getSummary as getResultsSummary } from "@/lib/api/automationResults";
+import { getSummary as getSocialSummary } from "@/lib/api/socialInbox";
+import { getAutomationAttention } from "@/lib/api/automationAttention";
+import { countBadge, waitingText } from "@/lib/automationAttention";
+import { listApprovals } from "@/lib/api/workflowApprovals";
+import { showResults } from "@/lib/automationResults";
+import { getIntegrationHealth } from "@/lib/api/integrations";
+import { needsLook, summarize, type RecordRow } from "@/lib/workers";
+import Icon from "@/components/Icon.astro";
+import type { IconName } from "@/lib/icons";
 
 const authToken = getAuthToken(Astro.cookies);
 const currentTab = Astro.url.searchParams.get("tab") || "general";
@@ -14,7 +23,7 @@ const currentTab = Astro.url.searchParams.get("tab") || "general";
 let workspace: any = null;
 
 try {
-  workspace = await getCurrentWorkspace(authToken);
+  workspace = await getCurrentWorkspace(authToken, Astro.locals);
 } catch (e) {
   console.error("[workspace/settings] Error loading workspace:", e);
   // Continue anyway - workspace name is optional for this page
@@ -40,9 +49,11 @@ if (currentTab === "integrations") {
 let stats: any = null;
 if (currentTab === "statistics" && workspace?.id) {
   try {
-    const [members, entries, assets, apiClients, platformStats] = await Promise.all([
-      listWorkspaceMembers(workspace.id, authToken),
-      listEntries(authToken),
+    const [members, entryCounts, assets, apiClients, platformStats] = await Promise.all([
+      // Admin-only, like the API tokens below.
+      nullIfForbidden(listWorkspaceMembers(workspace.id, authToken)),
+      // The count, not every entry: the entries outside the Trash, as the Entries list counts them.
+      fetchApi<{ total: number }>("/api/platform/entries/counts", { method: "GET" }, authToken),
       getAssets(authToken),
       // Admin-only: a member's 403 shows the count as "—" instead of blanking every stat.
       nullIfForbidden(getSiteClients(authToken)),
@@ -50,9 +61,9 @@ if (currentTab === "statistics" && workspace?.id) {
     ]);
 
     stats = {
-      users_count: members.length,
+      users_count: members?.length,
       groups_count: 1, // Current workspace
-      entries_count: entries.length,
+      entries_count: entryCounts.total,
       assets_count: assets.length,
       api_tokens_count: apiClients?.length,
       webhooks_count: platformStats?.webhooks ?? 0,
@@ -66,36 +77,83 @@ if (currentTab === "statistics" && workspace?.id) {
   }
 }
 
+// The tabs' counts below are read all at once rather than one after another, each with its own fallback.
+const findRecords = (entryType: string, limit: number, sort = false): Promise<RecordRow[]> =>
+  fetchApi<{ entries: RecordRow[] }>(
+    "/api/platform/entries/query",
+    { method: "POST", body: JSON.stringify({ spec: { entry_type: entryType, ...(sort ? { sort: { by: "created_at", direction: "desc" } } : {}) }, limit }) },
+    authToken,
+  )
+    .then((r) => r.entries ?? [])
+    .catch(() => []);
+const socialRead = getSocialSummary(authToken!, false, Astro.locals).catch(() => null);
+const resultsRead = currentTab === "automation" ? getResultsSummary(authToken!).catch(() => null) : Promise.resolve(null);
+const attentionRead = getAutomationAttention(authToken!).catch(() => null);
+const approvalsRead = listApprovals(authToken!).catch(() => []);
+const healthRead = getIntegrationHealth(authToken!).catch(() => []);
+const workersRead = Promise.all([findRecords("job", 40, true), findRecords("job-kind", 100), findRecords("worker", 20)]);
+
+// Social appears only once a connected network works with it (as in the sidebar).
+const socialSummary = await socialRead;
+// Results is listed in the Automation tab only once a hand-off has happened (a member below editor gets a 403: no link).
+const resultsSummary = await resultsRead;
+
+// What needs a look in Automation, as a count on the tab (admins only: others get a 403, so no count).
+const automationAttention = await attentionRead;
+// Approvals waiting for you count too, as they do in the sidebar's Settings badge (an editor sees them; anyone else gets a 403: none).
+const approvalsWaiting = (await approvalsRead).length;
+const automationCount = countBadge((automationAttention?.total ?? 0) + approvalsWaiting);
+// The same count on each kind's card, so the tab's number can be traced to its section: a pill by the title, the
+// description says it in words, and the card opens the list as it was left (no pinned filter: see plainPage).
+const kinds = automationAttention?.kinds ?? {};
+const lookText = (n: number | null | undefined) => ((n ?? 0) > 0 ? ` · ${n} need${n === 1 ? "s" : ""} a look` : "");
+
+// Integrations: open alerts on connections (an admin sees them; anyone else gets a 403: none). Workers: failed, stuck or unattended jobs.
+const integrationAlerts = ((await healthRead) as { openAlerts?: number }[]).reduce((n, row) => n + (row.openAlerts ?? 0), 0);
+const [workerJobs, workerKinds, workerBeats] = await workersRead;
+const workersCount = needsLook(summarize(workerJobs, workerKinds, workerBeats));
+const tabCounts: Record<string, { text: string; title: string }> = {
+  automation: { text: automationCount, title: "Automation items that need a look or a decision" },
+  integrations: { text: countBadge(integrationAlerts), title: "Open alerts on your connections" },
+  workers: { text: countBadge(workersCount), title: "Jobs that failed, ran past their time or have no worker to run them" },
+};
+
 const tabs = [
-  { id: "general", label: "General", icon: "⚙" },
-  { id: "members", label: "Members", icon: "👥" },
-  { id: "entry-types", label: "Content Model", icon: "◈" },
-  { id: "email", label: "Email", icon: "📧" },
-  { id: "publishing", label: "Publishing", icon: "🌐" },
-  { id: "automation", label: "Automation", icon: "⚡" },
-  { id: "ai", label: "AI", icon: "✨" },
-  { id: "integrations", label: "Integrations", icon: "🔌" },
-  { id: "statistics", label: "Statistics", icon: "📊" },
+  { id: "general", label: "General", icon: "settings" as IconName },
+  { id: "members", label: "Members", icon: "users" as IconName },
+  { id: "entry-types", label: "Content Model", icon: "shapes" as IconName },
+  { id: "email", label: "Email", icon: "mail" as IconName },
+  { id: "publishing", label: "Publishing", icon: "rocket" as IconName },
+  { id: "automation", label: "Automation", icon: "zap" as IconName },
+  { id: "ai", label: "AI", icon: "sparkles" as IconName },
+  ...(socialSummary?.show ? [{ id: "social", label: "Social", icon: "message-circle" as IconName }] : []),
+  { id: "integrations", label: "Integrations", icon: "plug" as IconName },
+  // Workers has a page of its own, not a section of this one: the tab goes straight there.
+  { id: "workers", label: "Workers", icon: "cpu" as IconName, href: "/workspace/settings/workers" },
+  { id: "statistics", label: "Statistics", icon: "chart-column" as IconName },
 ];
 ---
 
-<AppLayout crumb="settings">
+<AppLayout width="full" crumb="settings">
   <div class="settings-container">
     <div class="settings-header">
       <div>
         <h1>Workspace Settings</h1>
-        <p>{workspace?.workspace?.name || 'Configure your workspace'}</p>
+        <p>{workspace?.name || 'Configure your workspace'}</p>
       </div>
     </div>
 
     <nav class="tabs">
       {tabs.map(tab => (
         <a
-          href={`/workspace/settings?tab=${tab.id}`}
+          href={tab.href ?? `/workspace/settings?tab=${tab.id}`}
           class:list={['tab', { active: currentTab === tab.id }]}
         >
-          <span class="tab-icon">{tab.icon}</span>
+          <span class="tab-icon" aria-hidden="true"><Icon name={tab.icon} /></span>
           <span class="tab-label">{tab.label}</span>
+          {tabCounts[tab.id]?.text && (
+            <span class="tab-count" title={tabCounts[tab.id].title} aria-label={`${tabCounts[tab.id].text}: ${tabCounts[tab.id].title}`}>{tabCounts[tab.id].text}</span>
+          )}
         </a>
       ))}
     </nav>
@@ -109,15 +167,15 @@ const tabs = [
           <div class="quick-links">
             <a href={navHref("settings.general")} class="link-card">
               <strong>{navTitle("settings.general")}</strong>
-              <p>Name, description, and branding</p>
+              <p>Workspace name, the Trash and workspace details</p>
             </a>
             <a href={navHref("settings.environment")} class="link-card">
               <strong>{navTitle("settings.environment")}</strong>
-              <p>Variables and Secrets — reference with &#123;&#123;SLUG&#125;&#125; anywhere</p>
+              <p>Variables and Secrets. Reference with &#123;&#123;SLUG&#125;&#125; anywhere</p>
             </a>
-            <a href={`${navHref("settings.general")}#site-settings-form`} class="link-card">
-              <strong>Preferences</strong>
-              <p>Timezone, locale and site details — on the General page</p>
+            <a href={`${navHref("settings.general")}#publishing-workflows`} class="link-card">
+              <strong>Publishing &amp; workflows</strong>
+              <p>Auto-rebuild, scheduled publish, workflow steps and approval waits</p>
             </a>
             <a href={navHref("settings.backups")} class="link-card">
               <strong>{navTitle("settings.backups")}</strong>
@@ -222,48 +280,69 @@ const tabs = [
 
           <div class="quick-links">
             <a href={navHref("automation.workflows")} class="link-card">
-              <strong>{navTitle("automation.workflows")}</strong>
-              <p>When X happens, run steps automatically (AI optional)</p>
+              <strong>{navTitle("automation.workflows")}{countBadge(kinds.workflows) && <span class="tab-count" aria-hidden="true">{countBadge(kinds.workflows)}</span>}</strong>
+              <p>
+                When X happens, run steps automatically (AI optional)
+                {lookText(kinds.workflows)}
+              </p>
             </a>
             <a href={navHref("automation.library")} class="link-card">
               <strong>{navTitle("automation.library")}</strong>
-              <p>Ready-made workflows, explained — what each does and what it needs here</p>
+              <p>Ready-made workflows, explained: what each does and what it needs here</p>
             </a>
             <a href={navHref("automation.approvals")} class="link-card">
-              <strong>{navTitle("automation.approvals")}</strong>
-              <p>Workflow runs waiting for a person to approve or deny</p>
+              <strong>{navTitle("automation.approvals")}{countBadge(approvalsWaiting) && <span class="tab-count" aria-hidden="true">{countBadge(approvalsWaiting)}</span>}</strong>
+              <p>Workflow runs waiting for a person to approve or deny{waitingText(approvalsWaiting)}</p>
             </a>
+            {showResults(resultsSummary) && (
+              <a href={navHref("automation.results")} class="link-card">
+                <strong>{navTitle("automation.results")}{countBadge(resultsSummary?.attention) && <span class="tab-count" aria-hidden="true">{countBadge(resultsSummary?.attention)}</span>}</strong>
+                <p>
+                  What happened to the work handed to other systems: in flight, no reply, failed or done
+                  {lookText(resultsSummary?.attention)}
+                </p>
+              </a>
+            )}
             <a href={navHref("automation.events")} class="link-card">
               <strong>{navTitle("automation.events")}</strong>
               <p>Monitor workspace event system</p>
             </a>
             <a href={navHref("automation.webhooks")} class="link-card">
-              <strong>{navTitle("automation.webhooks")}</strong>
-              <p>Outgoing HTTP callbacks on events and schedules</p>
+              <strong>{navTitle("automation.webhooks")}{countBadge(kinds.outgoing_webhooks) && <span class="tab-count" aria-hidden="true">{countBadge(kinds.outgoing_webhooks)}</span>}</strong>
+              <p>
+                Outgoing HTTP callbacks on events and schedules
+                {lookText(kinds.outgoing_webhooks)}
+              </p>
             </a>
             <a href={navHref("automation.custom-events")} class="link-card">
               <strong>{navTitle("automation.custom-events")}</strong>
-              <p>Events of your own — workflows send and react to them like any other</p>
+              <p>Events of your own: workflows send and react to them like any other</p>
             </a>
             <a href={navHref("automation.metrics")} class="link-card">
               <strong>{navTitle("automation.metrics")}</strong>
-              <p>Numbers workflows recorded per variant and window — observations, not conclusions</p>
+              <p>Numbers workflows recorded per variant and window: observations, not conclusions</p>
             </a>
             <a href={navHref("automation.incoming-webhooks")} class="link-card">
-              <strong>{navTitle("automation.incoming-webhooks")}</strong>
-              <p>Tokened URLs external systems POST to, to trigger workflows</p>
+              <strong>{navTitle("automation.incoming-webhooks")}{countBadge(kinds.incoming_webhooks) && <span class="tab-count" aria-hidden="true">{countBadge(kinds.incoming_webhooks)}</span>}</strong>
+              <p>
+                Tokened URLs external systems POST to, to trigger workflows
+                {lookText(kinds.incoming_webhooks)}
+              </p>
             </a>
             <a href={navHref("automation.notifications")} class="link-card">
               <strong>{navTitle("automation.notifications")}</strong>
-              <p>Where failing workflows, tasks and integrations are announced — email, Slack, Apprise</p>
+              <p>Where failing workflows, tasks and integrations are announced: email, Slack, Apprise</p>
             </a>
             <a href={navHref("automation.scheduled-tasks")} class="link-card">
-              <strong>{navTitle("automation.scheduled-tasks")}</strong>
-              <p>Automate recurring workspace operations</p>
+              <strong>{navTitle("automation.scheduled-tasks")}{countBadge(kinds.scheduled_tasks) && <span class="tab-count" aria-hidden="true">{countBadge(kinds.scheduled_tasks)}</span>}</strong>
+              <p>
+                Recurring jobs: yours, your integrations' and Marvin's own
+                {lookText(kinds.scheduled_tasks)}
+              </p>
             </a>
             <a href={navHref("automation.event-log")} class="link-card">
               <strong>{navTitle("automation.event-log")}</strong>
-              <p>The full workspace audit trail — every event, with payloads</p>
+              <p>The full workspace audit trail: every event, with payloads</p>
             </a>
           </div>
         </div>
@@ -281,7 +360,7 @@ const tabs = [
             </a>
             <a href={navHref("settings.ai-ask")} class="link-card">
               <strong>{navTitle("settings.ai-ask")}</strong>
-              <p>Talk to your agents — grounded answers with citations, or any agent you've defined</p>
+              <p>Talk to your agents: grounded answers with citations, or any agent you've defined</p>
             </a>
             <a href={navHref("settings.ai-agents")} class="link-card">
               <strong>{navTitle("settings.ai-agents")}</strong>
@@ -295,6 +374,27 @@ const tabs = [
               <strong>{navTitle("settings.ai-mcp-servers")}</strong>
               <p>Connect external MCP servers and allowlist the tools the agent may use</p>
             </a>
+            <a href={navHref("settings.ai-playbooks")} class="link-card">
+              <strong>{navTitle("settings.ai-playbooks")}</strong>
+              <p>Written procedures agents follow when a task calls for one</p>
+            </a>
+          </div>
+        </div>
+      )}
+
+      {currentTab === 'social' && socialSummary?.show && (
+        <div class="content-section">
+          <h2>Social</h2>
+          <p class="section-description">Your connected networks' comments, rules and auto-replies</p>
+          <div class="quick-links">
+            <a href={navHref("settings.social")} class="link-card">
+              <strong>{navTitle("settings.social")}</strong>
+              <p>Each network's auto-reply (off, rehearsal or on), and how long comments are kept</p>
+            </a>
+            <a href={navHref("workspace.social")} class="link-card">
+              <strong>{navTitle("workspace.social")}</strong>
+              <p>Every network's comments, replies and mentions, and what was answered</p>
+            </a>
           </div>
         </div>
       )}
@@ -302,29 +402,33 @@ const tabs = [
       {currentTab === 'integrations' && (
         <div class="content-section">
           <h2>Integrations</h2>
-          <p class="section-description">Connect external services — sources that feed content in, destinations that react on publish</p>
+          <p class="section-description">What this workspace adds from outside: external services that feed content in or react on publish, and packages</p>
 
-          {integrationsAvailable ? (
-            <div class="quick-links">
+          <div class="quick-links">
+            {integrationsAvailable ? (<>
               <a href={navHref("settings.integrations")} class="link-card">
                 <strong>{navTitle("settings.integrations")}</strong>
                 <p>Add and configure external service connections</p>
               </a>
               <a href={navHref("settings.integrations.health")} class="link-card">
-                <strong>{navTitle("settings.integrations.health")}</strong>
-                <p>Connections that need attention, retries, handled failures, and where alerts go</p>
+                <strong>{navTitle("settings.integrations.health")}{countBadge(integrationAlerts) && <span class="tab-count" aria-hidden="true">{countBadge(integrationAlerts)}</span>}</strong>
+                <p>Connections that need attention, retries, handled failures, and where alerts go{integrationAlerts > 0 ? ` · ${integrationAlerts} open alert${integrationAlerts === 1 ? "" : "s"}` : ""}</p>
               </a>
-            </div>
-          ) : null}
+            </>) : null}
+            <a href={navHref("settings.packages")} class="link-card">
+              <strong>{navTitle("settings.packages")}</strong>
+              <p>Bundles of workflows, entry types and collections: install, build, download and upload them as one file</p>
+            </a>
+          </div>
           {integrationsAvailable ? null : (
             <div class="integrations-banner">
-              <span class="integrations-banner-icon">🔌</span>
+              <span class="integrations-banner-icon"><Icon name="plug" /></span>
               <div class="integrations-banner-body">
                 <strong>Integrations aren't installed</strong>
                 <p>
                   Integrations are an optional add-on. Marvin core ships without them, so this
                   section stays dormant until a provider package is installed. Install one (for
-                  example <code>marvin-integration-slack</code>) and restart the server — the
+                  example <code>marvin-integration-slack</code>) and restart the server. The
                   provider pulls in the integration framework and this section lights up
                   automatically.
                 </p>
@@ -388,8 +492,9 @@ const tabs = [
 </AppLayout>
 
 <style>
+  /* Wide enough for every tab on one line (eleven with Social on); the cards below keep their grid. A narrower window wraps them, a phone swipes. */
   .settings-container {
-    max-width: 1200px;
+    max-width: 1400px;
   }
 
   .settings-header {
@@ -412,20 +517,21 @@ const tabs = [
 
   .tabs {
     display: flex;
-    gap: 4px;
+    gap: 2px;
     margin-bottom: 32px;
     padding: 4px;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-    overflow-x: auto;
+    /* Wraps rather than scrolls on a desktop, so every tab stays in view; a phone keeps one swipeable row (below). */
+    flex-wrap: wrap;
   }
 
   .tab {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px 16px;
+    gap: 6px;
+    padding: 10px 12px;
     background: transparent;
     border: none;
     border-radius: calc(var(--radius) - 2px);
@@ -449,12 +555,38 @@ const tabs = [
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
   }
 
+  .tab-count {
+    min-width: 18px;
+    padding: 0 6px;
+    border-radius: 9px;
+    background: var(--color-error);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
+  }
+
   .tab-icon {
     font-size: 16px;
   }
 
   .tab-content {
     min-height: 400px;
+  }
+
+  /* Between a phone and a wide desktop (the sidebar takes a share of the window): the icons go, so all eleven labels fit on one line. */
+  @media (min-width: 641px) and (max-width: 1599px) {
+    .tab-icon {
+      display: none;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .tabs {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+    }
   }
 
   .content-section h2 {
@@ -490,18 +622,18 @@ const tabs = [
 
   .link-card:not(.disabled):hover {
     border-color: var(--accent);
-    transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  }
-
-  .link-card.disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
   }
 
   .link-card strong {
     font-size: 15px;
     font-weight: 600;
+  }
+
+  .link-card .tab-count {
+    display: inline-block;
+    margin-left: 8px;
+    vertical-align: middle;
   }
 
   .link-card p {
@@ -516,7 +648,6 @@ const tabs = [
     padding: 20px;
     background: var(--panel);
     border: 1px solid var(--line);
-    border-left: 3px solid var(--accent);
     border-radius: var(--radius);
   }
 
@@ -547,26 +678,6 @@ const tabs = [
     border-radius: 4px;
     background: var(--panel-2);
     border: 1px solid var(--line);
-  }
-
-  .coming-soon {
-    padding: 60px 24px;
-    text-align: center;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-
-  .coming-soon p {
-    margin: 0 0 8px;
-    font-size: 16px;
-  }
-
-  .coming-soon .hint {
-    font-size: 14px;
-    color: var(--muted);
-    max-width: 500px;
-    margin: 0 auto;
   }
 
   .stats-grid {

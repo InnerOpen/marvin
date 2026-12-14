@@ -122,7 +122,7 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
                   </dl>
                   <p class="muted">
                     {c.lastCheckedAt ? <>Last checked <LocalTime iso={c.lastCheckedAt} /></> : "Never checked"}
-                    {c.lastError && <span class="error-text"> — {c.lastError}</span>}
+                    {c.lastError && <span class="error-text"> ({c.lastError})</span>}
                   </p>
                   {canEdit && c.status !== "retired" && (
                     <div class="connection-actions">
@@ -144,7 +144,7 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
 
       <section class="section-card">
         <div class="section-title">
-          <h3>Backups</h3>
+          <h3>Backup settings</h3>
           <p>
             The platform keeps its own backups of this workspace. You can also keep backups yourself, in a private bucket
             of your own (not one your files are served from): the daily backup goes there too, and you can back up now.
@@ -167,12 +167,9 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
           {canEdit && (
             <div class="form-actions">
               <button type="submit" class="button">Save</button>
-              {data.backupConnectionId && <button type="button" class="button secondary" id="backup-now">Back up now</button>}
-              {data.backupConnectionId && <button type="button" class="button secondary" id="backup-list">Show backups</button>}
               <span class="form-status" data-status></span>
             </div>
           )}
-          <ul class="backup-list" data-backup-list hidden></ul>
         </form>
         {data.connections.some((c) => !isBackup(c)) && (
           <label class="bundle-row">
@@ -182,6 +179,24 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
           </label>
         )}
       </section>
+
+      {canEdit && data.backupConnectionId && (
+        <section class="section-card" id="backup-run">
+          <div class="section-title">
+            <h3>Back up now</h3>
+            <p>
+              Make a backup right away, to the bucket saved above (save any change to the settings first). It runs in the
+              background; only one runs at a time.
+            </p>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="button" id="backup-now">Back up now</button>
+            <button type="button" class="button secondary" id="backup-list">Show backups</button>
+            <span class="form-status" data-status></span>
+          </div>
+          <ul class="backup-list" data-backup-list hidden></ul>
+        </section>
+      )}
 
       {canEdit && (data.providers.length > 0 || data.backupProviders.length > 0) && (
         <section class="section-card">
@@ -333,11 +348,11 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
         for (const s of result.steps) {
           const li = document.createElement("li");
           li.className = s.ok ? "ok" : "bad";
-          li.textContent = `${s.ok ? "✓" : "✗"} ${s.name}${s.ok ? ` (${Math.round(s.ms)} ms)` : ` — ${s.error ?? "failed"}`}`;
+          li.textContent = `${s.ok ? "✓" : "✗"} ${s.name}${s.ok ? ` (${Math.round(s.ms)} ms)` : `: ${s.error ?? "failed"}`}`;
           list.appendChild(li);
         }
         list.hidden = false;
-        button.textContent = result.ok ? "Verified — reloading" : "Check again";
+        button.textContent = result.ok ? "Verified, reloading" : "Check again";
         if (result.ok) setTimeout(() => location.reload(), 900);
       } catch (e) {
         button.textContent = "Check again";
@@ -401,6 +416,7 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
   );
 
   const backupForm = document.getElementById("backup-form") as HTMLFormElement | null;
+  const backupRun = document.getElementById("backup-run");
   backupForm?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const fd = new FormData(backupForm);
@@ -417,9 +433,9 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
     button.disabled = true;
     try {
       const res = await fetchApi<{ message: string }>(`${BASE}/backups`, { method: "POST" });
-      say(backupForm, `${res.message}. It runs in the background; "Show backups" lists it when done.`);
+      say(backupRun, `${res.message}. It runs in the background; "Show backups" lists it when done.`);
     } catch (e) {
-      say(backupForm, message(e), true);
+      say(backupRun, message(e), true);
     } finally {
       button.disabled = false;
     }
@@ -447,12 +463,15 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
             a.click();
             setTimeout(() => URL.revokeObjectURL(url), 10_000);
           } catch (e) {
-            link.textContent = `${b.name} — ${message(e)}`;
+            link.textContent = `${b.name}: ${message(e)}`;
           } finally {
             link.disabled = false;
           }
         });
-        li.append(link, ` (${mb(b.size)})`);
+        const size = document.createElement("span");
+        size.className = "backup-size";
+        size.textContent = mb(b.size);
+        li.append(link, size);
         list.appendChild(li);
       }
     } catch (e) {
@@ -491,8 +510,6 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
 
 <style>
   .toolbar { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
-  .toolbar h2 { margin: 0; font-size: 24px; font-weight: 600; }
-  .toolbar p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
   .page-container { max-width: 900px; display: grid; gap: 20px; }
   .info-banner { padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; }
   .section-card { padding: 20px 24px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
@@ -517,8 +534,13 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
   .connection-actions { display: flex; gap: 8px; flex-wrap: wrap; }
   .backup-form { display: grid; gap: 12px; margin-bottom: 14px; }
   .keep-input { max-width: 120px; }
-  .backup-list { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
-  .link-button { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-align: left; }
+  /* Rows like the connections above, not bullet points: the backup's name (a download) left, its size right. */
+  /* The rows are made by the script below, outside Astro's style scoping, so they are reached with :global. */
+  .backup-list { list-style: none; margin: 0; padding: 0; font-size: 13px; display: grid; gap: 0; }
+  .backup-list :global(li) { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .backup-list :global(li:last-child) { border-bottom: 0; }
+  .backup-list :global(.backup-size) { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  :global(.link-button) { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-align: left; font: inherit; }
   .bundle-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
   .copy-plan { margin-top: 10px; padding: 12px; border: 1px dashed var(--line); border-radius: var(--radius); font-size: 13px; display: grid; gap: 8px; justify-items: start; }
   .copy-plan p { margin: 0; line-height: 1.5; }
@@ -531,6 +553,8 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
   .muted { color: var(--muted); font-size: 13px; }
   .add-form { display: grid; gap: 14px; }
   .provider-fields { border: 0; padding: 0; margin: 0; display: grid; gap: 14px; }
+  /* `display: grid` beats the `hidden` attribute, so the other providers' fields showed too — the form looked like it repeated itself. */
+  .provider-fields[hidden] { display: none; }
   .form-field { display: grid; gap: 6px; }
   .form-field .label { font-size: 13px; font-weight: 600; }
   .help { color: var(--muted); font-size: 12px; }

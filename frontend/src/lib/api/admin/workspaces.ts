@@ -98,3 +98,9 @@ export function adminErrorMessage(err: unknown): string {
   }
   return err instanceof Error ? err.message : String(err);
 }
+
+/** Every workspace: the list route pages at 50 unless asked for all, and no admin screen has a pager for it. */
+export async function listAllWorkspaces<T = AdminWorkspace>(authToken?: string): Promise<T[]> {
+  const page = await fetchApi<{ items?: T[] }>("/api/admin/groups?perPage=-1", {}, authToken);
+  return page.items ?? [];
+}

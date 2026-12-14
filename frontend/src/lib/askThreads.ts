@@ -8,6 +8,8 @@
  */
 
 import type { Thread } from "@/lib/api/aiAgents";
+import { parseUtc } from "./localDatetime.ts";
+import { escapeHtml } from "./html.ts";
 
 export type ThreadGroup = {
   thread: Thread;
@@ -15,12 +17,9 @@ export type ThreadGroup = {
   children: Thread[];
 };
 
-/** Milliseconds of a thread's last activity. The API sends naive UTC timestamps, so a bare one is read as UTC. */
+/** Milliseconds of a thread's last activity; 0 when it has none. */
 export function activityOf(t: Thread): number {
-  const iso = t.lastMessageAt || t.createdAt;
-  if (!iso) return 0;
-  const ms = Date.parse(/Z$|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
-  return Number.isNaN(ms) ? 0 : ms;
+  return parseUtc(t.lastMessageAt || t.createdAt)?.getTime() ?? 0;
 }
 
 const byActivity = (a: number, b: number) => b - a;
@@ -61,8 +60,6 @@ export function handOffNote(t: Thread): string | null {
 /** The shortest search the server runs (services/ai/threads.py SEARCH_MIN_CHARS). */
 export const SEARCH_MIN_CHARS = 2;
 
-const escapeHtml = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
 /** ``text`` as HTML with every case-insensitive occurrence of ``needle`` wrapped in <mark> — the rest escaped. */
 export function highlight(text: string, needle: string): string {

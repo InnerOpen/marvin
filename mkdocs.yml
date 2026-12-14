@@ -56,16 +56,22 @@ nav:
       - Incoming webhooks: whats-new/incoming-webhooks.md
       - Outgoing webhooks: whats-new/outgoing-webhooks.md
       - Agents & Ask: whats-new/agents-and-ask.md
+      - Playbooks: whats-new/playbooks.md
       - Marvin as an MCP server: whats-new/marvin-as-mcp-server.md
       - Scheduled tasks: whats-new/scheduled-tasks.md
       - Integrations: whats-new/integrations.md
+      - Audience: whats-new/audience.md
+      - Automation results: whats-new/automation-results.md
+      - Social: whats-new/social.md
       - Notifications: whats-new/notifications.md
       - n8n: whats-new/n8n.md
       - Blueprints: whats-new/blueprints.md
+      - Guided setups and workers: whats-new/guided-setups.md
       - Publishing API: whats-new/publishing-api.md
       - Media embeds: whats-new/media-embeds.md
       - Collections: whats-new/collections.md
       - Trash: whats-new/trash.md
+      - Entry templates: whats-new/entry-templates.md
   - Auth & tokens: auth-and-tokens.md
   - The app & push: app-and-push.md
   - Operations: operations.md
@@ -74,6 +80,13 @@ nav:
   - A workspace's own storage: workspace-storage.md
   - SQLite: sqlite.md
   - Postgres: postgres.md
+  - Reference:
+      - Publishing API: reference/publishing-api.md
+      - Entry type fields: reference/entry-type-fields.md
+      - Roles and permissions: reference/admin-model.md
+      - Helm deployment guide: reference/helm-deployment-guide.md
+      - Rollback procedures: reference/rollback-procedures.md
+      - AI provider plugins: reference/ai-provider-plugins.md
   - Glossary: glossary.md
   - API Reference: api/index.md
   - SDK: https://inneropen.github.io/marvin/sdk/

@@ -1,0 +1,150 @@
+---
+import "@/styles/fields.css";
+/**
+ * RefField: a text field that holds another entry's slug (`ref: "<entry type>"`), shown as a pick list of that type's entries, each
+ * labelled by its title and posting its slug. A value that is not among them (a deleted entry, one outside a wizard's scope) stays as an
+ * option marked "(not found)", so saving never drops it unseen.
+ */
+import PlayButton from "@/components/PlayButton.astro";
+import { type RefOption, refMatchOf, withCurrent } from "@/lib/refFields";
+
+export interface Props {
+  field: {
+    key: string;
+    label: string;
+    required?: boolean;
+    defaultValue?: string;
+    helpText?: string;
+    ref_match?: Record<string, string>;
+  };
+  value?: string;
+  error?: string;
+  /** The control's name and id when it is not an entry's own field (a row of a guided step's list), and just the control without its label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
+  options: RefOption[];
+}
+
+const { field, value, error, name, id, bare = false, options } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
+const selected = value || field.defaultValue || "";
+// A pick list of things that can be heard (a sound's recording) puts a play button beside it for the one chosen.
+const listens = options.some((o) => o.audio);
+const heardNow = options.find((o) => o.slug === selected)?.audio;
+// The chosen entry opens from the field: its page is reached by its id.
+const openId = options.find((o) => o.slug === selected)?.id;
+// `ref_match`: the list is narrowed in the browser to the entries that belong with this entry's own field (a beat's chapters: those of its story).
+const match = refMatchOf(field);
+const matched = Object.keys(match).length > 0;
+/** The options in their headings, in the order the headings first appear; options with no heading come as they are. */
+const groups = (list: RefOption[]): [string, RefOption[]][] => {
+  const out = new Map<string, RefOption[]>();
+  for (const o of list) out.set(o.group ?? "", [...(out.get(o.group ?? "") ?? []), o]);
+  return [...out.entries()];
+};
+---
+
+<div class="field-group schema-field">
+  {!bare && (
+    <label for={inputId}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </label>
+  )}
+
+  <div class="ref-row" data-ref-listen={listens ? "1" : undefined}>
+  <select id={inputId} name={inputName} required={field.required} class:list={["field-select", { error }]} data-ref-match={matched ? JSON.stringify(match) : undefined} data-ref-options={matched ? JSON.stringify(withCurrent(options, selected)) : undefined}>
+    <option value="">None</option>
+    {groups(withCurrent(options, selected)).map(([heading, list]) =>
+      heading ? (
+        <optgroup label={heading}>{list.map((o) => <option value={o.slug} data-audio={o.audio} data-id={o.id} selected={o.slug === selected}>{o.title}</option>)}</optgroup>
+      ) : (
+        list.map((o) => <option value={o.slug} data-audio={o.audio} data-id={o.id} selected={o.slug === selected}>{o.title}</option>)
+      ),
+    )}
+  </select>
+  <a class="ref-open" data-ref-open href={openId ? `/workspace/entries/${openId}` : undefined} hidden={!openId} title="Open the chosen entry" aria-label="Open the chosen entry">Open ↗</a>
+  {listens && (
+    <span class="ref-listen" hidden={!heardNow}>
+      <PlayButton src={heardNow ?? ""} label="Listen to the one chosen" />
+    </span>
+  )}
+  </div>
+
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
+</div>
+
+<script>
+  // `ref_match`: narrow the list to the entries that belong with this entry's own field, now and whenever that field is edited.
+  import { narrowOptions, type RefOption } from "@/lib/refFields";
+
+  document.querySelectorAll<HTMLSelectElement>("select[data-ref-match]").forEach((select) => {
+    const match: Record<string, string> = JSON.parse(select.dataset.refMatch ?? "{}");
+    const all: RefOption[] = JSON.parse(select.dataset.refOptions ?? "[]");
+    const sources = [...new Set(Object.values(match))].flatMap((name) => {
+      const input = select.form?.elements.namedItem(`dataJson.${name}`);
+      return input instanceof HTMLInputElement || input instanceof HTMLSelectElement || input instanceof HTMLTextAreaElement ? [[name, input] as const] : [];
+    });
+    const option = (o: RefOption) => {
+      const el = new Option(o.title, o.slug);
+      if (o.audio) el.dataset.audio = o.audio;
+      if (o.id) el.dataset.id = o.id;
+      return el;
+    };
+    const apply = () => {
+      const chosen = select.value;
+      const ctx = Object.fromEntries(sources.map(([name, input]) => [name, input.value]));
+      const shown = narrowOptions(all, match, ctx, chosen);
+      const nodes: (HTMLOptionElement | HTMLOptGroupElement)[] = [];
+      for (const o of shown) {
+        if (!o.group) nodes.push(option(o));
+        else {
+          let group = nodes.find((n): n is HTMLOptGroupElement => n instanceof HTMLOptGroupElement && n.label === o.group);
+          if (!group) nodes.push((group = Object.assign(document.createElement("optgroup"), { label: o.group })));
+          group.append(option(o));
+        }
+      }
+      select.replaceChildren(new Option("None", ""), ...nodes);
+      select.value = chosen; // the chosen option always stays in the list, so the choice (and the play button beside it) is never changed from here
+    };
+    for (const [, input] of sources) input.addEventListener("input", apply);
+    apply();
+  });
+
+  // The Open link follows the chosen option: that entry's page, or hidden when none (or an id is not known).
+  document.querySelectorAll<HTMLElement>(".ref-row").forEach((row) => {
+    const select = row.querySelector("select");
+    const link = row.querySelector<HTMLAnchorElement>("[data-ref-open]");
+    if (!select || !link) return;
+    select.addEventListener("change", () => {
+      const id = select.selectedOptions[0]?.dataset.id;
+      link.hidden = !id;
+      if (id) link.href = `/workspace/entries/${id}`;
+    });
+  });
+
+  // The play button follows the chosen option: its recording, or hidden when the chosen one has none.
+  document.querySelectorAll<HTMLElement>("[data-ref-listen]").forEach((row) => {
+    const select = row.querySelector("select");
+    const holder = row.querySelector<HTMLElement>(".ref-listen");
+    const button = holder?.querySelector<HTMLElement>(".play-btn");
+    if (!select || !holder || !button) return;
+    select.addEventListener("change", () => {
+      const src = select.selectedOptions[0]?.dataset.audio ?? "";
+      button.dataset.src = src;
+      holder.hidden = !src;
+    });
+  });
+</script>
+
+<style>
+  .ref-row { display: flex; align-items: center; gap: 8px; }
+  .ref-row select { flex: 1 1 auto; min-width: 0; }
+  .ref-open { flex: none; font-size: 0.8125rem; white-space: nowrap; }
+  .field-select {
+    cursor: pointer;
+  }
+</style>

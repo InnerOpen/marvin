@@ -19,6 +19,7 @@ from marvin.routes._base import BaseUserController, controller
 from marvin.schemas._marvin import _MarvinModel
 from marvin.services import dashboard as dash
 from marvin.services.dashboard import ApprovalBrief, EntryBrief, HealthStrip, PublishingPulse, RunsDay, TypeStatusRow, UpcomingItem
+from marvin.services.entry_listing import listed_clause
 
 router = APIRouter(prefix="/stats")
 
@@ -49,7 +50,7 @@ class RecentEvent(_MarvinModel):
 class AttentionCounts(_MarvinModel):
     # Counted apart because the panel links each to its own entries filter; a combined number linked to
     # ?status=draft showed 11 "drafts" over a list of 2.
-    inbox: int = 0  # entries in the inbox: form submissions and AI-written entries waiting for triage
+    inbox: int = 0  # entries in the inbox: submissions of forms that go to Entries, and AI-written entries waiting for triage
     drafts: int = 0  # entries in draft
     needs_review: int = 0  # entries in Needs review: flagged submissions, entries a workflow sent there (a refused signup)
     ai_suggestions: int = 0  # entities with a pending AI write-back (suggestion_json)
@@ -58,6 +59,18 @@ class AttentionCounts(_MarvinModel):
     parked_runs: int = 0  # workflow runs stopped at a wait or an approval
     oldest_draft_days: int | None = None  # age of the oldest draft / inbox entry — "4 drafts" reads differently from "a draft for 23 days"
     oldest_inbox_days: int | None = None
+    audience_new: int = 0  # new + suspicious submissions of the forms that go to the Audience (internal: not in the counts above); 0 below EDITOR
+    # Signups that need a look (Audience › Subscribers: the mailing list refused it, or the spam protection held it); 0 below EDITOR. A pending
+    # signup (the reader hasn't confirmed) is routine and nobody's to-do, so only problems are here (the sidebar badge counts both).
+    audience_problems: int = 0
+    # Hand-offs to another system (Settings › Automation › Results): failures nobody dismissed, and ones still in flight after 24 hours with no
+    # reply. One in flight is routine, so it isn't here. 0 below EDITOR.
+    results_failed: int = 0
+    results_no_reply: int = 0
+    # Workflows (and, as their pages land, webhooks and scheduled tasks) that need a look — one number from services/automation/attention.py,
+    # with the page to open first. 0 below ADMIN, who are the ones who manage automations.
+    automation: int = 0
+    automation_page: str | None = None
 
 
 class DashboardData(_MarvinModel):
@@ -119,7 +132,8 @@ class StatsController(BaseUserController):
             members_count = 0
 
         return WorkspaceStats(
-            entries=_count(session, Entries, workspace_id, Entries.status != "trashed"),  # the Trash is out of sight
+            # the Trash is out of sight, and so are the entries of an internal type (services/entry_listing.py)
+            entries=_count(session, Entries, workspace_id, Entries.status != "trashed", listed_clause(session, workspace_id)),
             assets=_count(session, Assets, workspace_id, Assets.trashed_at.is_(None), Assets.scope == "library"),  # not Ask files
             collections=_count(session, Collections, workspace_id),
             webhooks=_count(session, GroupWebhooksModel, workspace_id),
@@ -133,6 +147,62 @@ class StatsController(BaseUserController):
             ai_tokens=int(_sum(session, AIExecutionModel, AIExecutionModel.total_tokens, workspace_id, since=month_start)),
             ai_cost_usd=float(_sum(session, AIExecutionModel, AIExecutionModel.estimated_cost_usd, workspace_id, since=month_start)),
         )
+
+    def _audience(self, gid) -> tuple[int, int]:
+        """``(new submissions, problem signups)`` waiting in Audience, for a member who may read it (EDITOR and above)."""
+        from fastapi import HTTPException
+
+        from marvin.db.models.users.roles import WorkspaceRole
+        from marvin.routes._base.checks import require_workspace_role
+        from marvin.services import audience
+
+        session = self.repos.session
+        try:
+            require_workspace_role(self.user, gid, WorkspaceRole.EDITOR)
+            overview = audience.summary(session, gid)
+            return int(overview["submissions"]["new"]), int(overview["signups"]["problem"])
+        except HTTPException:
+            return 0, 0
+        except Exception:  # a caller the role helpers can't read, or a failed count: the panel just leaves the line out
+            session.rollback()
+            return 0, 0
+
+    def _results(self, gid) -> tuple[int, int]:
+        """``(failed hand-offs, hand-offs with no reply)`` waiting in Automation results, for a member who may read it (EDITOR and above)."""
+        from fastapi import HTTPException
+
+        from marvin.db.models.users.roles import WorkspaceRole
+        from marvin.routes._base.checks import require_workspace_role
+        from marvin.services import automation_results
+
+        session = self.repos.session
+        try:
+            require_workspace_role(self.user, gid, WorkspaceRole.EDITOR)
+            return automation_results.attention(session, gid)
+        except HTTPException:
+            return 0, 0
+        except Exception:  # a failed count: the panel just leaves the lines out
+            session.rollback()
+            return 0, 0
+
+    def _automation(self, gid) -> tuple[int, str | None]:
+        """``(items needing a look, the page to open first)`` in Automation, for a member who manages it (ADMIN and above)."""
+        from fastapi import HTTPException
+
+        from marvin.db.models.users.roles import WorkspaceRole
+        from marvin.routes._base.checks import require_workspace_role
+        from marvin.services.automation import attention
+
+        session = self.repos.session
+        try:
+            require_workspace_role(self.user, gid, WorkspaceRole.ADMIN)
+            found = attention.summary(session, gid)
+            return found["total"], found["first_page"]
+        except HTTPException:
+            return 0, None
+        except Exception:  # a failed count: the panel just leaves the line out
+            session.rollback()
+            return 0, None
 
     @router.get("/dashboard", response_model=DashboardData, summary="Dashboard activity + attention queue")
     def get_dashboard(self) -> DashboardData:
@@ -172,17 +242,18 @@ class StatsController(BaseUserController):
             except Exception:
                 return 0
 
-        inbox = _c(select(func.count(Entries.id)).where(Entries.group_id == gid, Entries.status == "inbox"))
-        drafts = _c(select(func.count(Entries.id)).where(Entries.group_id == gid, Entries.status == "draft"))
-        needs_review = _c(select(func.count(Entries.id)).where(Entries.group_id == gid, Entries.status == "needs_review"))
+        listed = listed_clause(session, gid)
+        inbox = _c(select(func.count(Entries.id)).where(Entries.group_id == gid, Entries.status == "inbox", listed))
+        drafts = _c(select(func.count(Entries.id)).where(Entries.group_id == gid, Entries.status == "draft", listed))
+        needs_review = _c(select(func.count(Entries.id)).where(Entries.group_id == gid, Entries.status == "needs_review", listed))
 
-        suggestions = _c(select(func.count(Entries.id)).where(Entries.group_id == gid, Entries.suggestion_json.isnot(None)))
+        suggestions = _c(select(func.count(Entries.id)).where(Entries.group_id == gid, Entries.suggestion_json.isnot(None), listed))
         suggestions += sum(
             _c(select(func.count(m.id)).where(m.group_id == gid, m.suggestion_json.isnot(None), m.trashed_at.is_(None))) for m in (Assets, Resources)
         )
         # …but not a suggestion waiting on an entry in the Trash.
         trashed_suggestions = select(func.count(Entries.id)).where(
-            Entries.group_id == gid, Entries.suggestion_json.isnot(None), Entries.status == "trashed"
+            Entries.group_id == gid, Entries.suggestion_json.isnot(None), Entries.status == "trashed", listed
         )
         suggestions -= _c(trashed_suggestions)
 
@@ -205,6 +276,9 @@ class StatsController(BaseUserController):
         except Exception:
             role, sees_backups = 0, False
         approvals_count, approvals = dash.approvals_waiting(session, gid, role)
+        audience_new, audience_problems = self._audience(gid)
+        results_failed, results_no_reply = self._results(gid)
+        automation, automation_page = self._automation(gid)
         return DashboardData(
             recent_activity=recent,
             attention=AttentionCounts(
@@ -217,6 +291,12 @@ class StatsController(BaseUserController):
                 parked_runs=dash.parked_runs(session, gid),
                 oldest_draft_days=dash.oldest_entry_days(session, gid, "draft", now),
                 oldest_inbox_days=dash.oldest_entry_days(session, gid, "inbox", now),
+                audience_new=audience_new,
+                audience_problems=audience_problems,
+                results_failed=results_failed,
+                results_no_reply=results_no_reply,
+                automation=automation,
+                automation_page=automation_page,
             ),
             approvals=approvals,
             upcoming=dash.upcoming(session, gid, now),

@@ -16,6 +16,8 @@ from pydantic import BaseModel  # For creating data models like EmailTemplate
 
 from marvin.core.root_logger import get_logger  # Application logger
 from marvin.services import BaseService  # Base service class
+from marvin.services.secrets.resolver import resolve
+from marvin.services.templating import render_workspace_template
 
 # Email sender implementations
 from .email_senders import ABCEmailSender, email_ready, platform_sender
@@ -25,6 +27,16 @@ CWD = Path(__file__).parent
 
 # Logger instance for this module
 logger = get_logger()
+
+
+def render_email_text(text: str | None, group_id, variables: dict) -> str:
+    """One piece of an email template: `{{UPPER_CASE}}` workspace Variables (never Secrets), then Jinja with `variables`.
+
+    A name in `variables` is left for Jinja, so its value is never part of the template source.
+    """
+    left_for_jinja = {name: f"{{{{ {name} }}}}" for name in variables}
+    source = resolve(text or "", group_id, allow_secrets=False, context=left_for_jinja)
+    return render_workspace_template(source, variables)
 
 
 class EmailTemplate(BaseModel):
@@ -45,7 +57,7 @@ class EmailTemplate(BaseModel):
     button_text: str = ""
     workspace_name: str = ""
 
-    def render_html(self, template_file: Path) -> str:  # Renamed `template` to `template_file`
+    def render_html(self, template_file: Path, brand: dict | None = None) -> str:
         """
         Renders the email content into an HTML string using a Jinja2 template.
 
@@ -55,6 +67,8 @@ class EmailTemplate(BaseModel):
 
         Args:
             template_file (Path): The path to the Jinja2 HTML template file.
+            brand (dict | None): product_name, footer_text and accent_color (services/email/branding.py); None is
+                the platform's. `EmailService.render` passes its workspace's.
 
         Returns:
             str: The rendered HTML content as a string.
@@ -63,11 +77,11 @@ class EmailTemplate(BaseModel):
         tmpl_str = template_file.read_text(encoding="utf-8")  # Added encoding
         jinja_template = Template(tmpl_str)  # Create a Jinja2 Template object
 
-        # The template sees this email's fields plus the platform's branding (Admin → Email → Branding):
-        # brand_name, brand_footer, brand_color.
-        from marvin.services.platform_policy import email_branding
+        # The template sees this email's fields plus the brand: brand_name, brand_footer, brand_color.
+        if brand is None:
+            from marvin.services.platform_policy import email_branding
 
-        brand = email_branding()
+            brand = email_branding()
         data = {
             **self.model_dump(),
             "brand_name": brand["product_name"],
@@ -109,11 +123,8 @@ class EmailService(BaseService):
             self.templates_dir = self.directories.TEMPLATE_DIR
             self.default_template = self.templates_dir / self.settings.EMAIL_TEMPLATE
 
-        # Workspace-level override — highest priority
-        if group_id:
-            workspace_template = self.directories.TEMPLATE_DIR / str(group_id) / self.settings.EMAIL_TEMPLATE
-            if workspace_template.is_file():
-                self.default_template = workspace_template
+        # One layout for every email; what differs per workspace is its brand (render) and its sender (below).
+        self.group_id = group_id
 
         self.logger.debug(f"Loading {self.templates_dir} in {self.default_template}")
 
@@ -136,6 +147,12 @@ class EmailService(BaseService):
         # self.translator: Translator = local_provider(locale)
         # For now, string keys in EmailTemplate will be used as-is if no translation occurs.
         self.logger.info(f"EmailService initialized. Sender: {type(self.sender).__name__}. Locale: {locale or 'default'}.")
+
+    def render(self, email_data: EmailTemplate) -> str:
+        """The email as HTML: the layout with this service's workspace's brand (or the platform's, without one)."""
+        from marvin.services.email.branding import effective_branding
+
+        return email_data.render_html(self.default_template, effective_branding(self.group_id))
 
     def _can_send(self) -> bool:
         """Whether email can be dispatched: the platform SMTP server is configured, OR this service's workspace
@@ -166,8 +183,7 @@ class EmailService(BaseService):
             # Let's change to False for clarity that no email dispatch occurred.
             return False
 
-        # Render the HTML content using the default template and email_data
-        html_content = email_data.render_html(self.default_template)
+        html_content = self.render(email_data)
 
         # Send the email via the configured sender
         success = self.sender.send(email_to, email_data.subject, html_content)
@@ -360,12 +376,12 @@ class EmailService(BaseService):
 
         return "\n".join(html_parts)
 
-    def _send_db_template(self, recipient_address: str, db_template, variables: dict) -> bool:
+    def _send_db_template(self, recipient_address: str, db_template, variables: dict, require_vars: bool = True) -> bool:
         """Send email using database template.
 
         Supports two modes (custom_html takes priority):
-        1. custom_html: Full HTML rendered with Jinja2 and injected into default.html
-        2. body_markdown: Markdown converted to HTML and injected into default.html
+        1. custom_html: Full HTML rendered with Jinja2 and sent as-is (no layout, no brand)
+        2. body_markdown: Markdown converted to HTML and placed in the email layout (`render`)
 
         {{SLUG}} workspace secrets/variables are resolved before Jinja2 rendering.
 
@@ -378,7 +394,7 @@ class EmailService(BaseService):
             bool: True if email sent successfully
         """
         try:
-            subject, html_content = self.render_db_template(db_template, variables)
+            subject, html_content = self.render_db_template(db_template, variables, require_vars=require_vars)
         except ValueError:
             raise  # Missing-required-variable errors propagate to the caller.
         except Exception as e:
@@ -397,21 +413,21 @@ class EmailService(BaseService):
             self.logger.error(f"Failed to send email '{subject}' to {recipient_address}.")
         return success
 
-    def render_db_template(self, db_template, variables: dict) -> tuple[str, str]:
+    def render_db_template(self, db_template, variables: dict, require_vars: bool = True) -> tuple[str, str]:
         """Render a DB email template to ``(subject, html_content)``.
 
         Supports two modes (custom_html takes priority):
         1. custom_html: Full HTML rendered with Jinja2 and sent as-is (no chrome wrapper).
-        2. body_markdown: Markdown → HTML, injected into the default.html chrome.
+        2. body_markdown: Markdown → HTML, placed in the email layout with the workspace's brand (`render`).
 
         {{SLUG}} workspace secrets/variables are resolved before Jinja2 rendering.
-        Raises ValueError if the template is missing required variables.
+        Raises ValueError if the template is missing required variables (not with ``require_vars=False``, a test send).
         """
         from marvin.services.email.system_templates import validate_template_content
 
         # Validate required variables first so ValueError propagates to the caller.
         has_custom_html = bool(db_template.custom_html and db_template.custom_html.strip())
-        if not has_custom_html:
+        if require_vars and not has_custom_html:
             content_fields = {
                 "subject": db_template.subject or "",
                 "body_markdown": db_template.body_markdown or "",
@@ -420,18 +436,11 @@ class EmailService(BaseService):
             if missing:
                 raise ValueError(f"Template is missing required variables: {', '.join('{{' + v + '}}' for v in missing)}")
 
-        from jinja2 import Template
-
-        from marvin.services.secrets.resolver import resolve
-
         group_id = getattr(db_template, "group_id", None)
-
-        def _r(text: str | None) -> str:
-            return resolve(text or "", group_id, allow_secrets=False, context=variables)
 
         # Render subject with Jinja2
         try:
-            subject = Template(_r(db_template.subject)).render(**variables)
+            subject = render_email_text(db_template.subject, group_id, variables)
         except Exception:
             subject = db_template.subject or "(no subject)"
 
@@ -447,7 +456,7 @@ class EmailService(BaseService):
         def _render_safe(text: str) -> str:
             """Render Jinja2 template, falling back to raw text on syntax/render errors."""
             try:
-                return Template(_r(text)).render(**variables)
+                return render_email_text(text, group_id, variables)
             except Exception as exc:
                 self.logger.warning(f"Template render error (sending raw): {exc}")
                 return text
@@ -455,10 +464,10 @@ class EmailService(BaseService):
         # Determine rendering mode
         raw_custom = db_template.custom_html or ""
         if raw_custom.strip():
-            # Mode 1: custom_html — render Jinja2 variables and send as-is (no chrome wrapper)
+            # Mode 1: custom_html — render Jinja2 variables and send as-is (no layout, so no brand either)
             return subject, _render_safe(raw_custom)
 
-        # Mode 2: body_markdown — render Jinja2 variables, convert to HTML, inject into default.html chrome
+        # Mode 2: body_markdown — render Jinja2 variables, convert to HTML, place in the layout
         raw_markdown = db_template.body_markdown or ""
         rendered_markdown = _render_safe(raw_markdown)
         body_html = self._markdown_to_html(rendered_markdown)
@@ -471,4 +480,4 @@ class EmailService(BaseService):
             button_text="",
             workspace_name=variables.get("workspace_name", ""),
         )
-        return subject, template_data.render_html(self.default_template)
+        return subject, self.render(template_data)

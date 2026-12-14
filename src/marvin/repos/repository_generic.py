@@ -14,7 +14,6 @@ It defines:
 from __future__ import annotations  # For TypeVar T bound to RepositoryGeneric
 
 import random
-from collections.abc import Iterable
 from datetime import UTC, datetime
 from math import ceil
 from typing import Any, Generic, TypeVar
@@ -25,15 +24,14 @@ from sqlalchemy import (
     ColumnElement,  # For type hinting column elements
     Select,  # For type hinting Select statements
     case,
-    delete,
     func,
+    inspect,
     nulls_first,
     nulls_last,
     select,
 )
 from sqlalchemy.orm import InstrumentedAttribute  # For attribute type in ordering
 from sqlalchemy.orm.session import Session  # For SQLAlchemy session type hinting
-from sqlalchemy.sql import sqltypes  # For checking SQL type (e.g., String)
 
 from marvin.core.root_logger import get_logger  # Application logger
 from marvin.db.models import SqlAlchemyBase  # Base for SQLAlchemy models
@@ -45,8 +43,7 @@ from marvin.schemas.response.pagination import (
     PaginationQuery,
     RequestQuery,
 )
-from marvin.schemas.response.query_filter import QueryFilterBuilder  # For advanced query filtering
-from marvin.schemas.response.query_search import SearchFilter  # For text search capabilities
+from marvin.schemas.response.query_filter import QueryFilterBuilder, QueryFilterBuilderComponent  # For advanced query filtering
 
 from ._utils import NOT_SET, NotSet  # Sentinel for unset parameters
 
@@ -57,6 +54,11 @@ CreateSchema = TypeVar("CreateSchema", bound=BaseModel)  # Pydantic schema for c
 UpdateSchema = TypeVar("UpdateSchema", bound=BaseModel)  # Pydantic schema for updates
 
 T = TypeVar("T", bound="RepositoryGeneric")  # For self-referential types, not strictly used here but good practice
+
+
+# Shown in some responses but not to every caller who may list the rows (an invite token above the caller's own role is
+# dropped from the page after the query), so never searchable.
+_UNQUERYABLE_COLUMNS = frozenset({"token"})
 
 
 class RepositoryGeneric(Generic[Schema, Model]):
@@ -235,7 +237,7 @@ class RepositoryGeneric(Generic[Schema, Model]):
             order_direction=OrderDirection.desc if order_descending else OrderDirection.asc,
             page=1,  # Get the first page
         )
-        results = self.page_all(pq, override_schema=override_schema)  # Pass override_schema
+        results = self.page_all(pq, override_schema=override_schema, internal=True)  # our own order_by, not a caller's
         return results.items
 
     def multi_query(
@@ -376,36 +378,6 @@ class RepositoryGeneric(Generic[Schema, Model]):
         self.session.refresh(new_document)  # Refresh to get DB-generated values
         return self.schema.model_validate(new_document)  # Validate and return as output schema
 
-    def create_many(self, data: Iterable[CreateSchema | dict]) -> list[Schema]:
-        """
-        Creates multiple records in the database in a single transaction.
-
-        Args:
-            data (Iterable[CreateSchema | dict]): An iterable of data for the new records.
-
-        Returns:
-            list[Schema]: A list of Pydantic schema instances of the created records.
-        """
-        new_documents = []
-        for document_data in data:
-            # Convert each item to dict if it's a Pydantic model
-            item_dict = document_data if isinstance(document_data, dict) else document_data.model_dump()
-            # Create SQLAlchemy model instance
-            new_document = self.model(session=self.session, **item_dict)
-            new_documents.append(new_document)
-
-        self.session.add_all(new_documents)  # Add all new instances to the session
-        try:
-            self.session.commit()  # Commit the transaction
-        except Exception:
-            self.session.rollback()
-            raise
-
-        for created_document in new_documents:  # Refresh each new document
-            self.session.refresh(created_document)
-
-        return [self.schema.model_validate(db_obj) for db_obj in new_documents]
-
     def update(self, match_value: Any, new_data: UpdateSchema | dict, match_key: str | None = None) -> Schema:
         """
         Updates an existing record in the database.
@@ -449,94 +421,6 @@ class RepositoryGeneric(Generic[Schema, Model]):
         self.session.refresh(entry)
         return self.schema.model_validate(entry)
 
-    def update_many(self, data: Iterable[UpdateSchema | dict]) -> list[Schema]:
-        """
-        Updates multiple records in the database.
-
-        Each item in `data` should ideally contain an 'id' (or the primary key)
-        to identify the record to update, along with the fields to be updated.
-
-        Args:
-            data (Iterable[UpdateSchema | dict]): An iterable of update data.
-
-        Returns:
-            list[Schema]: A list of Pydantic schema instances of the updated records.
-        """
-        document_data_by_id: dict[Any, dict] = {}
-        for document_update_data in data:
-            item_dict = document_update_data if isinstance(document_update_data, dict) else document_update_data.model_dump(exclude_unset=True)
-            # Assume 'id' is the primary key for matching, or use self.primary_key
-            pk_value = item_dict.get(self.primary_key)
-            if pk_value is None:
-                # Handle items without a PK, e.g., skip or raise error
-                continue
-            document_data_by_id[pk_value] = item_dict
-
-        # Fetch all documents to be updated in one query
-        ids_to_update = list(document_data_by_id.keys())
-        if not ids_to_update:
-            return []
-
-        documents_to_update_query = self._query().filter(getattr(self.model, self.primary_key).in_(ids_to_update))
-        db_documents_to_update = self.session.execute(documents_to_update_query).unique().scalars().all()
-
-        updated_db_documents = []
-        for db_document in db_documents_to_update:
-            pk_value = getattr(db_document, self.primary_key)
-            if pk_value in document_data_by_id:
-                update_data = document_data_by_id[pk_value]
-                # Use the model's update method or setattr loop
-                if hasattr(db_document, "update") and callable(db_document.update):
-                    db_document.update(session=self.session, **update_data)
-                else:
-                    for key, value in update_data.items():
-                        setattr(db_document, key, value)
-                updated_db_documents.append(db_document)
-
-        try:
-            self.session.commit()
-        except Exception:
-            self.session.rollback()
-            raise
-
-        return [self.schema.model_validate(db_obj) for db_obj in updated_db_documents]
-
-    def patch(self, match_value: Any, new_data: UpdateSchema | dict, match_key: str | None = None) -> Schema:
-        """
-        Partially updates an existing record by applying only the fields present in `new_data`.
-
-        This method first fetches the existing record, converts it to a Pydantic model
-        (which applies default values for missing fields if any), then updates this
-        model with `new_data`, and finally uses the result to perform a full update
-        on the database object. This ensures that default values from the Pydantic
-        schema are respected during the patch.
-
-        Args:
-            match_value (Any): Value to identify the record to patch.
-            new_data (UpdateSchema | dict): Data containing fields to update.
-            match_key (str | None, optional): Attribute to match `match_value` against.
-                                             Defaults to `self.primary_key`.
-
-        Returns:
-            Schema: The Pydantic schema of the patched record.
-        """
-        update_data_dict = new_data if isinstance(new_data, dict) else new_data.model_dump(exclude_unset=True)
-
-        db_entry = self._query_one(match_value=match_value, match_key=match_key)
-        if not db_entry:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{self.model.__name__} not found for patch.")
-
-        # Convert DB entry to Pydantic schema to get a full dict with defaults
-        pydantic_entry = self.schema.model_validate(db_entry)
-        entry_as_dict = pydantic_entry.model_dump()
-
-        # Apply the partial updates from new_data
-        entry_as_dict.update(update_data_dict)
-
-        # Perform a full update with the merged data
-        # This re-uses the main update logic which might include model's .update() method
-        return self.update(match_value, entry_as_dict, match_key=match_key)
-
     def delete(self, value: Any, match_key: str | None = None) -> Schema:
         """
         Deletes a single record from the database.
@@ -576,62 +460,6 @@ class RepositoryGeneric(Generic[Schema, Model]):
 
         return deleted_schema_instance
 
-    def delete_many(self, ids_to_delete: Iterable[Any]) -> list[Schema]:  # Assuming IDs are passed
-        """
-        Deletes multiple records from the database based on a list of their primary key values.
-
-        Args:
-            ids_to_delete (Iterable[Any]): An iterable of primary key values of the records to delete.
-
-        Returns:
-            list[Schema]: A list of Pydantic schema instances of the deleted records.
-        """
-        if not ids_to_delete:
-            return []
-
-        # Fetch records to be deleted to return them and ensure they exist
-        query = self._query().filter(getattr(self.model, self.primary_key).in_(ids_to_delete))
-        db_records_to_delete = self.session.execute(query).unique().scalars().all()
-
-        if not db_records_to_delete:  # No records found matching the IDs
-            return []
-
-        deleted_schema_instances = [self.schema.model_validate(db_obj) for db_obj in db_records_to_delete]
-
-        try:
-            # Delete each record individually to ensure ORM cascades are triggered correctly
-            # for each instance if defined. Bulk delete via query might bypass some ORM event hooks.
-            for db_record in db_records_to_delete:
-                self.session.delete(db_record)
-            self.session.commit()
-        except Exception as e:
-            self.session.rollback()
-            self.logger.error(f"Error deleting multiple {self.model.__name__} instances: {e}")
-            raise
-
-        return deleted_schema_instances
-
-    def delete_all(self) -> int:
-        """
-        Deletes all records from the table associated with this repository.
-        Applies group_id filtering if this repository is group-scoped.
-
-        Returns:
-            int: The number of records deleted.
-        """
-        filter_conditions = self._filter_builder()
-        delete_stmt = delete(self.model)
-        if filter_conditions:  # Apply group_id filter if present
-            delete_stmt = delete_stmt.filter_by(**filter_conditions)
-
-        result = self.session.execute(delete_stmt)
-        try:
-            self.session.commit()
-        except Exception:
-            self.session.rollback()
-            raise
-        return result.rowcount
-
     def count_all(self, match_key: str | None = None, match_value: Any | None = None) -> int:
         """
         Counts all records, optionally matching a specific key-value pair.
@@ -657,80 +485,26 @@ class RepositoryGeneric(Generic[Schema, Model]):
 
         return self.session.scalar(count_query) or 0
 
-    def _count_attribute(  # This method seems unused, consider removal or refinement
-        self,
-        attribute_name: str,  # Should be an attribute of self.model
-        attr_match: Any | None = None,  # Value to match
-        count: bool = True,  # If False, returns matching objects instead of count
-        override_schema: type[Schema] | None = None,
-    ) -> int | list[Schema]:
-        """
-        Counts records where `attribute_name` matches `attr_match`, or retrieves them.
-        Applies group_id filtering. (Consider if this method is still needed or if
-        `count_all` and `multi_query` cover its use cases.)
-
-        Args:
-            attribute_name (str): The name of the attribute on the model to filter by.
-            attr_match (Any | None, optional): The value the attribute should match.
-                                              If None, behavior might be to count all or based on other criteria.
-            count (bool, optional): If True, returns the count. If False, returns the list
-                                    of matching Pydantic schema instances. Defaults to True.
-            override_schema (type[Schema] | None, optional): Pydantic schema for serialization
-                                                           if `count` is False. Defaults to `self.schema`.
-
-        Returns:
-            int | list[Schema]: The count or list of matching Pydantic schemas.
-        """
-        eff_schema = override_schema or self.schema
-        model_attr = getattr(self.model, attribute_name, None)
-        if model_attr is None:
-            raise ValueError(f"Attribute '{attribute_name}' not found on model '{self.model.__name__}'.")
-
-        # Base query construction
-        if count:
-            query = select(func.count(getattr(self.model, self.primary_key)))
-        else:
-            query = self._query(override_schema=eff_schema)
-
-        # Apply attribute match filter
-        if attr_match is not None:
-            query = query.where(model_attr == attr_match)
-
-        # Apply group_id filter from _filter_builder
-        group_filter = self._filter_builder()
-        if group_filter:  # Ensure group_filter is not empty before applying
-            # If query is already a select() from _query, it has self.model as target.
-            # If it's func.count(), we need to specify where clause on self.model.
-            # This part needs care depending on whether it's a count or select entities.
-            # For now, assuming filter_by works if the main entity is self.model
-            if "group_id" in group_filter and hasattr(self.model, "group_id"):
-                query = query.filter_by(group_id=group_filter["group_id"])
-
-        if count:
-            return self.session.scalar(query) or 0
-        else:
-            result = self.session.execute(query).unique().scalars().all()
-            return [eff_schema.model_validate(db_obj) for db_obj in result]
-
     def page_all(
         self,
         pagination: PaginationQuery,
         override_schema: type[Schema] | None = None,  # Corrected 'override' to 'override_schema'
-        search: str | None = None,
+        *,
+        internal: bool = False,
     ) -> PaginationBase[Schema]:
         """
-        Retrieves a paginated list of records, with optional searching and filtering.
+        Retrieves a paginated list of records, with optional filtering.
 
         Applies group_id filtering, query filters from `pagination.query_filter`,
-        text search if `search` is provided, and ordering/pagination parameters.
+        and ordering/pagination parameters.
 
         Args:
             pagination (PaginationQuery): Pydantic model containing pagination,
                                           ordering, and filtering parameters.
             override_schema (type[Schema] | None, optional): Pydantic schema for serialization.
                                                            Defaults to `self.schema`.
-            search (str | None, optional): A search string to filter records by.
-                                           Uses `SearchFilter` logic. Defaults to None.
+            internal (bool, optional): True when `order_by` and `query_filter` come from Marvin's own code. Otherwise
+                                       they are a caller's, and limited by `_refuse_unlisted_fields`.
 
         Returns:
             PaginationBase[Schema]: A Pydantic model containing pagination metadata
@@ -740,6 +514,8 @@ class RepositoryGeneric(Generic[Schema, Model]):
             HTTPException: If query filter parsing fails or other query errors occur.
         """
         eff_schema = override_schema or self.schema
+        if not internal:
+            self._refuse_unlisted_fields(pagination, eff_schema)
         # Create a copy of pagination to avoid mutating the input object,
         # especially if it's used elsewhere or in retries.
         pagination_params = pagination.model_copy(deep=True)
@@ -752,13 +528,8 @@ class RepositoryGeneric(Generic[Schema, Model]):
         if group_filters:
             base_query = base_query.filter_by(**group_filters)
 
-        # Apply text search if a search term is provided
-        if search:
-            base_query = self.add_search_to_query(base_query, eff_schema, search)
-
-        # Default ordering if no specific order_by is provided and not searching
-        # (search might imply relevance-based ordering handled by SearchFilter)
-        if not pagination_params.order_by and not search:
+        # Default ordering if no specific order_by is provided
+        if not pagination_params.order_by:
             pagination_params.order_by = "created_at"  # Default sort for consistency
 
         # Apply advanced filters, ordering, and pagination limits
@@ -789,6 +560,31 @@ class RepositoryGeneric(Generic[Schema, Model]):
             total_pages=total_pages,
             items=[eff_schema.model_validate(s) for s in db_items],  # Validate and serialize items
         )
+
+    def _refuse_unlisted_fields(self, pagination: PaginationQuery, schema: type[Schema]) -> None:
+        """A caller may filter and order only by what the list shows them: the listed model's own columns that are also
+        fields of `schema`. Anything else (another table through a relationship, a column the response leaves out) would
+        let the matches, the count or the order answer questions about data the caller is never given.
+
+        Raises:
+            HTTPException(400): a filter that can't be read, or a name outside that set.
+        """
+        names: list[str] = []
+        if pagination.query_filter:
+            try:
+                components = QueryFilterBuilder(pagination.query_filter).filter_components
+            except ValueError as e:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+            names += [c.attribute_name for c in components if isinstance(c, QueryFilterBuilderComponent)]
+        if pagination.order_by and pagination.order_by != "random":
+            names += [part.strip().split(":", 1)[0] for part in pagination.order_by.split(",") if part.strip()]
+
+        columns = {attr.key for attr in inspect(self.model).column_attrs}
+        allowed = (columns & set(schema.model_fields)) - _UNQUERYABLE_COLUMNS
+        if refused := [name for name in names if name not in allowed]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail=f"This list can't be filtered or ordered by: {', '.join(sorted(set(refused)))}"
+            )
 
     def add_pagination_to_query(self, query: Select, pagination: PaginationQuery) -> tuple[Select, int, int]:
         """
@@ -889,12 +685,8 @@ class RepositoryGeneric(Generic[Schema, Model]):
         # Resolve column aliases if the order_attr key is an alias
         resolved_order_attr = self.column_aliases.get(order_attr.key, order_attr)
 
-        # For string types, apply lower() for case-insensitive sorting
-        # Check if resolved_order_attr is an InstrumentedAttribute and has a 'type'
-        if hasattr(resolved_order_attr, "type") and isinstance(resolved_order_attr.type, sqltypes.String):
-            attr_to_order = func.lower(resolved_order_attr)
-        else:
-            attr_to_order = resolved_order_attr
+        # Strings sort case-insensitively, by the same rule the filter compares them with.
+        attr_to_order = QueryFilterBuilder._transform_model_attr_for_query(resolved_order_attr, getattr(resolved_order_attr, "type", None))
 
         # Apply ordering direction (asc/desc)
         if order_dir is OrderDirection.asc:
@@ -951,8 +743,7 @@ class RepositoryGeneric(Generic[Schema, Model]):
             order_indices = list(range(len(all_ids)))
             # Use provided seed or generate one if not available (e.g., from _random_seed)
             seed_value = request_query.pagination_seed or self._random_seed()
-            random.seed(seed_value)
-            random.shuffle(order_indices)
+            random.Random(seed_value).shuffle(order_indices)  # its own generator: the process's global one is left alone
 
             # Create a mapping from ID to its random sort order
             random_order_map = dict(zip(all_ids, order_indices, strict=True))
@@ -996,29 +787,6 @@ class RepositoryGeneric(Generic[Schema, Model]):
                         detail=f'Invalid order_by statement "{request_query.order_by}": "{order_by_statement}" is invalid. Reason: {e}',
                     ) from e
             return query
-
-    def add_search_to_query(self, query: Select, schema: type[Schema], search: str) -> Select:
-        """
-        Adds search filtering to a SQLAlchemy query.
-
-        Utilizes `SearchFilter` to apply text search logic based on the provided
-        search string and schema-defined searchable fields or normalization.
-
-        Args:
-            query (Select): The SQLAlchemy Select query to modify.
-            schema (type[Schema]): The Pydantic schema associated with the model,
-                                   used to determine searchable fields or normalization.
-            search (str): The search string.
-
-        Returns:
-            Select: The modified query with search filters applied.
-        """
-        # SearchFilter's third arg is a bool flag: normalize characters when the schema
-        # declares a custom `_normalize_search`. (Truthiness of the attribute was already the
-        # de-facto behavior; make it an explicit bool so it type-checks.)
-        normalize_characters = getattr(schema, "_normalize_search", None) is not None
-        search_filter = SearchFilter(self.session, search, normalize_characters)
-        return search_filter.filter_query_by_search(query, schema, self.model)
 
 
 class GroupRepositoryGeneric(RepositoryGeneric[Schema, Model]):

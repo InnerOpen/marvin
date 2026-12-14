@@ -8,6 +8,8 @@
  * Props:
  *   attachedTags — the entity's current tags, resolved to {id, name}
  *   allTags      — the workspace vocabulary, for autocomplete + name→id resolution
+ *   name, form   — for a page that saves by submitting a form rather than by reading the hidden input
+ *   help         — a line under the heading: draws the field as a sidebar section (the entry editor)
  */
 interface TagLite {
   id: string;
@@ -18,14 +20,25 @@ interface Props {
   attachedTags?: TagLite[];
   allTags?: TagLite[];
   label?: string;
+  name?: string;
+  form?: string;
+  help?: string;
 }
-const { attachedTags = [], allTags = [], label = "Tags" } = Astro.props;
+const { attachedTags = [], allTags = [], label = "Tags", name, form, help } = Astro.props;
+const count = attachedTags.length;
 ---
 
-<div class="form-group tag-chips-field">
-  <div class="label-row">
-    <label>{label} (<span id="tag-count">{attachedTags.length}</span>)</label>
-  </div>
+<div class:list={[help ? "sidebar-section" : "form-group", "tag-chips-field"]}>
+  {help ? (
+    <>
+      <h3>{label} (<span id="tag-count">{count}</span>)</h3>
+      <p class="section-help">{help}</p>
+    </>
+  ) : (
+    <div class="label-row">
+      <label>{label} (<span id="tag-count">{count}</span>)</label>
+    </div>
+  )}
   <div id="tag-chips" class="tag-chips">
     {attachedTags.map((t) => (
       <span class="tag-chip" data-tag-id={t.id} data-tag-name={t.name}>
@@ -39,12 +52,12 @@ const { attachedTags = [], allTags = [], label = "Tags" } = Astro.props;
     {allTags.map((t) => (<option value={t.name}></option>))}
   </datalist>
   <small class="form-help">Press Enter or comma to add. New tags are created on save.</small>
-  <input type="hidden" id="tags-payload" />
+  <input type="hidden" id="tags-payload" name={name} form={form} />
   <script type="application/json" id="all-tags-data" set:html={JSON.stringify(allTags.map((t) => ({ id: t.id, name: t.name }))).replace(/</g, "\\u003c")}></script>
 </div>
 
 <script>
-  // Chip logic — mirrors the entry editor's, but reusable. Writes {name,id?}[] to #tags-payload.
+  // Chip logic. Writes {name,id?}[] to #tags-payload.
   (() => {
     const chipsEl = document.getElementById("tag-chips");
     const inputEl = document.getElementById("tag-input") as HTMLInputElement | null;
@@ -128,8 +141,8 @@ const { attachedTags = [], allTags = [], label = "Tags" } = Astro.props;
   .tag-chip {
     display: inline-flex; align-items: center; gap: 0.25rem;
     padding: 0.15rem 0.35rem 0.15rem 0.55rem;
-    background: var(--panel-2, var(--bg)); border: 1px solid var(--border, var(--line));
-    border-radius: 999px; font-size: 0.75rem; line-height: 1.4; color: var(--text, var(--ink));
+    background: var(--panel-2, var(--bg)); border: 1px solid var(--line);
+    border-radius: 6px; font-size: 0.75rem; line-height: 1.4; color: var(--ink);
   }
   .tag-chip-label { white-space: nowrap; }
   .tag-chip-remove {
@@ -137,6 +150,6 @@ const { attachedTags = [], allTags = [], label = "Tags" } = Astro.props;
     width: 1rem; height: 1rem; padding: 0; border: none; border-radius: 999px;
     background: transparent; color: var(--muted); font-size: 0.9rem; line-height: 1; cursor: pointer;
   }
-  .tag-chip-remove:hover { background: var(--border, var(--line)); color: var(--text, var(--ink)); }
+  .tag-chip-remove:hover { background: var(--line); color: var(--ink); }
   .tag-chips-field .tag-input { width: 100%; padding: 0.4rem 0.55rem; font-size: 0.8rem; }
 </style>

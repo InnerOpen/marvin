@@ -3,7 +3,9 @@
  * tested with node --test (backupHealth.test.mjs).
  */
 
-export type Tone = "ok" | "warn" | "err" | "muted";
+import type { Tone } from "../alerts.ts";
+
+export type { Tone };
 
 const STATE: Record<string, { label: string; tone: Tone }> = {
   ok: { label: "OK", tone: "ok" },
@@ -30,9 +32,10 @@ export function formatBytes(n: number | null | undefined): string {
 /** 8.7 s, 4 min 05 s, 1 h 02 min. */
 export function formatDuration(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined) return "—";
-  if (seconds < 60) return `${seconds.toFixed(1)} s`;
-  const m = Math.floor(seconds / 60);
-  if (m < 60) return `${m} min ${String(Math.round(seconds % 60)).padStart(2, "0")} s`;
+  if (seconds < 59.95) return `${seconds.toFixed(1)} s`;
+  const whole = Math.round(seconds); // first, or 119.6 reads "1 min 60 s"
+  const m = Math.floor(whole / 60);
+  if (m < 60) return `${m} min ${String(whole % 60).padStart(2, "0")} s`;
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`;
 }
 

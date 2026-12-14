@@ -6,11 +6,16 @@ Importing this package registers every executor (side-effect imports below). The
 
 # Register executors (import for side effects).
 from . import (  # noqa: E402,F401
+    agent,
+    alert,
     approval,
+    automation_result,
     collect,
+    delete_entries,
     email,
     emit_event,
     entry,
+    entry_templates,
     fetch,
     handler,
     integration,
@@ -18,7 +23,9 @@ from . import (  # noqa: E402,F401
     metric,
     operation,
     parallel,
+    picture_presets,
     repeat,
+    request,
     schema_check,
     snapshot,
     wait,

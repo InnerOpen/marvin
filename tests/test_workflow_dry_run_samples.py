@@ -11,6 +11,7 @@ from pytest import fixture
 
 from marvin.app import app
 from marvin.core.dependencies import get_current_user
+from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.automation.matcher import explain, matches
 from tests._users import member_of
 
@@ -132,7 +133,7 @@ def workspaces(db_session):
     """Two workspaces; the caller is a workspace admin signed in to the first."""
     mine, theirs = _workspace(db_session, "dry"), _workspace(db_session, "dry-other")
     app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
-        id=uuid.uuid4(), group_id=mine.id, active_group_id=mine.id, admin=True, is_superuser=False, **member_of(mine.id)
+        id=uuid.uuid4(), group_id=mine.id, active_group_id=mine.id, admin=False, is_superuser=False, **member_of(mine.id, WorkspaceRole.ADMIN)
     )
     yield mine, theirs
     app.dependency_overrides.pop(get_current_user, None)

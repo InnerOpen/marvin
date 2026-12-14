@@ -41,7 +41,7 @@ export interface AIPriceFeedStatus {
 export function feedSummary(feed: AIPriceFeedStatus | null | undefined): string {
   if (!feed) return "";
   if (!feed.url) return "The price feed is off.";
-  if (!feed.fetchedAt) return "Not fetched yet — Refresh now, or it runs daily (Scheduled Tasks → Refresh AI Price Feed).";
+  if (!feed.fetchedAt) return "Not fetched yet. Refresh now, or it runs daily (Scheduled Tasks → Refresh AI Price Feed).";
   const when = new Date(feed.fetchedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   return `${feed.models.toLocaleString()} models priced, fetched ${when}.`;
 }

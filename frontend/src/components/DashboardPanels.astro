@@ -1,4 +1,5 @@
 ---
+import MessageText from "@/components/MessageText.astro";
 /**
  * The dashboard's live panels, from GET /api/platform/stats/dashboard: a health strip, what waits on the member
  * (approvals decided inline, parked runs, the triage counts with the age of the oldest item), what the next seven
@@ -8,33 +9,46 @@
  * of pairing off into rows of uneven height. Slotted sections use the same `.panel` chrome (global here).
  */
 import LocalTime from "@/components/LocalTime.astro";
+import { isAudioUrl, isVideoUrl } from "@/lib/workflowApprovals";
 import { unpricedNotice } from "@/lib/aiUsage";
+import { dashboardLine } from "@/lib/automationAttention";
+import { type DashboardData, relTime } from "@/lib/dashboard";
 
 interface Props {
-  dashboard: any;
+  dashboard: DashboardData | null;
   /** GET /api/groups/ai-settings/usage — this month and today against the workspace's AI limits; null = not loaded. */
   aiUsage?: any;
 }
 const { dashboard, aiUsage = null } = Astro.props;
 
-const attention = dashboard?.attention ?? {};
+const attention: Partial<DashboardData["attention"]> = dashboard?.attention ?? {};
 const inbox: number = attention.inbox ?? 0;
 const drafts: number = attention.drafts ?? 0;
-const needsReview: number = attention.needsReview ?? attention.needs_review ?? 0;
-const aiSuggestions: number = attention.aiSuggestions ?? attention.ai_suggestions ?? 0;
+const needsReview: number = attention.needsReview ?? 0;
+const aiSuggestions: number = attention.aiSuggestions ?? 0;
 const failures: number = attention.failures ?? 0;
 const approvalsWaiting: number = attention.approvals ?? 0;
-const parkedRuns: number = attention.parkedRuns ?? attention.parked_runs ?? 0;
-const oldestDraftDays: number | null = attention.oldestDraftDays ?? attention.oldest_draft_days ?? null;
-const oldestInboxDays: number | null = attention.oldestInboxDays ?? attention.oldest_inbox_days ?? null;
-const attentionTotal = inbox + drafts + needsReview + aiSuggestions + failures + approvalsWaiting + parkedRuns;
+const parkedRuns: number = attention.parkedRuns ?? 0;
+const oldestDraftDays: number | null = attention.oldestDraftDays ?? null;
+const oldestInboxDays: number | null = attention.oldestInboxDays ?? null;
+// New and suspicious submissions of the forms that go to the Audience (internal entries: not in the inbox and review counts above).
+const audienceNew: number = attention.audienceNew ?? 0;
+// Signups that need a look (the mailing list refused them, or the spam protection held them); a pending one is routine and not counted.
+const audienceProblems: number = attention.audienceProblems ?? 0;
+// Hand-offs to another system (Settings › Automation › Results): failures nobody dismissed, and ones with no reply after 24 hours.
+// One still in flight is routine and isn't here.
+const resultsFailed: number = attention.resultsFailed ?? 0;
+const resultsNoReply: number = attention.resultsNoReply ?? 0;
+const automationLine = dashboardLine(attention.automation, attention.automationPage);
+const attentionTotal =
+  inbox + drafts + needsReview + aiSuggestions + failures + approvalsWaiting + parkedRuns + audienceNew + audienceProblems + resultsFailed + resultsNoReply + (attention.automation ?? 0);
 
 // The oldest few approvals, decided right here; the rest on the Approvals page.
-const approvals: any[] = dashboard?.approvals ?? [];
+const approvals = dashboard?.approvals ?? [];
 // The next 7 days: scheduled publishes, waits that resume, scheduled tasks — soonest first.
-const upcoming: any[] = dashboard?.upcoming ?? [];
-const health: any = dashboard?.health ?? {};
-const runsByDay: { day: string; ok: number; failed: number }[] = (dashboard?.runsByDay ?? dashboard?.runs_by_day ?? []).map((d: any) => ({
+const upcoming = dashboard?.upcoming ?? [];
+const health: Partial<DashboardData["health"]> = dashboard?.health ?? {};
+const runsByDay: { day: string; ok: number; failed: number }[] = (dashboard?.runsByDay ?? []).map((d: any) => ({
   day: d.day,
   ok: d.ok ?? 0,
   failed: d.failed ?? 0,
@@ -52,17 +66,6 @@ const bars = runsByDay.map((d, i) => {
   return { x: i * (BAR + GAP), y: H - h, h, hf, label: `${d.day}: ${d.ok} ok, ${d.failed} failed` };
 });
 
-function relTime(iso?: string | null): string | null {
-  if (!iso) return null;
-  const secs = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-  if (secs < 60) return "just now";
-  const mins = Math.floor(secs / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return days < 7 ? `${days}d ago` : null;
-}
 function untilText(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const secs = Math.floor((new Date(iso).getTime() - Date.now()) / 1000);
@@ -75,11 +78,11 @@ function untilText(iso: string | null | undefined): string | null {
 function ageText(days: number | null): string {
   return days == null ? "" : days === 0 ? " · newest today" : ` · oldest ${days} day${days === 1 ? "" : "s"}`;
 }
-function upcomingHref(item: any): string | null {
-  if (item.kind === "publish" && (item.entityId ?? item.entity_id)) return `/workspace/entries/${item.entityId ?? item.entity_id}`;
+function upcomingHref(item: DashboardData["upcoming"][number]): string | null {
+  if (item.kind === "publish" && item.entityId) return `/workspace/entries/${item.entityId}`;
   if (item.kind === "resume") {
-    const wf = item.automationId ?? item.automation_id;
-    const run = item.executionId ?? item.execution_id;
+    const wf = item.automationId;
+    const run = item.executionId;
     return wf ? `/automation/workflows?workflow=${wf}${run ? `&run=${run}` : ""}` : "/automation/workflows";
   }
   if (item.kind === "task") return "/workspace/scheduled-tasks";
@@ -88,13 +91,12 @@ function upcomingHref(item: any): string | null {
 const UPCOMING_LABEL: Record<string, string> = { publish: "Publishes", resume: "Workflow", task: "Scheduled task" };
 
 // Pick up where you left off: the entries this member touched last.
-const recentForYou: any[] = dashboard?.recentForYou ?? dashboard?.recent_for_you ?? [];
+const recentForYou = dashboard?.recentForYou ?? [];
 
 // Published per week by entry type, 12 weeks: stacked bars, one colour per type (the type's own colour when set).
-const publishing: any = dashboard?.publishing ?? {};
-const pubWeeks: { week: string; byType: Record<string, number> }[] = (publishing.weeks ?? []).map((w: any) => ({ week: w.week, byType: w.byType ?? w.by_type ?? {} }));
-const pubTypes: { slug: string; name: string; color?: string | null; icon?: string | null }[] = publishing.types ?? [];
-const pubTotal: number = publishing.total ?? 0;
+const pubWeeks = dashboard?.publishing?.weeks ?? [];
+const pubTypes = dashboard?.publishing?.types ?? [];
+const pubTotal = dashboard?.publishing?.total ?? 0;
 const PALETTE = ["#f97316", "#16a34a", "#2563eb", "#9333ea", "#db2777", "#0891b2", "#ca8a04", "#64748b"];
 const typeColor = (t: { color?: string | null }, i: number) => t.color || PALETTE[i % PALETTE.length];
 const pubPeak = Math.max(1, ...pubWeeks.map((w) => Object.values(w.byType).reduce((a, b) => a + b, 0)));
@@ -114,19 +116,19 @@ const pubBars = pubWeeks.map((w, i) => {
 const weekLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 
 // Content by type: each entry type's pipeline.
-const byType: any[] = dashboard?.byType ?? dashboard?.by_type ?? [];
+const byType = dashboard?.byType ?? [];
 const STAGES: [string, string][] = [["inbox", "Inbox"], ["draft", "Draft"], ["needsReview", "Review"], ["approved", "Approved"], ["published", "Published"]];
 const stageCount = (row: any, key: string): number => row[key] ?? row[key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)] ?? 0;
 const stageHref = (slug: string, key: string) => `/workspace/entries?type=${encodeURIComponent(slug)}&status=${key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`;
 
 // The health strip: each dot links to the page that explains it. Push is server-wide, so it has no page.
-const backupState: string | null = health.backupState ?? health.backup_state ?? null;
-const integrationsFailing: number = health.integrationsFailing ?? health.integrations_failing ?? 0;
-const integrationsTotal: number = health.integrationsTotal ?? health.integrations_total ?? 0;
-const webhookFailures: number = health.webhookFailures24h ?? health.webhook_failures_24h ?? 0;
-const workflowFailures: number = health.workflowFailures7d ?? health.workflow_failures_7d ?? 0;
-const emailReady: boolean = Boolean(health.emailReady ?? health.email_ready);
-const pushReady: boolean = Boolean(health.pushReady ?? health.push_ready);
+const backupState: string | null = health.backupState ?? null;
+const integrationsFailing: number = health.integrationsFailing ?? 0;
+const integrationsTotal: number = health.integrationsTotal ?? 0;
+const webhookFailures: number = health.webhookFailures24h ?? 0;
+const workflowFailures: number = health.workflowFailures7d ?? 0;
+const emailReady: boolean = Boolean(health.emailReady);
+const pushReady: boolean = Boolean(health.pushReady);
 type Dot = { tone: "ok" | "warn" | "bad" | "off"; label: string; href: string | null };
 const dots: Dot[] = [];
 if (backupState) {
@@ -146,19 +148,19 @@ dots.push({ tone: pushReady ? "ok" : "off", label: pushReady ? "Push ready" : "P
 // AI usage against the limits (services/ai/budget.py): the same two meters as Settings → AI, read-only here.
 const usd = (n: number) => (n < 0.01 && n > 0 ? "<$0.01" : `$${n.toFixed(2)}`);
 const num = (n: number) => Number(n ?? 0).toLocaleString();
-const monthLimit: number | null = aiUsage?.limits?.maxCostPerMonthUsd ?? aiUsage?.limits?.max_cost_per_month_usd ?? null;
-const dayLimit: number | null = aiUsage?.limits?.maxRequestsPerDay ?? aiUsage?.limits?.max_requests_per_day ?? null;
-const monthCost: number = aiUsage?.monthCostUsd ?? aiUsage?.month_cost_usd ?? 0;
-const monthRuns: number = aiUsage?.monthRuns ?? aiUsage?.month_runs ?? 0;
-const monthTokens: number = aiUsage?.monthTokens ?? aiUsage?.month_tokens ?? 0;
-const todayRuns: number = aiUsage?.todayRuns ?? aiUsage?.today_runs ?? 0;
-const monthPercent: number | null = aiUsage?.monthPercent ?? aiUsage?.month_percent ?? null;
-const dayPercent: number | null = aiUsage?.dayPercent ?? aiUsage?.day_percent ?? null;
+const monthLimit: number | null = aiUsage?.limits?.maxCostPerMonthUsd ?? null;
+const dayLimit: number | null = aiUsage?.limits?.maxRequestsPerDay ?? null;
+const monthCost: number = aiUsage?.monthCostUsd ?? 0;
+const monthRuns: number = aiUsage?.monthRuns ?? 0;
+const monthTokens: number = aiUsage?.monthTokens ?? 0;
+const todayRuns: number = aiUsage?.todayRuns ?? 0;
+const monthPercent: number | null = aiUsage?.monthPercent ?? null;
+const dayPercent: number | null = aiUsage?.dayPercent ?? null;
 const aiLevel: string = aiUsage?.level ?? "ok";
-const warnAt: number = aiUsage?.warningPercent ?? aiUsage?.warning_percent ?? 0;
-const resetsOn: string | null = aiUsage?.resetsOn ?? aiUsage?.resets_on ?? null;
+const warnAt: number = aiUsage?.warningPercent ?? 0;
+const resetsOn: string | null = aiUsage?.resetsOn ?? null;
 const resetsText = resetsOn ? new Date(`${resetsOn}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" }) : "";
-const unpriced = aiUsage ? unpricedNotice(aiUsage.unpricedRuns ?? aiUsage.unpriced_runs, aiUsage.unpricedModels ?? aiUsage.unpriced_models) : null;
+const unpriced = aiUsage ? unpricedNotice(aiUsage.unpricedRuns, aiUsage.unpricedModels) : null;
 // Shown once AI has been used this month or a limit is set; a workspace with AI off and nothing run sees nothing.
 const showAi = Boolean(aiUsage) && (monthRuns > 0 || todayRuns > 0 || monthLimit != null || dayLimit != null);
 const meterLevel = (percent: number | null) => (percent == null ? "ok" : percent >= 100 ? "over" : warnAt > 0 && percent >= warnAt ? "warn" : "ok");
@@ -190,23 +192,27 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
   <div class="pulse-columns">
     <div class="pulse-stack">
       {dashboard && (
-      <section class="panel">
+      <section class="panel" data-simple>
         <div class="panel-head">
           <h3>Waiting on you</h3>
-          {approvalsWaiting > 0 && <a href="/automation/approvals" class="panel-link">Approvals →</a>}
+          {approvalsWaiting > 0 && <a href="/automation/approvals" class="panel-link">Approvals</a>}
         </div>
         {attentionTotal === 0 ? (
-          <p class="empty">All clear — nothing waiting on you. 🎉</p>
+          <p class="empty">All clear. Nothing waiting on you.</p>
         ) : (
           <ul class="attention-list">
             {approvals.map((a) => (
               <li class="approval" data-id={a.id}>
-                <p class="approval-ask">{a.message}</p>
-                {(a.imageUrl ?? a.image_url) && <a href={a.imageUrl ?? a.image_url} target="_blank" rel="noopener"><img class="approval-pic" src={a.imageUrl ?? a.image_url} alt="" loading="lazy" /></a>}
+                <p class="approval-ask"><MessageText message={a.message} /></p>
+                {(a.imageUrl) && (isAudioUrl(a.imageUrl)
+                  ? <audio class="approval-audio" src={a.imageUrl} controls preload="metadata" />
+                  : isVideoUrl(a.imageUrl)
+                  ? <video class="approval-pic" src={a.imageUrl} controls playsinline preload="metadata" />
+                  : <a href={a.imageUrl} target="_blank" rel="noopener"><img class="approval-pic" src={a.imageUrl} alt="" loading="lazy" /></a>)}
                 <p class="approval-meta">
-                  {a.automationName ?? a.automation_name ?? "Workflow"}
-                  {(a.entryTitle ?? a.entry_title) && <> · {a.entryTitle ?? a.entry_title}</>}
-                  {(a.createdAt ?? a.created_at) && <> · asked {relTime(a.createdAt ?? a.created_at) ?? "a while ago"}</>}
+                  {a.automationName ?? "Workflow"}
+                  {(a.entryTitle) && <> · {a.entryTitle}</>}
+                  {(a.createdAt) && <> · asked {relTime(a.createdAt) ?? "a while ago"}</>}
                 </p>
                 <div class="approval-decide">
                   {a.choices?.length ? (
@@ -238,10 +244,40 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
                 <span class="attention-label">Workflow runs waiting (on a wait or an approval)</span>
               </a></li>
             )}
+            {audienceNew > 0 && (
+              <li><a href="/workspace/audience/submissions" class="attention-item">
+                <span class="attention-count warn">{audienceNew}</span>
+                <span class="attention-label">New form submissions (Audience)</span>
+              </a></li>
+            )}
+            {audienceProblems > 0 && (
+              <li><a href="/workspace/audience/subscribers?status=problem" class="attention-item">
+                <span class="attention-count warn">{audienceProblems}</span>
+                <span class="attention-label">Newsletter signups that need a look (Audience)</span>
+              </a></li>
+            )}
+            {resultsFailed > 0 && (
+              <li><a href="/automation/results?status=failed" class="attention-item">
+                <span class="attention-count danger">{resultsFailed}</span>
+                <span class="attention-label">Hand-offs that failed</span>
+              </a></li>
+            )}
+            {resultsNoReply > 0 && (
+              <li><a href="/automation/results?status=no_reply" class="attention-item">
+                <span class="attention-count warn">{resultsNoReply}</span>
+                <span class="attention-label">Hand-offs with no reply</span>
+              </a></li>
+            )}
+            {automationLine && (
+              <li><a href={automationLine.href} class="attention-item">
+                <span class="attention-count warn">{attention.automation}</span>
+                <span class="attention-label">{automationLine.text}</span>
+              </a></li>
+            )}
             {inbox > 0 && (
               <li><a href="/workspace/entries?status=inbox" class="attention-item">
                 <span class="attention-count warn">{inbox}</span>
-                <span class="attention-label">In the inbox (form submissions, AI drafts){ageText(oldestInboxDays)}</span>
+                <span class="attention-label">In the inbox (content forms, AI drafts){ageText(oldestInboxDays)}</span>
               </a></li>
             )}
             {drafts > 0 && (
@@ -253,7 +289,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
             {needsReview > 0 && (
               <li><a href="/workspace/entries?status=needs_review" class="attention-item">
                 <span class="attention-count warn">{needsReview}</span>
-                <span class="attention-label">Needs review (flagged submissions, refused signups)</span>
+                <span class="attention-label">Needs review (flagged content submissions, entries sent to review)</span>
               </a></li>
             )}
             {aiSuggestions > 0 && (
@@ -274,7 +310,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
       )}
 
       {dashboard && recentForYou.length > 0 && (
-        <section class="panel">
+        <section class="panel" data-simple>
           <div class="panel-head">
             <h3>Pick up where you left off</h3>
           </div>
@@ -284,7 +320,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
                 <a href={`/workspace/entries/${e.id}`} class="pickup-item">
                   <span class="pickup-title">{e.title}</span>
                   <span class="pickup-meta">
-                    {(e.typeSlug ?? e.type_slug) && <>{e.typeSlug ?? e.type_slug} · </>}{String(e.status).replace("_", " ")} · {relTime(e.touchedAt ?? e.touched_at) ?? "earlier"}
+                    {(e.typeSlug) && <>{e.typeSlug} · </>}{String(e.status).replace("_", " ")} · {relTime(e.touchedAt) ?? "earlier"}
                   </span>
                 </a>
               </li>
@@ -358,7 +394,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
         <section class="panel">
           <div class="panel-head">
             <h3>Workflow runs</h3>
-            <a href="/automation/workflows" class="panel-link">Workflows →</a>
+            <a href="/automation/workflows" class="panel-link">Workflows</a>
           </div>
           {runsTotal === 0 ? (
             <p class="empty">No workflow runs in the last 14 days.</p>
@@ -386,7 +422,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
           <section class="panel">
             <div class="panel-head">
               <h3>AI usage</h3>
-              <a href="/workspace/settings/ai-workflow#usage-section" class="panel-link">Limits →</a>
+              <a href="/workspace/settings/ai-workflow#usage-section" class="panel-link">Limits</a>
             </div>
             <div class="usage-meter">
               <div class="usage-head"><span>This month</span><strong>{monthLimit != null ? `${usd(monthCost)} of ${usd(monthLimit)}` : `${usd(monthCost)} · no limit`}</strong></div>
@@ -409,7 +445,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
           <section class="panel">
             <div class="panel-head">
               <h3>Content by type</h3>
-              <a href="/workspace/entry-types" class="panel-link">Entry types →</a>
+              <a href="/workspace/entry-types" class="panel-link">Entry types</a>
             </div>
             <div class="table-scroll">
               <table class="bytype">
@@ -451,10 +487,10 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
         const out = await decideApproval(card.dataset.id!, btn.dataset.decision as "approve" | "deny", "", btn.dataset.choice ?? null);
         result.textContent =
           out.status === "stale"
-            ? "The entry changed after this was asked, so it went on as stale — nothing approved was applied."
+            ? "The entry changed after this was asked, so it went on as stale. Nothing approved was applied."
             : out.choice
-              ? `Approved: ${out.choice} — the workflow went on.`
-              : `${out.status === "approved" ? "Approved" : "Denied"} — the workflow went on.`;
+              ? `Approved: ${out.choice}. The workflow went on.`
+              : `${out.status === "approved" ? "Approved" : "Denied"}. The workflow went on.`;
         card.querySelector(".approval-decide")!.remove();
       } catch (e: any) {
         result.textContent = e?.message ?? String(e);
@@ -543,7 +579,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
     color: inherit;
     transition: border-color 0.15s, background 0.15s;
   }
-  .attention-item:hover { border-color: var(--accent); background: var(--panel-hover, rgb(0 0 0 / 0.02)); }
+  .attention-item:hover { border-color: var(--accent); background: var(--panel-2); }
   .attention-count { flex: none; min-width: 40px; text-align: center; font-size: 22px; font-weight: 700; color: var(--muted); }
   .attention-count.warn { color: #d97706; }
   .attention-count.info { color: var(--accent); }
@@ -558,6 +594,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
     background: var(--panel-2, var(--panel));
   }
   .approval-ask { margin: 0 0 4px; font-weight: 600; font-size: 14px; }
+  .approval-audio { display: block; width: 100%; max-width: 320px; margin: 0 0 8px; }
   .approval-pic { display: block; max-width: 100%; max-height: 220px; border-radius: var(--radius); border: 1px solid var(--line); margin: 0 0 8px; }
   .approval-meta { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
   .approval-decide { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -571,8 +608,6 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
     min-width: 92px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
     color: var(--muted);
     padding-top: 3px;
   }
@@ -620,7 +655,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
 
   /* Content by type. */
   .bytype { width: 100%; border-collapse: collapse; font-size: 13px; }
-  .bytype th { text-align: right; font-weight: 600; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  .bytype th { text-align: right; font-weight: 600; color: var(--muted); font-size: 11px; text-transform: capitalize; padding: 4px 6px; border-bottom: 1px solid var(--line); }
   .bytype th:first-child, .bytype td.bytype-name { text-align: left; }
   .bytype td { text-align: right; padding: 6px; border-bottom: 1px solid var(--line); color: var(--ink); white-space: nowrap; }
   .bytype tr:last-child td { border-bottom: none; }

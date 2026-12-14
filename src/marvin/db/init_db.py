@@ -54,7 +54,7 @@ def init_db(session: orm.Session) -> None:
 
     # Seed workspace-specific data from seeds directory if it exists.
     #
-    # This imports *anything* matching workspace-*.json/zip in {DATA_DIR}/seeds, on every startup.
+    # This imports *anything* matching workspace-*.json/zip in {DATA_DIR}/seeds, when the database is first set up.
     # That is a dev/bootstrap convenience and must not fire implicitly on a production instance —
     # a stray bundle in the data volume would silently import a whole workspace. Production loads
     # bundles explicitly through the admin backup/import endpoints instead. Set SEED_ON_STARTUP=true
@@ -257,8 +257,7 @@ def main() -> None:
                 command.upgrade(alembic_cfg, "head")
 
             if session.get_bind().name == "postgresql":
-                # pg_trgm backs fuzzy search; SQLite has no equivalent and searches by tokenized LIKE instead
-                # (schemas/response/query_search.py).
+                # pg_trgm: trigram functions and indexes (PostgreSQL only; SQLite has no equivalent).
                 session.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm;"))
 
         db = get_repositories(session, group_id=None)

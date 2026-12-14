@@ -48,7 +48,7 @@ export function dictationError(code: string): string | null {
     case "aborted":
       return null; // stopped on purpose
     case "no-speech":
-      return "Didn't hear anything — try again.";
+      return "Didn't hear anything. Try again.";
     case "not-allowed":
     case "service-not-allowed":
       return "Microphone access is blocked for this site.";

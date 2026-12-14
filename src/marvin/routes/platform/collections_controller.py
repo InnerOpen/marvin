@@ -1,12 +1,13 @@
 """Collection routes."""
 
 import sqlalchemy as sa
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from pydantic import UUID4, BaseModel, ConfigDict, Field
 
 from marvin.db.models.platform import EntryCollections
 from marvin.routes._base import BaseUserController, controller
 from marvin.routes._base.checks import require_workspace_editor
+from marvin.routes._base.paging import paged
 from marvin.schemas.platform import (
     CollectionCreate,
     CollectionRead,
@@ -233,12 +234,18 @@ class CollectionsController(BaseUserController):
         return {"status": "ok", "message": "Collection deleted successfully"}
 
     @router.get("/{item_id}/members", summary="Get Collection Members")
-    def get_collection_members(self, item_id: UUID4) -> list[dict]:
+    def get_collection_members(
+        self,
+        item_id: UUID4,
+        response: Response,
+        limit: int | None = Query(None, ge=1, description="At most this many (default: all of them)"),
+        offset: int = Query(0, ge=0, description="Skip this many first (with `limit`, one page)"),
+    ) -> list[dict]:
         """Lightweight membership list for a collection of any target type.
 
         Returns ``[{id, label, slug, type}]`` — entries (title), assets (name), or resources (name)
         depending on the collection's target_type. Used by the admin UI to show membership of
-        asset/resource smart collections uniformly.
+        asset/resource smart collections uniformly. `limit`/`offset` page it; `X-Total-Count` says how many there are.
         """
         collection = self.repos.collections.get_one(item_id)
         if not collection:
@@ -264,25 +271,33 @@ class CollectionsController(BaseUserController):
             q = q.filter(trash.collection_entries_filter(collection))
         else:  # an asset or resource in the Trash keeps its membership for a restore, out of sight
             q = q.filter(model.trashed_at.is_(None))
-        rows = q.order_by(getattr(model, label_col)).all()
+        rows = paged(q.order_by(getattr(model, label_col), model.id), response, limit, offset).all()
         return [{"id": str(r.id), "label": getattr(r, label_col), "slug": r.slug, "type": target} for r in rows]
 
     @router.get("/{item_id}/entries", response_model=list[EntryRead], summary="Get Collection Entries")
-    def get_collection_entries(self, item_id: UUID4) -> list[EntryRead]:
+    def get_collection_entries(
+        self,
+        item_id: UUID4,
+        response: Response,
+        limit: int | None = Query(None, ge=1, description="At most this many (default: all of them)"),
+        offset: int = Query(0, ge=0, description="Skip this many first (with `limit`, one page)"),
+    ) -> list[EntryRead]:
         """Get all entries in a collection, ordered by sort_order. Entries in the Trash are listed only by
-        the Trash collection (a manual collection keeps their membership, so a restore puts them back)."""
+        the Trash collection (a manual collection keeps their membership, so a restore puts them back).
+        `limit`/`offset` page it; the `X-Total-Count` header says how many there are in all."""
         collection = self.repos.collections.get_one(item_id)
         if not collection:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Collection not found.")
 
         from marvin.db.models.platform.entries import Entries
+        from marvin.services.entry_listing import hidden_type_ids
 
-        entries = (
+        query = (
             self.session.query(Entries)
             .join(EntryCollections, Entries.id == EntryCollections.entry_id)
             .filter(EntryCollections.collection_id == item_id)
             .filter(trash.collection_entries_filter(collection))
-            .options(*EntryRead.loader_options())
+            .filter(Entries.entry_type_id.notin_(hidden_type_ids(self.session, self.group_id, collection)))
             .order_by(
                 sa.case(
                     (EntryCollections.sort_order.is_(None), 1),
@@ -290,11 +305,15 @@ class CollectionsController(BaseUserController):
                 ),
                 EntryCollections.sort_order.asc(),
                 Entries.published_at.desc(),
+                Entries.id,  # ties broken the same way every time, so pages don't overlap
             )
-            .all()
         )
+        entries = paged(query, response, limit, offset).options(*EntryRead.loader_options()).all()
 
-        return [EntryRead.model_validate(entry) for entry in entries]
+        from marvin.services.entry_privacy import can_see_full_ip, entries_for
+
+        # A submission's IP address (metadata) is masked below ADMIN, as on the entries API.
+        return entries_for([EntryRead.model_validate(entry) for entry in entries], can_see_full_ip(self.user, self.group_id))
 
     @router.patch("/{item_id}/entries/order", summary="Reorder Collection Entries")
     def reorder_collection_entries(self, item_id: UUID4, data: ReorderEntriesRequest) -> dict:
@@ -353,6 +372,9 @@ class CollectionsController(BaseUserController):
     def update_entry_junction(self, item_id: UUID4, entry_id: UUID4, data: UpdateEntryCollectionRequest) -> dict:
         """Update role and metadata_json on a specific entry-collection junction record."""
         require_workspace_editor(self.user, self.group_id)
+        # The junction row carries no workspace of its own: the collection's is what says it is the caller's.
+        if not self.repos.collections.get_one(item_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Collection not found.")
         junction = (
             self.session.query(EntryCollections).filter(EntryCollections.collection_id == item_id, EntryCollections.entry_id == entry_id).first()
         )
@@ -362,9 +384,10 @@ class CollectionsController(BaseUserController):
                 detail="Entry is not in this collection.",
             )
 
-        if data.role is not None:
+        # What is sent is set, null included (an emptied box clears); what is left out stays.
+        if "role" in data.model_fields_set:
             junction.role = data.role
-        if data.metadata_json is not None:
+        if "metadata_json" in data.model_fields_set:
             junction.metadata_json = data.metadata_json
         junction.update_at = sa.func.now()
 

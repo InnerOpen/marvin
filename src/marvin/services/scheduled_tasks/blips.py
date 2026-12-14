@@ -42,7 +42,7 @@ def defer_alert(session, task, exc: BaseException | None, now: datetime | None =
     if not is_transient_network_error(exc):
         return False
     now = now or datetime.now(UTC)
-    next_run = ScheduledTasksRepository._compute_next_run(getattr(task, "schedule_type", None), getattr(task, "schedule_config", None))
+    next_run = ScheduledTasksRepository.upcoming_run(getattr(task, "schedule_type", None), getattr(task, "schedule_config", None))
     if next_run is None or _aware(next_run) - now > QUIET_WINDOW:
         return False  # nothing retries it soon: say so now
     since = failing_since(session, getattr(task, "id", None), getattr(task, "failure_count", 0) or 0, now)

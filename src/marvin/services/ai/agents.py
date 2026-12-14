@@ -18,7 +18,7 @@ import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from marvin.schemas.group.agent import SYSTEM_AGENT_SLUGS
+from marvin.schemas.group.agent import EXTERNAL_SLUG, SYSTEM_AGENT_SLUGS
 from marvin.services.ai.operations.base import INVOCATION_SOURCES, ROLE_ADMIN, ROLE_EDITOR, ROLE_VIEWER
 
 ASK_SYSTEM_PROMPT = (
@@ -118,6 +118,23 @@ TRASH_RULE = (
     "'every X that …' pass `match` (its kind, and all: true or a query) instead of names — never * or 'all' as a "
     "name, and don't list them first to name them; the user is asked to approve it. Never use "
     "revise_entry or compose_entry to 'delete' or blank an entry, and never detach an asset to 'delete' it."
+)
+# Asked to make a draft per picture, an agent that saw no asset names titled 20 drafts "Ornament 1..20" and wrote
+# descriptions nobody gave it, then reported changes still waiting for approval as "Updated" (2026-11-13).
+DRAFTING_RULE = (
+    "Drafts you save word for word (create_draft, update_draft): title an entry made for a picture from the asset's "
+    "`name` (list_assets and get_asset give it), and save only what the user gave; never invent descriptions, summaries "
+    "or other facts."
+)
+# The pictures in that request had a template on their type (Ornament: title from the picture, the medium, size and
+# price); making each entry with it gives what the editor's "From template" gives, nothing made up.
+TEMPLATE_RULE = (
+    "Making entries from pictures: when the type has a template for them (list_templates), call create_draft once per "
+    "picture with that `template` and the picture in `assets`, passing only what the user said beyond it."
+)
+STAGED_RULE = (
+    "When a change's outcome is 'staged', nothing has changed yet: report it as proposed, waiting for the user's "
+    "approval (the result's `message` says so), never as 'Updated'."
 )
 ARCHIVE_RULE = "Retiring or archiving entries (kept, but out of the active pipeline): call archive_entries."
 REMOVING_RULE = (
@@ -220,6 +237,12 @@ def workspace_preamble(workspace_name: str | None, tool_names: Iterable[str]) ->
         lines.append(REMOVING_RULE)
     elif names.intersection(("revise_entry", "compose_entry")):
         lines.append(NO_REMOVE_RULE)
+    if names.intersection(("create_draft", "update_draft")):
+        lines.append(DRAFTING_RULE)
+        if {"create_draft", "list_templates"} <= names:
+            lines.append(TEMPLATE_RULE)
+    if names.intersection(("update_draft", "revise_entry")):
+        lines.append(STAGED_RULE)
     if names.intersection(ENTRY_URL_TOOLS):
         lines.append(entry_links_rule(names))
     if "draft_workflow" in names:
@@ -264,6 +287,7 @@ class AgentSpec:
     sources: tuple[str, ...] = INVOCATION_SOURCES
     enabled: bool = True
     allow_writes: bool = False  # bind non-read-only tools? (caller still needs AUTHOR+)
+    check_work: bool = False  # check its work before it finishes (services/ai/work_check.py)
     tool_policy: dict | None = None  # {category_id | tool_name: allow|block} overrides
     icon: str | None = None
     suggestions: tuple[str, ...] | None = None
@@ -283,6 +307,8 @@ class AgentSpec:
     # A built-in agent whose matrix this workspace changed (Settings → AI → Agents): `tool_policy` is then
     # the code default with the workspace's override merged over it (see `_system_agent`).
     tool_policy_overridden: bool = False
+    # Its Playbooks, as stored ({"names": [...] | None, "always": [...]}); None = all published, none loaded up front.
+    playbooks: dict | None = None
 
 
 SYSTEM_AGENTS: dict[str, AgentSpec] = {
@@ -348,6 +374,13 @@ assert tuple(SYSTEM_AGENTS) == SYSTEM_AGENT_SLUGS
 # Built-ins whose permission matrix a workspace admin may change (and nothing else about them). `chat` is a
 # model agent: it binds no tools, so it has no matrix to change.
 BUILTIN_POLICY_SLUGS = tuple(slug for slug, spec in SYSTEM_AGENTS.items() if spec.kind == "persona")
+# Slugs `agent_tool_policies` may hold: those, plus the External assistants holder (see `external_agent`).
+POLICY_SLUGS = (*BUILTIN_POLICY_SLUGS, EXTERNAL_SLUG)
+EXTERNAL_NAME = "External assistants"
+EXTERNAL_DESCRIPTION = (
+    "Codex, ChatGPT, Claude.ai and other MCP clients connected to this workspace. They can't show Marvin's Approve button, "
+    "so Ask first means No here."
+)
 
 
 def spec_from_row(row) -> AgentSpec:
@@ -378,6 +411,8 @@ def spec_from_row(row) -> AgentSpec:
         bubble_lines=getattr(row, "bubble_lines", None) or None,
         bubble_lines_source=getattr(row, "bubble_lines_source", None) or None,
         mood=getattr(row, "mood", None) or None,
+        playbooks=getattr(row, "playbooks", None) or None,
+        check_work=bool(getattr(row, "check_work", False)),
     )
 
 
@@ -418,10 +453,11 @@ def _clean_policy(policy) -> dict[str, str] | None:
 
 
 def clean_builtin_policies(value) -> dict | None:
-    """An `agent_tool_policies` value (stored or imported) with only the editable built-ins' well-formed matrices."""
+    """An `agent_tool_policies` value (stored or imported) with only the editable built-ins' (and External
+    assistants') well-formed matrices."""
     if not isinstance(value, dict):
         return None
-    out = {slug: p for slug in BUILTIN_POLICY_SLUGS if (p := _clean_policy(value.get(slug)))}
+    out = {slug: p for slug in POLICY_SLUGS if (p := _clean_policy(value.get(slug)))}
     return out or None
 
 
@@ -490,6 +526,25 @@ def operation_label(operation_slug: str, names: dict[str, str]) -> str:
     return f"agent:{names.get(slug, slug)}"
 
 
+def external_agent(session, group_id) -> AgentSpec:
+    """The policy holder for calls from outside assistants (MCP clients): not an agent anyone can pick or run
+    (it is in no list and `resolve_agent` never returns it), only a matrix the outside-call gates and the
+    Agents settings page read. With no override of its own it *is* the main agent's effective matrix (workspace
+    overrides included), so nothing changes until someone edits it; once edited it is independent of the main
+    agent's: the code defaults plus its own entries."""
+    from dataclasses import replace
+
+    settings = _ai_settings(session, group_id)
+    main = _system_agent(settings, SYSTEM_AGENTS[ROUTER_SLUG])
+    override = builtin_policy_override(settings, EXTERNAL_SLUG)
+    changes: dict = {"slug": EXTERNAL_SLUG, "name": EXTERNAL_NAME, "description": EXTERNAL_DESCRIPTION}
+    if override:
+        changes.update(tool_policy=dict(override), tool_policy_overridden=True)
+    else:
+        changes["tool_policy_overridden"] = False  # inherited, not changed: main's own override is not this card's
+    return replace(main, **changes)
+
+
 def resolve_agent(session, group_id, slug: str) -> AgentSpec | None:
     slug = (slug or "").strip().lower()
     if slug in SYSTEM_AGENTS:
@@ -498,14 +553,6 @@ def resolve_agent(session, group_id, slug: str) -> AgentSpec | None:
 
     row = session.query(WorkspaceAgentModel).filter_by(group_id=group_id, slug=slug).first()
     return spec_from_row(row) if row else None
-
-
-def filter_tools(tools: list, allowlist: tuple[str, ...] | list[str] | None) -> list:
-    """Keep only the bound tools an agent may use. None = no restriction."""
-    if allowlist is None:
-        return list(tools)
-    allowed = set(allowlist)
-    return [t for t in tools if t.name in allowed]
 
 
 def may_talk(spec: AgentSpec, role: int, source: str) -> tuple[bool, str]:
@@ -580,6 +627,11 @@ HANDOFF_CATEGORY = "agents_run"
 ROUTER_ASK_CATEGORIES = ("automation_run", "automation_manage", "mcp", "mcp_destructive")
 
 
+def _is_router(spec: AgentSpec) -> bool:
+    """The main agent, or External assistants (whose code defaults are the main agent's)."""
+    return spec.is_system and spec.slug in (ROUTER_SLUG, EXTERNAL_SLUG)
+
+
 def default_policy(spec: AgentSpec, category_id: str) -> str:
     """What a category does when the matrix says nothing.
 
@@ -595,7 +647,7 @@ def default_policy(spec: AgentSpec, category_id: str) -> str:
     """
     from marvin.services.ai.tools.categories import category_writes
 
-    is_router = spec.is_system and spec.slug == ROUTER_SLUG
+    is_router = _is_router(spec)
     if category_id == HANDOFF_CATEGORY:
         return POLICY_ALLOW if is_router else POLICY_BLOCK
     if not category_writes(category_id):
@@ -632,7 +684,7 @@ def resolve_policy(spec: AgentSpec, tool_name: str, category_id: str, role: int)
         elif decision == POLICY_ASK:
             reason = "ask first (default)"
         elif decision == POLICY_ALLOW:
-            reason = "router default" if (spec.is_system and spec.slug == ROUTER_SLUG) else "category default"
+            reason = "router default" if _is_router(spec) else "category default"
         else:
             reason = "agent is read-only" if not spec.allow_writes else "category default"
     if decision in (POLICY_ALLOW, POLICY_ASK) and category_writes(category_id) and role < ROLE_EDITOR:

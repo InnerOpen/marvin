@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import time
+from datetime import UTC, datetime
+
 PARENT_KEY = "parent_execution_id"
 
 
@@ -21,6 +24,45 @@ def link_child_execution(session, execution_id, parent_execution_id: str | None)
         return
     row.metadata_json = {**(row.metadata_json or {}), PARENT_KEY: str(parent_execution_id)}
     session.commit()
+
+
+# ── What every run records, whichever path ran the model ───────────────
+
+
+def logging_policy(session, group_id) -> tuple[bool, bool]:
+    """(log_inputs, log_outputs) from the workspace's ``logging_config``: inputs off, outputs on by default."""
+    from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
+
+    row = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
+    cfg = (row.logging_config if row else None) or {}
+    return bool(cfg.get("log_inputs", False)), bool(cfg.get("log_outputs", True))
+
+
+def record_usage(execution, provider_type: str, model: str, *completions) -> None:
+    """Sum the tokens of every model call made for this run onto the row, and price them."""
+    from marvin.services.ai.pricing import cost_of
+
+    for field in ("prompt_tokens", "completion_tokens", "total_tokens", "cached_prompt_tokens", "cache_write_tokens"):
+        setattr(execution, field, sum(int(getattr(c, field, 0) or 0) for c in completions))
+    execution.estimated_cost_usd = cost_of(provider_type, model, execution)
+
+
+def record_failure(session, execution, message: str, started: float) -> None:
+    """Close the row as failed. Rolls back first: the error may be the session's own (a refused write)."""
+    session.rollback()
+    execution.status = "failed"
+    execution.error_message = message[:2000]
+    execution.completed_at = datetime.now(UTC)
+    execution.duration_ms = int((time.monotonic() - started) * 1000)
+    session.commit()
+
+
+def announce_crossing(session, group_id, execution_cost: float | None, *, user_id=None, source: str = "ai_operations") -> None:
+    """Emit the monthly budget warning or limit event when this run's cost crossed the line (runs outside a route)."""
+    from marvin.services.ai import budget
+
+    if execution_cost and (crossing := budget.crossing_after(session, group_id, execution_cost)):
+        budget.emit_crossing(group_id, crossing, user_id=user_id, source=source)
 
 
 # ── Who sees which runs ────────────────────────────────────────────────
@@ -66,12 +108,10 @@ AI_RUN_EVENT_TYPES = frozenset({"ai_operation_executed", "ai_operation_failed", 
 
 
 def user_sees_every_run(user, group_id) -> bool:
-    """`sees_every_run` for a caller whose numeric role isn't to hand: OWNER/ADMIN in `group_id`, a
-    platform super admin, or a legacy `admin`."""
+    """`sees_every_run` for a caller whose numeric role isn't to hand: OWNER/ADMIN in `group_id` or a
+    platform super admin."""
     from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY
 
-    if getattr(user, "admin", False):
-        return True
     role = user.get_workspace_role(group_id) if hasattr(user, "get_workspace_role") else None
     return sees_every_run(user, WORKSPACE_ROLE_HIERARCHY.get(role, 0))
 

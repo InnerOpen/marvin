@@ -4,46 +4,33 @@
 
 import { fetchApi } from "./client";
 
+/** As the API answers: camelCase. */
 export interface EmailTemplateSummary {
   id: string;
-  template_type: string;
-  workspace_id: string | null;
+  templateType: string;
+  groupId: string | null;
   name: string;
   description?: string;
   enabled: boolean;
-  created_at: string;
-  update_at: string;
+  createdAt: string;
+  updateAt: string;
 }
 
-export interface EmailTemplateRead {
-  id: string;
-  template_type: string;
-  workspace_id: string | null;
-  name: string;
-  description?: string;
+export interface EmailTemplateRead extends EmailTemplateSummary {
   subject: string;
-  header_text?: string;
-  message_top?: string;
-  message_bottom?: string;
-  button_text?: string;
-  custom_html?: string;
-  available_variables?: Record<string, string>;
-  enabled: boolean;
-  created_at: string;
-  update_at: string;
+  bodyMarkdown?: string | null;
+  customHtml?: string | null;
+  availableVariables?: Record<string, string>;
 }
 
 export interface EmailTemplateCreate {
   template_type: string;
-  workspace_id?: string;
+  group_id?: string;
   name: string;
   description?: string;
   subject: string;
-  header_text?: string;
-  message_top?: string;
-  message_bottom?: string;
-  button_text?: string;
-  custom_html?: string;
+  body_markdown?: string | null;
+  custom_html?: string | null;
   available_variables?: Record<string, string>;
   enabled?: boolean;
 }
@@ -52,11 +39,8 @@ export interface EmailTemplateUpdate {
   name?: string;
   description?: string;
   subject?: string;
-  header_text?: string;
-  message_top?: string;
-  message_bottom?: string;
-  button_text?: string;
-  custom_html?: string;
+  body_markdown?: string | null;
+  custom_html?: string | null;
   available_variables?: Record<string, string>;
   enabled?: boolean;
 }

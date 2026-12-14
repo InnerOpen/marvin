@@ -9,7 +9,7 @@ import { createSdkClient } from "@/lib/sdk";
 
 const authToken = getAuthToken(Astro.cookies);
 // Admin-only page (the API refuses members with a 403); if the role can't be read, let the API decide.
-const adminOnly = !(await canManageCurrentWorkspace(authToken!).catch(() => true));
+const adminOnly = !(await canManageCurrentWorkspace(authToken!, Astro.locals).catch(() => true));
 const sdk = createSdkClient(authToken);
 
 let eventTypes: any[] = [];
@@ -47,11 +47,11 @@ const groupedByCategory = categories.map((cat) => {
   <div class="toolbar">
     <div>
       <h2>Events</h2>
-      <p>Events fire when things happen in your workspace. Open one to see what sends it and everything that reacts to it — workflows, integration actions, emails and webhooks.</p>
+      <p>Events fire when things happen in your workspace. Open one to see what sends it and everything that reacts to it: workflows, integration actions, emails and webhooks.</p>
     </div>
     <div class="toolbar-links">
-      <a href="/automation/custom-events" class="button secondary">Custom events →</a>
-      <a href="/workspace/events" class="button secondary">View Event Log →</a>
+      <a href="/automation/custom-events" class="button secondary">Custom events</a>
+      <a href="/workspace/events" class="button secondary">View Event Log</a>
     </div>
   </div>
 
@@ -228,8 +228,6 @@ const groupedByCategory = categories.map((cat) => {
   }
   .toolbar-links { display: flex; gap: 8px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
   .toolbar-links a { white-space: nowrap; }
-  .toolbar h2 { margin: 0 0 4px; font-size: 22px; font-weight: 600; }
-  .toolbar p { margin: 0; color: var(--muted); font-size: 13px; max-width: 520px; }
 
   .alert {
     padding: 16px; border-radius: var(--radius);
@@ -299,7 +297,7 @@ const groupedByCategory = categories.map((cat) => {
     transition: border-color 0.15s;
   }
   .event-chip:hover { border-color: var(--accent); }
-  .event-chip.connected { border-color: rgba(79,156,132,0.35); }
+  .event-chip.connected { border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
 
   .chip-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .chip-title { display: flex; align-items: baseline; gap: 8px; }
@@ -320,8 +318,8 @@ const groupedByCategory = categories.map((cat) => {
   .chip-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 
   .event-category {
-    font-size: 10px; font-weight: 600; text-transform: uppercase;
-    letter-spacing: 0.5px; color: var(--muted); white-space: nowrap;
+    font-size: 10px; font-weight: 600; text-transform: capitalize;
+ color: var(--muted); white-space: nowrap;
   }
 
   .legend {
@@ -377,7 +375,7 @@ const groupedByCategory = categories.map((cat) => {
   }
   details[open] > .category-header .collapse-chevron { transform: rotate(90deg); }
 
-  .category-name { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+  .category-name { font-size: 12px; font-weight: 600; text-transform: capitalize; color: var(--muted); }
 
   .category-count {
     font-size: 11px; font-weight: 500; color: var(--muted);
@@ -390,7 +388,6 @@ const groupedByCategory = categories.map((cat) => {
     margin-left: 4px;
   }
 
-  .empty-state { padding: 48px; text-align: center; color: var(--muted); font-size: 13px; }
 
   @media (max-width: 640px) {
     .toolbar { flex-wrap: wrap; }

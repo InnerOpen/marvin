@@ -115,7 +115,7 @@ const FLAGS = [
 const handledPages = pageCount(handled.total, handled.perPage);
 ---
 
-<AppLayout crumb="settings.integrations.health" adminOnly={adminOnly}>
+<AppLayout width="wide" crumb="settings.integrations.health" adminOnly={adminOnly}>
   <div class="health-page">
     <div class="page-header">
       <div>
@@ -221,7 +221,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
                 return (
                   <article class="card attention">
                     <div class="card-top">
-                      <strong class="int-named">
+                      <strong class="int-named" data-status-icon="warn">
                         {prov && <IntegrationMark slug={prov.slug} icon={prov.icon} hasLogo={prov.hasLogo} />}
                         {a.integrationName ?? a.integrationSlug}
                       </strong>
@@ -267,7 +267,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
                 return (
                   <article class={`card ${r.status === "parked" ? "is-parked" : ""}`}>
                     <div class="card-top">
-                      <strong class="int-named">
+                      <strong class="int-named" data-status-icon={r.status === "parked" ? "warn" : undefined}>
                         {prov && <IntegrationMark slug={prov.slug} icon={prov.icon} hasLogo={prov.hasLogo} />}
                         {r.integrationName ?? r.integrationSlug} · {r.action}
                       </strong>
@@ -494,7 +494,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
         <section class="block" aria-labelledby="h-routing">
           <h3 class="block-title" id="h-routing">Where alerts go</h3>
           <p class="block-sub">
-            The bell always gets them. Email, Slack and other channels — and the reminder window — are set with the rest
+            The bell always gets them. Email, Slack and other channels, and the reminder window, are set with the rest
             of the workspace's notifications.
           </p>
           <a class="button secondary small" href={navHref("automation.notifications")} data-testid="notifications-link">
@@ -535,6 +535,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
 </AppLayout>
 
 <script>
+  import { apiErrorText } from "@/lib/text";
   import { checkIntegration, giveUpRetry, resolveAttention, retryNow, setErrorOverrides } from "@/lib/api/integrations";
   import { overridesFrom } from "@/lib/integrationPolicy";
 
@@ -546,17 +547,10 @@ const handledPages = pageCount(handled.total, handled.perPage);
     where.classList.toggle("is-error", !ok);
   }
 
-  function errorMessage(e: unknown): string {
-    // API and SDK errors both carry the server's `detail` (e.g. "It's running right now.").
-    const detail = (e as { body?: { detail?: unknown } } | null)?.body?.detail;
-    if (typeof detail === "string") return detail;
-    return e instanceof Error ? e.message : "Something went wrong.";
-  }
-
   const ACTIONS: Record<string, (b: HTMLButtonElement) => Promise<string | null>> = {
     check: async (b) => {
       const result = await checkIntegration(b.dataset.integration!);
-      return result.status === "ok" ? "The check passed — the alert is resolved." : `The check failed: ${result.lastError ?? result.status}`;
+      return result.status === "ok" ? "The check passed. The alert is resolved." : `The check failed: ${result.lastError ?? result.status}`;
     },
     resolve: async (b) => {
       await resolveAttention(b.dataset.integration!, b.dataset.alert);
@@ -564,7 +558,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
     },
     "retry-now": async (b) => {
       await retryNow(b.dataset.retry!);
-      return "Retry scheduled — it runs within a minute.";
+      return "Retry scheduled. It runs within a minute.";
     },
     "give-up": async (b) => {
       if (!confirm("Stop retrying this step? Nothing else happens: the entry isn't sent to review and no alert goes out.")) return null;
@@ -587,7 +581,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
         say(message);
         setTimeout(() => window.location.reload(), 900);
       } catch (e) {
-        say(errorMessage(e), false);
+        say(apiErrorText(e), false);
         b.disabled = false;
       }
     }),
@@ -643,7 +637,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
       say("Error handling saved.", true, errorsStatus);
     } catch (e) {
       boxes.forEach((b) => (b.checked = b.dataset.saved === "true"));
-      say(errorMessage(e), false, errorsStatus);
+      say(apiErrorText(e), false, errorsStatus);
     } finally {
       boxes.forEach((b) => (b.disabled = false));
       refresh();
@@ -673,8 +667,6 @@ const handledPages = pageCount(handled.total, handled.perPage);
     padding-bottom: 20px;
     border-bottom: 1px solid var(--line);
   }
-  .page-header h2 { margin: 0; font-size: 24px; font-weight: 600; }
-  .page-header p { margin: 8px 0 0; color: var(--muted); font-size: 14px; max-width: 64ch; }
 
   .alert {
     padding: 14px 16px;
@@ -718,7 +710,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
     font-size: 13px;
   }
   .card.is-disabled { opacity: 0.62; }
-  .card.attention, .card.is-parked { border-left: 3px solid var(--warn); }
+  .int-named[data-status-icon] { --tone-x: 0px; --tone-y: 1px; }
   .card-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
   .card-top strong { font-size: 14px; }
   .sub { color: var(--muted); }

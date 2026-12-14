@@ -1,8 +1,10 @@
 ---
+import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/workspaceRole";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import type { GroupRead, WorkspaceRole } from "@/lib/api/types";
 import { getCurrentWorkspace } from "@/lib/api/workspaces";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 
@@ -13,30 +15,13 @@ if (!authToken) {
   error = "Not authenticated";
 } else {
   try {
-    workspace = await getCurrentWorkspace(authToken);
+    workspace = await getCurrentWorkspace(authToken, Astro.locals);
   } catch (e) {
     console.error("[members/new] Error:", e);
     error = e instanceof Error ? e.message : String(e);
   }
 }
 
-// Role display names
-const roleLabels: Record<WorkspaceRole, string> = {
-  OWNER: "Owner",
-  ADMIN: "Admin",
-  EDITOR: "Editor",
-  AUTHOR: "Author",
-  VIEWER: "Viewer",
-};
-
-// Role descriptions
-const roleDescriptions: Record<WorkspaceRole, string> = {
-  OWNER: "Full control, can delete workspace",
-  ADMIN: "Manage settings, members, and publishing",
-  EDITOR: "Create and edit all content",
-  AUTHOR: "Create and edit own content",
-  VIEWER: "Read-only access",
-};
 ---
 
 <AppLayout crumb="settings.members.new">
@@ -71,9 +56,9 @@ const roleDescriptions: Record<WorkspaceRole, string> = {
           <label class="form-field">
             <span class="label">Default Role</span>
             <select name="workspace_role" class="input">
-              {Object.entries(roleLabels).map(([role, label]) => (
+              {Object.entries(ROLE_LABELS).map(([role, label]) => (
                 <option value={role} selected={role === 'VIEWER'}>
-                  {label} - {roleDescriptions[role as WorkspaceRole]}
+                  {label} - {ROLE_DESCRIPTIONS[role as WorkspaceRole]}
                 </option>
               ))}
             </select>
@@ -97,8 +82,8 @@ const roleDescriptions: Record<WorkspaceRole, string> = {
 
       <div class="link-display-wrapper">
         <code class="link-display" id="invitation-link"></code>
-        <button class="copy-button" id="copy-link" title="Copy to clipboard">
-          <span class="copy-icon">📋</span>
+        <button class="copy-button" id="copy-link" title="Copy to clipboard" aria-label="Copy to clipboard">
+          <span class="copy-icon"><Icon name="copy" /></span>
         </button>
       </div>
 
@@ -112,6 +97,7 @@ const roleDescriptions: Record<WorkspaceRole, string> = {
 </AppLayout>
 
 <script>
+  import { iconSvg } from '@/lib/icons';
   import { createSdkClient } from '@/lib/sdk';
   const sdk = createSdkClient();
 
@@ -182,7 +168,7 @@ const roleDescriptions: Record<WorkspaceRole, string> = {
           status.textContent = `✓ Email sent successfully to ${formData.get('email')}`;
         } else {
           status.className = 'status-error';
-          status.append(`⚠ Email failed to send: ${emailError}`, document.createElement('br'), 'Please share the link above manually.');
+          status.append(`Email failed to send: ${emailError}`, document.createElement('br'), 'Please share the link above manually.');
         }
         emailStatus.replaceChildren(status);
       }
@@ -214,9 +200,9 @@ const roleDescriptions: Record<WorkspaceRole, string> = {
       await navigator.clipboard.writeText(linkValue);
       const button = document.getElementById('copy-link');
       if (button) {
-        button.innerHTML = '<span class="copy-icon">✓</span>';
+        button.innerHTML = `<span class="copy-icon">${iconSvg('check')}</span>`;
         setTimeout(() => {
-          button.innerHTML = '<span class="copy-icon">📋</span>';
+          button.innerHTML = `<span class="copy-icon">${iconSvg('copy')}</span>`;
         }, 2000);
       }
     }
@@ -238,17 +224,6 @@ const roleDescriptions: Record<WorkspaceRole, string> = {
     border-bottom: 1px solid var(--line);
   }
 
-  .page-header h2 {
-    margin: 0 0 8px;
-    font-size: 24px;
-    font-weight: 600;
-  }
-
-  .page-header p {
-    margin: 0;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .form-container {
     max-width: 700px;

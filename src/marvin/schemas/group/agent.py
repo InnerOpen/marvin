@@ -14,6 +14,9 @@ AgentKind = Literal["persona", "model"]
 PolicyValue = Literal["allow", "block", "ask"]  # ask = bound, but every call waits for the user (Ask threads)
 # Built-in agents are code, not rows; a user-defined agent may not shadow them.
 SYSTEM_AGENT_SLUGS = ("marvin", "ask", "builder", "chat")
+# The permission matrix for outside assistants (MCP clients): a policy holder, not an agent anyone can run.
+EXTERNAL_SLUG = "external"
+RESERVED_AGENT_SLUGS = (*SYSTEM_AGENT_SLUGS, EXTERNAL_SLUG)
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,63}$")
 
 
@@ -44,6 +47,25 @@ def _clean_allowlist(v: list[str] | None) -> list[str] | None:
     return list(dict.fromkeys(x.strip() for x in v if x and x.strip()))
 
 
+class AgentPlaybooks(_MarvinModel):
+    """Which Playbooks an agent may use. `names` null = every published one, a list = only those; `always` = up to three
+    put in full in its system frame (they must be in `names`, published and not manual-only: checked on save)."""
+
+    names: list[str] | None = Field(default=None, max_length=200)
+    always: list[str] = Field(default_factory=list, max_length=3)
+
+    @field_validator("names", "always")
+    @classmethod
+    def _v_names(cls, v):
+        if v is None:
+            return None
+        return list(dict.fromkeys(x.strip().lower() for x in v if x and x.strip()))
+
+    def stored(self) -> dict | None:
+        """As the column keeps it; None when it says nothing (all Playbooks, none always)."""
+        return None if self.names is None and not self.always else {"names": self.names, "always": self.always}
+
+
 class AgentBase(_MarvinModel):
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=500)
@@ -58,6 +80,10 @@ class AgentBase(_MarvinModel):
     # Bind non-read-only tools (authoring, links, AI ops, external MCP)? Off by default; the caller
     # still needs AUTHOR+ for them to actually bind.
     allow_writes: bool = False
+    # Check its work before it finishes: gaps Marvin sees and the Playbooks' "Done when" checklist go back to it
+    # (services/ai/work_check.py). Off by default; optional on the wire (absent or null = off), so clients that don't know it
+    # are unaffected.
+    check_work: bool | None = None
     # Permission matrix overrides keyed by category id or tool name.
     tool_policy: dict[str, PolicyValue] | None = None
     icon: str | None = Field(default=None, max_length=16)
@@ -69,6 +95,7 @@ class AgentBase(_MarvinModel):
     persona_prompt: str | None = Field(default=None, max_length=PERSONA_PROMPT_MAX_CHARS)
     bubble_lines: BubbleLines | None = None
     mood: MoodSettings | None = None
+    playbooks: AgentPlaybooks | None = None
 
     @field_validator("default_register")
     @classmethod
@@ -95,7 +122,7 @@ class AgentCreate(AgentBase):
         v = v.strip().lower()
         if not SLUG_RE.match(v):
             raise ValueError("slug must be 2-64 chars of a-z, 0-9 and '-', starting with a letter or digit")
-        if v in SYSTEM_AGENT_SLUGS:
+        if v in RESERVED_AGENT_SLUGS:
             raise ValueError(f"'{v}' is a built-in agent; pick another slug")
         return v
 
@@ -112,6 +139,7 @@ class AgentUpdate(_MarvinModel):
     sources: list[str] | None = None
     enabled: bool | None = None
     allow_writes: bool | None = None
+    check_work: bool | None = None
     tool_policy: dict[str, PolicyValue] | None = None
     icon: str | None = Field(default=None, max_length=16)
     suggestions: list[str] | None = Field(default=None, max_length=8)
@@ -119,6 +147,7 @@ class AgentUpdate(_MarvinModel):
     persona_prompt: str | None = Field(default=None, max_length=PERSONA_PROMPT_MAX_CHARS)
     bubble_lines: BubbleLines | None = None
     mood: MoodSettings | None = None
+    playbooks: AgentPlaybooks | None = None
 
     @field_validator("default_register")
     @classmethod
@@ -192,6 +221,7 @@ class AgentPromptPreview(_MarvinModel):
     tone: TonePreview  # the Character / tone section, as the tone preview shows it
     tone_source: Literal["agent", "workspace"]  # the agent's default tone, or the workspace default
     roster: str = ""  # the agents it may hand off or refer to, when it can
+    playbooks_warning: str | None = None  # the "always load" Playbooks are long (they ride along with every run)
     tool_count: int = 0
     ask_first_count: int = 0  # of those, the ones that pause the run for approval
     tool_categories: list[AgentToolCategory] = Field(default_factory=list)

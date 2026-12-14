@@ -4,6 +4,7 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { createSdkClient } from "@/lib/sdk";
 import { isForbidden } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
@@ -22,27 +23,6 @@ try {
 }
 
 const tab = Astro.url.searchParams.get("tab") || "variables";
-
-function fmtRelative(isoStr: string | null | undefined): string {
-  if (!isoStr) return "";
-  const normalized = isoStr.replace(/(\.\d{3})\d+/, "$1");
-  const d = new Date(normalized);
-  if (Number.isNaN(d.getTime())) return "";
-  const diffMs = Date.now() - d.getTime();
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return mins === 1 ? "1 minute ago" : `${mins} minutes ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return hrs === 1 ? "1 hour ago" : `${hrs} hours ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return days === 1 ? "Yesterday" : `${days} days ago`;
-  const weeks = Math.floor(days / 7);
-  if (weeks < 5) return weeks === 1 ? "1 week ago" : `${weeks} weeks ago`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return months === 1 ? "1 month ago" : `${months} months ago`;
-  const years = Math.floor(days / 365);
-  return years === 1 ? "1 year ago" : `${years} years ago`;
-}
 ---
 
 <AppLayout crumb="settings.environment" adminOnly={adminOnly}>
@@ -50,7 +30,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
     <div>
       <h2>Environment</h2>
       <p>
-        Variables and Secrets are referenced anywhere with <code>&#123;&#123;SLUG&#125;&#125;</code> —
+        Variables and Secrets are referenced anywhere with <code>&#123;&#123;SLUG&#125;&#125;</code>:
         in webhook headers, email templates, and integration configs.
         Secrets take priority over Variables on slug collision.
       </p>
@@ -73,7 +53,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
   {tab === 'variables' && (
     <div class="panel-content">
       <div class="panel-header">
-        <p class="panel-desc">Plain-text config values. Readable — use for URLs, names, feature flags, non-sensitive settings.</p>
+        <p class="panel-desc">Plain-text config values. Readable. Use for URLs, names, feature flags, non-sensitive settings.</p>
         <button id="new-var-btn" class="button">New Variable</button>
       </div>
 
@@ -109,7 +89,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
 
       {variables.length === 0 ? (
         <div class="empty-state">
-          <div class="empty-icon">📋</div>
+          <div class="empty-icon"><Icon name="braces" /></div>
           <p class="empty-title">No variables yet</p>
           <p class="empty-desc">Add config values like <code>SITE_URL</code>, <code>NOTIFY_EMAIL</code>, or <code>WORKSPACE_NAME</code> and reference them anywhere with <code>&#123;&#123;SLUG&#125;&#125;</code></p>
         </div>
@@ -133,7 +113,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
               <div>
                 <div class="slug-copy">
                   <code class="env-slug">&#123;&#123;{v.slug}&#125;&#125;</code>
-                  <button class="copy-btn" data-copy={`{{${v.slug}}}`} title="Copy to clipboard">⎘</button>
+                  <button class="copy-btn" data-copy={`{{${v.slug}}}`} title="Copy to clipboard" aria-label="Copy to clipboard"><Icon name="copy" /></button>
                 </div>
               </div>
               <div class="env-value">
@@ -161,7 +141,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
   {tab === 'secrets' && (
     <div class="panel-content">
       <div class="panel-header">
-        <p class="panel-desc">Encrypted credentials. Write-only — values are never shown after saving. Use for API keys, tokens, passwords.</p>
+        <p class="panel-desc">Encrypted credentials. Write-only: values are never shown after saving. Use for API keys, tokens, passwords.</p>
         <button id="new-sec-btn" class="button">New Secret</button>
       </div>
 
@@ -198,7 +178,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
 
       {secrets.length === 0 ? (
         <div class="empty-state">
-          <div class="empty-icon">🔑</div>
+          <div class="empty-icon"><Icon name="key-round" /></div>
           <p class="empty-title">No secrets yet</p>
           <p class="empty-desc">Store API keys and tokens. Values are encrypted and never exposed after saving.</p>
         </div>
@@ -222,7 +202,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
               <div>
                 <div class="slug-copy">
                   <code class="env-slug env-slug-secret">&#123;&#123;{s.slug}&#125;&#125;</code>
-                  <button class="copy-btn" data-copy={`{{${s.slug}}}`} title="Copy to clipboard">⎘</button>
+                  <button class="copy-btn" data-copy={`{{${s.slug}}}`} title="Copy to clipboard" aria-label="Copy to clipboard"><Icon name="copy" /></button>
                 </div>
               </div>
               <div class="env-value secret-value">
@@ -258,6 +238,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
 </AppLayout>
 
 <script>
+  import { iconSvg } from '@/lib/icons';
   import { createSdkClient } from '@/lib/sdk';
   const sdk = createSdkClient();
 
@@ -396,9 +377,9 @@ function fmtRelative(isoStr: string | null | undefined): string {
     btn.addEventListener('click', async () => {
       const text = (btn as HTMLElement).dataset.copy!;
       await navigator.clipboard.writeText(text);
-      const orig = btn.textContent;
-      btn.textContent = '✓';
-      setTimeout(() => { btn.textContent = orig; }, 1200);
+      const orig = btn.innerHTML;
+      btn.innerHTML = iconSvg('check');
+      setTimeout(() => { btn.innerHTML = orig; }, 1200);
     });
   });
 </script>
@@ -410,8 +391,6 @@ function fmtRelative(isoStr: string | null | undefined): string {
     border-bottom: 1px solid var(--line);
   }
 
-  .page-header h2 { margin: 0 0 8px; font-size: 24px; font-weight: 600; }
-  .page-header p { margin: 0; color: var(--muted); font-size: 14px; max-width: 600px; }
   .page-header p code { background: var(--panel); padding: 1px 5px; border-radius: 3px; }
 
   .alert {
@@ -491,7 +470,6 @@ function fmtRelative(isoStr: string | null | undefined): string {
   .hint { font-size: 12px; color: var(--muted); }
   .hint code { background: var(--bg); padding: 1px 4px; border-radius: 3px; }
 
-  .empty-state { padding: 60px 24px; text-align: center; }
   .empty-icon { font-size: 40px; margin-bottom: 12px; opacity: 0.3; }
   .empty-title { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
   .empty-desc { margin: 0; color: var(--muted); font-size: 13px; }
@@ -502,6 +480,7 @@ function fmtRelative(isoStr: string | null | undefined): string {
   .env-table {
     border: 1px solid var(--line);
     border-radius: var(--radius);
+    background: var(--panel);
     overflow: hidden;
   }
 
@@ -512,8 +491,6 @@ function fmtRelative(isoStr: string | null | undefined): string {
     background: var(--panel);
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     border-bottom: 1px solid var(--line);
   }
@@ -553,20 +530,13 @@ function fmtRelative(isoStr: string | null | undefined): string {
     align-items: center;
   }
 
-  .env-ts {
-    display: block;
-    font-size: 11px;
-    color: var(--muted);
-    margin-top: 3px;
-  }
-
   .env-slug {
     display: inline-block;
     font-size: 11px;
     font-family: ui-monospace, monospace;
     color: var(--accent);
-    background: rgba(79, 156, 132, 0.1);
-    border: 1px solid rgba(79, 156, 132, 0.2);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
     padding: 2px 7px;
     border-radius: 4px;
   }
@@ -612,14 +582,6 @@ function fmtRelative(isoStr: string | null | undefined): string {
   }
 
   .secret-value { gap: 10px; }
-
-  .env-desc {
-    font-size: 13px;
-    color: var(--muted);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
 
   .env-actions {
     display: flex;
@@ -671,13 +633,11 @@ function fmtRelative(isoStr: string | null | undefined): string {
 
   /* ── Misc ─────────────────────────────────────────────────────────────── */
 
-  .muted { color: var(--muted); }
-
   /* ── Slug copy button ─────────────────────────────────────────────────── */
 
   .slug-copy { display: flex; align-items: center; gap: 6px; }
   .copy-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 14px; padding: 2px 4px; border-radius: 3px; opacity: 0.6; }
-  .copy-btn:hover { opacity: 1; color: var(--accent); background: rgba(79,156,132,0.1); }
+  .copy-btn:hover { opacity: 1; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
   /* Phones: the five-column rows (which the card clipped, hiding Value and Delete) stack — name, slug
      and value full width, then the date beside the actions. The column header has nothing to label. */

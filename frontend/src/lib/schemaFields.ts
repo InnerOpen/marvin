@@ -18,12 +18,51 @@ export function fieldTypeMap(schemaJson: unknown): Record<string, string> {
 /** Coerce a raw form value (always a string) to its declared schema field type. */
 export function coerceDataJsonValue(fieldType: string | undefined, value: string): unknown {
   if (fieldType === "boolean") return value === "true";
+  // The asset-list / resource-list pickers post their ids joined by commas; the schema says the value is a list.
+  if (fieldType === "asset-list" || fieldType === "resource-list") return value.split(",").map((s) => s.trim()).filter(Boolean);
   if (value === "") return null;
   if (fieldType === "number") {
     const parsed = Number(value);
     return Number.isNaN(parsed) ? null : parsed;
   }
+  // A json field posts its JSON as text; saved as text, readers expecting the list (a timeline's placed cues) see nothing. Text that
+  // does not parse is kept as it was typed rather than wiped.
+  if (fieldType === "json") {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return value;
+    }
+  }
   // Back-compat: a checkbox with no declared type still posts 'true'/'false'.
   if (value === "true" || value === "false") return value === "true";
   return value;
+}
+
+/** The `dataJson.<key>` fields a form posted, each coerced to its declared type. */
+export function readDataJson(formData: { entries(): Iterable<[string, unknown]> }, fieldTypes: Record<string, string>): Record<string, unknown> {
+  const data: Record<string, unknown> = {};
+  for (const [key, value] of formData.entries()) {
+    if (!key.startsWith("dataJson.")) continue;
+    const fieldKey = key.slice("dataJson.".length);
+    data[fieldKey] = coerceDataJsonValue(fieldTypes[fieldKey], value as string);
+  }
+  return data;
+}
+
+/**
+ * What a save from the plain content box writes. A type with no schema fields has that one box for `body`, so every
+ * other key the entry already holds (from the API, an import, a workflow) is kept. A stored `body` that is not text
+ * is not what the box showed, so it is kept too.
+ */
+export function withStoredData(stored: Record<string, unknown> | null | undefined, posted: Record<string, unknown>): Record<string, unknown> {
+  const data: Record<string, unknown> = { ...(stored ?? {}) };
+  for (const [key, value] of Object.entries(posted)) {
+    if (key === "body") {
+      if (value === null && !("body" in data)) continue;
+      if (data.body != null && typeof data.body !== "string") continue;
+    }
+    data[key] = value;
+  }
+  return data;
 }

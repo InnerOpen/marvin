@@ -5,9 +5,13 @@ import {
   type CollectionMember,
   getCollection,
   getCollectionEntries,
-  getCollectionMembers,
+  getCollectionEntriesPage,
+  getCollectionMembersPage,
 } from "@/lib/api/collections";
 import type { CollectionRead, EntryRead } from "@/lib/api/entries";
+import EntrySearchBar from "@/components/EntrySearchBar.astro";
+import ListSort from "@/components/ListSort.astro";
+import { COLLECTION_SORTS, querySort, readCollectionSort } from "@/lib/entrySort";
 import EntryViews from "@/components/EntryViews.astro";
 import TrashView from "@/components/TrashView.astro";
 import { listEntryTypes } from "@/lib/api/entryTypes";
@@ -15,18 +19,37 @@ import type { AssetRead } from "@/lib/api/assets";
 import type { ResourceRead } from "@/lib/api/resources";
 import { getTrashCounts, listTrashedAssets, listTrashedResources, type TrashAutoEmpty } from "@/lib/api/trash";
 import { FULL_CONTENT_ACCESS, getContentAccess } from "@/lib/api/workspaces";
+import { internalTypeBadge } from "@/lib/trash";
 import { EDITORS_ONLY } from "@/lib/workspaceRole";
+import { type Cond, readConds, STATUSES, toSpec } from "@/lib/entryQuery";
+import { fetchApi } from "@/lib/api/client";
+import { listTags } from "@/lib/api/tags";
+import Pagination from "@/components/Pagination.astro";
+import { pastEndHref, readPage } from "@/lib/pagination";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const { id } = Astro.params;
 // Everyone reads; changing a collection is EDITOR+.
-const access = authToken ? await getContentAccess(authToken) : FULL_CONTENT_ACCESS;
+const access = authToken ? await getContentAccess(authToken, Astro.locals) : FULL_CONTENT_ACCESS;
 const { canEdit } = access;
 
 let collection: CollectionRead | null = null;
 let entries: EntryRead[] = [];
 let members: CollectionMember[] = [];
+// How many the collection holds in all (the page shows one page of them): the header's count and the empty state.
+let collectionTotal = 0;
+// One page of it (?page=, ?per=): the Inbox and the like hold hundreds.
+const { per, offset } = readPage(Astro.url.searchParams);
+// The person's own search (?c=) and the order (?sort=) are read first: a search or another order asks the query engine
+// for the page; the collection's own order is the collection's list, paged.
+const own = readConds(Astro.url.searchParams).filter((c) => c.dim !== "collection");
+const sort = readCollectionSort(Astro.url.searchParams.get("sort"));
+const viaQuery = own.length > 0 || sort !== "position";
+let byQuery = false;
 let typeMap = new Map<string, string>();
+// Trash only: the entries of an internal type (a Social rule) it lists, marked as such.
+let internalBadges = new Map<string, string>();
 let error: string | null = null;
 // The Trash (system collection `trash`): restore / delete forever / empty instead of a plain list.
 let isTrash = false;
@@ -43,10 +66,18 @@ if (!authToken) {
     collection = await getCollection(id, authToken);
     const targetType = (collection as any).targetType ?? "entry";
     if (targetType === "entry") {
-      const [ents, types] = await Promise.all([getCollectionEntries(id, authToken), listEntryTypes(authToken)]);
-      entries = ents;
-      typeMap = new Map(types.map((t) => [t.id, t.name]));
       isTrash = Boolean(collection.isSystem) && collection.slug === "trash";
+      // The Trash lists everything in its tabs (restore, delete forever, empty); any other collection is paged: the list
+      // itself in the collection's order, or just the total (one row) when a search or another order is asked of the query.
+      byQuery = viaQuery && !isTrash;
+      const list = isTrash
+        ? getCollectionEntries(id, authToken).then((all) => ({ items: all, total: all.length }))
+        : getCollectionEntriesPage(id, authToken, { limit: byQuery ? 1 : per, offset: byQuery ? 0 : offset });
+      const [listed, types] = await Promise.all([list, listEntryTypes(authToken, Astro.locals)]);
+      entries = byQuery ? [] : listed.items;
+      collectionTotal = listed.total;
+      typeMap = new Map(types.map((t) => [t.id, t.name]));
+      internalBadges = new Map(types.flatMap((t) => { const badge = internalTypeBadge(t); return badge ? [[t.id, badge] as [string, string]] : []; }));
       if (isTrash) {
         // One Trash, three tabs: the collection lists the entries; trashed assets and resources come from /trash.
         [trashAutoEmpty, trashedAssets, trashedResources] = await Promise.all([
@@ -57,7 +88,9 @@ if (!authToken) {
       }
     } else {
       // Asset/resource smart collections: fetch the uniform member list.
-      members = await getCollectionMembers(id, authToken);
+      const page = await getCollectionMembersPage(id, authToken, { limit: per, offset });
+      members = page.items;
+      collectionTotal = page.total;
     }
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
@@ -66,15 +99,47 @@ if (!authToken) {
 }
 
 const targetType = ((collection as any)?.targetType ?? "entry") as string;
+
+// The entries search, on this page: the collection is pinned (always part of the search, never a row), the rest
+// (?c=) is the person's. With any of theirs, the list shows what the engine finds instead of the whole collection.
+const pinned: Cond[] = collection && targetType === "entry" && !isTrash ? [{ dim: "collection", op: "is", value: [collection.slug] }] : [];
+const conds: Cond[] = [...pinned, ...own];
+// The order (?sort=): the collection's own (positions) unless asked otherwise; a search asks the query for the same.
+type QueryResult = { entries: EntryRead[]; total: number; note?: string | null };
+let search: QueryResult | null = null;
+let builderData: Record<string, unknown> | null = null;
+if (pinned.length && authToken && !error) {
+  const [types, tags] = await Promise.all([listEntryTypes(authToken, Astro.locals), listTags(authToken).catch(() => [])]);
+  builderData = {
+    types: types.map((t) => ({ value: t.slug, label: t.name })),
+    typeDefs: types.map((t) => ({ slug: t.slug, schemaJson: { fields: ((t.schemaJson?.fields as any[]) ?? []) } })),
+    statuses: Object.entries(STATUSES).map(([value, label]) => ({ value, label })),
+    tags: tags.map((t) => ({ value: t.slug, label: t.name })).sort((a, b) => a.label.localeCompare(b.label)),
+    collections: [],
+  };
+  if (byQuery) {
+    try {
+      search = await fetchApi<QueryResult>("/api/platform/entries/query", { method: "POST", body: JSON.stringify({ spec: { ...toSpec(conds), sort: querySort(sort) }, limit: per, offset }) }, authToken);
+    } catch (e) {
+      search = { entries: [], total: 0, note: e instanceof Error ? e.message : String(e) };
+    }
+  }
+}
+// What the page lists, and how many there are of it (the Pagination's total): the search's matches, or the collection.
+const shown = search ? search.entries : entries;
+const listTotal = search ? search.total : collectionTotal;
+const pastEnd = error || isTrash ? null : pastEndHref(Astro.url, listTotal);
+if (pastEnd) return Astro.redirect(pastEnd);
+const searchPath = `/workspace/collections/${id}`;
 const memberHref = (m: CollectionMember) =>
   m.type === "asset"
     ? `/workspace/assets/${m.id}`
     : m.type === "resource"
       ? `/workspace/resources/${m.id}`
       : `/workspace/entries/${m.id}`;
-const totalCount = targetType === "entry" ? entries.length : members.length;
+const totalCount = collectionTotal;
 // The Trash counts everything in it, as its tabs and the sidebar do.
-const headerCount = isTrash ? entries.length + trashedAssets.length + trashedResources.length : totalCount;
+const headerCount = isTrash ? collectionTotal + trashedAssets.length + trashedResources.length : totalCount;
 
 ---
 
@@ -102,7 +167,7 @@ const headerCount = isTrash ? entries.length + trashedAssets.length + trashedRes
             {targetType !== "entry" && <span class="pill target-pill">{targetType}s</span>}
             {collection.isSystem && <span class="pill system-pill">System</span>}
             {collection.isPublic === false && !collection.isSystem && (
-              <span class="pill system-pill" title="Hidden from the publishing API — sites can't list or read it">Private</span>
+              <span class="pill system-pill" title="Hidden from the publishing API. Sites can't list or read it">Private</span>
             )}
           </h2>
           {collection.description && <p class="col-desc">{collection.description}</p>}
@@ -113,26 +178,42 @@ const headerCount = isTrash ? entries.length + trashedAssets.length + trashedRes
       </div>
       {!canEdit && !collection.isSystem && <div class="alert alert-info" role="status">{EDITORS_ONLY}</div>}
 
+      {builderData && (
+        <>
+          <EntrySearchBar conds={conds} pinned={pinned} path={searchPath} builderData={builderData} total={own.length ? (search?.total ?? null) : null} note={search?.note ?? null} />
+        </>
+      )}
+
       {isTrash ? (
         <TrashView
           entries={entries}
           assets={trashedAssets}
           resources={trashedResources}
           typeMap={typeMap}
+          internalBadges={internalBadges}
           mayChange={access.canEditEntry}
           mayChangeItems={canEdit}
           canEmpty={access.canManage}
           canConfigure={access.canManage}
           autoEmpty={trashAutoEmpty}
         />
+      ) : search && own.length > 0 && shown.length === 0 ? (
+        <div class="empty-state">
+          <div class="empty-icon"><Icon name="search" /></div>
+          <h3>No entries match</h3>
+          <p>Nothing in this collection matches the search. <a href={searchPath}>Clear filters</a> to see the whole collection.</p>
+        </div>
       ) : totalCount === 0 ? (
         <div class="empty-state">
-          <div class="empty-icon">📭</div>
+          <div class="empty-icon"><Icon name="inbox" /></div>
           <h3>No {targetType === "entry" ? "entries" : `${targetType}s`}</h3>
           <p>{targetType === "entry" ? "Entries" : `${targetType[0].toUpperCase()}${targetType.slice(1)}s`} matching this collection will appear here.</p>
         </div>
       ) : targetType === "entry" ? (
-        <EntryViews entries={entries} typeNames={typeMap} storageKey="collection-view" defaultView="list" />
+        <EntryViews entries={shown} typeNames={typeMap} storageKey="collection-view" defaultView="list">
+          {targetType === "entry" && !isTrash && <ListSort slot="sort" options={COLLECTION_SORTS} value={sort} />}
+        </EntryViews>
+        <Pagination url={Astro.url} total={listTotal} label="Collection pages" />
       ) : (
         <ul class="inbox">
           {members.map((m) => (
@@ -150,6 +231,7 @@ const headerCount = isTrash ? entries.length + trashedAssets.length + trashedRes
             </li>
           ))}
         </ul>
+        <Pagination url={Astro.url} total={listTotal} label="Collection pages" />
       )}
     </>
   ) : (
@@ -246,7 +328,6 @@ const headerCount = isTrash ? entries.length + trashedAssets.length + trashedRes
     background: var(--muted);
   }
 
-
   .inbox-main {
     flex: 1 1 auto;
     min-width: 0;
@@ -279,46 +360,11 @@ const headerCount = isTrash ? entries.length + trashedAssets.length + trashedRes
     font-size: 0.75rem;
     color: var(--muted);
   }
-  .inbox-date {
-    font-size: 0.75rem;
-    color: var(--muted);
-    min-width: 3rem;
-    text-align: right;
-  }
 
-  .status-pill {
-    font-size: 0.7rem;
-    font-weight: 600;
-    padding: 0.1rem 0.5rem;
-    border-radius: 10px;
-    background: var(--panel-2);
-    color: var(--muted);
-    white-space: nowrap;
-  }
-
-  /* status colors (dot + pill tint) */
-  .s-inbox { --sc: #6b7280; }
-  .s-processing { --sc: #8b5cf6; }
-  .s-draft { --sc: #d97706; }
-  .s-review { --sc: #2563eb; }
-  .s-approved { --sc: #059669; }
   .s-published { --sc: #16a34a; }
-  .s-archived { --sc: #9ca3af; }
-  .s-default { --sc: var(--muted); }
 
   .status-dot { background: var(--sc, var(--muted)); }
-  .status-pill {
-    color: var(--sc, var(--muted));
-    background: color-mix(in srgb, var(--sc, var(--muted)) 14%, transparent);
-  }
 
-  .empty-state {
-    display: grid;
-    place-items: center;
-    gap: 0.75rem;
-    padding: 4rem 2rem;
-    text-align: center;
-  }
   .empty-icon {
     font-size: 3rem;
     opacity: 0.5;

@@ -87,7 +87,7 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
             platform's email settings when it has none.
           </p>
         ) : (
-          <p class="notice warn" role="status" data-testid="smtp-missing">
+          <p class="notice warn" data-status-icon="warn" role="status" data-testid="smtp-missing">
             <strong>Email isn't set up,</strong> so email notifications are recorded as not sent. Add an SMTP profile
             (<a href={navHref("settings.email.smtp")}>SMTP</a>) to start sending them.
           </p>
@@ -151,8 +151,8 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
           <p class="lead">The integrations framework isn't installed on this server, so only email can carry notifications.</p>
         ) : (
           <p class="lead">
-            Any connected action that can send a message — Slack's <em>Send message</em>, Apprise's <em>Send notification</em>,
-            or another plugin's — can be a route, with its own settings such as a channel.
+            Any connected action that can send a message (Slack's <em>Send message</em>, Apprise's <em>Send notification</em>,
+            or another plugin's) can be a route, with its own settings such as a channel.
           </p>
         )}
         {data.integrationsAvailable && data.targets.length === 0 && (
@@ -168,7 +168,7 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
             <select id="wn-add-target">
               {data.targets.map((t) => (
                 <option value={`${t.integrationId}:${t.action}`}>
-                  {t.integrationName} → {t.actionLabel} ({t.providerName}){t.connectionEnabled ? "" : " — connection off"}
+                  {t.integrationName} → {t.actionLabel} ({t.providerName}){t.connectionEnabled ? "" : ", connection off"}
                 </option>
               ))}
             </select>
@@ -189,8 +189,9 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
 </AppLayout>
 
 <script>
-  import { type Tone, deliveryBadge, missingInputs, targetKey } from "@/lib/alerts";
-  import type { AlertDelivery, AlertTarget } from "@/lib/api/alerts";
+  import { bindTestButtons, el, missingMessage, routeRow } from "@/lib/alertRoutes";
+  import { targetKey } from "@/lib/alerts";
+  import type { AlertTarget } from "@/lib/api/alerts";
   import { testNotification, updateNotifications, type WorkspaceNotifications } from "@/lib/api/notifications";
   import { buildUpdate, channelKinds, draftFrom, type RouteDraft, reminderHours, takes } from "@/lib/notifications";
 
@@ -205,20 +206,6 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
     const kindKeys = () => (state?.types ?? []).map((k) => k.key);
     const pushKindKeys = () => (state?.types ?? []).filter((k) => k.push !== false).map((k) => k.key);
     const targets = () => new Map<string, AlertTarget>((state?.targets ?? []).map((t) => [targetKey(t), t]));
-
-    const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
-      const node = document.createElement(tag);
-      if (cls) node.className = cls;
-      if (text !== undefined) node.textContent = text;
-      return node;
-    };
-
-    const setStatus = (pill: HTMLElement, detail: HTMLElement, d: AlertDelivery | null | undefined) => {
-      const b: { label: string; tone: Tone; detail: string } = deliveryBadge(d);
-      pill.className = `pill ${b.tone}`;
-      pill.textContent = b.label;
-      detail.textContent = b.detail;
-    };
 
     function kindsField(route: RouteDraft): HTMLFieldSetElement {
       const field = el("fieldset", "takes");
@@ -245,61 +232,17 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
       const byKey = targets();
       routes.forEach((route, index) => {
         const saved = route.id ? state?.routes.find((r) => r.id === route.id) : undefined;
-        const target = byKey.get(targetKey(route));
-        const li = el("li", "route");
-        li.dataset.testid = "route";
-
-        const head = el("div", "route-head");
-        const title = el("strong", "", saved?.label ?? (target ? `${target.integrationName} → ${target.actionLabel}` : route.action));
-        const toggle = el("label", "switch");
-        const box = el("input");
-        box.type = "checkbox";
-        box.checked = route.enabled;
-        box.addEventListener("change", () => (route.enabled = box.checked));
-        toggle.append(box, " On");
-        const remove = el("button", "button secondary small-btn", "Remove");
-        remove.type = "button";
-        remove.addEventListener("click", () => {
-          routes.splice(index, 1);
-          render();
-        });
-        head.append(title, toggle, remove);
-        li.append(head);
-
-        if (saved?.problem) li.append(el("p", "notice warn small", saved.problem));
-
-        for (const input of target?.inputs ?? []) {
-          const field = el("label", "field");
-          field.append(el("span", "small", input.label + (input.required ? " (required)" : "")));
-          const text = el("input");
-          text.type = "text";
-          text.value = String(route.args[input.key] ?? "");
-          text.required = input.required;
-          text.placeholder = input.description || "";
-          text.dataset.input = input.key;
-          text.addEventListener("input", () => (route.args[input.key] = text.value));
-          field.append(text);
-          li.append(field);
-        }
-        if (target && target.inputs.length === 0) {
-          li.append(el("p", "muted small", "No settings: the connection decides where its messages go."));
-        }
-        li.append(kindsField(route));
-
-        const foot = el("div", "channel-foot");
-        const pill = el("span", "pill");
-        const detail = el("span", "muted small");
-        setStatus(pill, detail, saved?.lastDelivery);
-        const test = el("button", "button secondary small-btn", "Send test");
-        test.type = "button";
-        if (route.id) test.dataset.testChannel = route.id;
-        else {
-          test.disabled = true;
-          test.title = "Save first";
-        }
-        foot.append(pill, detail, test);
-        li.append(foot);
-        list.append(li);
+        list.append(routeRow({
+          route,
+          saved,
+          target: byKey.get(targetKey(route)),
+          noSettings: "No settings: the connection decides where its messages go.",
+          extra: kindsField(route),
+          onRemove: () => {
+            routes.splice(index, 1);
+            render();
+          },
+        }));
       });
       if (routes.length === 0) list.append(el("li", "muted small", "No integration routes."));
     }
@@ -314,41 +257,21 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
       render();
     });
 
-    form.addEventListener("click", async (e) => {
-      const button = (e.target as HTMLElement).closest<HTMLButtonElement>("button[data-test-channel]");
-      if (!button) return;
-      const channel = button.dataset.testChannel!;
-      button.disabled = true;
-      try {
-        const res = await testNotification(channel);
-        const holder = button.parentElement; // the channel's footer: its status pill and detail
-        const pill = holder?.querySelector<HTMLElement>(".pill");
-        const detail = holder?.querySelector<HTMLElement>(".muted.small");
-        if (pill && detail) setStatus(pill, detail, res.delivery);
-        if (state) {
-          if (channel === "email") state.email.lastDelivery = res.delivery;
-          else if (channel === "push") state.push.lastDelivery = res.delivery;
-          else {
-            const r = state.routes.find((x) => x.id === channel);
-            if (r) r.lastDelivery = res.delivery;
-          }
-        }
-      } catch (err) {
-        if (statusEl) statusEl.textContent = `Test failed: ${err instanceof Error ? err.message : String(err)}`;
-      } finally {
-        button.disabled = false;
-      }
+    bindTestButtons(form, {
+      send: testNotification,
+      state: () => state,
+      onError: (message) => {
+        if (statusEl) statusEl.textContent = message;
+      },
     });
 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!state || !statusEl) return;
       const byKey = targets();
-      const missing = routes.flatMap((r) =>
-        missingInputs(byKey.get(targetKey(r)), r.args).map((m) => `${byKey.get(targetKey(r))?.integrationName}: ${m}`),
-      );
-      if (missing.length) {
-        statusEl.textContent = `Fill in: ${missing.join(", ")}`;
+      const missing = missingMessage(routes, byKey);
+      if (missing) {
+        statusEl.textContent = missing;
         return;
       }
       const types = Object.fromEntries(

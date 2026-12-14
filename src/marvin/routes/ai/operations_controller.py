@@ -6,7 +6,7 @@ from pydantic import UUID4
 from marvin.db.models.groups.agents import WorkspaceAgentModel
 from marvin.db.models.groups.ai_executions import AIExecutionModel
 from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY
+from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY, PlatformRole
 from marvin.routes._base import MarvinCrudRoute
 from marvin.routes._base.base_controllers import BaseUserController
 from marvin.routes._base.controller import controller
@@ -28,6 +28,8 @@ from marvin.schemas.group.ai_execution import (
     AIReindexRequest,
     AIReviseEntryRequest,
     AIToolInvokeRequest,
+    MoodRead,
+    MoodResetRequest,
 )
 from marvin.schemas.group.ai_settings import (
     AssistantCharacter,
@@ -38,9 +40,17 @@ from marvin.schemas.group.ai_settings import (
 )
 from marvin.schemas.group.ai_thread import AIThreadDetail, AIThreadMessageRead, AIThreadRead, AIThreadResumeRequest, AIThreadUpdate
 from marvin.services.ai.agents import ROUTER_SLUG
-from marvin.services.ai.executions import link_child_execution
+from marvin.services.ai.executions import link_child_execution, logging_policy, record_usage
+from marvin.services.ai.mood import prompt_line
+from marvin.services.ai.operations.base import AGENT_SURFACES
 from marvin.services.ai.parked_runs import ABANDONED_ERROR, ABANDONED_MESSAGE, EXECUTION_STATUS_AWAITING  # noqa: F401 — re-exported
+from marvin.services.ai.tool_gateway import run_tool_limit
 from marvin.services.ui_links import entry_edit_url, entry_review_link
+
+PERSON_SOURCES = frozenset({"agent", "editor", *AGENT_SURFACES})
+"""Where a person talks to an agent (the Social Battery scores these): the bubble, the Ask page, the editor, a chat as a
+person. MCP and API tokens' automations are not a person's mood, and a hand-off child never scores (its parent's message
+already did)."""
 
 router = APIRouter(prefix="/ai", route_class=MarvinCrudRoute)
 
@@ -87,7 +97,27 @@ def _agent_columns(data, values: dict) -> dict:
         values["bubble_lines_source"] = SOURCE_EDITED if lines else None
     if "mood" in values:
         values["mood"] = data.mood.stored() if data.mood else None
+    if "playbooks" in values:
+        values["playbooks"] = data.playbooks.stored() if data.playbooks else None
+    if "check_work" in values:
+        values["check_work"] = bool(values["check_work"])  # absent or null = off (the column is not nullable)
     return values
+
+
+def _check_playbook_settings(session, group_id, settings: dict | None) -> None:
+    """A 422 for Playbook settings that can't be kept (a fourth always-load, one outside the set, one that can't load by itself)."""
+    from marvin.services.playbooks import PlaybookSettingsError, check_agent_settings
+
+    try:
+        check_agent_settings(session, group_id, settings)
+    except PlaybookSettingsError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from None
+
+
+def _always_warning(session, group_id, spec) -> str | None:
+    from marvin.services.playbooks import PlaybookScope, always_playbooks, always_warning
+
+    return always_warning(always_playbooks(session, group_id, PlaybookScope.of(spec.playbooks)))
 
 
 @controller(router)
@@ -143,7 +173,7 @@ class AIOperationsController(BaseUserController):
         """
         spec = self._agent_or_404(ROUTER_SLUG)
         catalog: list[dict] = []
-        for t in self._build_agent_tools(provider=None, agent=spec, role=self._user_role(), park_allowed=True):
+        for t in self._build_agent_tools(provider=None, agent=spec, park_allowed=True):
             external = t.name.startswith("mcp__")
             server = None
             if external:
@@ -192,14 +222,7 @@ class AIOperationsController(BaseUserController):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Operation '{slug}' not found.") from None
 
         # Permission check
-        if not self.user.admin:
-            role = 0
-            for m in self.user.workspace_memberships:
-                if m.group_id == self.group_id:
-                    role = WORKSPACE_ROLE_HIERARCHY.get(m.workspace_role, 0)
-                    break
-            if role < operation.min_role:
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient role for this operation.")
+        self._require_role(operation.min_role, "Insufficient role for this operation.")
 
         # Invocation-source gate: operation's declared sources ∩ workspace policy.
         body.source = self._check_invocation_source(body.source, operation.invocation_sources)
@@ -283,21 +306,14 @@ class AIOperationsController(BaseUserController):
         # Write-back: apply or stage the output onto the entity per approval_mode. Record the outcome — without it
         # a client cannot tell whether the entity was changed ("applied") or a suggestion is waiting ("staged"),
         # and so cannot report honestly to the user. Also makes the distinction auditable after the fact.
-        try:
-            outcome = self._write_back(operation, body.entity_type, entity_id, parsed, execution.id)
-            if outcome:
-                execution.metadata_json = {**(execution.metadata_json or {}), "writeback": outcome}
-                self.session.commit()
-        except Exception as e:
-            execution.status = "failed"
-            execution.error_message = str(e)
+        if outcome := self._write_back(operation, body.entity_type, entity_id, parsed, execution.id):
+            execution.metadata_json = {**(execution.metadata_json or {}), "writeback": outcome}
             self.session.commit()
-            self._emit_ai_event(execution, "failed", str(e))
-            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"AI call failed: {e}") from e
         self.session.refresh(execution)
         self._emit_ai_event(execution, "completed", None)
         self._emit_budget_thresholds(execution)
-        return AIExecutionRead.model_validate(execution)
+        # The answer goes to the caller whatever the logging policy keeps: with output logging off the row stores none.
+        return AIExecutionRead.model_validate(execution).model_copy(update={"output_json": parsed})
 
     # ── Execution history ──────────────────────────────────────────────
 
@@ -347,7 +363,7 @@ class AIOperationsController(BaseUserController):
 
     @router.delete("/executions/{execution_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete Execution")
     def delete_execution(self, execution_id: UUID4) -> None:
-        if not self.user.admin:
+        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
             for m in self.user.workspace_memberships:
                 if m.group_id == self.group_id and WORKSPACE_ROLE_HIERARCHY.get(m.workspace_role, 0) >= 4:
                     break
@@ -368,14 +384,7 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.operations.base import ROLE_EDITOR
 
         # Workspace maintenance — require EDITOR or higher.
-        if not self.user.admin:
-            role = 0
-            for m in self.user.workspace_memberships:
-                if m.group_id == self.group_id:
-                    role = WORKSPACE_ROLE_HIERARCHY.get(m.workspace_role, 0)
-                    break
-            if role < ROLE_EDITOR:
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="EDITOR role or higher required.")
+        self._require_role(ROLE_EDITOR, "EDITOR role or higher required.")
 
         try:
             provider = get_workspace_ai_provider(self.session, self.group_id)
@@ -385,7 +394,8 @@ class AIOperationsController(BaseUserController):
         if not model:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"No embedding model: provider '{provider.provider_type}' has none and Marvin's built-in one is off.",
+                detail=(f"No embedding model: provider '{provider.provider_type}' has none" if provider else "No embedding model: AI is off")
+                + " and Marvin's built-in one is off.",
             )
 
         if body.scope == "workspace":
@@ -447,58 +457,33 @@ class AIOperationsController(BaseUserController):
         the fields a valid entry needs. The result lands as status='inbox' for review — the
         caller (Marvin / MCP / UI) decides whether to publish, which fires the usual pipeline.
         """
-        import uuid
 
-        from marvin.db.models.platform.entry_types import EntryTypes
-        from marvin.schemas.platform.entry_type_recipe import EntryTypeRecipe
         from marvin.schemas.platform.entry_type_schema import EntryTypeSchemaDefinition
-        from marvin.services.ai.factory import get_workspace_ai_provider
         from marvin.services.ai.operations.base import ROLE_AUTHOR
 
         # AUTHOR or higher — composing creates content.
-        if not self.user.admin:
-            role = 0
-            for m in self.user.workspace_memberships:
-                if m.group_id == self.group_id:
-                    role = WORKSPACE_ROLE_HIERARCHY.get(m.workspace_role, 0)
-                    break
-            if role < ROLE_AUTHOR:
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AUTHOR role or higher required.")
+        self._require_role(ROLE_AUTHOR, "AUTHOR role or higher required.")
 
         # Compose is an authoring verb: reachable from the editor, MCP, the agent, and the API
         # (not forms/scheduled). Gated against the workspace invocation_sources policy.
         body.source = self._check_invocation_source(body.source, ("editor", "mcp", "agent", "api"))
 
         # Resolve entry type by slug (workspace or system), then by id.
-        entry_type = (
-            self.session.query(EntryTypes)
-            .filter(EntryTypes.slug == body.entry_type)
-            .filter((EntryTypes.group_id == self.group_id) | (EntryTypes.group_id.is_(None)))
-            .first()
-        )
-        if not entry_type:
-            try:
-                et = self.session.get(EntryTypes, uuid.UUID(str(body.entry_type)))
-                if et and et.group_id in (None, self.group_id):
-                    entry_type = et
-            except (ValueError, TypeError):
-                entry_type = None
+        from marvin.services.entries.type_lookup import find_entry_type
+
+        entry_type = find_entry_type(self.session, self.group_id, body.entry_type)
         if not entry_type:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Entry type '{body.entry_type}' not found.")
 
         schema_def = EntryTypeSchemaDefinition.model_validate(entry_type.schema_json or {})
-        recipe = EntryTypeRecipe.model_validate(entry_type.recipe_json or {})
-
         # Assign asset roles from the recipe (hero → first) so rendering (getFeaturedAsset) lights up.
-        asset_attachments = self._recipe_asset_attachments(body.asset_ids or [], recipe)
+        from marvin.services.ai.authoring import AuthoringService
 
-        # Degrade gracefully: if AI is off / unconfigured / erroring, still create a blank
+        asset_attachments = AuthoringService.recipe_asset_attachments(body.asset_ids or [], entry_type)
+
+        # Degrade gracefully: if AI is off or unconfigured, still create a blank
         # skeleton draft of this type so the flow works "at a very dumb level".
-        provider = None
-        try:
-            provider = get_workspace_ai_provider(self.session, self.group_id)
-        except Exception:
-            provider = None
+        provider = self._configured_provider()
         model = (body.model_override or self._default_model()) if provider else None
         if not provider or not model:
             return self._compose_skeleton(body, entry_type, schema_def, asset_attachments)
@@ -508,8 +493,6 @@ class AIOperationsController(BaseUserController):
         # Author through the shared service (same brain the agent's compose_entry tool uses).
         from marvin.services.ai.authoring import AuthoringService
 
-        assistant_name, persona_prompt = self._persona()
-        log_inputs, log_outputs = self._logging_policy()
         service = AuthoringService(
             self.session,
             self.group_id,
@@ -526,12 +509,7 @@ class AIOperationsController(BaseUserController):
                 asset_ids=body.asset_ids or [],
                 asset_attachments=asset_attachments,
                 source=body.source,
-                assistant_name=assistant_name,
-                persona_prompt=persona_prompt,
                 register=body.tone_register,
-                log_inputs=log_inputs,
-                log_outputs=log_outputs,
-                max_tokens=self._max_output_tokens(),
             )
         except HTTPException as he:
             if service.last_execution is not None:
@@ -563,11 +541,10 @@ class AIOperationsController(BaseUserController):
         import uuid
 
         from marvin.db.models.platform.entries import Entries
-        from marvin.services.ai.factory import get_workspace_ai_provider
         from marvin.services.ai.operations.base import ROLE_AUTHOR
 
         # AUTHOR or higher — revising mutates content.
-        if not self.user.admin:
+        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
             role = 0
             for m in self.user.workspace_memberships:
                 if m.group_id == self.group_id:
@@ -591,15 +568,12 @@ class AIOperationsController(BaseUserController):
         if not entry:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Entry '{body.entry}' not found.")
         # Revising is editing: an AUTHOR may revise only their own entries, and not approved/published ones.
-        from marvin.routes._base.checks import require_can_edit_entry
+        from marvin.routes._base.checks import require_can_edit_entry, require_playbook_rules
 
         require_can_edit_entry(self.user, self.group_id, entry)
+        require_playbook_rules(self.session, self.user, self.group_id, entry.entry_type_id, entry.status)  # a published Playbook is an Admin's
 
-        provider = None
-        try:
-            provider = get_workspace_ai_provider(self.session, self.group_id)
-        except Exception:
-            provider = None
+        provider = self._configured_provider()
         model = (body.model_override or self._default_model()) if provider else None
         if not provider or not model:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No AI provider is configured for this workspace.")
@@ -608,7 +582,6 @@ class AIOperationsController(BaseUserController):
 
         from marvin.services.ai.authoring import AuthoringService
 
-        log_inputs, log_outputs = self._logging_policy()
         service = AuthoringService(
             self.session,
             self.group_id,
@@ -624,9 +597,6 @@ class AIOperationsController(BaseUserController):
                 instruction=body.instruction,
                 source=body.source,
                 register=body.tone_register,
-                log_inputs=log_inputs,
-                log_outputs=log_outputs,
-                max_tokens=self._max_output_tokens(),
             )
         except HTTPException as he:
             if service.last_execution is not None:
@@ -646,15 +616,6 @@ class AIOperationsController(BaseUserController):
 
     # ── Compose helpers ────────────────────────────────────────────────
 
-    def _recipe_asset_attachments(self, asset_ids: list, recipe) -> list[dict]:
-        """Map provided assets to the recipe's roles (first → hero, then declared order)."""
-        roles = [r.role for r in recipe.assets.roles] if (recipe.assets and recipe.assets.roles) else []
-        out: list[dict] = []
-        for i, aid in enumerate(asset_ids):
-            role = roles[i] if i < len(roles) else (roles[-1] if roles else None)
-            out.append({"asset_id": str(aid), "role": role, "position": i})
-        return out
-
     def _skeleton_data(self, schema_def, brief: str) -> dict:
         """Minimal valid data_json for a no-AI draft: required fields filled with type-appropriate
         placeholders, and the brief stashed into the first free-text field so it isn't lost."""
@@ -668,6 +629,8 @@ class AIOperationsController(BaseUserController):
                 return False
             if t == "select":
                 opts = getattr(f, "options", []) or []
+                if getattr(f, "multiple", False):
+                    return opts[:1]
                 return opts[0] if opts else ""
             if t == "date":
                 return datetime.now(UTC).date().isoformat()
@@ -728,42 +691,10 @@ class AIOperationsController(BaseUserController):
         """
         from marvin.services.ai.operations.base import ROLE_AUTHOR
 
-        # AUTHOR or higher — the default agent can create/modify content.
+        # AUTHOR or higher — the default agent can create/modify content. (The named route lets a VIEWER run
+        # Marvin with read tools; this URL keeps its own, stricter gate.)
         self._require_role(ROLE_AUTHOR, "AUTHOR role or higher required.")
-        body.source = self._check_invocation_source(body.source, ("agent", "editor", "api", "mcp"))
-        self._check_budget()
-
-        provider = self._agent_provider()
-        model = body.model_override or self._default_model()
-        if not model:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No model configured. Set a default model on the provider.")
-        self._require_tool_capable(provider, model)
-
-        entity_id = self._resolve_entity_id(body.entity_type, body.entity_id)
-        # This is the Ask page's Marvin under another URL (the bubble's default agent), so it binds
-        # through Marvin's permission matrix exactly as `/agents/marvin/run` does: "ask first" tools
-        # park the run when there is a thread to park on, and are not bound without one.
-        spec = self._agent_or_404(ROUTER_SLUG)
-        tools, ctx = self._bind_agent_tools(provider, agent=spec, role=self._user_role(), park_allowed=bool(body.thread_id))
-        max_steps = self._agent_max_steps(body)
-
-        assistant_name, persona_prompt = self._persona()
-        system = self._default_agent_system_prompt(assistant_name)
-        # Explicit per-call register wins; otherwise the workspace default; otherwise "auto".
-        system += self._register_clause(body.tone_register or self._default_register(), persona_prompt)
-        ctx.tone_register = body.tone_register  # drafts the run writes use its tone (None → workspace default)
-        return self._run_agent_core(
-            provider=provider,
-            model=model,
-            system=system,
-            body=body,
-            entity_id=entity_id,
-            tools=tools,
-            max_steps=max_steps,
-            operation_slug=f"agent:{ROUTER_SLUG}",
-            agent_slug=ROUTER_SLUG,
-            ctx=ctx,
-        )
+        return self.run_named_agent(ROUTER_SLUG, body)
 
     # ── Agents (definable: system + workspace rows) ─────────────────────
 
@@ -799,7 +730,7 @@ class AIOperationsController(BaseUserController):
     def agent_permissions(self, slug: str) -> dict:
         from marvin.services.ai.agents import permission_matrix
 
-        spec = self._agent_or_404(slug)
+        spec = self._matrix_agent_or_404(slug)
         role = self._user_role()
         return {
             "agent": spec.slug,
@@ -811,7 +742,7 @@ class AIOperationsController(BaseUserController):
 
     @router.get("/agents/{slug}", response_model=AgentRead, summary="Get an agent")
     def get_agent(self, slug: str) -> AgentRead:
-        spec = self._agent_or_404(slug)
+        spec = self._matrix_agent_or_404(slug)
         return self._agent_read(spec, self._agent_character(spec))
 
     @router.post("/agents", response_model=AgentRead, status_code=status.HTTP_201_CREATED, summary="Define an agent")
@@ -825,6 +756,7 @@ class AIOperationsController(BaseUserController):
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"An agent with slug '{data.slug}' already exists.")
         self._require_known_tone(data.default_register)
         columns = _agent_columns(data, data.model_dump())
+        _check_playbook_settings(self.session, self.group_id, columns.get("playbooks"))
         row = WorkspaceAgentModel(session=self.session, group_id=self.group_id, created_by=self.user.id, **columns)
         self.session.add(row)
         self.session.commit()
@@ -844,6 +776,8 @@ class AIOperationsController(BaseUserController):
         row = self._agent_row_or_404(slug)
         self._require_known_tone(data.default_register)
         sent = _agent_columns(data, data.model_dump(exclude_unset=True))
+        if "playbooks" in sent:
+            _check_playbook_settings(self.session, self.group_id, sent["playbooks"])
         before = {k: getattr(row, k) for k in sent}
         for k, v in sent.items():
             setattr(row, k, v)
@@ -922,16 +856,17 @@ class AIOperationsController(BaseUserController):
 
     @staticmethod
     def _is_builtin(slug: str) -> bool:
-        from marvin.schemas.group.agent import SYSTEM_AGENT_SLUGS
+        from marvin.schemas.group.agent import RESERVED_AGENT_SLUGS
 
-        return (slug or "").strip().lower() in SYSTEM_AGENT_SLUGS
+        return (slug or "").strip().lower() in RESERVED_AGENT_SLUGS
 
     def _builtin_with_matrix(self, slug: str):
-        """The built-in agent `slug`, or a 400 when it has no matrix to change (`chat` binds no tools)."""
-        from marvin.services.ai.agents import BUILTIN_POLICY_SLUGS
+        """The built-in agent `slug` (or the External assistants holder), or a 400 when it has no matrix to
+        change (`chat` binds no tools)."""
+        from marvin.services.ai.agents import POLICY_SLUGS
 
-        spec = self._agent_or_404(slug)
-        if spec.slug not in BUILTIN_POLICY_SLUGS:
+        spec = self._matrix_agent_or_404(slug)
+        if spec.slug not in POLICY_SLUGS:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"'{spec.slug}' is a built-in agent with no tools, so it has no permission matrix to change.",
@@ -964,7 +899,7 @@ class AIOperationsController(BaseUserController):
         if row is not None:
             row.agent_tool_policies = with_builtin_override(row, spec.slug, policy)
             self.session.commit()
-        spec = self._agent_or_404(spec.slug)
+        spec = self._matrix_agent_or_404(spec.slug)
         self._record_policy_change(spec, before, spec.tool_policy, reset=reset)
         return self._agent_read(spec, self._agent_character(spec))
 
@@ -1142,11 +1077,13 @@ class AIOperationsController(BaseUserController):
         instructions = self._named_agent_instructions(spec, assistant_name)
         system = instructions + self._register_clause(register, persona_prompt)
         preamble = roster = ""
+        playbooks_warning = None
         tools: list = []
         if spec.kind != "model":
             # No provider: binding only builds the tool list; nothing runs, so nothing reaches a model.
-            tools, _ = self._bind_agent_tools(None, agent=spec, role=self._user_role(), park_allowed=True)
-            preamble, roster = self._system_frame({tool.name for tool in tools}, spec.slug)
+            tools, _ = self._bind_agent_tools(None, agent=spec, park_allowed=True)
+            preamble, roster = self._system_frame({tool.name for tool in tools}, spec.slug, spec)
+            playbooks_warning = _always_warning(self.session, self.group_id, spec)
             system = self._framed(system, preamble, roster)
         return AgentPromptPreview(
             system=system,
@@ -1158,6 +1095,7 @@ class AIOperationsController(BaseUserController):
             tone=t.preview(tones.resolve(register), persona_prompt),
             tone_source="agent" if spec.default_register and tones.get(spec.default_register) else "workspace",
             roster=roster,
+            playbooks_warning=playbooks_warning,
             tool_count=len(tools),
             ask_first_count=sum(1 for tool in tools if getattr(tool, "requires_approval", False)),
             tool_categories=self._tool_categories(tools),
@@ -1217,7 +1155,8 @@ class AIOperationsController(BaseUserController):
         assistant_name, persona_prompt = self._persona()
         persona_prompt = _own_character(spec, persona_prompt)
         register = self._effective_register(body.tone_register, spec)
-        system = self._named_agent_instructions(spec, assistant_name) + self._register_clause(register, persona_prompt)
+        mood_state = self._mood_for_run(spec, body)
+        system = self._named_agent_instructions(spec, assistant_name) + self._register_clause(register, persona_prompt, prompt_line(mood_state))
         if spec.kind == "model":
             return self._run_model_agent(spec, provider, model, system, body)
 
@@ -1225,7 +1164,7 @@ class AIOperationsController(BaseUserController):
         entity_id = self._resolve_entity_id(body.entity_type, body.entity_id)
         # The agent's matrix decides per tool; a write still needs the caller to be AUTHOR+. "Ask first"
         # tools are bound only when there is a thread to park the run on (NEW_THREAD counts).
-        tools, ctx = self._bind_agent_tools(provider, agent=spec, role=role, park_allowed=bool(body.thread_id))
+        tools, ctx = self._bind_agent_tools(provider, agent=spec, park_allowed=bool(body.thread_id))
         ctx.tone_register = register
         max_steps = self._agent_max_steps(body)
         return self._run_agent_core(
@@ -1239,6 +1178,7 @@ class AIOperationsController(BaseUserController):
             operation_slug=f"agent:{spec.slug}",
             agent_slug=spec.slug,
             ctx=ctx,
+            mood=mood_state,
         )
 
     # ── Threads (server-side Ask conversations) ─────────────────────────
@@ -1422,7 +1362,6 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.threads import clear_pending
 
         spec = self._agent_or_404(thread.agent_slug)
-        role = self._user_role()
         execution = execution_of(self.session, pending)
         if execution is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The paused run's execution record is gone; send a new message instead.")
@@ -1435,7 +1374,7 @@ class AIOperationsController(BaseUserController):
 
         # Rebound first, at the caller's current role: a hand-off this run may no longer make (its matrix now
         # blocks run_agent, or AI_HANDOFF_MAX_DEPTH was lowered) does not resume the specialist.
-        tools, ctx = self._bind_agent_tools(provider, agent=spec, role=role, depth=depth, park_allowed=True)
+        tools, ctx = self._bind_agent_tools(provider, agent=spec, depth=depth, park_allowed=True)
         may_hand_off = "run_agent" in {t.name for t in tools}
         calls = deserialize_pending(pending.get("calls"))
         outputs: dict[str, str] = {}
@@ -1456,6 +1395,7 @@ class AIOperationsController(BaseUserController):
         body = self._resume_body(thread, run, client_run_id=None)
         ctx.execution_id = str(execution.id)
         ctx.tone_register = self._effective_register(run.get("register"), spec)
+        ctx.playbooks = self._asking(ctx, run.get("asked"))
         if depth < self._handoff_max_depth() and may_hand_off:
             ctx.delegate = self._delegate_runner(
                 parent_thread=thread, parent_body=body, parent_execution=execution, on_event=on_event, depth=depth, chain=(*chain, spec.slug)
@@ -1481,6 +1421,8 @@ class AIOperationsController(BaseUserController):
                 on_event=on_event,
                 resume=ResumeState(convo=deserialize_messages(pending.get("convo")), pending=calls, decisions=own, outputs=outputs),
                 load_on_demand=self._tools_on_demand(spec.slug),
+                tool_limit=run_tool_limit(self.session, self.group_id, thread, getattr(ctx, "playbooks", None)),
+                **self._work_check(spec.slug, thread, ctx),
             )
         except HTTPException:
             raise
@@ -1625,7 +1567,7 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.threads import history_rows
 
         turns = agent_limit(self.session, self.group_id, "history_turns")
-        history = self._bounded_history(history_rows(thread, limit=turns) if thread is not None else body.history)
+        history = self._bounded_history(history_rows(thread, limit=turns) if thread is not None else body.history, turns)
         if history or not body.greeting:
             return history
         greeting = shown_greeting(self.session, self.group_id, agent_slug, body.greeting)
@@ -1668,8 +1610,13 @@ class AIOperationsController(BaseUserController):
                 execution.entity_id,
                 parent_thread_id=parent_thread_id,
             )
+        from marvin.services.playbooks.memory import META_KEY as PLAYBOOKS_META
+        from marvin.services.playbooks.memory import in_effect
+
         _, log_outputs = self._logging_policy()
         meta: dict = {"sources": sources, "totalTokens": tokens}
+        if remembered := in_effect(thread, steps):  # the Playbooks this reply used; later turns re-include them
+            meta[PLAYBOOKS_META] = remembered
         if handoffs:
             meta["handoffs"] = handoffs
         if referrals:
@@ -1729,6 +1676,20 @@ class AIOperationsController(BaseUserController):
         if self._user_role() < min_role:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
 
+    def _configured_provider(self):
+        """The workspace's provider, or None when AI is off or not configured. Anything else (a secret that won't
+        resolve, a broken plugin, a database error) is a 503, not an "unconfigured" workspace."""
+        from marvin.services.ai.factory import AIConfigError, AIDisabledError, get_workspace_ai_provider
+
+        try:
+            return get_workspace_ai_provider(self.session, self.group_id)
+        except (AIDisabledError, AIConfigError) as e:
+            self.logger.info("No AI provider for workspace %s: %s", self.group_id, e)
+            return None
+        except Exception as e:
+            self.logger.error("AI provider error for workspace %s: %s", self.group_id, e, exc_info=True)
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"AI provider error: {e}") from e
+
     def _agent_provider(self):
         from marvin.services.ai.factory import AIDisabledError, get_workspace_ai_provider
 
@@ -1766,6 +1727,16 @@ class AIOperationsController(BaseUserController):
         if spec is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"No agent '{slug}'.")
         return spec
+
+    def _matrix_agent_or_404(self, slug: str):
+        """`_agent_or_404`, plus the External assistants holder: it has a matrix to read and edit but is no agent
+        (never listed, never run), so only the matrix routes resolve it."""
+        from marvin.schemas.group.agent import EXTERNAL_SLUG
+        from marvin.services.ai.agents import external_agent
+
+        if (slug or "").strip().lower() == EXTERNAL_SLUG:
+            return external_agent(self.session, self.group_id)
+        return self._agent_or_404(slug)
 
     def _agent_row_or_404(self, slug: str) -> WorkspaceAgentModel:
         from marvin.schemas.group.agent import SYSTEM_AGENT_SLUGS
@@ -1805,6 +1776,8 @@ class AIOperationsController(BaseUserController):
             bubble_lines=spec.bubble_lines,
             bubble_lines_source=spec.bubble_lines_source,
             mood=spec.mood,
+            playbooks=spec.playbooks,
+            check_work=spec.check_work,
         )
 
     @staticmethod
@@ -1862,18 +1835,44 @@ class AIOperationsController(BaseUserController):
             return spec.system_prompt or model_agent_system_prompt(name, router_name=assistant_name)
         return spec.system_prompt or self._default_agent_system_prompt(name)
 
-    def _system_frame(self, tool_names: set[str], agent_slug: str) -> tuple[str, str]:
+    def _system_frame(self, tool_names: set[str], agent_slug: str, spec=None) -> tuple[str, str]:
         """(preamble, roster) around a persona run's own prompt. Environment facts come first — what "the
-        RAG" means here and which of the bound tools answers which kind of question; the agents it may hand
-        off or refer to come last ("" when it can do neither)."""
-        from marvin.services.ai.agents import list_agents, roster_block, workspace_preamble
+        RAG" means here and which of the bound tools answers which kind of question — then the catalog of
+        Playbooks the agent may load (when it can load them and the workspace has any); the agents it may
+        hand off or refer to come last ("" when it can do neither). The agent's Playbook settings (`spec`, else the stored
+        agent `agent_slug`) narrow the catalog to its chosen set and put its "always load" Playbooks in full after it."""
+        from marvin.services.ai.agents import list_agents, resolve_agent, roster_block, workspace_preamble
+        from marvin.services.playbooks import PlaybookScope, frame_block
 
         preamble = workspace_preamble(self._workspace_name(), tool_names)
+        spec = spec or resolve_agent(self.session, self.group_id, agent_slug)
+        if playbooks := frame_block(self.session, self.group_id, PlaybookScope.of(getattr(spec, "playbooks", None)), tool_names):
+            preamble += "\n\n" + playbooks
         roster = ""
         if "run_agent" in tool_names or "suggest_agent" in tool_names:
             specs = list_agents(self.session, self.group_id)
             roster = roster_block(specs, agent_slug, self._user_role(), "agent", can_handoff="run_agent" in tool_names)
         return preamble, roster
+
+    @staticmethod
+    def _asking(ctx, message: str | None):
+        """The run's Playbook scope answering ``message``: manual-only Playbooks the message names may load."""
+        from marvin.services.playbooks import PlaybookScope
+
+        return (getattr(ctx, "playbooks", None) or PlaybookScope()).asking(message)
+
+    def _thread_playbooks_block(self, thread, tool_names: set[str], scope=None) -> str:
+        """The Playbooks this thread loaded on earlier turns, as a system-prompt section ("" when none): a loaded
+        Playbook stays in effect for the whole conversation, though old tool results are not replayed to the model."""
+        from marvin.services.playbooks import LOAD_TOOL, always_playbooks
+        from marvin.services.playbooks.memory import reload_block
+
+        if thread is None or LOAD_TOOL not in tool_names:
+            return ""
+        # An always-load Playbook is already in the frame in full: it appears once, there.
+        always = {p.name for p in always_playbooks(self.session, self.group_id, scope)} if scope is not None else set()
+        block = reload_block(self.session, self.group_id, thread, skip=always)
+        return "\n\n" + block if block else ""
 
     @staticmethod
     def _framed(system: str, preamble: str, roster: str) -> str:
@@ -1906,6 +1905,20 @@ class AIOperationsController(BaseUserController):
         group = self.session.query(Groups).filter(Groups.id == self.group_id).first()
         return getattr(group, "name", None)
 
+    def _work_check(self, agent_slug: str, thread, ctx) -> dict:
+        """`{"work_check": …}` for `run_agent_loop` when the run's agent has `check_work` on (services/ai/work_check.py),
+        else nothing at all — off, the call (and the run) is exactly what it was."""
+        from marvin.services.ai.work_check import for_run
+
+        try:
+            with self.session.no_autoflush:  # a lookup mid-run: don't flush what the run hasn't saved yet
+                spec = self._agent_or_404(agent_slug)
+        except HTTPException:
+            return {}
+        if not getattr(spec, "check_work", False):
+            return {}
+        return {"work_check": for_run(self.session, self.group_id, thread, getattr(ctx, "playbooks", None))}
+
     def _run_agent_core(
         self,
         *,
@@ -1923,8 +1936,10 @@ class AIOperationsController(BaseUserController):
         parent_thread_id=None,
         execution_meta: dict | None = None,
         handoff_chain: tuple = (),
+        mood=None,
     ) -> dict:
         """The shared tail of every persona run: context block, history, execution row, loop, bookkeeping.
+        `mood` is the Social Battery's state for this message (`_mood_for_run`), carried back on the reply.
 
         `ctx` is the ToolContext the tools were bound with (hand-offs hang the delegate on it and read
         its referrals). A delegated child run passes `on_event` (the parent's listener, tagged `via`),
@@ -1955,7 +1970,10 @@ class AIOperationsController(BaseUserController):
         attached = self._attached_assets(body.attachments)
         # Environment facts come first, the agent's own persona after: what "the RAG" means here and which
         # of the bound tools answers which kind of question.
+        if ctx is not None:  # the user's latest message decides which manual-only Playbook they named
+            ctx.playbooks = self._asking(ctx, body.message)
         system = self._framed(system, *self._system_frame(names, agent_slug))
+        system += self._thread_playbooks_block(thread, names, getattr(ctx, "playbooks", None))
         user_msg = body.message
         if context_block:
             system += (
@@ -2028,6 +2046,8 @@ class AIOperationsController(BaseUserController):
                 max_steps=max_steps,
                 on_event=on_event,
                 load_on_demand=self._tools_on_demand(agent_slug),
+                tool_limit=run_tool_limit(self.session, self.group_id, thread, getattr(ctx, "playbooks", None)),
+                **self._work_check(agent_slug, thread, ctx),
             )
         except HTTPException as e:
             self._finish_progress(run_id, "failed", self._http_error_text(e))
@@ -2061,7 +2081,7 @@ class AIOperationsController(BaseUserController):
                 parent = {"thread_id": parent_thread_id, "execution_id": (execution_meta or {}).get("parent_execution_id")}
             # A specialist's ask is announced once, by the conversation it is carried up to.
             return self._park_agent_run(max_steps=max_steps, entity_id=entity_id, emit=depth == 0, parent=parent, **common)
-        return self._finish_agent_run(parent_thread_id=parent_thread_id, **common)
+        return self._finish_agent_run(parent_thread_id=parent_thread_id, mood=mood, **common)
 
     @staticmethod
     def _run_meta(execution_meta: dict | None, thread) -> dict | None:
@@ -2156,6 +2176,7 @@ class AIOperationsController(BaseUserController):
         log_outputs: bool,
         parent_thread_id=None,
         record_user: bool = True,
+        mood=None,
     ) -> dict:
         """The tail of a run that answered: close the execution, store the turn(s), emit, respond.
 
@@ -2166,6 +2187,7 @@ class AIOperationsController(BaseUserController):
         from datetime import UTC, datetime
 
         from marvin.services.ai.threads import extract_handoffs, extract_sources
+        from marvin.services.playbooks.memory import in_effect as playbooks_in_effect
 
         execution.status = "completed"
         execution.completed_at = datetime.now(UTC)
@@ -2173,7 +2195,9 @@ class AIOperationsController(BaseUserController):
         execution.output_json = (
             {"answer": result.answer, "steps": [{"tool": s.tool, "arguments": s.arguments} for s in steps]} if log_outputs else {"steps": len(steps)}
         )
-        execution.metadata_json = _with_tools_used(execution.metadata_json, steps)
+        if (check := getattr(result, "check", None)) is not None:
+            execution.output_json = {**execution.output_json, "check": check}
+        execution.metadata_json = _with_run_trace(execution.metadata_json, steps)
         sources = extract_sources(steps)
         handoffs, child_referrals = extract_handoffs(steps)
         referrals = [*referrals, *child_referrals]
@@ -2202,6 +2226,7 @@ class AIOperationsController(BaseUserController):
             "answer": result.answer,
             "steps": [{"tool": s.tool, "arguments": s.arguments, "result": s.result} for s in steps],
             "sources": sources,
+            "playbooks": playbooks_in_effect(thread, steps),
             "handoffs": handoffs,
             "referrals": referrals,
             "stoppedReason": result.stopped_reason,
@@ -2209,6 +2234,8 @@ class AIOperationsController(BaseUserController):
             "threadId": str(thread.id) if thread is not None else None,
             "totalTokens": execution.total_tokens,
             "estimatedCostUsd": execution.estimated_cost_usd,
+            **({"check": getattr(result, "check", None)} if getattr(result, "check", None) is not None else {}),
+            **({"mood": mood.public()} if mood is not None else {}),
         }
 
     def _park_agent_run(
@@ -2249,7 +2276,7 @@ class AIOperationsController(BaseUserController):
             append_turn(self.session, thread, "user", body.message, meta=self._user_turn_meta(body))
         execution.status = EXECUTION_STATUS_AWAITING
         self._account_execution(execution, result, provider, model, start)
-        execution.metadata_json = _with_tools_used({**(execution.metadata_json or {}), "thread_id": str(thread.id)}, steps)
+        execution.metadata_json = _with_run_trace({**(execution.metadata_json or {}), "thread_id": str(thread.id)}, steps)
         park_thread(
             self.session,
             thread,
@@ -2263,6 +2290,7 @@ class AIOperationsController(BaseUserController):
                 "entity_type": body.entity_type,
                 "entity_id": str(entity_id) if entity_id else None,
                 "model": model,
+                "asked": body.message,  # a resumed run has no new message: what the user named still decides manual-only loads
             },
             steps=steps,
             referrals=referrals,
@@ -2433,9 +2461,7 @@ class AIOperationsController(BaseUserController):
                     self._require_tool_capable(provider, model)
                     entity_id = self._resolve_entity_id(child_body.entity_type, child_body.entity_id)
                     # The specialist may park only when there is a conversation to carry its ask up to.
-                    tools, child_ctx = self._bind_agent_tools(
-                        provider, agent=spec, role=role, depth=child_depth, park_allowed=parent_thread is not None
-                    )
+                    tools, child_ctx = self._bind_agent_tools(provider, agent=spec, depth=child_depth, park_allowed=parent_thread is not None)
                     child_ctx.tone_register = register
                     res = self._run_agent_core(
                         provider=provider,
@@ -2555,6 +2581,8 @@ class AIOperationsController(BaseUserController):
         except Exception as e:
             self._finish_progress(run_id, "failed", f"Agent failed: {e}")
             self._fail_execution(execution, str(e), start)
+            self._emit_ai_event(execution, "failed", str(e))
+            self._maybe_emit_quota(execution, str(e))
             self._discard_empty_thread(thread if opened_here else None)
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Agent failed: {e}") from e
         execution.status = "completed"
@@ -2599,7 +2627,6 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.base import CompletionOptions, Message
         from marvin.services.ai.factory import AIDisabledError, get_workspace_ai_provider
         from marvin.services.ai.operations.base import ROLE_VIEWER
-        from marvin.services.ai.pricing import cost_of
 
         # VIEWER or higher — chat is read-only (it changes nothing).
         if self._user_role() < ROLE_VIEWER:
@@ -2653,19 +2680,18 @@ class AIOperationsController(BaseUserController):
             result = provider.complete(messages, model, opts)
         except Exception as e:
             self._fail_execution(execution, str(e), start)
+            self._emit_ai_event(execution, "failed", str(e))
+            self._maybe_emit_quota(execution, str(e))
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Chat failed: {e}") from e
 
         execution.status = "completed"
         execution.completed_at = datetime.now(UTC)
         execution.duration_ms = int((time.monotonic() - start) * 1000)
-        execution.prompt_tokens = result.prompt_tokens
-        execution.completion_tokens = result.completion_tokens
-        execution.total_tokens = result.total_tokens
-        execution.cached_prompt_tokens = getattr(result, "cached_prompt_tokens", 0) or 0
-        execution.cache_write_tokens = getattr(result, "cache_write_tokens", 0) or 0
-        execution.estimated_cost_usd = cost_of(provider.provider_type, model, result)
+        record_usage(execution, provider.provider_type, model, result)
         execution.output_json = {"reply": result.content} if log_outputs else None
         self.session.commit()
+        self._emit_ai_event(execution, "completed", None)
+        self._emit_budget_thresholds(execution)
 
         return {
             "reply": result.content,
@@ -2702,11 +2728,11 @@ class AIOperationsController(BaseUserController):
                 detail=f"Model '{model}' is configured as not supporting tools. Choose a tool-capable model.",
             )
 
-    def _build_agent_tools(self, provider, agent=None, role: int | None = None, *, park_allowed: bool = False) -> list:
+    def _build_agent_tools(self, provider, agent=None, *, park_allowed: bool = False) -> list:
         """The bound toolset alone (see `_bind_agent_tools`)."""
-        return self._bind_agent_tools(provider, agent=agent, role=role, park_allowed=park_allowed)[0]
+        return self._bind_agent_tools(provider, agent=agent, park_allowed=park_allowed)[0]
 
-    def _bind_agent_tools(self, provider, agent=None, role: int | None = None, *, depth: int = 0, park_allowed: bool = False) -> tuple:
+    def _bind_agent_tools(self, provider, agent=None, *, depth: int = 0, park_allowed: bool = False) -> tuple:
         """Bind the agent's in-process toolset: the core tool registry + the AI operations.
 
         Returns `(tools, ctx)` — the ToolContext is shared by every bound registry tool, so the run can
@@ -2728,6 +2754,7 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.agent import AgentTool
         from marvin.services.ai.tools import ToolContext, bulk_writes, list_tools
         from marvin.services.ai.tools.categories import category_of
+        from marvin.services.playbooks import PlaybookScope
 
         ctx = ToolContext(
             session=self.session,
@@ -2737,6 +2764,7 @@ class AIOperationsController(BaseUserController):
             logger=self.logger,
             depth=depth,
             source="agent",
+            playbooks=PlaybookScope.of(agent.playbooks) if agent is not None else None,
         )
         role = self._user_role()
         can_park = park_allowed
@@ -2819,7 +2847,7 @@ class AIOperationsController(BaseUserController):
         tools.extend(self._external_mcp_tools())
         if agent is None:
             return tools, ctx
-        return self._restrict_tools(tools, agent, role if role is not None else self._user_role(), park_allowed=can_park), ctx
+        return self._restrict_tools(tools, agent, role, park_allowed=can_park), ctx
 
     def _external_mcp_tools(self) -> list:
         """Load allowlisted tools from the workspace's ENABLED external MCP servers as AgentTools.
@@ -2906,27 +2934,24 @@ class AIOperationsController(BaseUserController):
     def _reindex_targets(self, body: AIReindexRequest) -> list[tuple[str, object, str]]:
         # Derives targets from the indexable-type registry, so a newly registered type is covered
         # by workspace reindex and single-entity reindex with no change here.
+        # Single-entity reindex only; a workspace reindex runs in the background (services/ai/reindex_jobs).
+        from marvin.services.ai.embeddings import purge_embeddings
         from marvin.services.ai.embeddings_registry import REGISTRY
 
-        # Single-entity reindex only; a workspace reindex runs in the background (services/ai/reindex_jobs).
         targets: list[tuple[str, object, str]] = []
         if body.entity_type and body.entity_id:
             desc = REGISTRY.get(body.entity_type)
             if desc:
                 obj = self.session.get(desc.model, body.entity_id)
                 if obj and obj.group_id == self.group_id:
-                    targets.append((desc.entity_type, obj.id, desc.text(obj)))
+                    if desc.content_ok(obj):
+                        targets.append((desc.entity_type, obj.id, desc.text(obj)))
+                    else:  # what a full reindex would leave out (a draft, trash, an Ask file) comes out of search
+                        purge_embeddings(self.session, self.group_id, desc.entity_type, obj.id)
         return targets
 
     def _logging_policy(self) -> tuple[bool, bool]:
-        """(log_inputs, log_outputs) from the workspace logging_config.
-
-        Defaults preserve prior behavior: outputs are logged, inputs are not. A workspace can
-        opt into input logging or out of output logging via ai_settings.logging_config.
-        """
-        settings = self.session.query(WorkspaceAISettingsModel).filter_by(group_id=self.group_id).first()
-        cfg = (settings.logging_config if settings else None) or {}
-        return bool(cfg.get("log_inputs", False)), bool(cfg.get("log_outputs", True))
+        return logging_policy(self.session, self.group_id)
 
     def _approval_mode(self) -> str:
         """Workspace approval_mode: suggest-only | allow-draft-update | allow-automatic-update."""
@@ -2978,25 +3003,83 @@ class AIOperationsController(BaseUserController):
         """The workspace's default tone, or 'auto' when unset (or it names a tone that's gone)."""
         return self._tones().default.slug
 
-    def _register_clause(self, register: str | None, persona_prompt: str) -> str:
-        """The character/tone section of a system prompt for the requested tone (unknown → workspace default → auto).
+    def _register_clause(self, register: str | None, persona_prompt: str, mood_line: str = "") -> str:
+        """The character/tone section of a system prompt for the requested tone (unknown → workspace default → auto),
+        with the Social Battery's line between the Character and the tone when there is one (`_mood_for_run`).
 
         Returns "" when there's nothing to say (a built-in that only places the character, with no persona set).
         """
         from marvin.services.ai.tones import tone_clause
 
-        return tone_clause(self._tones().resolve(register), persona_prompt)
+        return tone_clause(self._tones().resolve(register), persona_prompt, mood_line)
+
+    # ── The Social Battery (services/ai/mood.py) ─────────────────────────
+
+    def _mood_settings(self, spec) -> dict | None:
+        """The MoodSettings a run with `spec` scores by, or None while the workspace keeps the Social Battery off."""
+        from marvin.services.ai.mood import effective_settings
+
+        row = self._ai_settings_row()
+        if row is None or not getattr(row, "mood_enabled", False):
+            return None
+        return effective_settings(getattr(row, "mood", None), getattr(spec, "mood", None))
+
+    def _ai_settings_row(self):
+        from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
+
+        return self.session.query(WorkspaceAISettingsModel).filter_by(group_id=self.group_id).first()
+
+    def _mood_for_run(self, spec, body: AIAgentRequest):
+        """Score the person's message on this agent's meter and return its state, or None when the meter is off, the
+        caller isn't a person at a chat surface, or scoring failed (never the run's failure)."""
+        from marvin.services.ai import mood
+
+        if body.source not in PERSON_SOURCES or getattr(self.user, "id", None) is None:
+            return None
+        settings = self._mood_settings(spec)
+        if settings is None:
+            return None
+        try:
+            assistant_name, _ = self._persona()
+            names = tuple(n for n in (assistant_name, getattr(spec, "name", None)) if n)
+            return mood.score(self.session, self.group_id, self.user.id, spec.slug, settings, body.message, names=names)
+        except Exception as e:  # noqa: BLE001 — flavour must never break the help
+            self.session.rollback()
+            self.logger.warning("social battery: scoring failed for %s: %s", spec.slug, e)
+            return None
+
+    @router.get("/mood", summary="The Social Battery: how an agent feels about you right now")
+    def read_mood(self, agent: str = ROUTER_SLUG) -> MoodRead:
+        """`level` (0–100, null when the character hides its meter), `band` (low | neutral | high) and `visible`, for the
+        caller and the named agent; `enabled: false` while the workspace keeps the Social Battery off. It's a game: the
+        meter changes greetings and asides, never the help, and `POST /mood/reset` starts it over."""
+        from marvin.services.ai import mood
+
+        spec = self._agent_or_404(agent)
+        settings = self._mood_settings(spec)
+        if settings is None:
+            return MoodRead(agent=spec.slug, enabled=False)
+        state = mood.current(self.session, self.group_id, self.user.id, spec.slug, settings)
+        return MoodRead(agent=spec.slug, enabled=True, **state.public())
+
+    @router.post("/mood/reset", summary="Reset our relationship: the agent's meter about you starts over")
+    def reset_mood(self, body: MoodResetRequest) -> MoodRead:
+        """Back to the middle with no past, for the caller and the named agent — the person's own meter only."""
+        from marvin.services.ai import mood
+
+        spec = self._agent_or_404(body.agent)
+        mood.reset(self.session, self.group_id, self.user.id, spec.slug)
+        return self.read_mood(spec.slug)
 
     # Caps for replayed conversation history. The client sends what it has; the server decides
     # what's affordable. Keeps the newest turns — recency is what "do #2" depends on.
-    _HISTORY_MAX_TURNS = 10
     _HISTORY_MAX_CHARS = 6000
     _HISTORY_TURN_CHARS = 2000
 
-    def _bounded_history(self, turns) -> "list":
+    def _bounded_history(self, turns, max_turns: int) -> "list":
         """Newest-first trim of prior turns, returned oldest-first as provider Messages.
 
-        Bounded three ways: per-turn length, total characters, and turn count. Anything not a
+        Bounded three ways: per-turn length, total characters, and turn count (the workspace's "history turns"). Anything not a
         user/assistant turn is dropped — history is a replay of the conversation, not a channel
         for injecting system instructions.
         """
@@ -3009,7 +3092,7 @@ class AIOperationsController(BaseUserController):
 
         out: list = []
         budget = self._HISTORY_MAX_CHARS
-        for turn in reversed(turns[-self._HISTORY_MAX_TURNS :]):  # newest first while spending budget
+        for turn in reversed(turns[-max_turns:]):  # newest first while spending budget
             role = (getattr(turn, "role", "") or "").lower()
             if role not in ("user", "assistant"):
                 continue
@@ -3130,13 +3213,14 @@ class AIOperationsController(BaseUserController):
 
     def _may_change(self, entity_type: str, obj) -> bool:
         """Whether the caller may edit this entry/asset/resource under the content roles (EDITOR+ any;
-        an AUTHOR only their own unpublished entries)."""
+        an AUTHOR only their own unpublished entries; a published Playbook only an ADMIN)."""
         from marvin.db.models.users.roles import WorkspaceRole
-        from marvin.routes._base.checks import require_can_edit_entry, require_workspace_role
+        from marvin.routes._base.checks import require_can_edit_entry, require_playbook_rules, require_workspace_role
 
         try:
             if entity_type == "entry":
                 require_can_edit_entry(self.user, self.group_id, obj)
+                require_playbook_rules(self.session, self.user, self.group_id, obj.entry_type_id, obj.status)
             else:
                 require_workspace_role(self.user, self.group_id, WorkspaceRole.EDITOR)
         except HTTPException:
@@ -3147,7 +3231,7 @@ class AIOperationsController(BaseUserController):
         """Apply or stage an operation's output onto an entry/asset/resource, gated by approval_mode.
 
         Uses the operation's `writeback` field map. Returns "applied" | "staged" | "not_permitted"
-        (the caller may not edit the entity) | None.
+        (the caller may not edit the entity) | "failed" | None (nothing to write back).
         Best-effort — never breaks the operation response.
         """
         if entity_type not in ("entry", "asset", "resource") or not entity_id or not isinstance(output_json, dict):
@@ -3192,7 +3276,7 @@ class AIOperationsController(BaseUserController):
         except Exception as e:
             self.session.rollback()
             self.logger.warning(f"write-back failed for {entity_type} {entity_id}: {e}")
-            return None
+            return "failed"
 
     def _emit_entry_updated(self, entry) -> None:
         """Dispatch entry_updated after an AI write-back so reactions fire (re-embed, smart collections)."""
@@ -3232,7 +3316,7 @@ class AIOperationsController(BaseUserController):
         """The calling user's numeric workspace role for this group (platform admins → OWNER)."""
         from marvin.services.ai.operations.base import ROLE_OWNER
 
-        if self.user.admin:
+        if self.user.platform_role == PlatformRole.SUPER_ADMIN:
             return ROLE_OWNER
         for m in self.user.workspace_memberships:
             if m.group_id == self.group_id:
@@ -3282,24 +3366,9 @@ class AIOperationsController(BaseUserController):
         return not (row and not row.supports_vision)
 
     def _default_model(self) -> str | None:
-        settings = self.session.query(WorkspaceAISettingsModel).filter_by(group_id=self.group_id).first()
-        if settings and settings.model:
-            return settings.model
-        # Workspace mode: default model from the default provider's models.
-        from marvin.db.models.groups.ai_providers import AIModelModel, AIProviderModel
+        from marvin.services.ai.factory import default_model
 
-        provider = self.session.query(AIProviderModel).filter_by(group_id=self.group_id, is_default=True, enabled=True).first()
-        if provider:
-            model = self.session.query(AIModelModel).filter_by(provider_id=provider.id, is_default=True, enabled=True).first()
-            if model:
-                return model.model_id
-        # Platform mode: fall back to the admin-configured AppSettings model (e.g. OPENAI_MODEL),
-        # so platform credentials work with env vars alone — no per-workspace model needed.
-        if settings and settings.credential_mode == "platform":
-            from marvin.services.ai.factory import platform_model
-
-            return platform_model(settings.provider)
-        return None
+        return default_model(self.session, self.group_id)
 
     # ── Event emission ─────────────────────────────────────────────────
 
@@ -3443,12 +3512,18 @@ class AIOperationsController(BaseUserController):
             self.logger.error(f"Failed to dispatch AI budget event: {e}", exc_info=True)
 
 
-def _with_tools_used(metadata: dict | None, steps) -> dict:
-    """A run's metadata plus `tools`: the names of the tools it used, in first-use order — what the AI Executions list
-    says the run did ("used draft workflow, find entries"). Names only, kept whatever the output-logging policy."""
+def _with_run_trace(metadata: dict | None, steps) -> dict:
+    """A run's metadata plus what its trace shows it did, kept whatever the output-logging policy:
+    `tools`, the names of the tools it used in first-use order — what the AI Executions list says the run did
+    ("used draft workflow, find entries") — and `playbooks`, the Playbooks it loaded (`{id, name}`; absent when none)."""
+    from marvin.services.playbooks import USED_KEY, playbooks_used
+
     names: list[str] = []
     for step in steps:
         tool = getattr(step, "tool", None)
         if tool and tool not in names:
             names.append(tool)
-    return {**(metadata or {}), "tools": names}
+    trace = {**(metadata or {}), "tools": names}
+    if used := playbooks_used(steps):
+        trace[USED_KEY] = used
+    return trace

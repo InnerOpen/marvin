@@ -37,7 +37,9 @@ class _Loop:
         self.messages: list = []
         self.tools: list = []
 
-    def __call__(self, provider, model, messages, tools, options=None, max_steps=6, on_event=None, resume=None, load_on_demand=False):
+    def __call__(
+        self, provider, model, messages, tools, options=None, max_steps=6, on_event=None, resume=None, load_on_demand=False, tool_limit=None
+    ):
         self.messages.append(messages)
         self.tools.append({t.name for t in tools})
         return AgentResult(answer="ok", steps=[], prompt_tokens=1, completion_tokens=1, total_tokens=2, stopped_reason="complete")
@@ -95,7 +97,7 @@ def ctl(ws, monkeypatch):
     stubs = {
         "_user_role": lambda: ROLE_AUTHOR,  # the agent endpoint needs AUTHOR
         "_agent_context_block": lambda t, i: None,
-        "_bounded_history": lambda turns: [],
+        "_bounded_history": lambda turns, max_turns: [],
         "_completion_opts": lambda: None,
         "_emit_budget_thresholds": lambda execution: None,
         "_maybe_emit_quota": lambda execution, error: None,

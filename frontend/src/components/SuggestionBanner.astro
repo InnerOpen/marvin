@@ -1,26 +1,30 @@
 ---
+import Icon from "@/components/Icon.astro";
 /**
  * Renders an entity's pending AI write-back suggestion (suggestion_json) as a current→proposed
- * diff with Apply / Reject buttons. Reusable across asset and resource editors (the entry editor
- * has its own inline version). Styling reuses the .suggestion-* / .diff-* classes in global.css.
+ * diff with Apply / Reject buttons, for the entry, asset and resource editors. Styling is the
+ * .suggestion-* / .diff-* classes in global.css.
  *
  * Props:
  *   suggestion — the entity's suggestionJson (or null/undefined)
  *   entity     — the read object, for resolving each target's current value
- *   apiBase    — same-origin route base, e.g. "/api/assets" or "/api/resources"
+ *   apiBase    — same-origin route base, e.g. "/api/platform/assets" or "/api/platform/resources"
  *   entityId   — the entity id (used to build the apply/reject URL)
+ *   canDecide  — false shows the changes without the buttons, for someone who may not edit
  */
 interface Props {
   suggestion?: Record<string, any> | null;
   entity?: any;
   apiBase: string;
   entityId: string;
+  canDecide?: boolean;
 }
-const { suggestion, entity, apiBase, entityId } = Astro.props;
+const { suggestion, entity, apiBase, entityId, canDecide = true } = Astro.props;
 
 function currentOf(target: string): any {
   if (!entity) return undefined;
   if (target === "tags") return entity.tags;
+  if (target.startsWith("data_json.")) return entity.dataJson?.[target.slice("data_json.".length)];
   if (target.startsWith("metadata_json."))
     return (entity.metadataJson ?? entity.metadata_json)?.[target.slice("metadata_json.".length)];
   return entity[target];
@@ -46,7 +50,7 @@ const op = suggestion?._meta?.operation as string | undefined;
 {fields.length > 0 && (
   <div class="suggestion-banner" data-api-base={apiBase} data-entity-id={entityId}>
     <div class="suggestion-head">
-      <span class="suggestion-title">✨ AI suggested changes</span>
+      <span class="suggestion-title"><Icon name="sparkles" /> AI suggested changes</span>
       {op && <span class="suggestion-op">from <code>{op}</code></span>}
     </div>
     <ul class="suggestion-list">
@@ -60,14 +64,17 @@ const op = suggestion?._meta?.operation as string | undefined;
         </li>
       ))}
     </ul>
-    <div class="suggestion-actions">
-      <button type="button" class="button suggestion-apply">Apply changes</button>
-      <button type="button" class="button secondary suggestion-reject">Reject</button>
-    </div>
+    {canDecide && (
+      <div class="suggestion-actions">
+        <button type="button" class="button suggestion-apply">Apply changes</button>
+        <button type="button" class="button secondary suggestion-reject">Reject</button>
+      </div>
+    )}
   </div>
 )}
 
 <script>
+  import { isForbidden } from '@/lib/workspaceRole';
   document.querySelectorAll<HTMLElement>('.suggestion-banner').forEach((banner) => {
     const apiBase = banner.dataset.apiBase;
     const id = banner.dataset.entityId;
@@ -80,10 +87,10 @@ const op = suggestion?._meta?.operation as string | undefined;
       reject?.setAttribute('disabled', 'true');
       try {
         const res = await fetch(`${apiBase}/${id}/${kind}-suggestion`, { method: 'POST' });
-        if (!res.ok) throw new Error(String(res.status));
+        if (!res.ok) throw Object.assign(new Error(String(res.status)), { status: res.status });
         window.location.reload();
       } catch (e) {
-        alert(`Failed to ${kind} suggestion.`);
+        alert(isForbidden(e) ? "You don't have permission to do this." : `Failed to ${kind} suggestion.`);
         apply?.removeAttribute('disabled');
         reject?.removeAttribute('disabled');
       }

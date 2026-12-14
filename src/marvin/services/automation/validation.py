@@ -147,30 +147,29 @@ def entry_link_issues(definition: dict | None) -> list[dict]:
     if has_entry_subject(definition):
         return []
     issues: list[dict] = []
-    for list_key, where in (("actions", "action"), ("on_failure", "on_failure")):
-        for i, step in enumerate((definition or {}).get(list_key) or []):
-            if not isinstance(step, dict) or step.get("kind") not in ("media", "integration"):
-                continue
-            if step.get("attach_as") and not (step.get("kind") == "media" and step.get("attach_to")):
-                issues.append(
-                    {
-                        "level": "error",
-                        "where": where,
-                        "path": f"{list_key}[{i}].attach_as",
-                        "message": "attach_as links the new image to the run's entry, but this workflow's runs have none: trigger it on "
-                        "an entry event (or asset_attached_to_entry), target entries, or name the entry with attach_to.",
-                    }
-                )
-            if step.get("kind") == "media" and str(step.get("source") or "").startswith("role:"):
-                issues.append(
-                    {
-                        "level": "error",
-                        "where": where,
-                        "path": f"{list_key}[{i}].source",
-                        "message": f"“{step['source']}” takes the entry's image in that role, but this workflow's runs have no entry: "
-                        "name the asset (an id, a slug, ${asset.id}) or run it on entries.",
-                    }
-                )
+    for _list_key, where, _i, path, step in iter_steps(definition):
+        if step.get("kind") not in ("media", "integration"):
+            continue
+        if step.get("attach_as") and not (step.get("kind") == "media" and step.get("attach_to")):
+            issues.append(
+                {
+                    "level": "error",
+                    "where": where,
+                    "path": f"{path}.attach_as",
+                    "message": "attach_as links the new image to the run's entry, but this workflow's runs have none: trigger it on "
+                    "an entry event (or asset_attached_to_entry), target entries, or name the entry with attach_to.",
+                }
+            )
+        if step.get("kind") == "media" and str(step.get("source") or "").startswith("role:"):
+            issues.append(
+                {
+                    "level": "error",
+                    "where": where,
+                    "path": f"{path}.source",
+                    "message": f"“{step['source']}” takes the entry's image in that role, but this workflow's runs have no entry: "
+                    "name the asset (an id, a slug, ${asset.id}) or run it on entries.",
+                }
+            )
     return issues
 
 
@@ -216,46 +215,45 @@ def validate_definition(definition: dict | None, max_steps: int | None = None) -
         namespaces = namespaces | {subject}
 
     # ── Conditions ────────────────────────────────────────────────────────────
-    for i, cond in enumerate(definition.get("conditions") or []):
-        if not isinstance(cond, dict):
-            continue
-        field = str(cond.get("field") or "")
-        seg = field.split(".")[0] if field else ""
-        op = cond.get("op", "eq")
+    for i, top in enumerate(definition.get("conditions") or []):
+        for cond in _condition_leaves(top):
+            field = str(cond.get("field") or "")
+            seg = field.split(".")[0] if field else ""
+            op = cond.get("op", "eq")
 
-        if not field:
-            issues.append(_issue("warning", "Condition has no field — it won't do anything.", "condition", i))
-        elif seg in ("previous", "steps"):
-            issues.append(
-                _issue(
-                    "warning",
-                    f"Condition uses “{field}”, but step outputs aren't available in conditions (conditions are evaluated before any step runs).",
-                    "condition",
-                    i,
+            if not field:
+                issues.append(_issue("warning", "Condition has no field — it won't do anything.", "condition", i))
+            elif seg in ("previous", "steps"):
+                issues.append(
+                    _issue(
+                        "warning",
+                        f"Condition uses “{field}”, but step outputs aren't available in conditions (conditions are evaluated before any step runs).",
+                        "condition",
+                        i,
+                    )
                 )
-            )
-        elif seg == "entry" and not has_entry:
-            issues.append(
-                _issue(
-                    "warning",
-                    f"Condition uses “{field}”, but this {_pretty(ttype)} trigger has no entry — "
-                    "this condition will never match. Use event.payload.* (webhook) or an entry trigger.",
-                    "condition",
-                    i,
+            elif seg == "entry" and not has_entry:
+                issues.append(
+                    _issue(
+                        "warning",
+                        f"Condition uses “{field}”, but this {_pretty(ttype)} trigger has no entry — "
+                        "this condition will never match. Use event.payload.* (webhook) or an entry trigger.",
+                        "condition",
+                        i,
+                    )
                 )
-            )
-        elif seg and seg not in namespaces and seg not in ("event", "entry", "site", *ITEM_KINDS):
-            issues.append(
-                _issue(
-                    "warning",
-                    f"Condition field “{field}” isn't in this trigger's context (available: {', '.join(sorted(namespaces))}).",
-                    "condition",
-                    i,
+            elif seg and seg not in namespaces and seg not in ("event", "entry", "site", "vars", *ITEM_KINDS):
+                issues.append(
+                    _issue(
+                        "warning",
+                        f"Condition field “{field}” isn't in this trigger's context (available: {', '.join(sorted(namespaces))}).",
+                        "condition",
+                        i,
+                    )
                 )
-            )
 
-        if op not in _OPS:
-            issues.append(_issue("warning", f"Unknown condition operator “{op}”.", "condition", i))
+            if op not in _OPS:
+                issues.append(_issue("warning", f"Unknown condition operator “{op}”.", "condition", i))
 
     # ── Actions ───────────────────────────────────────────────────────────────
     from .engine import MAX_ACTIONS
@@ -301,8 +299,82 @@ def validate_definition(definition: dict | None, max_steps: int | None = None) -
         {**issue, "level": "warning"} for issue in query_issues(definition) + item_target_issues(definition) + entry_link_issues(definition)
     )
     issues.extend(unattended_trash_issues(definition))
+    issues.extend(unasked_delete_issues(definition))
+    issues.extend(unasked_template_issues(definition))
     issues.extend(when_issues(definition))
     return issues
+
+
+def unasked_delete_issues(definition: dict | None) -> list[dict]:
+    """A delete_entries step that deletes for good with no approval for admins before it: deleting for good stays a
+    person's decision (an admin's, as emptying the Trash is), never a run's alone. One that moves to the Trash with no
+    approval before it is said too, under a trigger that fires on its own."""
+    definition = definition or {}
+    ttype = (definition.get("trigger") or {}).get("type", "event")
+    issues, asked, admin_asked = [], False, False
+    for _list_key, _where, i, _path, step in iter_steps(definition, ("actions",)):
+        if step.get("kind") == "approval":
+            asked, admin_asked = True, admin_asked or step.get("approvers") == "admin"
+        if step.get("kind") != "delete_entries":
+            continue
+        mode = step.get("mode") or "preview"
+        if mode == "permanent" and not admin_asked:
+            message = "This step deletes entries for good with no approval for admins before it: add an approval step with approvers admin first."
+            issues.append(_issue("error", message, "action", i))
+        elif mode == "trash" and not asked and ttype != "manual":
+            message = f"This step moves entries to the Trash every time the {_pretty(ttype)} trigger fires, without asking: add an approval first."
+            issues.append(_issue("warning", message, "action", i))
+    return issues
+
+
+TEMPLATE_STEPS = {"create_entries_from_template": "create", "apply_template": "apply"}
+OWN_ASSET = ("${asset.id}", "${asset.slug}")
+
+
+def _only_the_events_picture(definition: dict, step: dict) -> bool:
+    """A create_entries_from_template step whose pictures are the event's own one (`assets: ["${asset.id}"]`, under an
+    event trigger with no target sweep): one entry for the picture the event is about, as an entry step's create makes
+    one for its event. Nothing gathers more, so there is no batch for anyone to look over first."""
+    ttype = (definition.get("trigger") or {}).get("type", "event")
+    if ttype != "event" or isinstance(definition.get("target"), dict) or step.get("kind") != "create_entries_from_template":
+        return False
+    assets = step.get("assets")
+    items = assets if isinstance(assets, list) else [assets]
+    return len(items) == 1 and isinstance(items[0], str) and items[0].strip() in OWN_ASSET
+
+
+def unasked_template_issues(definition: dict | None) -> list[dict]:
+    """A create_entries_from_template / apply_template step that writes (mode create / apply) with no approval before it:
+    said when `replace` overwrites what entries already have, and when a trigger that fires on its own would make or
+    change entries each time without anyone looking at the preview. Not said for the one entry an event's own picture
+    becomes (a picture drop zone: `assets: ["${asset.id}"]` under an event trigger, without `replace`)."""
+    definition = definition or {}
+    ttype = (definition.get("trigger") or {}).get("type", "event")
+    issues, asked = [], False
+    for _list_key, _where, i, _path, step in iter_steps(definition, ("actions",)):
+        if step.get("kind") == "approval":
+            asked = True
+        doing = TEMPLATE_STEPS.get(step.get("kind"))
+        if doing is None or (step.get("mode") or "preview") != doing or asked:
+            continue
+        if step.get("replace"):
+            message = "This step replaces what entries already have, without asking: add an approval after the preview step."
+            issues.append(_issue("warning", message, "action", i))
+        elif ttype != "manual" and not _only_the_events_picture(definition, step):
+            message = f"This step makes or fills entries every time the {_pretty(ttype)} trigger fires, without asking: add an approval first."
+            issues.append(_issue("warning", message, "action", i))
+    return issues
+
+
+def _condition_leaves(cond) -> list[dict]:
+    """The leaf conditions of a condition node: a leaf is itself; ``{all|any: [...]}`` and ``{not: …}`` groups (the
+    matcher's keys, nesting arbitrarily) have no field of their own, so their children are what gets checked."""
+    if not isinstance(cond, dict):
+        return []
+    if "all" in cond or "any" in cond or "not" in cond:
+        children = [*(cond.get("all") or []), *(cond.get("any") or []), cond.get("not")]
+        return [leaf for child in children if child is not None for leaf in _condition_leaves(child)]
+    return [cond]
 
 
 def _condition_fields(cond) -> list[str]:
@@ -313,7 +385,8 @@ def _condition_fields(cond) -> list[str]:
         return []
     if cond.get("field"):
         return [str(cond["field"])]
-    return _condition_fields(cond.get("all") or []) + _condition_fields(cond.get("any") or []) + _condition_fields(cond.get("not") or {})
+    inner = cond.get("not")  # one nested condition, or nothing: an empty one must not be walked again (it would never end)
+    return _condition_fields(cond.get("all") or []) + _condition_fields(cond.get("any") or []) + (_condition_fields(inner) if inner else [])
 
 
 def when_issues(definition: dict | None) -> list[dict]:
@@ -334,6 +407,17 @@ def when_issues(definition: dict | None) -> list[dict]:
                     issues.append(_issue("warning", f"Its `when` reads steps.{name}, which hasn't run by step {i + 1}.", where, i))
                 elif parts[0] == "previous" and i == 0 and where == "actions":
                     issues.append(_issue("warning", "The first step's `when` reads `previous`, which is empty then.", where, i))
+            # A step inside a repeat or a parallel branch may also read the ones listed before it in there.
+            held = set(seen)
+            for path, inner in inner_steps(step):
+                for field in _condition_fields(inner.get("when")):
+                    parts = field.split(".")
+                    if parts[0] == "steps" and (len(parts) < 2 or parts[1] not in held):
+                        name = parts[1] if len(parts) > 1 else "?"
+                        issue = _issue("warning", f"Its `when` reads steps.{name}, which hasn't run by then.", where, i)
+                        issues.append({**issue, "path": f"{where if where != 'action' else 'actions'}[{i}].{path}.when"})
+                if inner.get("id"):
+                    held.add(str(inner["id"]))
             seen.add(str(i))
             if step.get("id"):
                 seen.add(str(step["id"]))
@@ -362,9 +446,18 @@ def unattended_trash_issues(definition: dict | None) -> list[dict]:
             "action",
             i,
         )
-        for i, step in enumerate(definition.get("actions") or [])
-        if isinstance(step, dict) and step.get("kind") == "entry" and step.get("op") == "trash" and not any(step.get(k) for k in named)
+        for _list_key, _where, i, _path, step in iter_steps(definition, ("actions",))
+        if step.get("kind") == "entry" and step.get("op") == "trash" and not any(step.get(k) for k in named)
     ]
+
+
+def _needs_an_entry(act: dict) -> bool:
+    """Whether the step acts on an existing entry. Creating one doesn't; nor does a custom AI step that reads only its
+    prompt (`see` set, without "item") — an incoming webhook's run can summarise its payload into a new entry."""
+    if act.get("kind") == "entry" and act.get("op") == "create":
+        return False
+    see = act.get("see")
+    return not (act.get("kind") == "operation" and act.get("op") == "custom" and isinstance(see, list) and "item" not in see)
 
 
 def _step_issues(act, i: int, where: str, ttype: str, has_entry: bool, subject: str = "entry") -> list[dict]:
@@ -379,7 +472,7 @@ def _step_issues(act, i: int, where: str, ttype: str, has_entry: bool, subject: 
     # (entity_slug — preferred, human-readable), by id (entity_id), or by a run-time lookup (entity_query,
     # entry actions).
     targets_own_entry = any(act.get(k) for k in ("entity_slug", "entity_id", "entity_query"))
-    if kind in ("operation", "entry") and not has_entry and subject == "entry" and not targets_own_entry:
+    if kind in ("operation", "entry") and not has_entry and subject == "entry" and not targets_own_entry and _needs_an_entry(act):
         what = act.get("op", kind)
         issues.append(
             _issue(
@@ -391,28 +484,29 @@ def _step_issues(act, i: int, where: str, ttype: str, has_entry: bool, subject: 
                 i,
             )
         )
-    # A field write with nothing to write fails when it runs ("needs a non-empty metadata object"): say so while editing.
-    empty_write = {"set_metadata": ("metadata", "Set metadata"), "set_data": ("data", "Set fields")}.get(act.get("op")) if kind == "entry" else None
-    if empty_write and not act.get(empty_write[0]):
-        issues.append(_issue("warning", f"Step “{empty_write[1]}” has nothing to set — add a field and its value, or remove the step.", where, i))
-    # A collection-membership entry action needs a target collection.
-    if (
-        kind == "entry"
-        and act.get("op") in ("add_to_collection", "remove_from_collection")
-        and not act.get("collection_slug")
-        and not act.get("collection_id")
-    ):
-        issues.append(
-            _issue(
-                "warning",
-                f"Step “{act.get('op')}” needs a target collection — set collection_slug (e.g. 'featured' or $event.payload.collection_slug).",
-                where,
-                i,
-            )
-        )
+    # What the step would fail for at run time: say so while editing.
+    missing = missing_entry_value(act) if kind == "entry" else None
+    if missing == "collection_slug":
+        message = f"Step “{act.get('op')}” needs a target collection — set collection_slug (e.g. 'featured' or $event.payload.collection_slug)."
+        issues.append(_issue("warning", message, where, i))
+    elif missing == "asset":
+        issues.append(_issue("warning", "Step “Attach asset” needs `asset`: the asset's id or slug.", where, i))
+    elif missing:
+        title = {"metadata": "Set metadata", "data": "Set fields"}[missing]
+        issues.append(_issue("warning", f"Step “{title}” has nothing to set — add a field and its value, or remove the step.", where, i))
     for _, inner in inner_steps(act):  # its inner steps get the same checks, reported at the repeat / parallel step
         issues.extend(_step_issues(inner, i, where, ttype, has_entry, subject))
     return issues
+
+
+def missing_entry_value(step: dict) -> str | None:
+    """The key an entry step's op cannot run without and doesn't have (the one rule behind the editor's warning and a
+    drafted workflow's error; actions/entry.py still refuses at run time)."""
+    op = step.get("op")
+    if op in ("add_to_collection", "remove_from_collection"):
+        return None if step.get("collection_slug") or step.get("collection_id") else "collection_slug"
+    key = {"set_metadata": "metadata", "set_data": "data", "attach_asset": "asset"}.get(op)
+    return key if key and not step.get(key) else None
 
 
 def inner_steps(act) -> list[tuple[str, dict]]:
@@ -432,6 +526,19 @@ def inner_steps(act) -> list[tuple[str, dict]]:
     else:
         return []
     return [(path, s) for path, s in held if isinstance(s, dict)]
+
+
+def iter_steps(definition: dict | None, keys: tuple[str, ...] = ("actions", "on_failure")):
+    """(list_key, where, index, path, step) for every step in run order, the ones a repeat or parallel step holds
+    included (with the outer step's index). Every check that looks for a kind of step walks this."""
+    for list_key in keys:
+        where = "action" if list_key == "actions" else list_key
+        for i, step in enumerate((definition or {}).get(list_key) or []):
+            if not isinstance(step, dict):
+                continue
+            yield list_key, where, i, f"{list_key}[{i}]", step
+            for path, inner in inner_steps(step):
+                yield list_key, where, i, f"{list_key}[{i}].{path}", inner
 
 
 # ── Queries and item targets ─────────────────────────────────────────────────
@@ -475,16 +582,17 @@ def query_issues(definition: dict | None) -> list[dict]:
     target = definition.get("target")
     if isinstance(target, dict) and isinstance(target.get("query"), dict) and target.get("entity", "entry") in ("entry", *ITEM_KINDS):
         issues += _one_query_issues(target["query"], target.get("entity") or "entry", "target.query", "target")
-    for list_key, where in (("actions", "action"), ("on_failure", "on_failure")):
-        for i, step in enumerate(definition.get(list_key) or []):
-            if isinstance(step, dict) and step.get("kind") == "entry" and isinstance(step.get("entity_query"), dict):
-                # An entity_query on an asset/resource step is refused by the definition model; its keys are still
-                # read against that kind here, so a query written for a resource is answered in resource terms.
-                kind = step.get("entity_type") if step.get("entity_type") in ITEM_KINDS else "entry"
-                issues += _one_query_issues(step["entity_query"], kind, f"{list_key}[{i}].entity_query", where)
-            elif isinstance(step, dict) and step.get("kind") == "collect" and isinstance(step.get("query"), dict):
-                kind = step.get("entity") if step.get("entity") in ("entry", *ITEM_KINDS) else "entry"
-                issues += _one_query_issues(step["query"], kind, f"{list_key}[{i}].query", where)
+    for _list_key, where, _i, path, step in iter_steps(definition):
+        if step.get("kind") == "entry" and isinstance(step.get("entity_query"), dict):
+            # An entity_query on an asset/resource step is refused by the definition model; its keys are still
+            # read against that kind here, so a query written for a resource is answered in resource terms.
+            kind = step.get("entity_type") if step.get("entity_type") in ITEM_KINDS else "entry"
+            issues += _one_query_issues(step["entity_query"], kind, f"{path}.entity_query", where)
+        elif step.get("kind") == "delete_entries" and isinstance(step.get("query"), dict):
+            issues += _one_query_issues(step["query"], "entry", f"{path}.query", where)
+        elif step.get("kind") == "collect" and isinstance(step.get("query"), dict):
+            kind = step.get("entity") if step.get("entity") in ("entry", *ITEM_KINDS) else "entry"
+            issues += _one_query_issues(step["query"], kind, f"{path}.query", where)
     return issues
 
 
@@ -534,44 +642,40 @@ def item_target_issues(definition: dict | None) -> list[dict]:
     ttype = (definition.get("trigger") or {}).get("type", "event")
     has_entry = ttype in _ENTRY_TRIGGERS or has_entry_input(definition)
     issues: list[dict] = []
-    for list_key, where in (("actions", "action"), ("on_failure", "on_failure")):
-        for i, step in enumerate(definition.get(list_key) or []):
-            if not isinstance(step, dict):
-                continue
-            path = f"{list_key}[{i}]"
-            names_one = any(step.get(k) for k in ("entity_slug", "entity_id", "entity_query"))
-            if step.get("kind") == "entry":
-                op, etype = step.get("op"), step.get("entity_type")
-                if op not in ITEM_OPS and not names_one:
-                    issues.append(
-                        {
-                            "level": "error",
-                            "where": where,
-                            "path": f"{path}.op",
-                            "message": f"“{op}” acts on entries, but this workflow runs on {kind}s: only {' and '.join(ITEM_OPS)} act on each "
-                            f"{kind}. Point an entry op at an entry with entity_slug or entity_query, or target entries instead.",
-                        }
-                    )
-                elif etype and etype != kind and not names_one:
-                    issues.append(
-                        {
-                            "level": "error",
-                            "where": where,
-                            "path": f"{path}.entity_type",
-                            "message": f"This workflow runs on {kind}s, so the step acts on each {kind} — drop entity_type, or name the "
-                            f"{etype} with entity_slug or entity_id.",
-                        }
-                    )
-            elif step.get("kind") == "emit_event" and not has_entry and not step.get("entity_id") and _entry_event(step.get("event")):
+    for _list_key, where, _i, path, step in iter_steps(definition):
+        names_one = any(step.get(k) for k in ("entity_slug", "entity_id", "entity_query"))
+        if step.get("kind") == "entry":
+            op, etype = step.get("op"), step.get("entity_type")
+            if op not in ITEM_OPS and not names_one:
                 issues.append(
                     {
                         "level": "error",
                         "where": where,
-                        "path": f"{path}.event",
-                        "message": f"“{step.get('event')}” is about an entry, but this workflow runs on {kind}s with no entry in context — "
-                        "set entity_id, or emit a site event.",
+                        "path": f"{path}.op",
+                        "message": f"“{op}” acts on entries, but this workflow runs on {kind}s: only {' and '.join(ITEM_OPS)} act on each "
+                        f"{kind}. Point an entry op at an entry with entity_slug or entity_query, or target entries instead.",
                     }
                 )
+            elif etype and etype != kind and not names_one:
+                issues.append(
+                    {
+                        "level": "error",
+                        "where": where,
+                        "path": f"{path}.entity_type",
+                        "message": f"This workflow runs on {kind}s, so the step acts on each {kind} — drop entity_type, or name the "
+                        f"{etype} with entity_slug or entity_id.",
+                    }
+                )
+        elif step.get("kind") == "emit_event" and not has_entry and not step.get("entity_id") and _entry_event(step.get("event")):
+            issues.append(
+                {
+                    "level": "error",
+                    "where": where,
+                    "path": f"{path}.event",
+                    "message": f"“{step.get('event')}” is about an entry, but this workflow runs on {kind}s with no entry in context — "
+                    "set entity_id, or emit a site event.",
+                }
+            )
     return issues
 
 

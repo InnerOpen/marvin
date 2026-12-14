@@ -23,10 +23,11 @@ from marvin.db.models.platform.entry_tags import EntryTags
 from marvin.db.models.platform.entry_types import EntryTypes
 from marvin.db.models.platform.resources import Resources
 from marvin.db.models.platform.tags import Tags
+from marvin.services.entry_privacy import can_see_full_ip, metadata_for
 from marvin.services.entry_urls import best_entry_url, site_base_url
 
 from ..entity_resolve import resolve_entity_id, resolve_retrieved_sources
-from ..operations.base import ROLE_ADMIN
+from ..operations.base import ROLE_ADMIN, ROLE_EDITOR
 from .base import ToolContext, register_tool
 
 
@@ -121,8 +122,17 @@ def _as_uuids(values) -> list:
 
 
 def _asset_ref(a) -> dict:
-    """Lean asset ref: just enough to render a thumbnail and identify it."""
-    return {"id": str(a.id), "assetType": a.asset_type, "url": _asset_public_url(a), "altText": a.alt_text}
+    """Lean asset ref: just enough to render a thumbnail and identify it. It carries the asset's name, slug and filename:
+    without them an agent asked to make an entry per picture could not tell what each one was and invented titles."""
+    return {
+        "id": str(a.id),
+        "name": a.name,
+        "slug": a.slug,
+        "filename": a.original_filename or a.filename,
+        "assetType": a.asset_type,
+        "url": _asset_public_url(a),
+        "altText": a.alt_text,
+    }
 
 
 def _resource_ref(r) -> dict:
@@ -135,6 +145,100 @@ def _url_field(entry, site_url: str | None) -> dict:
     that hasn't set up page URLs gets exactly the rows it always did."""
     url = best_entry_url(entry, site_url)
     return {"url": url} if url else {}
+
+
+def _transcript_recordings(session, group_id, assets) -> dict:
+    """{transcript file id: its recording's Assets row} for the transcript files among ``assets``.
+
+    A transcription worker keeps what it heard as files of its own (``metadata_json.kind == "transcript"``) that name the recording
+    in ``source`` (its id, or its slug in older files) or, from Marvin Media, ``derived_from`` (an id). Ask cited those files and
+    pasted their storage URL; the recording is what to cite. A source that names nothing here (another workspace, the Trash, the file
+    itself) leaves the file as it was.
+    """
+    import uuid as _uuid
+
+    from marvin.services.assets.scope import is_playbook_file
+
+    out: dict = {}
+    for a in assets:
+        meta = getattr(a, "metadata_json", None)
+        if not isinstance(meta, dict) or meta.get("kind") != "transcript":
+            continue
+        names = [meta.get("source")]
+        if (derived := meta.get("derived_from")) and _as_uuids([derived]):
+            names.append(derived)
+        for name in names:
+            if not isinstance(name, str) or not name.strip():
+                continue
+            rid = resolve_entity_id(session, group_id, "asset", name.strip())
+            rec = session.get(Assets, rid) if isinstance(rid, _uuid.UUID) else None
+            if rec and rec.group_id == group_id and rec.id != a.id and rec.trashed_at is None and not is_playbook_file(rec):
+                out[str(a.id)] = rec
+                break
+    return out
+
+
+def _recording_fields(rec, start_seconds: int | None = None) -> dict:
+    """What a transcript file's hit or record adds about its recording: its id, its page (at the passage when there is a time), its
+    name, and a note telling the model to cite the recording."""
+    from marvin.services.media_time import asset_page_path
+
+    name = rec.name or rec.original_filename or rec.filename or "Untitled asset"
+    return {
+        "recordingAssetId": str(rec.id),
+        "recordingAssetUrl": asset_page_path(str(rec.id), start_seconds),
+        "recordingTitle": name,
+        "note": f"a transcript file of the recording '{name}'; cite the recording (recordingAssetUrl), not this file or its url",
+    }
+
+
+SEARCH_OVERFETCH = 3
+"""search_content asks the index for this many times its top_k, so the near-duplicates it folds away leave room for other hits."""
+SEARCH_MAX_CANDIDATES = 50
+
+
+PLACEHOLDER_TITLES = frozenset({"untitled entry", "untitled resource", "untitled asset"})
+"""What resolve_retrieved_sources calls an item with no name: unrelated items, never one title."""
+
+
+def _normalised_snippet(text: str) -> str:
+    import re
+
+    return " ".join(re.sub(r"[^\w\s]", " ", (text or "").casefold()).split())
+
+
+def _collapse_near_duplicates(results: list[dict], limit: int) -> list[dict]:
+    """The first ``limit`` hits once near-duplicates are folded away, best first (``results`` comes best first).
+
+    A hit duplicates an earlier, kept hit of ANOTHER entity when they share a title (ignoring case), the same snippet (ignoring case,
+    punctuation and spacing) or the recording they cite (a recording, and every transcript file of it, cite the recording). Two
+    transcription runs made several files of one recording, named alike, that filled every slot while the recording itself never
+    made the cut. Several passages of one entity stay. With nothing to fold it is ``results[:limit]``.
+
+    One exception to best-first: when the recording itself is among the hits, its transcript files go, even ones that scored higher.
+    A file's indexed text is its name and a line like "Speech in X, as text (faster-whisper)." (the transcript is in the file), so
+    it outscores the recording on the name while the recording's own chunk holds the passage and its time.
+    """
+    present = {r.get("entityId") for r in results if r.get("entityType") == "asset"}
+    owner: dict = {}  # key → the entity of the kept hit that holds it
+    kept: list[dict] = []
+    for r in results:
+        if len(kept) >= limit:
+            break
+        if r.get("recordingAssetId") and r["recordingAssetId"] in present:
+            continue
+        me = f"{r.get('entityType')}:{r.get('entityId')}"
+        keys = [f"cite:asset:{r['recordingAssetId']}" if r.get("recordingAssetId") else f"cite:{me}"]
+        if (title := (r.get("title") or "").strip().casefold()) and title not in PLACEHOLDER_TITLES:
+            keys.append(f"title:{title}")
+        if snippet := _normalised_snippet(r.get("snippet") or ""):
+            keys.append(f"snippet:{snippet}")
+        if any(owner.get(k, me) != me for k in keys):
+            continue
+        for k in keys:
+            owner.setdefault(k, me)
+        kept.append(r)
+    return kept
 
 
 def _resolve_collection(ctx: ToolContext, ident: str):
@@ -161,7 +265,7 @@ def _resolve_collection(ctx: ToolContext, ident: str):
 @register_tool(
     name="search_content",
     uses_ai=True,
-    description="Semantic search over workspace content (entries, resources, and assets). Returns the most relevant snippets with their entity ids/titles, and (for entry hits) lean image refs so results can show thumbnails. The index gives relevance + ids; call get_entry for the full record. Use this to ground answers.",  # noqa: E501
+    description="Semantic search over workspace content (entries, resources, and assets). Returns the most relevant snippets with their entity ids/titles, and (for entry hits) lean image refs so results can show thumbnails. The index gives relevance + ids; call get_entry for the full record. Use this to ground answers. A hit from a transcript file names its recording (recordingAssetId, recordingAssetUrl): cite the recording by its asset page link with the time, never the file or a raw storage URL.",  # noqa: E501
     input_schema={"type": "object", "properties": {"query": {"type": "string", "description": "what to search for"}}, "required": ["query"]},
 )
 def search_content(ctx: ToolContext, args: dict) -> str:
@@ -179,17 +283,22 @@ def search_content(ctx: ToolContext, args: dict) -> str:
     if not emb_model:
         return json.dumps({"error": "semantic search unavailable (no embedding model configured)"})
     top_k = getattr(get_app_settings(), "AI_RAG_TOP_K", 5)
+    candidates = max(top_k, min(top_k * SEARCH_OVERFETCH, SEARCH_MAX_CANDIDATES))
     built = (
         ContextBuilder(ctx.session, ctx.group_id)
-        .with_semantic_search(query, embedder, emb_model, limit=top_k, entity_types=indexable_types())
+        .with_semantic_search(query, embedder, emb_model, limit=candidates, entity_types=indexable_types())
         .build()
     )
     retrieved = built.retrieved or []
     sources = resolve_retrieved_sources(ctx.session, retrieved)
+    asset_ids = _as_uuids({c.get("entity_id") for c in retrieved if c.get("entity_type") == "asset"})
+    file_assets = ctx.session.query(Assets).filter(Assets.group_id == ctx.group_id, Assets.id.in_(asset_ids)).all() if asset_ids else []
+    recordings = _transcript_recordings(ctx.session, ctx.group_id, file_assets)
     results = []
     for i, chunk in enumerate(retrieved):
         src = sources[i] if i < len(sources) else {}
         text = chunk.get("text") or chunk.get("content") or ""
+        rec = recordings.get(src.get("entity_id")) if src.get("entity_type") == "asset" else None
         results.append(
             {
                 "title": src.get("title"),
@@ -197,8 +306,13 @@ def search_content(ctx: ToolContext, args: dict) -> str:
                 "entityId": src.get("entity_id"),
                 "snippet": text[:400],
                 "score": src.get("score"),
+                # A timestamped transcript's chunk: where in the recording it starts (its first [h:mm:ss], from the whole chunk).
+                **({"startSeconds": src["start_seconds"]} if "start_seconds" in src else {}),
+                # A transcript FILE's hit names its recording, the thing to cite (and opens it at the passage when it has a time).
+                **(_recording_fields(rec, src.get("start_seconds")) if rec else {}),
             }
         )
+    results = _collapse_near_duplicates(results, top_k)
     # The index only knows relevance + ids. Hydrate lean image refs for entry hits from the DB
     # (source of truth) so search results can show thumbnails too — fresh even as the index lags.
     entry_uuids = []
@@ -231,6 +345,10 @@ def search_content(ctx: ToolContext, args: dict) -> str:
         if ids:
             rows = ctx.session.query(model.id).filter(model.group_id == ctx.group_id, model.id.in_(_as_uuids(ids)), model.trashed_at.isnot(None))
             trashed.update(str(row[0]) for row in rows)
+    # Entries of an internal type (services/entry_listing.py) never answer a search, whatever an older index still holds.
+    from marvin.services.entry_listing import unlisted_entry_ids
+
+    trashed.update(str(i) for i in unlisted_entry_ids(ctx.session, ctx.group_id))
     results = [r for r in results if not (r["entityType"] in ("entry", "asset", "resource") and r["entityId"] in trashed)]
     for r in results:
         r["assets"] = images_by_entry.get(r["entityId"], []) if r["entityType"] == "entry" else []
@@ -256,7 +374,7 @@ from marvin.services.entries.query import WHERE_OPS  # noqa: E402 — the tool s
         "PUBLISH status (inbox, draft, needs_review, approved, published, archived — never a field's value); fields = exact "
         "match on the entry type's own fields {field_key: value}; where = comparisons on fields [{field, op, value}] with op "
         "eq|neq|in|contains|exists|missing|gt|gte|lt|lte (number-like text such as '$1,170' compares as 1170); query = "
-        "title/slug contains; tags; collection; has_images / has_assets / has_resources; entries = exactly these (ids or "
+        "title/slug contains; tags; collection; has_images / has_assets / has_resources (false = has none); entries = exactly these (ids or "
         "slugs — the entry a field names); asset / resource = the entries using this asset / resource; created_/updated_/"
         "published_ after|before (ISO dates, or relative: -7d, -2w, now). Field keys differ per type and per workspace — take "
         "them from get_entry_type. sort = {by: title|created_at|updated_at|published_at|position|<field_key>, direction: "
@@ -293,9 +411,9 @@ from marvin.services.entries.query import WHERE_OPS  # noqa: E402 — the tool s
                 "description": "only entries carrying ANY of these tags (slug or name) — exhaustive, not ranked",
             },
             "collection": {"type": "string", "description": "only entries in this collection (slug or name)"},
-            "has_images": {"type": "boolean", "description": "only entries that have an image asset"},
-            "has_assets": {"type": "boolean", "description": "only entries that have any attached asset"},
-            "has_resources": {"type": "boolean", "description": "only entries that have a linked resource"},
+            "has_images": {"type": "boolean", "description": "true: only entries that have an image asset; false: only entries with none"},
+            "has_assets": {"type": "boolean", "description": "true: only entries with any attached asset; false: only entries with none"},
+            "has_resources": {"type": "boolean", "description": "true: only entries with a linked resource; false: only entries with none"},
             "entries": {
                 "type": "array",
                 "items": {"type": "string"},
@@ -322,10 +440,16 @@ from marvin.services.entries.query import WHERE_OPS  # noqa: E402 — the tool s
     },
 )
 def find_entries(ctx: ToolContext, args: dict) -> str:
+    from marvin.services.entries.query import _as_list
     from marvin.services.entries.query import run as run_entry_query
+    from marvin.services.playbooks import PLAYBOOK_TYPE, PLAYBOOKS_NOT_ENTRIES
 
     limit = max(1, min(int(args.get("limit") or 10), FIND_ENTRIES_MAX_ROWS))
-    result = run_entry_query(ctx.session, ctx.group_id, args, limit=limit, offset=int(args.get("offset") or 0))
+    # A draft Playbook's text must not reach an agent: Playbooks are read with load_playbook, which serves published ones only.
+    result = run_entry_query(ctx.session, ctx.group_id, args, limit=limit, offset=int(args.get("offset") or 0), exclude_types=(PLAYBOOK_TYPE,))
+    asked = {t.lower().replace("_", "-") for t in _as_list(args.get("entry_type")) + _as_list(args.get("entry_types"))}
+    if PLAYBOOK_TYPE in asked:
+        return json.dumps({"count": 0, "entries": [], "note": PLAYBOOKS_NOT_ENTRIES})
     if result.note:
         return json.dumps({"count": 0, "entries": [], "note": result.note})
     rows, total = result.rows, result.total
@@ -361,6 +485,7 @@ def find_entries(ctx: ToolContext, args: dict) -> str:
         ):
             resources_by_entry.setdefault(eid, []).append(_resource_ref(r))
     site_url = site_base_url(ctx.session, ctx.group_id) if rows else None
+    full_ip = can_see_full_ip(ctx.user, ctx.group_id)  # a submitter's IP (in metadata) is whole for an ADMIN and above only
     out = [
         {
             "id": str(e.id),
@@ -376,7 +501,7 @@ def find_entries(ctx: ToolContext, args: dict) -> str:
             "resources": resources_by_entry.get(e.id, []),
             "tags": tags_by_entry.get(e.id, []),
             **({"fields": {k: (e.data_json or {}).get(k) for k in include}} if include else {}),
-            **({"metadata": {k: (e.metadata_json or {}).get(k) for k in include_meta}} if include_meta else {}),
+            **({"metadata": {k: (metadata_for(e.metadata_json, full_ip) or {}).get(k) for k in include_meta}} if include_meta else {}),
         }
         for e in rows
     ]
@@ -397,6 +522,8 @@ def find_entries(ctx: ToolContext, args: dict) -> str:
     input_schema={"type": "object", "properties": {"id_or_slug": {"type": "string"}}, "required": ["id_or_slug"]},
 )
 def get_entry(ctx: ToolContext, args: dict) -> str:
+    from marvin.services.playbooks import PLAYBOOKS_NOT_ENTRIES, is_playbook
+
     ident = str(args.get("id_or_slug") or args.get("id") or args.get("slug") or "").strip()
     if not ident:
         return json.dumps({"error": "id_or_slug is required"})
@@ -409,6 +536,8 @@ def get_entry(ctx: ToolContext, args: dict) -> str:
     entry = ctx.session.get(Entries, eid) if isinstance(eid, _uuid.UUID) else None
     if not entry or entry.group_id != ctx.group_id:
         return json.dumps({"error": f"entry '{ident}' not found"})
+    if is_playbook(ctx.session, entry):  # a draft's text stays out of an agent's reach; load_playbook serves published ones
+        return json.dumps({"error": f"'{ident}' is a Playbook. {PLAYBOOKS_NOT_ENTRIES}"})
     # Return the FULL entry — every scalar field plus fully-hydrated attachments (each asset /
     # resource carries its entity data AND the junction row's role/position/metadata), so the model
     # never needs a follow-up tool to reason about media, references, or membership.
@@ -443,7 +572,7 @@ def get_entry(ctx: ToolContext, args: dict) -> str:
             "entryType": entry.entry_type.slug if entry.entry_type else None,
             **_url_field(entry, site_base_url(ctx.session, ctx.group_id)),
             "data": entry.data_json,
-            "metadataJson": entry.metadata_json,
+            "metadataJson": metadata_for(entry.metadata_json, can_see_full_ip(ctx.user, ctx.group_id)),
             "publishedAt": entry.published_at.isoformat() if entry.published_at else None,
             "createdAt": entry.created_at.isoformat() if getattr(entry, "created_at", None) else None,
             "updatedAt": entry.update_at.isoformat() if getattr(entry, "update_at", None) else None,
@@ -528,25 +657,12 @@ def get_resource(ctx: ToolContext, args: dict) -> str:
     },
 )
 def get_entry_type(ctx: ToolContext, args: dict) -> str:
-    import uuid as _uuid
-
     ident = str(args.get("id_or_slug") or args.get("id") or args.get("slug") or "").strip()
     if not ident:
         return json.dumps({"error": "id_or_slug is required"})
-    # Resolve by slug (workspace or system type), then by id — mirrors compose-entry's lookup.
-    et = (
-        ctx.session.query(EntryTypes)
-        .filter(EntryTypes.slug == ident)
-        .filter((EntryTypes.group_id == ctx.group_id) | (EntryTypes.group_id.is_(None)))
-        .first()
-    )
-    if not et:
-        try:
-            candidate = ctx.session.get(EntryTypes, _uuid.UUID(ident))
-            if candidate and candidate.group_id in (None, ctx.group_id):
-                et = candidate
-        except (ValueError, TypeError):
-            et = None
+    from marvin.services.entries.type_lookup import find_entry_type
+
+    et = find_entry_type(ctx.session, ctx.group_id, ident)
     if not et:
         return json.dumps({"error": f"entry type '{ident}' not found"})
     fields = [f.get("key") for f in (et.schema_json or {}).get("fields", []) if isinstance(f, dict)]
@@ -563,6 +679,8 @@ def get_entry_type(ctx: ToolContext, args: dict) -> str:
             "fields": fields,
             "schema": et.schema_json,
             "recipe": et.recipe_json,
+            # Briefly: list_templates gives each one's title pattern, field values and where its picture goes.
+            "templates": [{"slug": t.slug, "name": t.name, "description": t.description} for t in _templates_of(et)],
             **({"pageUrlPattern": et.page_url_pattern} if et.page_url_pattern else {}),
         }
     )
@@ -617,11 +735,13 @@ def get_collection_entries(ctx: ToolContext, args: dict) -> str:
     if not col:
         return json.dumps({"error": "collection not found — pass its name or slug (e.g. 'inbox')"})
     from marvin.services.entries.trash import collection_entries_filter
+    from marvin.services.entry_listing import hidden_type_ids
 
     rows = (
         ctx.session.query(Entries)
         .join(EntryCollections, EntryCollections.entry_id == Entries.id)
         .filter(EntryCollections.collection_id == col.id, collection_entries_filter(col))
+        .filter(Entries.entry_type_id.notin_(hidden_type_ids(ctx.session, ctx.group_id, col)))
         .all()
     )
     site_url = site_base_url(ctx.session, ctx.group_id) if rows else None
@@ -733,9 +853,100 @@ def list_entry_types(ctx: ToolContext, _args: dict) -> str:
     return json.dumps({"entryTypes": out, "count": len(out)})
 
 
+def _templates_of(entry_type) -> list:
+    """The type's templates (EntryTemplate), skipping any stored one that no longer reads."""
+    from marvin.schemas.platform.entry_templates import EntryTemplate
+
+    out = []
+    for t in entry_type.templates_json or []:
+        try:
+            out.append(EntryTemplate.model_validate(t))
+        except ValueError:
+            continue
+    return out
+
+
+@register_tool(
+    name="list_templates",
+    description="List the entry types' templates: presets for making an entry from a picture (title pattern such as {asset.name}, field values, the field the picture goes in and the role it is attached with, the status it starts in). Pass one to create_draft as `template` to make an entry for a picture with it.",  # noqa: E501
+    input_schema={
+        "type": "object",
+        "properties": {"entry_type": {"type": "string", "description": "only this entry type's templates (slug or id)"}},
+    },
+)
+def list_templates(ctx: ToolContext, args: dict) -> str:
+    q = ctx.session.query(EntryTypes).filter((EntryTypes.group_id == ctx.group_id) | (EntryTypes.group_id.is_(None)))
+    ref = str(args.get("entry_type") or "").strip()
+    if ref:
+        import uuid as _uuid
+
+        try:
+            q = q.filter((EntryTypes.slug == ref) | (EntryTypes.id == _uuid.UUID(ref)))
+        except ValueError:
+            q = q.filter(EntryTypes.slug == ref)
+        if q.first() is None:
+            return json.dumps({"error": f"entry type '{ref}' not found (list_entry_types lists them)"})
+    out = []
+    for et in q.order_by(EntryTypes.name).all():
+        for t in _templates_of(et):
+            out.append(
+                {
+                    "entryType": et.slug,
+                    "slug": t.slug,
+                    "name": t.name,
+                    "description": t.description,
+                    "title": t.title,
+                    "fields": list(t.fields),
+                    "assetField": t.asset_field,
+                    "assetRole": t.asset_role,
+                    "status": t.status,
+                    **({"picturePreset": t.picture_preset} if t.picture_preset else {}),
+                }
+            )
+    answer: dict = {"templates": out, "count": len(out)}
+    if not out:
+        answer["note"] = "no templates yet: an admin adds them in the entry type's settings"
+    return json.dumps(answer)
+
+
+@register_tool(
+    name="apply_preset",
+    description="Treat pictures with one of an entry type's picture presets (crop, size, colour, format; get_entry_type lists them) or the preset a template names: each makes ONE new picture kept as a version of the original (never changed; a re-run reuses it). confirm false (the default) only previews; confirm true starts it in the background and answers its job. Entries made with that template get the treated pictures by themselves.",  # noqa: E501
+    input_schema={
+        "type": "object",
+        "properties": {
+            "entry_type": {"type": "string", "description": "the entry type (slug or id) the preset belongs to"},
+            "preset": {"type": "string", "description": "the preset's slug"},
+            "template": {"type": "string", "description": "or a template's slug: its preset is used"},
+            "assets": {"type": "array", "items": {"type": "string"}, "description": "asset ids or slugs (at most 200)"},
+            "confirm": {"type": "boolean", "description": "true does it; false (default) previews"},
+        },
+        "required": ["entry_type", "assets"],
+    },
+    min_role=ROLE_EDITOR,  # a writing tool: assistants write at EDITOR (tests/test_content_role_gates.py)
+    read_only=False,
+)
+def apply_preset(ctx: ToolContext, args: dict) -> str:
+    from marvin.services.assets import picture_presets as presets
+
+    try:
+        plan = presets.plan_for_assets(
+            ctx.session, ctx.group_id, args.get("entry_type"), args.get("assets") or [], preset=args.get("preset"), template=args.get("template")
+        )
+    except presets.PresetError as e:
+        return json.dumps({"error": str(e)})
+    said = presets.describe(plan)
+    brief = {k: said[k] for k in ("preset", "steps", "create", "reuse", "skip", "todo", "text")}
+    if not args.get("confirm"):
+        return json.dumps({**brief, "preview": True, "note": "nothing made yet: call again with confirm true"})
+    work = presets.work_of(plan)
+    job = presets.start_job(ctx.group_id, work, actor_id=getattr(ctx.user, "id", None)) if work.items else None
+    return json.dumps({**brief, "preview": False, "job": job and {"id": job["id"], "state": job["state"], "total": job["total"]}})
+
+
 @register_tool(
     name="list_assets",
-    description="List the workspace's assets (images, files), optionally filtered by asset_type (e.g. 'image'), a filename substring (query), tags, collection, whether they are attached to any entry, and when they were created. Returns `count` (true total) plus a lightweight sample — each with a real displayable `url` for thumbnails; call get_asset for the full record. Use tags for 'all assets with tag X' — exhaustive, not a ranked search.",  # noqa: E501
+    description="List the workspace's assets (images, files), optionally filtered by asset_type (e.g. 'image'), a filename substring (query), tags, collection, whether they are attached to any entry, and when they were created. Returns `count` (true total) plus a lightweight sample — each with its `name`, `slug`, `filename` and a real displayable `url` for thumbnails; call get_asset for the full record. An entry made for a picture takes its title from the asset's `name`. Use tags for 'all assets with tag X' — exhaustive, not a ranked search.",  # noqa: E501
     input_schema={
         "type": "object",
         "properties": {
@@ -769,18 +980,20 @@ def list_assets(ctx: ToolContext, args: dict) -> str:
 
 @register_tool(
     name="get_asset",
-    description="Get one asset COMPLETE by slug or id: filename, type, mime, dimensions, file size, a real displayable `url`, alt text, description, and metadata. Use the `url` to show/reference the image; never invent one.",  # noqa: E501
+    description="Get one asset COMPLETE by slug or id: filename, type, mime, dimensions, file size, a real displayable `url`, alt text, description, and metadata. Use the `url` to show/reference the image; never invent one. Cite a recording (audio, video) by its asset page link (/workspace/assets/<id>/view?t=<seconds> for a moment), never by a raw storage `url`; a transcript file names its recording in `recordingAssetId` / `recordingAssetUrl`.",  # noqa: E501
     input_schema={"type": "object", "properties": {"id_or_slug": {"type": "string", "description": "asset slug or id"}}, "required": ["id_or_slug"]},
 )
 def get_asset(ctx: ToolContext, args: dict) -> str:
     import uuid as _uuid
+
+    from marvin.services.assets.scope import is_playbook_file
 
     ident = str(args.get("id_or_slug") or args.get("id") or args.get("slug") or "").strip()
     if not ident:
         return json.dumps({"error": "id_or_slug is required"})
     aid = resolve_entity_id(ctx.session, ctx.group_id, "asset", ident)
     a = ctx.session.get(Assets, aid) if isinstance(aid, _uuid.UUID) else None
-    if not a or a.group_id != ctx.group_id:
+    if not a or a.group_id != ctx.group_id or is_playbook_file(a):
         return json.dumps({"error": f"asset '{ident}' not found"})
     return json.dumps(
         {
@@ -804,6 +1017,8 @@ def get_asset(ctx: ToolContext, args: dict) -> str:
             "updatedAt": a.update_at.isoformat() if getattr(a, "update_at", None) else None,
             "uploadedBy": str(a.uploaded_by) if a.uploaded_by else None,
             **_trash_fields(a),
+            # A transcript file names its recording, the thing to cite (Ask pasted this file's storage url instead).
+            **(_recording_fields(rec) if (rec := _transcript_recordings(ctx.session, ctx.group_id, [a]).get(str(a.id))) else {}),
         }
     )
 
@@ -859,14 +1074,22 @@ def list_workflows(ctx: ToolContext, _args: dict) -> str:
         "trigger/condition gates (like pressing Run). Returns whether it completed. Names match "
         "case-insensitively; when nothing matches the error lists the workflows that exist — pick the "
         "right one (or ask the user) rather than guessing again. A workflow with run inputs (list_workflows shows "
-        "them: name, type text|number|choice|entry, options, required) takes them in `inputs` — an entry input is "
-        "an entry's slug or id, and the run acts on that entry."
+        "them: name, type text|textarea|number|choice|entry|asset, options, required) takes them in `inputs` — an entry "
+        "input is an entry's slug or id, and the run acts on that entry; an asset input is an asset's slug, id or link. "
+        "When the run starts a worker job (a render, a check, an import) the answer names it under `job`; give `wait` (seconds, up to 55) to "
+        "wait for it and get its `result` and `log` back, or follow it later with get_entry on its slug until `status` is done or failed."
     ),
     input_schema={
         "type": "object",
         "properties": {
             "workflow": {"type": "string", "description": "workflow slug, name, or id"},
             "inputs": {"type": "object", "description": "the workflow's run inputs, by name (see list_workflows)"},
+            "wait": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 55,
+                "description": "seconds to wait for the worker job the run starts, so its result comes back (default 0: do not wait)",
+            },
         },
         "required": ["workflow"],
     },
@@ -909,4 +1132,15 @@ def run_workflow(ctx: ToolContext, args: dict) -> str:
         )
     except RunInputError as e:
         return json.dumps({"error": str(e), "inputs": describe(auto)})
-    return json.dumps({"workflow": auto.slug, "ok": res.get("ok"), "result": res.get("result")})
+    answer: dict = {"workflow": auto.slug, "ok": res.get("ok"), "result": res.get("result")}
+    from marvin.services.automation import watch
+
+    if entry_id := watch.entry_of(res):  # a worker job the run started: where it stands now, or its outcome when asked to wait
+        try:
+            wait = int(args.get("wait") or 0)
+        except (TypeError, ValueError):
+            wait = 0
+        if job := watch.follow(ctx.session, ctx.group_id, entry_id, wait):
+            hint = {} if job["finished"] else {"next": f"not finished: get_entry '{job['slug']}' again until its status is done or failed"}
+            answer["job"] = {**job, **hint}
+    return json.dumps(answer)

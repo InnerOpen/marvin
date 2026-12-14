@@ -38,9 +38,6 @@ The trade-off: a pod with a long run in flight takes that long to stop. Under th
 
 **Session signing key.** JWTs are signed with `DATA_DIR/.secret`, generated on first production start; the chart has no JWT setting. Keep `DATA_DIR` on a persistent volume or every restart invalidates sessions.
 
-!!! warning "Chart keys the app does not read"
-    `config.webhookRetryAttempts` and `config.webhookRetryDelay` land in the ConfigMap but nothing in `src/` reads them. `docs/HELM_DEPLOYMENT_GUIDE.md` and `docs/OPENSHIFT_DEPLOYMENT.md` predate this and are superseded on this point.
-
 ## Deploying
 
 The iwobble cluster runs two releases of the chart, both named `marvin`: `marvin-dev` (`values-dev.yaml`) and production in `marvin` (`values-iwobble.yaml`). Both pin `image.tag=develop-<7-char sha>`, the images CI built from one develop commit, and take the chart from that same commit.
@@ -49,11 +46,13 @@ The iwobble cluster runs two releases of the chart, both named `marvin`: `marvin
 
 Each environment runs `scripts/deploy/promote.sh` (helm upgrade, described `promote develop-<sha>`, then both rollouts) and `scripts/deploy/smoke.sh`. The smoke check needs no credentials. It goes through the release's Routes: the UI's `/healthz` and the API's `/readyz` return 200, `/version.json` reports the new frontend commit, and the new backend pods have logged no `ERROR` or `Traceback`. If the upgrade, a rollout or the smoke check fails, `scripts/deploy/rollback.sh` returns the release to the helm revision it had before, and the job fails. A failed `marvin-dev` stops the run before production.
 
-**Manual runs.** GitHub dispatches a workflow only if the default branch (`main`) also has it, so these need `promote.yml` and `promote-release.yml` on `main` (as `deploy.yml` is); the run itself uses develop's copy. `gh workflow run promote.yml --ref develop -f sha=<commit>` promotes a commit on develop; without `sha`, develop's tip. `-f dry_run=true` renders the chart with the cluster's capabilities and server-side dry-run applies every object in both namespaces, then checks the Routes answer; nothing changes. `-f smoke_expect=<other commit>` is the rollback drill: `marvin-dev`'s smoke check expects the wrong build, fails and rolls back, and production never starts.
+**Manual runs.** GitHub dispatches a workflow only if the default branch (`main`) also has it, so these need `promote.yml` and `promote-release.yml` on `main`; the run itself uses develop's copy. `gh workflow run promote.yml --ref develop -f sha=<commit>` promotes a commit on develop; without `sha`, develop's tip. `-f dry_run=true` renders the chart with the cluster's capabilities and server-side dry-run applies every object in both namespaces, then checks the Routes answer; nothing changes. `-f smoke_expect=<other commit>` is the rollback drill: `marvin-dev`'s smoke check expects the wrong build, fails and rolls back, and production never starts.
 
 **Rollback by hand.** `helm history marvin -n <ns>` lists the revisions; `scripts/deploy/rollback.sh <ns> <revision>` returns to one. The database is not rolled back: the backend migrates at startup, so older code runs on the newer schema. That works for added tables and columns, not after a migration that drops or renames something the older code reads. A run killed mid-upgrade leaves the release `pending-upgrade`, and helm refuses the next upgrade until `rollback.sh` returns it to the last deployed revision.
 
-**Without the pipeline.** `git fetch origin && scripts/deploy/promote.sh <commit> marvin values-iwobble.yaml [--dry-run]` promotes to production from a workstation logged in to the cluster. `scripts/deploy/promote.sh <commit> marvin-dev values-dev.yaml` does the same for dev. `scripts/deploy/wait-for-ci.sh <sha>` waits for a commit's CI.
+**Without the pipeline.** `git fetch origin && scripts/deploy/promote.sh <commit> marvin values-iwobble.yaml [--dry-run]` promotes to production from a workstation logged in to the cluster. `scripts/deploy/promote.sh <commit> marvin-dev values-dev.yaml` does the same for dev. `scripts/deploy/wait-for-ci.sh <sha>` waits for a commit's CI. The Taskfile wraps the same scripts: `task deploy:promote -- <commit> <ns> <values-file> [--dry-run]`, `task deploy:smoke -- <ns> [<commit>]` and `task deploy:rollback -- <ns> <revision>`.
+
+**Before pushing.** `task ci` (about 3 minutes) runs the lint and format gates the Test Suite enforces (ruff from `uv.lock`, as in CI and the pre-commit hook), the backend suite on SQLite spread over every core (pytest-xdist; each worker gets its own database), and the frontend tests. `task ci:full` adds the Postgres suite, also in parallel (`task dev:services:start` first), for changes that touch the database. mypy and `astro check` report existing errors, so they run on their own: `task py:mypy`, `task frontend:check`. `task helm:lint` runs the chart checks `helm.yml` does (`scripts/helm-check.sh`), and `task release:dry-run` prints the version semantic-release would cut.
 
 **Cloudflare Tunnel connector.** `.github/deploy/cloudflared.yaml` is the `cloudflared` Deployment (two replicas) that connects the production namespace `marvin` to Cloudflare. CI does not apply it and the Helm chart does not manage it: apply it by hand with `oc apply -f .github/deploy/cloudflared.yaml`. The tunnel token comes from the Secret `cloudflared-token` in `marvin`, created out of band (`oc create secret generic cloudflared-token -n marvin --from-literal=token=<token from the Zero Trust dashboard>`); it is not in the repo. Which hostname goes to which service is configured in the Cloudflare Zero Trust dashboard (Public Hostnames), not in this file.
 
@@ -62,7 +61,7 @@ Each environment runs `scripts/deploy/promote.sh` (helm upgrade, described `prom
 Marvin's own mail (password resets, platform alerts, the admin test, any workspace without an SMTP profile of its own) and its platform alert channels no longer depend on a workspace. They are platform settings, edited by super admins, with the environment as the baseline.
 
 - **Platform SMTP — per field.** **Admin → Email → Platform SMTP** shows each of host, port, connection security, username, password, From name and From address with where its value comes from. A field you set there wins; a field left blank falls back to the environment's `SMTP_*`. You can override just the From address, or just the host. **Use environment settings** clears every field set there, password included. A value you type that equals the environment's is not stored (it stays "from the environment"). Mail can go out when the merged result is complete by the environment's own rule: host, port, From name and address and security, plus a username and password for TLS/SSL.
-- **The password** is write-only: stored as the platform secret `PLATFORM_SMTP_PASSWORD` (a `workspace_secrets` row with no workspace), never returned — the page only says whether one is set and whether it is yours or the environment's. With `SECRET_BACKEND=env` Marvin can't store it: set `PLATFORM_SMTP_PASSWORD` in the server's environment. A workspace's **Secrets** page never lists or resolves platform secrets (note the env backend's global fallback — `MARVIN_SECRET_*` and bare names — is shared with workspaces, as before).
+- **The password** is write-only: stored as the platform secret `PLATFORM_SMTP_PASSWORD` (a `workspace_secrets` row with no workspace), never returned — the page only says whether one is set and whether it is yours or the environment's. With `SECRET_BACKEND=env` Marvin can't store it: set `PLATFORM_SMTP_PASSWORD` in the server's environment. A workspace's **Secrets** page never lists or resolves platform secrets (with the env backend, `MARVIN_SECRET_*` variables are shared with workspaces; bare names such as `PLATFORM_SMTP_PASSWORD` are read by the platform only).
 - **Send test** mails the signed-in admin through what is saved and shows the server's answer. A workspace with its own active SMTP profile still sends its mail through it; without one it uses the platform SMTP.
 - **Alert channels.** **Admin → Alerts → Platform channels** holds the platform's own connections (Apprise URLs first). See [Getting alerts outside Marvin](offsite-backup.md#getting-alerts-outside-marvin).
 - **Audit.** Each change is recorded as `platform_settings_changed` with no workspace — field names and values, and only "password changed".
@@ -83,7 +82,7 @@ Marvin's own mail (password resets, platform alerts, the admin test, any workspa
 
 ## Scheduler
 
-Every API process starts the scheduler; a database lease (`services/scheduler/leader.py`, one row, conditional `UPDATE`) makes exactly one replica run each tick, on SQLite as well as Postgres. `SCHEDULER_INTERVAL_SECONDS` (default 60) is the frequent tick that delivers webhooks, fires due scheduled tasks and renews the lease, so a task can run up to one interval late. `SCHEDULER_LEASE_TTL_SECONDS` (default 150) must be at least twice the interval or the app refuses to start. Set `SCHEDULER_ENABLED=false` on pods that should only serve requests. The same tick also sends queued site rebuilds (see [Site rebuilds](#site-rebuilds)). System tasks seeded at startup (idempotently by slug, so an upgrade adds new ones): `prune_event_logs`, `prune_ai_executions`, `prune_scheduled_task_executions` and `resync_smart_collections` on a 24-hour interval, and since rc.170 `publish_scheduled_entries` and `unpublish_expired_entries` every 5 minutes, so entries' Scheduled Publish and Expiration Date work with no setup (see [Scheduled tasks](whats-new/scheduled-tasks.md)). Idle runs of the 5-minute tasks write no execution row. `DAILY_SCHEDULE_TIME` (default `23:47`, local server time) sets the scheduler's daily callback, which has no built-in jobs today.
+Every API process starts the scheduler; a database lease (`services/scheduler/leader.py`, one row, conditional `UPDATE`) makes exactly one replica run each tick, on SQLite as well as Postgres. `SCHEDULER_INTERVAL_SECONDS` (default 60) is the frequent tick that delivers webhooks, fires due scheduled tasks and renews the lease, so a task can run up to one interval late. `SCHEDULER_LEASE_TTL_SECONDS` (default 150) must be at least twice the interval or the app refuses to start. Set `SCHEDULER_ENABLED=false` on pods that should only serve requests. The same tick also sends queued site rebuilds (see [Site rebuilds](#site-rebuilds)). System tasks seeded at startup (idempotently by slug, so an upgrade adds new ones): `prune_event_logs`, `prune_ai_executions`, `prune_scheduled_task_executions`, `prune_social_inbox_items` and `resync_smart_collections` on a 24-hour interval, and since rc.170 `publish_scheduled_entries` and `unpublish_expired_entries` every 5 minutes, so entries' Scheduled Publish and Expiration Date work with no setup (see [Scheduled tasks](whats-new/scheduled-tasks.md)). Idle runs of the 5-minute tasks write no execution row.
 
 ## Site rebuilds
 
@@ -130,7 +129,12 @@ reads settings, package metadata and one count, so opening the page never loads 
 (`BASE_URL` / `FRONTEND_URL`, the chart's `config.publicUiUrl`) is still localhost, and has a **Security** card: the
 minimum password length, reset-link lifetime, sign-in session length and the sign-in throttling limits. A value set
 there replaces the environment variable of the same name for the whole platform; a cleared box goes back to it.
-**Admin → Email → Branding** sets the product name, footer line and accent colour every email shows.
+**Email branding.** An email's layout (`EMAIL_TEMPLATE`, `branded.html` by default; a file of that name in the data
+`templates/` folder replaces it) shows a name, a footer line and an accent colour. **Admin → Email → Branding** sets
+them for emails with no workspace: password resets and platform alerts. A workspace's emails (invitations, its
+workflows' sends, its alerts) carry the workspace's own, from **Settings → Email → Branding**; each one left blank falls
+back on its own: the name to the site title, then the workspace's name; the footer to "Sent by <name>"; the colour to
+the Admin one. A template written as custom HTML is sent as written, without the layout or a brand.
 
 ## Retention
 
@@ -139,6 +143,8 @@ there replaces the environment variable of the same name for the whole platform;
 | Event log (`prune_event_logs`) | `EVENT_LOG_RETENTION_DAYS` | 90 days; `0` keeps forever; overridable per task |
 | AI executions (`prune_ai_executions`) | `AI_EXECUTION_RETENTION_DAYS` | 90 days; a workspace's `logging_config.retention_days` overrides |
 | Scheduled-task execution log (`prune_scheduled_task_executions`) | task config `retention_days` | 30 days (rc.97) |
+| Social inbox items (`prune_social_inbox_items`) | task config `retention_days` | 30 days after the comment was written; an item with a live reply is kept 180 days (it is the reply log) |
+| Automation results (`prune_automation_results`) | task config `retention_days` | 30 days after a result succeeded (or a failure was dismissed); one in flight, or failed and not dismissed, is kept 180 days |
 | Revoked API tokens and site clients (`prune_revoked_tokens`) | task config `age_days` | 30 days after revocation |
 | Remote MCP sign-ins, tokens, connections and clients (`purge_oauth_records`) | task config `grant_days`, `client_days` | expired sign-ins and tokens at once; connections 90 days after revocation or their last token; clients 7 days unused with no connection |
 | Workflow runs and their steps (`prune_workflow_runs`) | `WORKFLOW_RUN_RETENTION_DAYS` | 90 days after the run finished; a run still running or waiting is never deleted; `0` keeps forever |
@@ -201,4 +207,4 @@ These are per-workspace content exports kept on the data volume. For the whole i
 | `AI_HANDOFF_MAX_DEPTH` | `1` | how deep agent hand-offs nest: `1` lets the main agent hand off to a specialist that cannot hand off further, `2` lets that specialist hand off once more; `0` turns hand-offs off. Each level runs inside the request of the level above |
 | `OIDC_*`, `LDAP_*`, `SECURITY_*`, `AUTH_COOKIE_NAME` | see [Auth and tokens](auth-and-tokens.md) | |
 
-The full list with docstrings is `src/marvin/core/settings/settings.py`; `docs/configuration-settings.md` in the repo is older and not checked against rc.186.
+The full list with docstrings is `src/marvin/core/settings/settings.py`; `docs/archive/configuration-settings.md` in the repo is older and not checked against rc.186.

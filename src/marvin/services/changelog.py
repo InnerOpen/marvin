@@ -216,10 +216,14 @@ def unreleased_release(commits: Iterable[UnreleasedCommit], built: str | None, u
 # ── loading ──────────────────────────────────────────────────────────────────
 
 
+def install_paths(name) -> tuple[Path, Path]:
+    """Where a path shipped beside this install may be: the image's /app (BASE_DIR), else a source checkout's root."""
+    return (BASE_DIR / name, Path(marvin.__file__).resolve().parents[2] / name)
+
+
 def find_install_file(filename: str) -> Path | None:
     """A file shipped beside this install: the image's /app (BASE_DIR) or a source checkout's root."""
-    candidates = (BASE_DIR / filename, Path(marvin.__file__).resolve().parents[2] / filename)
-    return next((p for p in candidates if p.is_file()), None)
+    return next((p for p in install_paths(filename) if p.is_file()), None)
 
 
 def find_changelog() -> Path | None:

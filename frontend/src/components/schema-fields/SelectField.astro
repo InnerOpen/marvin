@@ -1,4 +1,5 @@
 ---
+import "@/styles/fields.css";
 /**
  * SelectField Component
  * Renders a dropdown select field with predefined options
@@ -18,22 +19,29 @@ export interface Props {
   };
   value?: string | string[];
   error?: string;
+  /** The control\'s name and id when it is not an entry\'s own field (a row of a guided step\'s list), and just the control without its label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
 }
 
-const { field, value, error } = Astro.props;
-const inputId = `field-${field.key}`;
+const { field, value, error, name, id, bare = false } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
 const selectedValue = value || field.defaultValue;
 ---
 
-<div class="field-group">
-  <label for={inputId}>
-    {field.label}
-    {field.required && <span class="required">*</span>}
-  </label>
+<div class="field-group schema-field">
+  {!bare && (
+    <label for={inputId}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </label>
+  )}
 
   <select
     id={inputId}
-    name={`dataJson.${field.key}`}
+    name={inputName}
     required={field.required}
     disabled={field.readOnly}
     multiple={field.multiple}
@@ -55,42 +63,17 @@ const selectedValue = value || field.defaultValue;
       </option>
     ))}
   </select>
+  {/* A disabled select is not sent with the form, and a save replaces the entry's data: a read-only one sends what it holds. */}
+  {field.readOnly && (Array.isArray(selectedValue) ? selectedValue : selectedValue ? [selectedValue] : []).map((v) => <input type="hidden" name={inputName} value={String(v)} />)}
 
-  {field.helpText && <p class="field-help">{field.helpText}</p>}
-  {error && <p class="field-error">{error}</p>}
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
 </div>
 
 <style>
-  .field-group {
-    display: grid;
-    gap: 0.5rem;
-  }
-
-  label {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: var(--ink);
-  }
-
-  .required {
-    color: var(--color-error);
-    margin-left: 2px;
-  }
 
   .field-select {
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--bg);
-    font-size: 0.875rem;
     cursor: pointer;
-    transition: border-color 0.2s;
-  }
-
-  .field-select:focus {
-    outline: none;
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px var(--color-primary-alpha);
   }
 
   .field-select:disabled {
@@ -98,23 +81,8 @@ const selectedValue = value || field.defaultValue;
     cursor: not-allowed;
   }
 
-  .field-select.error {
-    border-color: var(--color-error);
-  }
-
   .field-select[multiple] {
     min-height: 120px;
   }
 
-  .field-help {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-
-  .field-error {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--color-error);
-  }
 </style>

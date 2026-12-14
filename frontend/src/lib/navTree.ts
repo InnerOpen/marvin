@@ -43,8 +43,8 @@ const NODES: NavNode[] = [
   { id: "admin.storage", label: "Storage", href: "/admin/storage", parent: "admin", title: "Asset Storage" },
   { id: "admin.ai-pricing", label: "AI Pricing", href: "/admin/ai-pricing", parent: "admin", title: "AI Pricing" },
   { id: "admin.plugins", label: "Plugins", href: "/admin/plugins", parent: "admin" },
+  { id: "admin.system-playbooks", label: "System Playbooks", href: "/admin/system-playbooks", parent: "admin" },
   { id: "admin.character-library", label: "Character Library", href: "/admin/character-library", parent: "admin" },
-  { id: "admin.system", label: "System", href: "/admin/system", parent: "admin", title: "Platform System" },
   { id: "admin.events", label: "Events", href: "/admin/events", parent: "admin" },
   { id: "admin.scheduled-tasks", label: "Scheduled Tasks", href: "/admin/scheduled-tasks", parent: "admin" },
   {
@@ -75,6 +75,21 @@ const NODES: NavNode[] = [
 
   // A workspace page with no parent: creating a workspace. (The dashboard lives at /, outside the map; /workspace redirects there.)
   { id: "workspace.new", label: "Create Workspace", href: "/workspace/new" },
+  // Social: a group under Audience in the sidebar (only while a network is connected), so it has no parent. Each connected
+  // network has its own page under it (Inbox · Rules · Replies).
+  { id: "workspace.wizards", label: "Guided setups", href: "/workspace/setups", title: "Guided setups" },
+  { id: "workspace.wizards.run", label: "Guided setup", href: "/workspace/setups/[slug]", parent: "workspace.wizards" },
+  // A view of an entry (a story's timeline) is reached from that entry or a wizard's end button, not from a list, so it has no parent.
+  { id: "workspace.views.run", label: "View", href: "/workspace/views/[slug]" },
+  { id: "workspace.social", label: "Social", href: "/workspace/social", title: "Social inbox" },
+  { id: "workspace.social.network", label: "Network", href: "/workspace/social/[integration]", parent: "workspace.social" },
+
+  // Audience › Submissions: a fold under Audience in the sidebar (only while a form sends its submissions to the Audience), so it has
+  // no parent. Each such form has its own page under it.
+  { id: "workspace.audience.submissions", label: "Submissions", href: "/workspace/audience/submissions", title: "Audience submissions" },
+  { id: "workspace.audience.submissions.form", label: "Form", href: "/workspace/audience/submissions/[form]", parent: "workspace.audience.submissions" },
+  // Audience › Subscribers: a plain item under Audience (only while a form is a signup form).
+  { id: "workspace.audience.subscribers", label: "Subscribers", href: "/workspace/audience/subscribers", title: "Subscribers" },
 
   // Workspace settings
   { id: "settings", label: "Settings", href: "/workspace/settings", title: "Workspace Settings" },
@@ -82,6 +97,7 @@ const NODES: NavNode[] = [
   { id: "settings.publishing", label: "Publishing", href: "/workspace/settings?tab=publishing", parent: "settings" },
   { id: "settings.automation", label: "Automation", href: "/workspace/settings?tab=automation", parent: "settings" },
   { id: "settings.ai", label: "AI", href: "/workspace/settings?tab=ai", parent: "settings" },
+  { id: "settings.integrations-tab", label: "Integrations", href: "/workspace/settings?tab=integrations", parent: "settings" },
   {
     id: "settings.general",
     label: "General",
@@ -150,7 +166,11 @@ const NODES: NavNode[] = [
     href: "/workspace/settings/submission-protection",
     parent: "settings.publishing",
   },
+  { id: "settings.social", label: "Social", href: "/workspace/settings/social", parent: "settings", title: "Social settings" },
   { id: "settings.integrations", label: "Integrations", href: "/workspace/settings/integrations", parent: "settings" },
+  { id: "settings.workers", label: "Workers", href: "/workspace/settings/workers", parent: "settings" },
+  // Packages is listed with Integrations: what a workspace adds from outside. /automation/packages, where it was, redirects here.
+  { id: "settings.packages", label: "Packages", href: "/workspace/settings/integrations/packages", parent: "settings.integrations-tab" },
   {
     id: "settings.integrations.health",
     label: "Alerts & health",
@@ -172,6 +192,15 @@ const NODES: NavNode[] = [
     href: "/workspace/settings/ai-mcp-servers",
     parent: "settings.ai",
   },
+  { id: "settings.ai-playbooks", label: "Playbooks", href: "/workspace/settings/ai-playbooks", parent: "settings.ai" },
+  { id: "settings.ai-playbooks.edit", label: "Playbook", href: "/workspace/settings/ai-playbooks/[id]", parent: "settings.ai-playbooks" },
+  {
+    id: "settings.ai-playbooks.system",
+    label: "System Playbook",
+    href: "/workspace/settings/ai-playbooks/system/[name]",
+    parent: "settings.ai-playbooks",
+  },
+  { id: "settings.ai-playbooks.new", label: "New", href: "/workspace/settings/ai-playbooks/new", parent: "settings.ai-playbooks", title: "New Playbook" },
 
   // Automation and Publishing pages sit directly under Settings: the hub's tabs aren't pages, so they're not crumbs.
   { id: "automation.workflows", label: "Workflows", href: "/automation/workflows", parent: "settings.automation" },
@@ -181,6 +210,7 @@ const NODES: NavNode[] = [
   { id: "automation.events.type", label: "Event", href: "/automation/events/[type]", parent: "automation.events" },
   { id: "automation.custom-events", label: "Custom Events", href: "/automation/custom-events", parent: "settings.automation" },
   { id: "automation.metrics", label: "Metrics", href: "/automation/metrics", parent: "settings.automation" },
+  { id: "automation.results", label: "Results", href: "/automation/results", parent: "settings.automation" },
   {
     id: "automation.events.type.webhook",
     label: "Connect Webhook",
@@ -266,6 +296,14 @@ export function navNode(id: string): NavNode {
   const node = NAV_NODES.get(id);
   if (!node) throw new Error(`Unknown nav node "${id}" (see lib/navTree.ts)`);
   return node;
+}
+
+/** Whether `id` is `ancestor` or sits under it in the menu (Settings › Publishing › API Clients is under "settings"). */
+export function navUnder(id: string, ancestor: string): boolean {
+  for (let node: NavNode | undefined = NAV_NODES.get(id); node; node = node.parent ? NAV_NODES.get(node.parent) : undefined) {
+    if (node.id === ancestor) return true;
+  }
+  return false;
 }
 
 /** A node's link. Pass params for a route pattern ("/admin/users/[id]"). */

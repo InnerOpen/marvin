@@ -30,11 +30,24 @@ tasks:
       - task --list
     silent: true
 
-  audit:dead:
-    desc: print dead-code findings (backend vulture at 80%, frontend knip); never fails
+  # The quick pre-push check: the lint and format gates test.yml enforces, the backend suite on SQLite spread over every
+  # core (pytest-xdist; tests/conftest.py gives each worker its own database), and the frontend tests. `ci:full` adds
+  # Postgres for changes that touch the database. mypy and astro check stay out: both report existing errors
+  # (`task py:mypy`, `task frontend:check`). The engine is pinned on the command line (see py:test).
+  ci:
+    desc: quick pre-push check — ruff lint + format check, backend tests on SQLite (parallel), frontend tests
     cmds:
-      - uvx vulture src/marvin --min-confidence 80 || true
-      - cd frontend && npx --yes knip --no-exit-code
+      - task: py:lint
+      - uv run ruff format --check src tests
+      - DB_ENGINE=sqlite uv run pytest -n auto
+      - task: frontend:test
+
+  ci:full:
+    desc: everything test.yml gates — `task ci` plus the backend suite on Postgres (parallel; `task dev:services:start` first)
+    cmds:
+      - task: ci
+      - task: py:test:pg
+        vars: { CLI_ARGS: "-n auto" }
 
   dev:clean:
     desc: remove local dev data (sqlite db, log, secret)
@@ -43,16 +56,25 @@ tasks:
       - rm -rf src/dev/data/marvin.log
       - rm -rf src/dev/data/.secret
 
-  dev:generate:
-    desc: run code generators
-    cmds:
-      - uv run src/dev/code_generation/main.py
-      - task: py:format
-
   dev:refresh:
     desc: refresh marvin-dev from production's newest backup (database, outbound paused, missing assets)
     cmds:
       - scripts/dev-refresh.sh {{.CLI_ARGS}}
+
+  deploy:promote:
+    desc: 'promote a CI-built commit by hand, e.g. task deploy:promote -- <commit> marvin-dev values-dev.yaml [--dry-run]'
+    cmds:
+      - scripts/deploy/promote.sh {{.CLI_ARGS}}
+
+  deploy:rollback:
+    desc: 'return a release to a helm revision, e.g. task deploy:rollback -- marvin-dev 41'
+    cmds:
+      - scripts/deploy/rollback.sh {{.CLI_ARGS}}
+
+  deploy:smoke:
+    desc: 'smoke-check a namespace (optionally that it runs a commit), e.g. task deploy:smoke -- marvin-dev f0e7846'
+    cmds:
+      - scripts/deploy/smoke.sh {{.CLI_ARGS}}
 
   dev:services:start:
     desc: start dev support services (postgres, mailpit, …)
@@ -72,7 +94,7 @@ tasks:
   docker:logs:
     desc: tail production stack logs
     cmds:
-      - docker compose -f docker/docker-compose.yml logs -f app
+      - docker compose -f docker/docker-compose.yml logs -f marvin
 
   docker:prod:
     desc: build and run the full production stack via compose
@@ -123,69 +145,61 @@ tasks:
     cmds:
       - npm run format
 
-  # NOTE: Astro is configured output:"server" (node adapter), so this emits a server
-  # build into frontend/dist — not a purely static site. Same output as frontend:build
-  # without the preceding `astro check`.
-  frontend:generate:
-    desc: generate the built frontend in frontend/dist
-    dir: frontend
-    cmds:
-      - npx astro build
-
-  # NOTE: the frontend has no linter or test runner yet (no eslint/prettier, no vitest/jest,
-  # and no `lint`/`test` scripts in package.json). These two tasks won't run until that
-  # tooling and the matching npm scripts are added.
+  # Biome; advisory in CI (it flags false unused-vars in .astro templates).
   frontend:lint:
-    desc: run the frontend linter
+    desc: run the frontend linter (Biome)
     dir: frontend
     cmds:
       - npm run lint
 
   frontend:test:
-    desc: run the frontend tests
+    desc: run the frontend tests (node --test)
     dir: frontend
     cmds:
       - npm run test
+
+  helm:lint:
+    desc: lint the chart, render every values file and check each one's database engine (as helm.yml does)
+    cmds:
+      - scripts/helm-check.sh
 
   py:
     desc: run the backend server
     cmds:
       - uv run src/marvin/app.py
 
+  # In order, not as parallel deps: lint must read what format has finished writing.
   py:check:
-    desc: run all python formatters, linters, type checks and tests
-    deps:
-      - py:format
-      - py:lint
-      - py:mypy
-      - py:test
+    desc: format, lint, type-check (advisory) and test the backend
+    cmds:
+      - task: py:format
+      - task: py:lint
+      - cmd: uv run mypy src/marvin
+        ignore_error: true
+      - task: py:test
 
   py:coverage:
-    desc: run tests with coverage and open the HTML report
-    env:
-      # SQLite, a file per run (tests/conftest.py), so the .env loaded above can't aim a schema-dropping test run at a
-      # real Postgres database. An explicit `DB_ENGINE=postgres task py:test` still wins (the OS environment takes
-      # precedence over a task's env) and runs on the dev container's own `marvin_test` database.
-      DB_ENGINE: sqlite
+    desc: run tests (SQLite) with coverage and open the HTML report
     cmds:
       # --cov is what records the data; a bare `pytest` leaves the reporters below with nothing to
       # read. `--cov-report=` silences pytest-cov's own terminal report so the explicit reporters
-      # that follow are the only output.
-      - uv run pytest --cov=src/marvin --cov-report=
+      # that follow are the only output. DB_ENGINE inline: see py:test.
+      - DB_ENGINE=sqlite uv run pytest --cov=src/marvin --cov-report=
       - uv run coverage report -m
       - uv run coverage lcov
       - uv run coverage html
-      - open htmlcov/index.html
+      - uv run python -m webbrowser -t htmlcov/index.html
 
+  # src and tests, as CI checks; ruff is the uv.lock version, as in CI and the pre-commit hook.
   py:format:
     desc: format python code
     cmds:
-      - uv run ruff format src/marvin
+      - uv run ruff format src tests
 
   py:lint:
     desc: lint python code
     cmds:
-      - uv run ruff check src/marvin
+      - uv run ruff check src tests
 
   py:migrate:
     desc: 'generate a new migration, e.g. task py:migrate -- "add new column"'
@@ -204,7 +218,7 @@ tasks:
       - uv run alembic --config src/marvin/alembic.ini history -r current:head
 
   py:mypy:
-    desc: type-check python code
+    desc: type-check python code (advisory — existing errors)
     cmds:
       - uv run mypy src/marvin
 
@@ -222,19 +236,35 @@ tasks:
       - uv run src/marvin/app.py
 
   py:server:
-    desc: run a standalone server on :8000 for webhook tests
+    desc: run a standalone server on :8000 for webhook tests (Ctrl-C stops it)
     cmds:
-      - uv run scripts/server.py 8000 &
+      - uv run scripts/server.py 8000
 
+  # SQLite, a file per run (tests/conftest.py). The engine is set on the command line, not in `env:`: go-task lets a
+  # variable already exported in the shell beat a task's env, and a terminal that loaded .env (VS Code does) exports
+  # DB_ENGINE=postgres — which sent this suite onto Postgres alongside py:test:pg, both creating tables in marvin_test.
   py:test:
-    desc: run python tests (args after '--')
-    env:
-      # SQLite, a file per run (tests/conftest.py), so the .env loaded above can't aim a schema-dropping test run at a
-      # real Postgres database. An explicit `DB_ENGINE=postgres task py:test` still wins (the OS environment takes
-      # precedence over a task's env) and runs on the dev container's own `marvin_test` database.
-      DB_ENGINE: sqlite
+    desc: run python tests on SQLite (args after '--')
     cmds:
-      - uv run pytest {{ .CLI_ARGS }}
+      - DB_ENGINE=sqlite uv run pytest {{ .CLI_ARGS }}
+
+  # The dev container's Postgres (`task dev:services:start`); the connection below is its default, and an exported one
+  # (e.g. from .env) wins. Engine and database are pinned on the command line (see py:test), and tests/conftest.py
+  # refuses a database whose name lacks "test", so this can't drop the dev database.
+  py:test:pg:
+    desc: run python tests on Postgres (args after '--')
+    env:
+      POSTGRES_USER: default
+      POSTGRES_PASSWORD: default
+      POSTGRES_SERVER: 127.0.0.1
+      POSTGRES_PORT: 5434
+    cmds:
+      - DB_ENGINE=postgres POSTGRES_DB=marvin_test uv run pytest {{ .CLI_ARGS }}
+
+  release:dry-run:
+    desc: print the version semantic-release would cut from this branch (changes nothing)
+    cmds:
+      - uv run semantic-release --noop version --print
 
   setup:
     desc: install all backend + frontend dependencies
@@ -253,10 +283,10 @@ tasks:
       - package-lock.json
 
   setup:py:
-    desc: install python dependencies and git hooks
+    desc: install python dependencies (exactly uv.lock) and git hooks
     run: once
     cmds:
-      - uv sync --group dev
+      - uv sync --frozen --group dev
       - uv run pre-commit install
     sources:
       - uv.lock

@@ -126,10 +126,10 @@ def test_an_idea_says_which_capability_it_waits_on(ws):
 
 
 def test_missing_names_the_unconnected_provider_until_it_is_connected(ws):
-    assert _recipe(_library(), "newsletter-delivery")["missing"] == ["needs a connected buttondown integration"]
+    assert _recipe(_library(), "newsletter-delivery")["missing"] == ["needs a connection to Buttondown"]
 
     _connect(ws, "buttondown", "newsletter", enabled=False)
-    assert _recipe(_library(), "newsletter-delivery")["missing"] == ["needs a connected buttondown integration"]
+    assert _recipe(_library(), "newsletter-delivery")["missing"] == ["needs a connection to Buttondown"]
 
     _connect(ws, "buttondown", "newsletter-live")
     newsletter = _recipe(_library(), "newsletter-delivery")
@@ -193,7 +193,7 @@ def test_configure_refuses_what_this_workspace_cannot_use(ws):
         res = client.post(_configure(recipe_id), json={"vars": {}})
         assert res.status_code == 409 and "not runnable" in res.json()["detail"], res.text
     unconnected = client.post(_configure("newsletter-delivery"), json={"vars": {}})
-    assert unconnected.status_code == 409 and "buttondown" in unconnected.json()["detail"]
+    assert unconnected.status_code == 409 and "buttondown" in unconnected.json()["detail"].lower()
 
 
 # --- provenance: which recipe a workflow was made from -------------------------------------------------------------
@@ -232,3 +232,62 @@ def test_a_name_that_is_not_a_recipe_records_nothing(ws):
     _sign_in(ws.gid, WorkspaceRole.ADMIN)
     saved = _save_from_recipe(ws, "hourly-site-rebuild", {"interval_seconds": 3600}, "Odd source", "../../etc/passwd")
     assert saved["sourceRecipe"] is None and saved["sourceRecipeVersion"] is None
+
+
+# ── what an agent step's pickers offer ───────────────────────────────────────
+
+
+def test_the_builder_options_offer_persona_agents_with_whether_they_may_draft_and_published_playbooks(ws):
+    from tests.test_playbooks import _playbook
+
+    _playbook(ws.session, ws.gid, "social-post", description="How we write social posts.")
+    _playbook(ws.session, ws.gid, "unfinished", status="draft")
+    options = TestClient(app).get("/api/automations/options").json()
+
+    agents = {a["slug"]: a for a in options["agents"]}
+    assert set(agents) == {"marvin", "ask", "builder"}  # `chat` is a plain model: no tools to work with
+    assert agents["marvin"]["canDraft"] is True and agents["ask"]["canDraft"] is False  # Ask's allowlist has no write tool
+    assert [(p["name"], p["manualOnly"]) for p in options["playbooks"]] == [("social-post", False)]
+    assert "agent" in options["actionKinds"]
+    assert "AgentAction" in str(options["definitionSchema"])
+
+
+def test_the_library_pickers_offer_the_agents_a_recipe_may_name(ws):
+    refs = TestClient(app).get(LIBRARY).json()["refs"]
+    assert {a["slug"] for a in refs["agents"]} == {"marvin", "ask", "builder"}
+
+
+def test_the_library_offers_what_an_online_runner_can_do_and_configure_builds_it(ws):
+    from datetime import UTC, datetime, timedelta
+
+    from marvin.db.models.platform import EntryTypes
+    from marvin.db.models.platform.entries import Entries
+
+    job_schema = {"fields": [{"key": "kind", "label": "Kind", "type": "text"}, {"key": "args", "label": "Args", "type": "json"}]}
+    job_schema["fields"].append({"key": "status", "label": "Status", "type": "select", "options": ["queued", "done"]})
+    worker_type = EntryTypes(session=ws.session, group_id=ws.gid, name="Worker", slug="worker", schema_json={})
+    ws.session.add_all([worker_type, EntryTypes(session=ws.session, group_id=ws.gid, name="Job", slug="job", schema_json=job_schema)])
+    ws.session.flush()
+    kinds = [{"kind": "transcribe", "description": "Speech to text.", "inputs": {"audio": {"type": "asset", "required": True}}}]
+    ws.session.add(
+        Entries(
+            session=ws.session, group_id=ws.gid, entry_type_id=worker_type.id, title="desk", slug="desk", status="draft", metadata_json={},
+            data_json={"host": "desk", "last_seen": datetime.now(UTC).isoformat(), "kinds": kinds},
+        )
+    )  # fmt: skip
+    ws.session.commit()
+    client = TestClient(app)
+
+    listed = {r["id"]: r for r in client.get(LIBRARY).json()["recipes"]}
+    assert listed["runner.transcribe"]["category"] == "Workers" and listed["runner.transcribe"]["missing"] == []
+    assert listed["runner.transcribe"]["source"]["name"] == "desk"
+
+    out = client.post(_configure("runner.transcribe"), json={"vars": {}})
+    assert out.status_code == 200
+    assert out.json()["definition"]["trigger"]["inputs"] == [{"name": "audio", "label": "Audio", "type": "asset", "required": True}]
+
+    row = ws.session.query(Entries).filter_by(group_id=ws.gid, slug="desk").one()
+    row.data_json = {**row.data_json, "last_seen": (datetime.now(UTC) - timedelta(hours=2)).isoformat()}
+    ws.session.commit()
+    assert "runner.transcribe" not in {r["id"] for r in client.get(LIBRARY).json()["recipes"]}  # nobody online: not offered
+    assert client.post(_configure("runner.transcribe"), json={"vars": {}}).status_code == 409

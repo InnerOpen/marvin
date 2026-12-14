@@ -4,6 +4,7 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { createSdkClient } from "@/lib/sdk";
 import { isForbidden } from "@/lib/workspaceRole";
+import WebhookForm from "@/components/WebhookForm.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
@@ -12,6 +13,7 @@ const { id } = Astro.params;
 let webhook: any = null;
 let history: any[] = [];
 let eventOptions: any[] = [];
+let eventOptionsFailed = false;
 let error: string | null = null;
 let adminOnly = false;
 
@@ -21,7 +23,11 @@ try {
     sdk.events
       .getOptions()
       .then((r: any) => (Array.isArray(r) ? r : (r?.items ?? [])))
-      .catch(() => []),
+      .catch((e: unknown) => {
+        console.error("[webhooks/edit] Error loading events:", e);
+        eventOptionsFailed = true;
+        return [];
+      }),
   ]);
 } catch (e) {
   console.error("[webhooks/edit] Error:", e);
@@ -43,28 +49,6 @@ function statusClass(status: string): string {
   if (status === "retrying") return "timeout";
   return "none";
 }
-
-// Convert UTC time to local for input
-let localDateTime = "";
-if (webhook) {
-  const scheduledTime = (webhook as any).scheduledTime ?? (webhook as any).scheduled_time;
-  if (scheduledTime) {
-    const normalized = scheduledTime.replace(/(\.\d{3})\d+/, "$1");
-    const date = new Date(normalized);
-    if (!Number.isNaN(date.getTime())) {
-      localDateTime = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-    }
-  }
-}
-
-const webhookType = (webhook as any)?.webhookType ?? (webhook as any)?.webhook_type ?? "generic";
-const isEventDriven = webhookType === "event_driven";
-const isWorkflow = webhookType === "workflow";
-const existingHeaders = (webhook as any)?.headers ?? {};
-const existingSubscribedEvents: string[] =
-  (webhook as any)?.subscribedEvents ?? (webhook as any)?.subscribed_events ?? [];
-const existingCustomPayload = (webhook as any)?.customPayload ?? (webhook as any)?.custom_payload ?? null;
-const customPayloadStr = existingCustomPayload ? JSON.stringify(existingCustomPayload, null, 2) : "";
 ---
 
 <AppLayout crumb="automation.webhooks.webhook" adminOnly={adminOnly}>
@@ -79,131 +63,14 @@ const customPayloadStr = existingCustomPayload ? JSON.stringify(existingCustomPa
     <div class="alert alert-error"><strong>Error:</strong> {error}</div>
   ) : webhook ? (
     <div class="form-container">
-      <form id="update-webhook-form" class="form">
-        <input type="hidden" name="id" value={webhook.id} />
-
-        <div class="form-section">
-          <h3>Webhook Details</h3>
-
-          <label class="form-field">
-            <span class="label">Name *</span>
-            <input type="text" name="name" required value={webhook.name} class="input" />
-          </label>
-
-          <label class="form-field">
-            <span class="label">URL *</span>
-            <input type="url" name="url" required value={webhook.url} class="input" />
-          </label>
-
-          <div class="form-row">
-            <label class="form-field">
-              <span class="label">Method</span>
-              <select name="method" class="input">
-                <option value="POST" selected={webhook.method === 'POST'}>POST</option>
-                <option value="GET" selected={webhook.method === 'GET'}>GET</option>
-              </select>
-            </label>
-
-            <label class="form-field">
-              <span class="label">Type</span>
-              <select name="webhook_type" id="webhook-type-select" class="input">
-                <option value="generic" selected={webhookType === 'generic'}>Generic</option>
-                <option value="user" selected={webhookType === 'user'}>User</option>
-                <option value="entries" selected={webhookType === 'entries'}>Entries</option>
-                <option value="event_driven" selected={webhookType === 'event_driven'}>Event-Driven</option>
-                <option value="workflow" selected={webhookType === 'workflow'}>Workflow (called from a workflow step)</option>
-              </select>
-            </label>
-          </div>
-
-          <p id="type-description" class="type-desc"></p>
-
-          <div id="scheduled-time-field" class="form-field" style={isEventDriven ? 'display:none' : ''}>
-            <span class="label">Daily Trigger Time *</span>
-            <input
-              type="datetime-local"
-              name="scheduled_time"
-              value={localDateTime}
-              class="input"
-            />
-            <small class="hint">Time of day this webhook fires automatically (uses your local time)</small>
-          </div>
-
-          <label class="checkbox-field">
-            <input type="checkbox" name="enabled" checked={webhook.enabled !== false} />
-            <span>Enabled</span>
-          </label>
-        </div>
-
-        <div class="form-section">
-          <h3>Custom Payload <span class="optional">(optional)</span></h3>
-          <p class="section-hint">JSON merged into every outgoing POST. Supports <code>&#123;&#123;timestamp&#125;&#125;</code>, <code>&#123;&#123;workspace_slug&#125;&#125;</code>, <code>&#123;&#123;workspace_name&#125;&#125;</code>, <code>&#123;&#123;trigger&#125;&#125;</code>, and workspace <a href="/workspace/settings/environment">variables</a>. Secrets are not injected here — use the Headers section for those.</p>
-          <textarea
-            id="custom-payload-input"
-            class="input code-input"
-            placeholder='{"env": "production", "ts": "{{timestamp}}"}'
-            rows="5"
-          >{customPayloadStr}</textarea>
-          <small id="payload-error" class="error-hint" style="display:none">Invalid JSON</small>
-        </div>
-
-        <div class="form-section">
-          <h3>Custom Headers <span class="optional">(optional)</span></h3>
-          <p class="section-hint">Use <code>&#123;&#123;SLUG&#125;&#125;</code> to reference a <a href="/workspace/settings/environment">workspace secret</a>.</p>
-          <div id="headers-list">
-            {Object.entries(existingHeaders).map(([k, v]) => (
-              <div class="header-row">
-                <input type="text" class="input header-key" value={k} placeholder="Authorization" />
-                <span class="header-sep">:</span>
-                <input type="text" class="input header-val" value={String(v)} placeholder="Bearer {{MY_TOKEN}}" />
-                <button type="button" class="header-remove">✕</button>
-              </div>
-            ))}
-          </div>
-          <button type="button" id="add-header-btn" class="button secondary small">+ Add Header</button>
-        </div>
-
-        {isEventDriven && (
-          <div class="form-section">
-            <div class="section-header">
-              <div>
-                <h3>Event Subscriptions</h3>
-                <p class="section-description">Select which events fire this webhook</p>
-              </div>
-              <div class="selection-actions">
-                <button type="button" id="ev-select-all" class="link-button">Select All</button>
-                <span class="separator">•</span>
-                <button type="button" id="ev-select-none" class="link-button">Clear All</button>
-              </div>
-            </div>
-            <div class="search-field">
-              <input type="text" id="ev-search" placeholder="Search events…" class="input" />
-            </div>
-            <div class="events-checklist" id="ev-checklist">
-              {eventOptions.map((event: any) => {
-                const isChecked = existingSubscribedEvents.includes(event.value);
-                return (
-                  <label class="event-checkbox" data-event-name={event.label?.toLowerCase() ?? ''} data-event-description={event.description?.toLowerCase() ?? ''}>
-                    <input type="checkbox" name="subscribed_events" value={event.value} checked={isChecked} />
-                    <div class="event-checkbox-content">
-                      <span class="event-checkbox-name">{event.label}</span>
-                      {event.description && <span class="event-checkbox-description">{event.description}</span>}
-                    </div>
-                  </label>
-                );
-              })}
-            </div>
-            <div class="selection-summary"><span id="ev-count">Loading…</span></div>
-          </div>
-        )}
-
-        <div class="form-actions">
+      <WebhookForm webhook={webhook} eventOptions={eventOptions} eventOptionsFailed={eventOptionsFailed}>
+        <Fragment slot="actions">
           <button type="submit" class="button">Save Changes</button>
           <button type="button" id="test-btn" class="button secondary" disabled={!(webhook?.enabled ?? true)}>Test</button>
           <button type="button" id="delete-btn" class="button danger">Delete</button>
           <a href="/automation/webhooks" class="button secondary">Cancel</a>
-        </div>
-      </form>
+        </Fragment>
+      </WebhookForm>
 
       <div class="history-section">
         <h3>Execution History</h3>
@@ -275,7 +142,7 @@ const customPayloadStr = existingCustomPayload ? JSON.stringify(existingCustomPa
   import { createSdkClient } from '@/lib/sdk';
   const sdk = createSdkClient();
 
-  const webhookId = (document.querySelector('input[name="id"]') as HTMLInputElement)?.value ?? '';
+  const webhookId = document.getElementById('webhook-form')?.dataset.webhookId ?? '';
 
   // Expand/collapse history rows
   document.querySelectorAll('.expand-btn').forEach(btn => {
@@ -287,126 +154,6 @@ const customPayloadStr = existingCustomPayload ? JSON.stringify(existingCustomPa
       row.style.display = open ? 'none' : 'table-row';
       (btn as HTMLElement).textContent = open ? '▶' : '▼';
     });
-  });
-
-  // Type selector — show/hide scheduled time field, update description
-  const typeSelect = document.getElementById('webhook-type-select') as HTMLSelectElement;
-  const scheduledField = document.getElementById('scheduled-time-field')!;
-  const scheduledInput = scheduledField?.querySelector('input') as HTMLInputElement;
-  const typeDesc = document.getElementById('type-description')!;
-
-  // Keep in sync with WEBHOOK_MODE_DESCRIPTIONS in src/marvin/services/event_bus_service/event_types.py
-  const TYPE_DESCRIPTIONS: Record<string, string> = {
-    generic: 'Fires on a schedule and sends your custom payload as-is. Use this for simple timed pings or custom data pushes.',
-    user: 'Fires on a schedule and includes workspace member statistics (total members, new members since last run) alongside your custom payload.',
-    entries: 'Fires on a schedule and includes content entry statistics (totals, published, draft, new since last run) alongside your custom payload.',
-    event_driven: 'Fires immediately when a subscribed workspace event occurs (e.g. entry published, member added). Connect events from the Events page after creating.',
-    workflow: 'Never fires on its own. A workflow’s “Call webhook” step sends it — URL, method, headers and payload live here so the workflow just points at it. Templates (${event…}, {{SECRET}}) resolve at send time.',
-  };
-
-  function updateFieldVisibility() {
-    const isEventDriven = typeSelect.value === 'event_driven' || typeSelect.value === 'workflow';
-    if (scheduledField) scheduledField.style.display = isEventDriven ? 'none' : '';
-    if (scheduledInput) scheduledInput.required = !isEventDriven;
-    if (typeDesc) typeDesc.textContent = TYPE_DESCRIPTIONS[typeSelect.value] ?? '';
-  }
-
-  typeSelect?.addEventListener('change', updateFieldVisibility);
-  updateFieldVisibility();
-
-  // Event subscriptions checklist (event_driven only)
-  const evCheckboxes = document.querySelectorAll('input[name="subscribed_events"]') as NodeListOf<HTMLInputElement>;
-  const evCount = document.getElementById('ev-count');
-  const evSearch = document.getElementById('ev-search') as HTMLInputElement;
-
-  function updateEvCount() {
-    const n = Array.from(evCheckboxes).filter(cb => cb.checked).length;
-    if (evCount) evCount.textContent = `${n} event${n !== 1 ? 's' : ''} selected`;
-  }
-
-  evSearch?.addEventListener('input', () => {
-    const q = evSearch.value.toLowerCase();
-    document.querySelectorAll('#ev-checklist .event-checkbox').forEach(el => {
-      const name = el.getAttribute('data-event-name') || '';
-      const desc = el.getAttribute('data-event-description') || '';
-      (el as HTMLElement).style.display = (!q || name.includes(q) || desc.includes(q)) ? 'flex' : 'none';
-    });
-  });
-
-  document.getElementById('ev-select-all')?.addEventListener('click', () => { evCheckboxes.forEach(cb => cb.checked = true); updateEvCount(); });
-  document.getElementById('ev-select-none')?.addEventListener('click', () => { evCheckboxes.forEach(cb => cb.checked = false); updateEvCount(); });
-  evCheckboxes.forEach(cb => cb.addEventListener('change', updateEvCount));
-  updateEvCount();
-
-  // Header builder
-  const headersList = document.getElementById('headers-list')!;
-  document.getElementById('add-header-btn')?.addEventListener('click', () => {
-    const row = document.createElement('div');
-    row.className = 'header-row';
-    row.innerHTML = `<input type="text" class="input header-key" placeholder="Authorization" /><span class="header-sep">:</span><input type="text" class="input header-val" placeholder="Bearer {{MY_TOKEN}}" /><button type="button" class="header-remove">✕</button>`;
-    row.querySelector('.header-remove')?.addEventListener('click', () => row.closest('.header-row')?.remove());
-    headersList.appendChild(row);
-  });
-  document.querySelectorAll('.header-remove').forEach(btn => {
-    btn.addEventListener('click', () => btn.closest('.header-row')?.remove());
-  });
-
-  const form = document.getElementById('update-webhook-form');
-  const payloadInput = document.getElementById('custom-payload-input') as HTMLTextAreaElement;
-  const payloadError = document.getElementById('payload-error')!;
-
-  form?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const formData = new FormData(e.target as HTMLFormElement);
-
-    // Validate and parse custom_payload
-    let customPayload: Record<string, unknown> | null = null;
-    const rawPayload = payloadInput.value.trim();
-    if (rawPayload) {
-      try {
-        customPayload = JSON.parse(rawPayload);
-        payloadError.style.display = 'none';
-      } catch {
-        payloadError.style.display = '';
-        payloadInput.focus();
-        return;
-      }
-    }
-
-    const headerRows = document.querySelectorAll('.header-row');
-    const headers: Record<string, string> = {};
-    headerRows.forEach(row => {
-      const k = (row.querySelector('.header-key') as HTMLInputElement)?.value?.trim();
-      const v = (row.querySelector('.header-val') as HTMLInputElement)?.value?.trim();
-      if (k && v) headers[k] = v;
-    });
-
-    const isEventDriven = typeSelect.value === 'event_driven' || typeSelect.value === 'workflow';
-    const selectedEvents = Array.from(evCheckboxes).filter(cb => cb.checked).map(cb => cb.value);
-
-    const payload: Record<string, unknown> = {
-      name: formData.get('name'),
-      url: formData.get('url'),
-      method: formData.get('method'),
-      webhook_type: formData.get('webhook_type'),
-      enabled: formData.get('enabled') === 'on',
-      headers: Object.keys(headers).length ? headers : null,
-      custom_payload: customPayload,
-    };
-
-    if (isEventDriven) {
-      payload.subscribed_events = selectedEvents.length ? selectedEvents : null;
-    } else {
-      payload.scheduled_time = formData.get('scheduled_time');
-    }
-
-    try {
-      await sdk.webhooks.update(webhookId, payload as any);
-      window.location.href = '/automation/webhooks?updated=true';
-    } catch (error) {
-      alert('Failed to update webhook. Please try again.');
-      console.error('Error updating webhook:', error);
-    }
   });
 
   document.getElementById('test-btn')?.addEventListener('click', async () => {
@@ -431,8 +178,6 @@ const customPayloadStr = existingCustomPayload ? JSON.stringify(existingCustomPa
       console.error('Error deleting webhook:', error);
     }
   });
-
-
 </script>
 
 <style>
@@ -442,50 +187,8 @@ const customPayloadStr = existingCustomPayload ? JSON.stringify(existingCustomPa
     border-bottom: 1px solid var(--line);
   }
 
-  .page-header h2 { margin: 0 0 8px; font-size: 24px; font-weight: 600; }
-  .page-header p { margin: 0; color: var(--muted); font-size: 14px; }
 
   .form-container { width: 100%; }
-
-  .form { display: grid; gap: 24px; max-width: 700px; }
-
-  .form-section {
-    display: grid;
-    gap: 16px;
-    padding: 24px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-
-  .form-section h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
-
-  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-
-  .type-desc { margin: 0; font-size: 12px; color: var(--muted); min-height: 1.4em; }
-
-  .form-field { display: grid; gap: 6px; }
-
-  .checkbox-field { display: flex; align-items: center; gap: 8px; }
-  .checkbox-field input[type="checkbox"] { width: auto; }
-
-  .label { font-size: 14px; font-weight: 500; }
-
-  .input {
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    font-size: 14px;
-  }
-
-  .code-input { font-family: ui-monospace, monospace; font-size: 13px; resize: vertical; }
-
-  .hint { font-size: 12px; color: var(--muted); }
-  .error-hint { font-size: 12px; color: var(--color-error); }
-
-  .form-actions { display: flex; gap: 12px; }
-
   .alert { padding: 16px; margin-bottom: 24px; border-radius: var(--radius); }
   .alert-error { background: var(--color-error-bg); color: var(--color-error); border: 1px solid var(--color-error); }
 
@@ -511,8 +214,6 @@ const customPayloadStr = existingCustomPayload ? JSON.stringify(existingCustomPa
     padding: 8px 12px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     border-bottom: 1px solid var(--line);
   }
@@ -527,7 +228,7 @@ const customPayloadStr = existingCustomPayload ? JSON.stringify(existingCustomPa
   .history-table tr:last-child td { border-bottom: none; }
   .nowrap { white-space: nowrap; }
 
-  .run-status { font-size: 12px; font-weight: 600; text-transform: uppercase; }
+  .run-status { font-size: 12px; font-weight: 600; text-transform: capitalize; }
   .status-success { color: var(--accent); }
   .status-failed { color: var(--color-error); }
   .status-timeout { color: #d97706; }
@@ -557,144 +258,4 @@ const customPayloadStr = existingCustomPayload ? JSON.stringify(existingCustomPa
   }
 
   .button:disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
-
-  .optional { font-size: 12px; font-weight: 400; color: var(--muted); }
-
-  .section-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-  .section-description { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
-  .selection-actions { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-  .link-button { padding: 0; border: none; background: none; color: var(--accent); font-size: 13px; cursor: pointer; text-decoration: underline; }
-  .separator { color: var(--muted); }
-  .search-field { margin-top: 4px; }
-
-  .events-checklist {
-    max-height: 360px;
-    overflow-y: auto;
-    padding: 12px;
-    background: var(--bg);
-    border-radius: var(--radius);
-    display: grid;
-    gap: 6px;
-  }
-
-  .event-checkbox {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    padding: 8px 12px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    cursor: pointer;
-    transition: border-color 0.15s;
-  }
-  .event-checkbox:hover { border-color: var(--accent); }
-  .event-checkbox input[type="checkbox"] { margin-top: 2px; cursor: pointer; flex-shrink: 0; }
-  .event-checkbox-content { display: grid; gap: 2px; flex: 1; min-width: 0; }
-  .event-checkbox-name { font-size: 13px; font-weight: 500; }
-  .event-checkbox-description { font-size: 11px; color: var(--muted); line-height: 1.4; }
-  .selection-summary { padding: 6px 12px; text-align: center; font-size: 12px; color: var(--muted); }
-  .section-hint { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
-  .section-hint code { background: var(--bg); padding: 1px 4px; border-radius: 3px; }
-  .section-hint a { color: var(--accent); }
-
-  .connected-events-section {
-    margin-top: 32px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 24px;
-  }
-
-  .sub-header-row {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 16px;
-    flex-wrap: wrap;
-  }
-
-  .sub-header-row h3 { margin: 0; font-size: 16px; font-weight: 600; }
-  .sub-header-row p { margin: 0; font-size: 13px; color: var(--muted); }
-  .sub-header-row a { color: var(--accent); }
-
-  .sub-options {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
-
-  .sub-option {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--line);
-    gap: 16px;
-    text-decoration: none;
-    color: inherit;
-  }
-
-  .sub-option:last-child { border-bottom: none; }
-  .sub-option:hover { background: var(--bg); }
-
-  .sub-option-info {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .sub-option-name-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .sub-option-info strong { font-size: 14px; font-weight: 500; }
-
-  .sub-url {
-    font-size: 11px;
-    font-family: ui-monospace, monospace;
-    color: var(--muted);
-  }
-
-  .sub-option-actions { display: flex; gap: 6px; flex-shrink: 0; }
-
-  .sub-option-connected {
-    background: rgba(79, 156, 132, 0.04);
-    border-left: 3px solid var(--accent);
-  }
-
-  .connected-check {
-    color: var(--accent);
-    font-weight: 700;
-    font-size: 13px;
-    flex-shrink: 0;
-  }
-
-  .no-events-row { color: var(--muted); font-size: 13px; }
-
-  .button.small { padding: 5px 12px; font-size: 12px; min-height: 28px; flex-shrink: 0; }
-  .button.secondary.danger { color: var(--color-error); border-color: var(--color-error); }
-  .button.secondary.danger:hover { background: var(--color-error-bg); }
-
-  :global(.header-row) { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
-  :global(.header-key) { flex: 1; min-width: 0; }
-  :global(.header-val) { flex: 2; min-width: 0; }
-  :global(.header-sep) { color: var(--muted); flex-shrink: 0; }
-  :global(.header-remove) { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 14px; padding: 4px; border-radius: 3px; flex-shrink: 0; }
-  :global(.header-remove:hover) { color: var(--color-error); background: var(--color-error-bg); }
-
-  /* Phones: paired fields stack, and the checkbox rows get a finger-sized line. */
-  @media (max-width: 640px) {
-    .form-section { padding: 16px; }
-    .form-row { grid-template-columns: minmax(0, 1fr); }
-    .checkbox-field { min-height: 32px; }
-    .button.small,
-    .link-button { min-height: 36px; }
-  }
 </style>

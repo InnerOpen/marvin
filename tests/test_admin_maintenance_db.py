@@ -36,3 +36,9 @@ def test_event_log_retention_reads_the_setting_unless_the_task_overrides_it(db_s
     Task.task_config = {"retention_days": 0}
     assert _days(Kept("prune_event_logs", setting="EVENT_LOG_RETENTION_DAYS"), Task()) == "kept forever (retention off)"
     assert _days(Kept("prune_revoked_tokens", rule="revoked over 30 days ago"), None) == "revoked over 30 days ago"
+
+
+def test_backup_runs_is_not_listed_as_a_log_that_grows_forever():
+    from marvin.services.backup_health import prune_runs
+
+    assert prune_runs and "backup_runs" not in LOGS

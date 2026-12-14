@@ -196,7 +196,7 @@ class _Row:
     created_at: Any = None
 
 
-def _codes(session: Session, group_id: Any = None) -> dict[Any, str]:
+def _codes(session: Session, group_id: Any = None, dry_run: bool = False) -> dict[Any, str]:
     """{workspace id: storage code} of the workspaces that have assets (one that has none gets one)."""
     from marvin.db.models.platform import Assets
 
@@ -206,7 +206,10 @@ def _codes(session: Session, group_id: Any = None) -> dict[Any, str]:
     if group_id is not None:
         q = q.filter(Assets.group_id == group_id)
     codes = {gid: workspace_code(session, gid) for (gid,) in q}
-    session.commit()
+    if dry_run:  # a dry run changes nothing, a missing code included
+        session.rollback()
+    else:
+        session.commit()
     return codes
 
 
@@ -441,7 +444,7 @@ def migrate(
     report = MigrationReport(to=to or "", dry_run=dry_run, rekey=rekey)
     with session_factory() as session:
         group_id = _group_id(session, workspace)
-        codes = _codes(session, group_id) if rekey else None
+        codes = _codes(session, group_id, dry_run) if rekey else None
         own_bucket = to is not None and to.startswith(provider_factory.WORKSPACE_LOCATION_PREFIX)
         if own_bucket:
             _check_workspace_target(session, to, group_id)

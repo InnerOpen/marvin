@@ -2,15 +2,18 @@ name: Release
 
 # Automated semantic versioning and release workflow
 # Analyzes commits, bumps version, generates changelog, creates releases
+#
+# A push to main releases. A push to develop does not: the bot's version commit landed on develop after every
+# push, so the next push was rejected until it was rebased, and every push paid for a second full image build.
+# Develop's prereleases (x.y.z-rc.N) are cut on demand instead:  gh workflow run release.yml --ref develop
+# The running app's "What's new" does not wait on this: docker.yml lists the commits since the last release.
 
 on:
   push:
     branches:
       - main
-      - develop
-  # Manual trigger. Without this the workflow can only be exercised by landing a commit on a
-  # release branch, so a change to it cannot be validated before merge — and a push whose commit
-  # message carries the CI-skip marker leaves no way to run it at all.
+  # Manual trigger, and the way to cut a develop prerelease. Also lets a change to this workflow be
+  # exercised without landing a commit on a release branch.
   workflow_dispatch:
 
 concurrency:
@@ -35,6 +38,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       released: ${{ steps.version.outputs.released }}
+      is_prerelease: ${{ steps.version.outputs.is_prerelease }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,6 +67,21 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
+      # The build_command's `uv lock` re-resolves the plugins group, which includes private plugin repos. semantic-release
+      # runs that command with a filtered environment, so the per-repo auth header the image build uses
+      # (docker/plugin-git-auth.sh) goes into the runner's global git config, which does reach it. The runner is ephemeral.
+      - name: Let git read the private plugin repos
+        env:
+          PLUGIN_GIT_TOKEN: ${{ secrets.PLUGIN_GIT_TOKEN }}
+        run: |
+          key="$RUNNER_TEMP/plugin_git_token"
+          (umask 077 && printf '%s' "$PLUGIN_GIT_TOKEN" > "$key")
+          PLUGIN_GIT_TOKEN_FILE="$key" . docker/plugin-git-auth.sh
+          rm -f "$key"
+          for i in $(seq 0 $(( ${GIT_CONFIG_COUNT:-0} - 1 ))); do
+            git config --global "$(printenv GIT_CONFIG_KEY_$i)" "$(printenv GIT_CONFIG_VALUE_$i)"
+          done
+
       - name: Run Semantic Release
         id: version
         env:
@@ -78,11 +97,13 @@ jobs:
         # and drops a redundant second invocation with it.
         #
         # Exits 0 when no release is due, so an ordinary commit does not fail the job.
-        run: semantic-release version
+        # develop's prereleases (x.y.z-rc.N) get a tag but no GitHub Release, so the Releases page lists only real
+        # releases from main (the rc notes still go into CHANGELOG.md).
+        run: semantic-release version ${{ github.ref_name == 'develop' && '--no-vcs-release' || '' }}
 
       # Attaches build artifacts to the GitHub release, so it is only meaningful once one exists.
       - name: Publish release assets
-        if: steps.version.outputs.released == 'true'
+        if: steps.version.outputs.released == 'true' && steps.version.outputs.is_prerelease != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: semantic-release publish
@@ -170,6 +191,9 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
           build-args: |
             COMMIT=${{ github.sha }}
+          # Read access to the private plugin repos pinned in pyproject (docker/plugin-git-auth.sh); empty = public plugins only.
+          secrets: |
+            plugin_git_token=${{ secrets.PLUGIN_GIT_TOKEN }}
 
       # Guard: pull the image we just published and prove it is the intended target by its
       # entrypoint. Inspects the actual pushed artifact by digest, so it fails the release whatever
@@ -195,6 +219,18 @@ jobs:
               ;;
           esac
 
+      # The same guard docker.yml runs: the site-wide plugins (pyproject.toml `plugins` group) are installed and load.
+      - name: Verify baked-in plugins
+        if: matrix.target != 'frontend'
+        run: |
+          set -euo pipefail
+          name=$(printf '%s' "${{ env.IMAGE_NAME }}${{ matrix.suffix }}" | tr '[:upper:]' '[:lower:]')
+          img="${{ env.REGISTRY }}/${name}@${{ steps.build.outputs.digest }}"
+          plugins=$(sed -n '/^plugins = \[/,/^\]/p' pyproject.toml | grep -o '"marvin-[a-z0-9-]* @' | tr -d '" @' | tr '\n' ' ')
+          echo "Expecting: $plugins"
+          docker run --rm -e PLUGINS="$plugins" -v "$PWD/docker/check-plugins.py:/tmp/check-plugins.py:ro" \
+            --entrypoint /app/.venv/bin/python "$img" /tmp/check-plugins.py
+
   # Package and publish Helm chart if release was created
   helm-release:
     name: Package & Publish Helm Chart
@@ -218,6 +254,10 @@ jobs:
           VERSION=${{ needs.release.outputs.version }}
           sed -i "s/^version:.*/version: $VERSION/" marvin-chart/Chart.yaml
           sed -i "s/^appVersion:.*/appVersion: \"$VERSION\"/" marvin-chart/Chart.yaml
+          # The packaged chart installs its own version (an empty tag falls back to appVersion); the chart in the
+          # repository keeps `latest`, its committed appVersion being a placeholder.
+          sed -i 's/^  tag: "latest"/  tag: ""/' marvin-chart/values.yaml
+          grep -q '^  tag: ""' marvin-chart/values.yaml
 
       - name: Package Helm chart
         run: |
@@ -229,7 +269,10 @@ jobs:
           name: helm-chart
           path: .helm-packages/*.tgz
 
+      # develop's prereleases have no GitHub Release to attach to (they get a tag only); the chart is still uploaded as
+      # a workflow artifact above.
       - name: Publish Helm chart to release
+        if: needs.release.outputs.is_prerelease != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

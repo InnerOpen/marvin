@@ -9,6 +9,7 @@ function to run the application using Uvicorn, primarily for development purpose
 
 import asyncio  # Delayed startup sweep of interrupted AI runs
 import copy  # Deep-copy Uvicorn's logging config before customizing it
+import json
 import logging  # Access-log filtering (silence health probes)
 from collections.abc import AsyncGenerator, Mapping  # Type hints
 from contextlib import asynccontextmanager  # For creating async context managers (lifespan)
@@ -109,8 +110,9 @@ async def lifespan_fn(_app: FastAPI) -> AsyncGenerator[None, None]:  # Renamed a
         init_db.main()  # Run database migrations and initial data seeding
         logger.info("Completed: Database initialization.")
     except Exception as e:
-        logger.exception(f"Database initialization failed: {e}")
-        # Depending on severity, might want to raise or exit here.
+        # Never serve new code on an old or missing schema: a rolling update keeps the old pod until this one is ready.
+        logger.critical(f"Database initialization failed, refusing to start: {e}")
+        raise
 
     # Where new uploads go: an admin's choice (Admin → Storage) that is no longer available falls back
     # to STORAGE_PROVIDER rather than stopping the app (provider_factory.upload_target says why).
@@ -162,6 +164,19 @@ async def lifespan_fn(_app: FastAPI) -> AsyncGenerator[None, None]:  # Renamed a
     except Exception as e:
         logger.exception(f"System collections seeder failed: {e}")
 
+    # An incoming webhook whose connection was deleted while the provider stayed connected belongs to the connection that
+    # stayed. New deletes do this as they happen; this picks up the ones orphaned before that rule existed.
+    try:
+        from marvin.db.db_setup import session_context
+        from marvin.services.automation.removed_integration import keep_webhooks
+
+        with session_context() as session:
+            count = keep_webhooks(session)
+            if count:
+                logger.info(f"Incoming webhooks: {count} left by a deleted connection handed to a connection of the same provider.")
+    except Exception as e:
+        logger.exception(f"Handing over incoming webhooks failed: {e}")
+
     sweep_task = _start_interrupted_run_sweep(process_started_at)
 
     if settings.SCHEDULER_ENABLED:
@@ -176,11 +191,7 @@ async def lifespan_fn(_app: FastAPI) -> AsyncGenerator[None, None]:  # Renamed a
 
     logger.info("------ APPLICATION SETTINGS (Non-Sensitive) ------")
     # Log application settings, excluding potentially sensitive fields
-    # Pydantic v2 uses model_dump_json
-    loggable_settings = settings.model_dump_json(
-        indent=2,
-        exclude={"theme", "SECRET", "ENV_SECRETS"},  # Exclude sensitive or verbose fields
-    )
+    loggable_settings = json.dumps(settings.public_dump(mode="json"), indent=2)
     logger.info(loggable_settings)
     logger.info("------ SYSTEM STARTUP COMPLETE ------")
 
@@ -333,19 +344,9 @@ async def start_scheduler() -> None:
     """
     Registers scheduled tasks with the `SchedulerRegistry` and starts the `SchedulerService`.
 
-    This function defines which tasks run at daily, minutely, and hourly intervals.
-    Commented-out tasks indicate potential future or optional scheduled jobs.
+    This function defines which tasks run at minutely and hourly intervals.
     """
     logger.info("Registering scheduled tasks...")
-    # Register daily tasks
-    SchedulerRegistry.register_daily(
-        # scheduler_tasks.purge_expired_tokens,
-        # scheduler_tasks.purge_group_registration,
-        # scheduler_tasks.purge_password_reset_tokens,
-        # scheduler_tasks.purge_group_data_exports,
-        # scheduler_tasks.delete_old_checked_list_items,
-    )
-
     # Register minutely tasks (ping, webhooks, and scheduled tasks checker)
     SchedulerRegistry.register_minutely(
         scheduler_tasks.ping,
@@ -354,6 +355,7 @@ async def start_scheduler() -> None:
         scheduler_tasks.dispatch_site_rebuilds,
         scheduler_tasks.sweep_integration_retries,
         scheduler_tasks.check_backup_health,
+        scheduler_tasks.check_workers,
         scheduler_tasks.resume_workflow_waits,
     )
 
@@ -364,7 +366,6 @@ async def start_scheduler() -> None:
         scheduler_tasks.empty_expired_trash,
         scheduler_tasks.remind_trash_auto_empty,
         scheduler_tasks.check_unpriced_models,
-        # scheduler_tasks.locked_user_reset,
     )
 
     # Print all registered jobs to the debug log for verification
@@ -450,11 +451,29 @@ class HealthCheckAccessFilter(logging.Filter):
         return True
 
 
+class HookAccessRedactFilter(logging.Filter):
+    """Keep incoming webhooks' credentials out of Uvicorn's access log.
+
+    `/api/hooks/<token>` carries the hook's token in its path (the URL is the credential), and a sender's verification
+    request carries its verify token in the query string. The access line keeps the method, status and that it was a
+    hook call; the token and the query string become ‹redacted›.
+    """
+
+    _PREFIX = "/api/hooks/"
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 3 and isinstance(args[2], str) and args[2].startswith(self._PREFIX):
+            record.args = (*args[:2], f"{self._PREFIX}‹redacted›", *args[3:])
+        return True
+
+
 def _uvicorn_log_config() -> dict:
-    """Uvicorn's default logging config with a filter that silences health-probe access lines."""
+    """Uvicorn's default logging config, with filters that silence health-probe access lines and redact hook credentials."""
     config = copy.deepcopy(uvicorn.config.LOGGING_CONFIG)
     config.setdefault("filters", {})["health_probes"] = {"()": f"{__name__}.HealthCheckAccessFilter"}
-    config["handlers"]["access"].setdefault("filters", []).append("health_probes")
+    config["filters"]["hook_credentials"] = {"()": f"{__name__}.HookAccessRedactFilter"}
+    config["handlers"]["access"].setdefault("filters", []).extend(["health_probes", "hook_credentials"])
     return config
 
 

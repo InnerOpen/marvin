@@ -9,6 +9,7 @@ import {
   autoEmptyNote,
   deleteForeverPrompt,
   emptyTrashPrompt,
+  internalTypeBadge,
   restoreFailedMessage,
   restoresTo,
   trashedAt,
@@ -25,16 +26,16 @@ describe("auto-empty wording", () => {
   test("the Empty trash confirmation counts everything that goes and says files go too", () => {
     assert.equal(
       emptyTrashPrompt({ entries: 25, assets: 3, resources: 1 }),
-      "Empty the Trash? This permanently deletes everything in it — on every tab, not just this one: 25 entries, 3 assets " +
+      "Empty the Trash? This permanently deletes everything in it, on every tab, not just this one: 25 entries, 3 assets " +
         "and 1 resource. The assets' files are removed from storage. This can't be undone.",
     );
     assert.equal(
       emptyTrashPrompt({ entries: 1, assets: 0, resources: 0 }),
-      "Empty the Trash? This permanently deletes everything in it — on every tab, not just this one: 1 entry. This can't be undone.",
+      "Empty the Trash? This permanently deletes everything in it, on every tab, not just this one: 1 entry. This can't be undone.",
     );
     assert.equal(
       emptyTrashPrompt({ entries: 2, assets: 0, resources: 4 }),
-      "Empty the Trash? This permanently deletes everything in it — on every tab, not just this one: 2 entries and 4 resources. " +
+      "Empty the Trash? This permanently deletes everything in it, on every tab, not just this one: 2 entries and 4 resources. " +
         "This can't be undone.",
     );
   });
@@ -65,5 +66,15 @@ describe("restoresTo", () => {
   test("trashedAt reads the record", () => {
     assert.equal(trashedAt({ trash: { trashed_at: "2026-10-07T10:00:00+00:00" } }), "2026-10-07T10:00:00+00:00");
     assert.equal(trashedAt({}), null);
+  });
+});
+
+describe("internalTypeBadge", () => {
+  test("a Social rule is marked in the Trash, another internal type by its name, an ordinary one not at all", () => {
+    assert.equal(internalTypeBadge({ slug: "social-auto-reply", name: "Social auto-reply", capabilitiesJson: { listed: false } }), "Social rule");
+    assert.equal(internalTypeBadge({ slug: "secret", name: "Secret", capabilitiesJson: { listed: false } }), "Secret");
+    assert.equal(internalTypeBadge({ slug: "social-reply-log", name: "Social reply log", capabilitiesJson: { listed: false } }), "Social reply log");
+    assert.equal(internalTypeBadge({ slug: "note", name: "Note" }), null);
+    assert.equal(internalTypeBadge(null), null);
   });
 });

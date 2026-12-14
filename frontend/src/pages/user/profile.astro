@@ -242,7 +242,7 @@ try {
             </div>
             <div class="info-item">
               <span class="info-label">Account Type</span>
-              <span class="info-value">{userProfile.admin ? 'Administrator' : 'Standard User'}</span>
+              <span class="info-value">{userProfile.platformRole === 'SUPER_ADMIN' ? 'Administrator' : 'Standard User'}</span>
             </div>
           </div>
         </section>
@@ -262,17 +262,7 @@ try {
     border-bottom: 1px solid var(--line);
   }
 
-  .page-header h2 {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-  }
 
-  .page-header p {
-    margin: 8px 0 0;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .alert {
     padding: 16px;
@@ -345,7 +335,7 @@ try {
     border-radius: var(--radius);
     font-size: 14px;
     background: var(--bg);
-    color: var(--text);
+    color: var(--ink);
   }
 
   .form-group input:focus {
@@ -378,8 +368,6 @@ try {
     font-size: 12px;
     font-weight: 500;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
   }
 
   .info-value {

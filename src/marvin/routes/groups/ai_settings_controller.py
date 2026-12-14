@@ -3,13 +3,14 @@
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
 from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY
+from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY, PlatformRole
 from marvin.routes._base import MarvinCrudRoute
 from marvin.routes._base.base_controllers import BaseUserController
 from marvin.routes._base.controller import controller
 from marvin.schemas.group.ai_settings import (
     AgentVoice,
     AIUnpricedModel,
+    AIUsageIntegration,
     AIUsageLimits,
     AIUsageOperation,
     AssistantCharacter,
@@ -69,7 +70,7 @@ class AISettingsController(BaseUserController):
     """Manage per-workspace AI workflow policy — group_id comes from the user session."""
 
     def _require_admin(self) -> None:
-        if self.user.admin:
+        if self.user.platform_role == PlatformRole.SUPER_ADMIN:
             return
         for m in self.user.workspace_memberships:
             if m.group_id == self.group_id and WORKSPACE_ROLE_HIERARCHY.get(m.workspace_role, 0) >= 4:
@@ -117,6 +118,7 @@ class AISettingsController(BaseUserController):
             by_operation=[AIUsageOperation(label=operation_label(o["operation"], names), **o) for o in u.by_operation],
             unpriced_runs=u.unpriced_runs,
             unpriced_models=[AIUnpricedModel(**m) for m in u.unpriced],
+            integrations=[AIUsageIntegration(**t) for t in u.integrations],
         )
 
     @router.get("", response_model=WorkspaceAISettingsRead, summary="Get AI Workflow Settings")

@@ -233,22 +233,33 @@ def neutral_greetings(name: str) -> tuple[str, ...]:
 
 def _greeting_pool(session, group_id, agent_slug: str) -> list[str]:
     """The greetings the bubble may have picked while talking to `agent_slug`: its own lines where it has a voice
-    of its own, else the workspace's, else the built-ins for that name (persona.ts voiceFor)."""
+    of its own, else the workspace's, else the built-ins for that name (persona.ts voiceFor) — plus the mood bands'
+    greetings, which the bubble shows instead while the Social Battery is low or high."""
     from .character_library import agent_voices
     from .persona import resolve_persona
 
     row = _row(session, group_id)
     own = agent_voices(session, group_id).get(agent_slug)
     if own:
-        name, lines = own["name"], own["bubble_lines"]
+        name, lines, mood = own["name"], own["bubble_lines"], own.get("mood")
     else:
-        name, lines = resolve_persona(row.assistant_name if row else None, row.persona_prompt if row else None)[0], row.bubble_lines if row else None
+        name = resolve_persona(row.assistant_name if row else None, row.persona_prompt if row else None)[0]
+        lines, mood = (row.bubble_lines, row.mood) if row else (None, None)
     configured = (lines or {}).get("greetings") if isinstance(lines, dict) else None
     kept = [_tidy(line) for line in configured or []]
     kept = [line for line in kept if line]
-    if kept:
-        return kept
-    return [_tidy(line) for line in (MARVIN_GREETINGS if name == "Marvin" else neutral_greetings(name))]
+    if not kept:
+        kept = [_tidy(line) for line in (MARVIN_GREETINGS if name == "Marvin" else neutral_greetings(name))]
+    return kept + _mood_greetings(mood)
+
+
+def _mood_greetings(mood) -> list[str]:
+    """The Social Battery's low- and high-band greetings (services/ai/mood.py): the bubble shows one of them in that mood."""
+    if not isinstance(mood, dict):
+        return []
+    bands = (mood.get(band) for band in ("low", "high"))
+    lines = [line for band in bands if isinstance(band, dict) for line in band.get("greetings") or [] if isinstance(line, str)]
+    return [tidy for tidy in (_tidy(line) for line in lines) if tidy]
 
 
 def shown_greeting(session, group_id, agent_slug: str, text) -> str | None:
@@ -328,9 +339,9 @@ def write_lines(session, group_id, name: str, persona: str, user_id=None, *, sou
     from marvin.core.config import get_app_settings
     from marvin.db.models.groups.ai_executions import AIExecutionModel
     from marvin.services.ai import budget
-    from marvin.services.ai.authoring import default_authoring_model
     from marvin.services.ai.base import CompletionOptions
-    from marvin.services.ai.factory import get_workspace_ai_provider
+    from marvin.services.ai.executions import logging_policy
+    from marvin.services.ai.factory import default_model, get_workspace_ai_provider
     from marvin.services.ai.pricing import cost_of
 
     op_input = {"assistant_name": name, "persona": _norm(persona)}
@@ -338,12 +349,11 @@ def write_lines(session, group_id, name: str, persona: str, user_id=None, *, sou
         provider = get_workspace_ai_provider(session, group_id)
     except Exception as e:  # noqa: BLE001 — AI off, misconfigured or missing a key: all read the same here
         raise BubbleLinesError(f"No AI provider to write with: {e}") from e
-    model = default_authoring_model(session, group_id)
+    model = default_model(session, group_id)
     if not model:
         raise BubbleLinesError("No default AI model is configured for this workspace.")
 
-    row = _row(session, group_id)
-    cfg = (row.logging_config if row else None) or {}
+    log_inputs, log_outputs = logging_policy(session, group_id)
     execution = AIExecutionModel(
         session=session,
         group_id=group_id,
@@ -353,7 +363,7 @@ def write_lines(session, group_id, name: str, persona: str, user_id=None, *, sou
         status="running",
         triggered_by=user_id,
         trigger_type=TRIGGER_TYPE,
-        input_json={"assistant_name": name, "persona_chars": len(op_input["persona"])} if cfg.get("log_inputs", False) else None,
+        input_json={"assistant_name": name, "persona_chars": len(op_input["persona"])} if log_inputs else None,
         started_at=datetime.now(UTC),
     )
     session.add(execution)
@@ -374,7 +384,7 @@ def write_lines(session, group_id, name: str, persona: str, user_id=None, *, sou
     execution.status = "completed"
     execution.completed_at = datetime.now(UTC)
     execution.duration_ms = int((time.monotonic() - start_clock) * 1000)
-    execution.output_json = parsed if cfg.get("log_outputs", True) else None
+    execution.output_json = parsed if log_outputs else None
     execution.prompt_tokens = completion.prompt_tokens
     execution.completion_tokens = completion.completion_tokens
     execution.total_tokens = completion.total_tokens

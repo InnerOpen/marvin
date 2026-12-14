@@ -54,9 +54,6 @@ class CompletenessReport:
     def blocking_messages(self) -> list[str]:
         return [i.message for i in self.blocking]
 
-    def warning_messages(self) -> list[str]:
-        return [i.message for i in self.warnings]
-
 
 def parse_schema(schema_json: dict | None) -> EntryTypeSchemaDefinition | None:
     if not schema_json:

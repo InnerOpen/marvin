@@ -1,4 +1,5 @@
 ---
+import Icon from "@/components/Icon.astro";
 /**
  * A bubble character's picker: upload a pack, pick each state's animation, remove it — and, given a
  * `library`, choose between a library pack, an own upload and none. Logic in
@@ -33,7 +34,7 @@ const {
   character = null,
   catalog = [],
   library,
-  noneLabel = "None — the icon",
+  noneLabel = "None (the icon)",
   uploadLabel = "Upload character…",
   removeLabel = "Remove",
   removeConfirm,
@@ -65,7 +66,7 @@ const choiceGroup = `character-source-${api.replace(/[^a-z0-9]+/gi, "-")}`;
       ))}
       <label class="character-choice">
         <input type="radio" class="character-source-option" name={choiceGroup} value="own" />
-        <span class="character-choice-art character-own-art" aria-hidden="true">⬆</span>
+        <span class="character-choice-art character-own-art" aria-hidden="true"><Icon name="upload" /></span>
         <span class="character-choice-name">Own upload</span>
       </label>
     </div>
@@ -76,7 +77,7 @@ const choiceGroup = `character-source-${api.replace(/[^a-z0-9]+/gi, "-")}`;
   </div>
   <div class="character-own">
     <small class="character-hint">
-      Upload a .zip or GIF, WebP or PNG files named for the states ({names}) — or name them anything and
+      Upload a .zip or GIF, WebP or PNG files named for the states ({names}), or name them anything and
       pick each state's animation below. Or upload one character sheet (a ChatGPT pet sheet, or 16 poses on one
       flat colour) and every animation is built from it.
     </small>

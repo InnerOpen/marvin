@@ -66,8 +66,8 @@ describe("tone and Character previews", () => {
 
   test("a part with no text says why instead", () => {
     const view = tonePreviewView(tone({ persona: "drop", character: "", rule: "" }));
-    assert.equal(view.parts[0].emptyNote, "Not used — this tone drops the character.");
-    assert.match(promptPreviewHtml(view), /prompt-part-empty">Not used — this tone drops the character\./);
+    assert.equal(view.parts[0].emptyNote, "Not used. This tone drops the character.");
+    assert.match(promptPreviewHtml(view), /prompt-part-empty">Not used\. This tone drops the character\./);
   });
 });
 
@@ -95,6 +95,12 @@ describe("agent preview", () => {
     );
     assert.equal(labels(view)[0], "From this agent");
     assert.deepEqual(view.notes, ["No tools: a model agent is plain chat."]);
+  });
+
+  test("the always-loaded Playbooks size warning is added as a note", () => {
+    const view = agentPreviewView(agent({ playbooksWarning: "These always-loaded Playbooks add about 4,000 tokens." }));
+    assert.equal(view.notes.at(-1), "These always-loaded Playbooks add about 4,000 tokens.");
+    assert.equal(agentPreviewView(agent()).notes.length, 1);
   });
 
   test("tools are summarised by category, never listed", () => {

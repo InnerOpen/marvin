@@ -102,7 +102,12 @@ class RegistrationController(BasePublicController):
                 integration_id="user_registration_process",  # Identifier for this event source
                 group_id=newly_registered_user.group_id,  # Associate event with the user's group
                 event_type=EventTypes.user_signup,
-                document_data=EventUserSignupData(username=newly_registered_user.username, email=newly_registered_user.email),
+                document_data=EventUserSignupData(
+                    username=newly_registered_user.username,
+                    email=newly_registered_user.email,
+                    user_full_name=newly_registered_user.full_name,
+                    workspace_name=newly_registered_user.group,
+                ),
                 message=f"New user registered: {newly_registered_user.username}",
                 entity_id=newly_registered_user.id,
                 entity_type="user",
@@ -126,6 +131,8 @@ class RegistrationController(BasePublicController):
                         invitation_id=invitation.id if invitation else None,
                         workspace_id=newly_registered_user.group_id,
                         workspace_name=group.name if group else "",
+                        username=newly_registered_user.username,
+                        user_full_name=newly_registered_user.full_name,
                         invitee_email=newly_registered_user.email,
                         uses_left=token_obj.uses_left if token_obj else None,
                     ),

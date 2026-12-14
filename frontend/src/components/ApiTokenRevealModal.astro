@@ -1,4 +1,5 @@
 ---
+import Icon from "@/components/Icon.astro";
 /**
  * One-time display of a new API token (API client or personal). Pages fill and open it with
  * `revealTokenOnce` from `@/lib/tokenReveal`, passing the token from the create/rotate response —
@@ -16,14 +17,14 @@ const { doneHref, title = "API Client Token" } = Astro.props;
 <dialog id="api-token-modal" class="modal" data-done-href={doneHref}>
   <div class="modal-content">
     <h3>{title}</h3>
-    <p class="warning">
-      ⚠️ Copy this token now and store it somewhere safe. It won't be shown again; if you lose it,
+    <p class="warning" data-status-icon="warn">
+      Copy this token now and store it somewhere safe. It won't be shown again; if you lose it,
       rotate the token to get a new one.
     </p>
     <div class="token-display-wrapper">
       <code class="token-display" data-token-value></code>
-      <button type="button" class="copy-button" data-copy-token title="Copy to clipboard">
-        <span class="copy-icon">📋</span>
+      <button type="button" class="copy-button" data-copy-token title="Copy to clipboard" aria-label="Copy to clipboard">
+        <span class="copy-icon"><Icon name="copy" /></span>
       </button>
     </div>
     <div class="modal-actions">
@@ -33,6 +34,7 @@ const { doneHref, title = "API Client Token" } = Astro.props;
 </dialog>
 
 <script>
+  import { iconSvg } from '@/lib/icons';
   import { forgetToken, TOKEN_VALUE_SELECTOR } from '@/lib/tokenReveal';
 
   const COPIED_FEEDBACK_MS = 2000;
@@ -45,9 +47,9 @@ const { doneHref, title = "API Client Token" } = Astro.props;
       const token = dialog.querySelector(TOKEN_VALUE_SELECTOR)?.textContent;
       if (!token || !copyIcon) return;
       await navigator.clipboard.writeText(token);
-      copyIcon.textContent = '✓';
+      copyIcon.innerHTML = iconSvg('check');
       setTimeout(() => {
-        copyIcon.textContent = '📋';
+        copyIcon.innerHTML = iconSvg('copy');
       }, COPIED_FEEDBACK_MS);
     });
 
@@ -89,9 +91,10 @@ const { doneHref, title = "API Client Token" } = Astro.props;
   .warning {
     margin: 8px 0 16px;
     padding: 12px;
-    background: rgb(169 99 47 / 0.1);
-    border-left: 3px solid var(--warn);
-    color: var(--warn);
+    --tone-y: 13px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    color: var(--ink);
     font-size: 14px;
     font-weight: 500;
   }

@@ -27,7 +27,7 @@ Providers published so far, all under `https://github.com/InnerOpen/marvin-integ
 | `marvin-integration-slack` | `slack` | notify | `send_message`; declares an "Announce published entries" event subscription |
 | `marvin-integration-apprise` | `apprise` | notify | `notify` (capability `notify`) |
 | `marvin-integration-openai-images` | `openai_images` | capability | `generate` (capability `image.generate`) |
-| `marvin-integration-instagram` | `instagram` | destination | `list_recent_comments`, `send_private_reply` (DM a comment's author), `auto_reply` (keyword rules, dry-run by default), `refresh_token`; declares its own entry types, collections and scheduled tasks |
+| `marvin-integration-instagram` | `instagram` | destination | `comments`, `reply`, `hide`, `delete_comment` (Social's capabilities), `post`, `publish_media`, `refresh_token`; declares the token-refresh scheduled task. Its own keyword auto-reply was replaced by [Social](social.md) in 0.8.0 |
 | `marvin-integration-square` | `square` | destination | `list_locations`, `create_listing`, `close_listing` (sell one-of-a-kind items through a Square checkout link); declares fields on an item type, an incoming webhook with its own `square` signature scheme, and workflows |
 | `marvin-integration-cloudflare-pages` | `cloudflare_pages` | destination | `list_deployments`, `build_log` (the likely failure line from a deployment's build log), `connect_notifications` (sets up Cloudflare's deploy notifications to post to Marvin), `deploy`; contributes a `cloudflare` token signature scheme and declares an incoming webhook plus workflows that turn deploy started / succeeded / failed notifications into site deployment events, with the build-log reason on failure |
 | `marvin-integration-buttondown` | `buttondown` | destination | `subscribe`, `lookup_subscriber`, `create_issue_email`, `connect_webhooks` (**Connect Buttondown webhooks**); contributes a `buttondown` signature scheme and declares an incoming webhook plus workflows that run a site's newsletter through Buttondown (see [Newsletter with Buttondown](#newsletter-with-buttondown)) |
@@ -138,9 +138,31 @@ How to add them to an integration: the SDK's README, "Teach Marvin about it"; th
 
 On `/automation/events/[type]` choose **+ Connect an integration action**, pick the integration and action, and give it args. String args accept `{{field}}` placeholders, filled from the event's document data plus `event_type`, `entity_id`, `entity_type` and `message`; an unknown placeholder is left as-is. `IntegrationEventListener` runs every enabled subscription for the event, each in its own try block, so one failing action does not stop the others. A subscription created from a blueprint starts **disabled**.
 
+### Hand-offs {#hand-offs}
+
+An action that only *starts* work somewhere else (an n8n workflow, a build) can declare `hands_off` (`marvin-integration-sdk` 0.13.0). Marvin then keeps one [automation result](automation-results.md) per call, with nothing for the workflow author to add: **in flight** when the **Run integration** step succeeds, **failed** when the call itself fails.
+
+```python
+ProviderAction(
+    key="trigger_workflow", label="Trigger workflow",
+    hands_off=HandsOff(
+        remote_id="execution_id",    # key in the action's result: the run's id over there
+        remote_url="execution_url",  # key in the action's result: a link to the run
+        target="path",               # key in the action's args: what was asked (shown on the record)
+        statuses={"success": "succeeded", "error": "failed", "waiting": "in_flight"},
+    ),
+)
+```
+
+All four are optional. The `statuses` map is **how a provider maps its own words to Marvin's**: the service's words on the left, Marvin's three (`in_flight`, `succeeded`, `failed`) on the right. When the other side reports back, the core [Record an automation result](workflows.md#record-an-automation-result) step names the connection and the service's word, and Marvin asks the provider (`result_status(word)`, which by default reads that map and accepts Marvin's own three; override it for words that need more than a lookup). A word the provider does not know leaves the result in flight with the word in its message. A malformed declaration (a status that is not one of Marvin's three) is refused when the provider registers, and the conformance kit asserts it is clean. An older Marvin ignores `hands_off`.
+
+An action that only *sometimes* hands work off (Buttondown's **Create issue email**: a send is a hand-off, a draft is not) names an output key in `record_if` (`marvin-integration-sdk` 0.14.0): `HandsOff(remote_id="email_id", record_if="sent")`. Marvin records the hand-off only when that key is truthy in the action's result; a call that fails has no result to read, so it records nothing. The key must be a property of the action's `output_schema` (checked when the provider registers). It is empty by default: every successful call is a hand-off.
+
+Marvin also records a hands-off action it runs **outside a workflow step**: an event connection (an action subscribed to an event, such as a site rebuild's **Deploy** on `webhook_triggered`) is recorded the same way, with no workflow, and an entry only when the event is about one. A failure is recorded as Failed, with the redacted message. A scheduled **Run Integration Action** task and a test-fire from the card record nothing.
+
 ### Run an action from a workflow
 
-A workflow's **Run integration** step calls one action of one integration with templated args and hands the result to later steps as `$steps.<id>.output`. In a definition, `integration` is the **connection's** slug, the one in the card's footer (made from the name you gave the connection, so "n8n production" is `n8n_production`), not the provider's slug. See [Workflows](workflows.md).
+A workflow's **Run integration** step calls one action of one integration with templated args and hands the result to later steps as `$steps.<id>.output`. A step that names a `capability` (`notify`, `social.post`) instead of an action uses whichever action of that connection offers it; `social.post` with no `integration` posts to every connected network (see [Posting to social networks](#posting-to-social-networks-socialpost)). In a definition, `integration` is the **connection's** slug, the one in the card's footer (made from the name you gave the connection, so "n8n production" is `n8n_production`), not the provider's slug. See [Workflows](workflows.md).
 
 ### When an integration fails
 
@@ -184,10 +206,10 @@ The Buttondown provider keeps Marvin as the list of record while [Buttondown](ht
 - **`subscribe`** returns the existing subscriber for an address already on the list. If that subscriber never confirmed, it asks Buttondown to re-send the confirmation email (`confirmation_resent` in the result); if Buttondown refuses, the signup still succeeds. An address that unsubscribed before is refused by Buttondown (`subscriber_suppressed`) and has to be re-added there. Every error carries a code a workflow's on-failure steps read as `${error.code}`: `blocked` (the spam firewall refused the address), `spammy` (it refused the visitor's IP), `suppressed` (unsubscribed before) or `unknown` (anything else).
 - **`create_issue_email`** follows Issue delivery, sends the issue's page (`${entry.url}`) as its canonical URL, and runs once per entry: an issue that already has its email is skipped, not sent twice.
 - **Connect Buttondown webhooks** (`connect_webhooks`) creates or updates the Buttondown webhook that posts this workspace's subscriber confirmations and unsubscribes to its `buttondown` incoming webhook, signed with `{{BUTTONDOWN_SIGNING_KEY}}`. It is safe to run again, never touches webhooks pointing elsewhere, and can retire one old hook URL you name. With `patch` on the HTTP helper (rc.182) it updates the webhook in place; on an older Marvin it creates a new one and deletes the old.
-- **Content**: the `buttondown` incoming webhook, workflows for signup → subscribe, confirmed → publish, unsubscribed → archive and published issue → email, and two optional workflows that keep a confirmed-subscribers collection. Confirm and unsubscribe workflows find the signup entry with an entry step set to skip when nothing matches (`if_none: skip`), so a reader who subscribed through another workspace on the same Buttondown account leaves the run green.
+- **Content**: the `buttondown` incoming webhook, workflows for signup → subscribe, confirmed → publish, unsubscribed → archive and published issue → email, and the signup form's settings (an `entry_fields` blueprint that makes the signup type a signup form, `kind: signup` and `destination: audience`, so its entries are read under [Audience › Subscribers](audience.md#subscribers) instead of the content lists). Confirm and unsubscribe workflows find the signup entry with an entry step set to skip when nothing matches (`if_none: skip`), so a reader who subscribed through another workspace on the same Buttondown account leaves the run green.
 - **A refused signup goes to Needs review.** When `subscribe` fails (a firewall refusal, an earlier unsubscribe, Buttondown unreachable), the signup workflow's run fails as before, and its [on-failure steps](workflows.md#when-a-step-fails) record `buttondown_subscribe_error` (`{code, message, at}`) on the signup entry and send it to review with the error as its reason. It shows in the Review Queue (the card lists the reason) and in the dashboard's Needs attention, instead of waiting in the inbox like a pending signup. Nothing retries it: archive spam, or add a real reader by hand in Buttondown (a `suppressed` one is re-added there, and their confirmation then publishes the entry). A workspace that applied the content before this sees **Update** on the signup workflow's row in the card; click it to get the on-failure steps.
 
-It needs rc.177 for `${site.url}`, rc.179 for `${entry.url}` and `if_none: skip`, and rc.193 for the on-failure steps (an older Marvin ignores them). Setup steps, parameters and known limits are in the package's [README](https://github.com/InnerOpen/marvin-integration-buttondown#readme).
+Buttondown 0.8.0 stopped shipping the two smart collections (*Confirmed subscribers*, *Unsubscribed*): Audience › Subscribers lists signups by status, and Marvin's upgrade removes the plugin's own collections. The signup form settings need the release after 1.1.0-rc.14; an older Marvin ignores that block (set the form's **Signup** setting by hand). It needs rc.177 for `${site.url}`, rc.179 for `${entry.url}` and `if_none: skip`, and rc.193 for the on-failure steps (an older Marvin ignores them). Setup steps, parameters and known limits are in the package's [README](https://github.com/InnerOpen/marvin-integration-buttondown#readme).
 
 ### Workflows with n8n
 
@@ -203,6 +225,10 @@ Setup, a worked example and the full code table: [n8n](n8n.md). The package's [R
 ### Capability routing
 
 An action that declares a `capability` (currently `image.generate`, `image.edit`, `image.describe`, `image.search`, `image.upscale`) is discoverable by kind rather than by provider. `integrations_providing(kind, group_id)` returns pre-authorised handlers from every enabled integration in the workspace, highest `priority` first; `src/marvin/services/ai/media/capability.py` consumes it. Each invocation is logged as an `ai_executions` row and an `ai_operation_executed` (or `ai_operation_failed`) event, so paid capability spend shows in the event log.
+
+### Social (its own page)
+
+Social is not an integration. A network's plugin declares `social.*` capabilities (posting, reading comments, replying and the rest), and Marvin draws **Social** — its inbox, rules, replies and auto-reply switch — only while the workspace has an enabled integration that offers one; the Integrations page keeps only the connection cards. The capability contract, the engine and the pages are in [Social](social.md); posting from a workflow is in [Workflows → Post to social networks](workflows.md#post-to-social-networks).
 
 ## API
 
@@ -243,12 +269,16 @@ No setting switches integrations on; presence of an installed provider does. Cre
 
 Integrations: 1.0.0-rc.97 (commits 4f8d30e3, 847631de, 3e1603b4, bfad4311, 2c581d2c, 2b71a0c8, 53f896fb, 2026-09-24/25). Workflow integration step and HTTP `put`/`delete`: rc.111. Integration-contributed signature schemes: rc.113. Applying parameterised content from the card, action results and `{{SECRET}}` credentials: rc.114. Editing a connected integration: rc.115. Named User-Agent: rc.119. `INTEGRATION_HTTP_MAX_BYTES`: rc.123. Token-mode signature schemes from integrations: rc.144. `{{SECRET}}` references in action arguments: rc.145. **Admin → Extensions → Plugins** and `GET /api/admin/plugins`: rc.158. HTTP `patch`: rc.182. Core's own Apprise notifier removed in favour of the Apprise integration: rc.189. Integration-owned error handling (error policies, retries, alerts, **How errors are handled**, **Integration alerts**): rc.197; the alert routing moved to Settings → Automation → Notifications and the catalog was grouped by category with migration `cfbbd1cc67e4` (unreleased), migration `c9e2f4a6b8d1`; providers declare policies from `marvin-integration-sdk` 0.5.0. Option pickers for action inputs (`x-marvin-options`, `POST /{integration_id}/options`) and provider logos (`GET /providers/{slug}/logo`, from `marvin-integration-sdk` 0.6.0): rc.197. Integration routes admin-only: rc.197. **Alerts & health** page, its routes and `integrations.last_success_at`: migration `d5b1e8a3c7f2` (unreleased). The n8n provider is a separate package (SDK 0.5); its workflow picker needs rc.197. The Buttondown provider is a separate package; it relies on `${site.url}` (rc.177), `${entry.url}` and `if_none: skip` (rc.179). Recipes and guides from integrations: `marvin-integration-sdk` 0.9.0 with Slack 0.4.0, n8n 0.2.0, Buttondown 0.7.0, Apprise 0.3.0, Square 0.4.0 and Instagram 0.4.0 (2026-10-11).
 
-Note: `docs/INTEGRATIONS_DESIGN.md` and the plugin architecture doc predate the implementation and describe polling that nothing calls; the SDK package is the contract.
+Social engagement (the `social.comments`, `social.reply`, `social.like`, `social.hide`, `social.delete_comment`, `social.repost` and `social.message` capabilities, the `social-auto-reply` rules, the `social_engagement` task, `integrations.state`, migration `5e1c7a9d3b24`): 2026-10-20. The `social_comment_received` trigger and the Social engagement card: 2026-10-20. The Social inbox (`social_inbox_items`, migration `7c3f9a1e5b82`, the `prune_social_inbox_items` system task, `/api/groups/social-inbox`): 2026-10-21.
+
+Social became its own space (rules per network, replies on inbox items, per-network auto-reply, no setup step; migration `ef911a9c1779`): 2026-10-21. See [Social](social.md).
+
+Note: `docs/archive/INTEGRATIONS_DESIGN.md` and the plugin architecture doc predate the implementation and describe polling that nothing calls; the SDK package is the contract.
 
 ## Related
 
 - [Blueprints](blueprints.md) — the content a provider declares.
 - [Incoming webhooks](incoming-webhooks.md) — where integration signature presets appear.
-- [Collections](collections.md) — the smart collections Instagram declares.
-- Design: [INTEGRATIONS_PLUGIN_ARCHITECTURE.md](https://github.com/InnerOpen/marvin/blob/develop/docs/INTEGRATIONS_PLUGIN_ARCHITECTURE.md)
+- [Collections](collections.md) — smart collections providers declare.
+- Design: [INTEGRATIONS_PLUGIN_ARCHITECTURE.md](https://github.com/InnerOpen/marvin/blob/develop/docs/archive/INTEGRATIONS_PLUGIN_ARCHITECTURE.md)
 - [Glossary](../glossary.md)

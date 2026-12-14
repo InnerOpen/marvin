@@ -29,7 +29,7 @@ import { type Recipe, recipeHref } from "@/lib/workflowLibrary";
 
 const authToken = getAuthToken(Astro.cookies);
 // Admin-only page (the API refuses members with a 403); if the role can't be read, let the API decide.
-const adminOnly = !(await canManageCurrentWorkspace(authToken!).catch(() => true));
+const adminOnly = !(await canManageCurrentWorkspace(authToken!, Astro.locals).catch(() => true));
 const sdk = createSdkClient(authToken);
 const { type } = Astro.params;
 
@@ -60,7 +60,7 @@ try {
     return Astro.redirect("/automation/events");
   }
 
-  const workspace = await getCurrentWorkspace(authToken!);
+  const workspace = await getCurrentWorkspace(authToken!, Astro.locals);
   wsId = workspace?.id ?? null;
 
   let builderOptions: any = null;
@@ -246,17 +246,17 @@ const openTemplates = emailTemplates.filter((t: any) => {
             {eventRecipes.length > 0 && (
               <div class="sm-group">
                 <h4>From the Library</h4>
-                <p class="sm-hint">Ready-made recipes on this event — each opens filled in, for you to read before saving.</p>
+                <p class="sm-hint">Ready-made recipes on this event. Each opens filled in, for you to read before saving.</p>
                 {eventRecipes.map((r) => (
                   <a href={r.shape === "workflow" ? recipeHref(r.id) : `/automation/library#recipe-${r.id}`} class="sm-create">
-                    {r.title}{r.missing.length > 0 && <span class="sm-hint"> — needs {r.missing.join("; ")}</span>}
+                    {r.title}{r.missing.length > 0 && <span class="sm-hint"> (needs {r.missing.join("; ")})</span>}
                   </a>
                 ))}
               </div>
             )}
             <div class="sm-group">
               <h4>Webhook</h4>
-              <p class="sm-hint">Send an HTTP request — only Event-Driven webhooks appear here.</p>
+              <p class="sm-hint">Send an HTTP request. Only Event-Driven webhooks appear here.</p>
               {openWebhooks.map((w: any) => (
                 <div class="sm-option">
                   <div class="sm-option-info">
@@ -292,9 +292,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
                     data-template-id={t.id}
                     data-template-name={t.name}
                     data-event-type={type}
-                    data-subscription-id=""
                     data-is-connected="false"
-                    data-is-edit="false"
                   >
                     Connect
                   </button>
@@ -502,7 +500,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
           <input type="radio" name="em-recipient-type" value="event_field" id="em-event-field-radio" />
           Field from event data
           <select id="em-event-field" class="em-field-select" style="display:none"></select>
-          <span id="em-no-email-fields" class="em-hint" style="display:none">— no email fields for this event</span>
+          <span id="em-no-email-fields" class="em-hint" style="display:none">(no email fields for this event)</span>
         </label>
         <label class="em-radio-label">
           <input type="radio" name="em-recipient-type" value="specific" />
@@ -523,7 +521,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
             <button type="button" class="em-md-tab active" data-em-tab="write">Write</button>
             <button type="button" class="em-md-tab" data-em-tab="preview">Preview</button>
           </div>
-          <textarea id="em-md-body" rows="8" class="em-text-input em-md-write" placeholder="Write in markdown — use {{ variable }} for event data"></textarea>
+          <textarea id="em-md-body" rows="8" class="em-text-input em-md-write" placeholder="Write in markdown. Use {{ variable }} for event data"></textarea>
           <div id="em-md-preview" class="em-md-preview" style="display:none">
             <span class="em-md-empty">Nothing to preview</span>
           </div>
@@ -565,7 +563,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
         <select id="int-action" class="em-text-input"></select>
       </div>
       <div id="int-args"></div>
-      <p class="wh-label" style="margin-top:10px;">Insert event data with <code>{"{{field}}"}</code> — e.g. <code>{"{{title}}"}</code>, <code>{"{{event_type}}"}</code>.</p>
+      <p class="wh-label" style="margin-top:10px;">Insert event data with <code>{"{{field}}"}</code>, e.g. <code>{"{{message}}"}</code>, <code>{"{{event_type}}"}</code>.</p>
     </div>
     <div class="wh-footer">
       <span id="int-note" class="wh-note"></span>
@@ -579,7 +577,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
 
 <script type="application/json" id="int-data" set:html={JSON.stringify({ integrations, providers: integrationProviders, eventType: type }).replace(/</g, "\\u003c")}></script>
 
-<script define:vars={{ type, apiUrl, examplePayload, eventVariables: eventInfo?.variables ?? [], wsId: wsId ?? null }}>
+<script define:vars={{ type, apiUrl, examplePayload, eventVariables: eventInfo?.variables ?? [] }}>
   // Webhook modal
   const modal = document.getElementById('webhook-modal');
   const whTitle = document.getElementById('wh-title');
@@ -604,7 +602,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
     whMethod.textContent = method;
     whPayload.textContent = JSON.stringify(examplePayload, null, 2);
     whNote.innerHTML = activeIsConnected
-      ? '&#10003; Connected — firing on every <strong>' + type + '</strong> event.'
+      ? '&#10003; Connected. Firing on every <strong>' + type + '</strong> event.'
       : 'Connect to send a POST to this URL on every <strong>' + type + '</strong> event.';
     whConfirm.textContent = activeIsConnected ? 'Disconnect' : 'Connect';
     whConfirm.className = activeIsConnected ? 'button secondary danger' : 'button';
@@ -629,7 +627,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
 
   document.getElementById('wh-close')?.addEventListener('click', closeModal);
   document.getElementById('wh-cancel')?.addEventListener('click', closeModal);
-  document.getElementById('wh-overlay')?.addEventListener('click', closeModal);
   document.querySelector('.wh-overlay')?.addEventListener('click', closeModal);
 
   whConfirm?.addEventListener('click', async () => {
@@ -640,16 +637,12 @@ const openTemplates = emailTemplates.filter((t: any) => {
       const res = await fetch(`${apiUrl}/api/groups/webhooks/${activeWebhookId}`, { credentials: 'include' });
       if (!res.ok) throw new Error(`GET failed: ${res.status}`);
       const webhook = await res.json();
-      console.debug('[webhook-connect] GET response:', webhook);
       const current = webhook.subscribedEvents ?? webhook.subscribed_events ?? [];
-      console.debug('[webhook-connect] current subscribed_events:', current);
       const updated = activeIsConnected
         ? current.filter(e => e !== type)
         : [...new Set([...current, type])];
-      console.debug('[webhook-connect] updated subscribed_events:', updated);
       // Use camelCase key to match Pydantic alias — snake_case gets overridden by the spread
       const body = { ...webhook, subscribedEvents: updated, subscribed_events: updated };
-      console.debug('[webhook-connect] PUT body:', body);
       const putRes = await fetch(`${apiUrl}/api/groups/webhooks/${activeWebhookId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -657,7 +650,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
         body: JSON.stringify(body),
       });
       const putData = await putRes.json().catch(() => ({}));
-      console.debug('[webhook-connect] PUT response:', putRes.status, putData);
       if (!putRes.ok) {
         console.error('[webhook-connect] PUT failed:', putRes.status, putData);
         throw new Error(putData.detail || `PUT failed: ${putRes.status}`);
@@ -741,10 +733,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
     return (!md || !md.trim()) ? '<span class="em-md-empty">Nothing to preview</span>' : _mdConvert(md);
   }
 
-  function markdownToHtml(md) {
-    return _mdConvert(md);
-  }
-
   // ── Email modal ──────────────────────────────────────────────────────────
   const emailModal = document.getElementById('email-modal');
   const emTitle = document.getElementById('em-title');
@@ -755,9 +743,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
   const emSpecificEmail = document.getElementById('em-specific-email');
 
   let emTemplateId = null;
-  let emSubscriptionId = null;
-  let emIsEdit = false;
-  let emIsSystemTemplate = false;
 
   // Populate email field dropdown from catalog
   const emailVars = (eventVariables || []).filter(v => v.type === 'email');
@@ -825,7 +810,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
         const chip = node('button', 'em-var-chip', node('code', '', `{{${v.slug}}}`));
         chip.type = 'button';
         chip.dataset.slug = `{{${v.slug}}}`;
-        chip.title = `${v.description || v.slug} — click to insert`;
+        chip.title = `${v.description || v.slug} (click to insert)`;
         return chip;
       })),
     );
@@ -858,21 +843,16 @@ const openTemplates = emailTemplates.filter((t: any) => {
 
   async function openEmailModal(btn) {
     emTemplateId = btn.dataset.templateId;
-    emSubscriptionId = btn.dataset.subscriptionId || '';
-    emIsEdit = btn.dataset.isEdit === 'true';
     const name = btn.dataset.templateName || 'Template';
 
-    if (emTitle) emTitle.textContent = (emIsEdit ? 'Edit: ' : 'Connect: ') + name;
+    if (emTitle) emTitle.textContent = 'Connect: ' + name;
     if (emTemplateName) emTemplateName.textContent = name;
     if (emNote) emNote.innerHTML = `Fires on every <strong>${type}</strong> event.`;
-    if (emConfirm) { emConfirm.textContent = emIsEdit ? 'Save' : 'Connect'; emConfirm.disabled = false; emConfirm.className = 'button'; }
+    if (emConfirm) { emConfirm.textContent = 'Connect'; emConfirm.disabled = false; emConfirm.className = 'button'; }
 
-    // Pre-fill recipient — default admins for new, stored value for edit
-    const rt = emIsEdit ? (btn.dataset.recipientType || 'admins') : 'admins';
-    const radio = document.querySelector(`input[name="em-recipient-type"][value="${rt}"]`);
+    // Pre-fill recipient: admins
+    const radio = document.querySelector('input[name="em-recipient-type"][value="admins"]');
     if (radio) { radio.checked = true; radio.dispatchEvent(new Event('change')); }
-    if (rt === 'event_field' && emEventField) emEventField.value = btn.dataset.recipientField || '';
-    if (rt === 'specific' && emSpecificEmail) emSpecificEmail.value = btn.dataset.recipientEmail || '';
 
     if (emailModal) { emailModal.style.display = 'flex'; document.body.style.overflow = 'hidden'; }
 
@@ -882,12 +862,10 @@ const openTemplates = emailTemplates.filter((t: any) => {
     if (emMdPreview) { emMdPreview.style.display = 'none'; }
 
     // Fetch and pre-fill template
-    emIsSystemTemplate = false;
     try {
       const res = await fetch(`${apiUrl}/api/platform/email/templates/${emTemplateId}`, { credentials: 'include' });
       if (res.ok) {
         const tpl = await res.json();
-        emIsSystemTemplate = !(tpl.groupId || tpl.group_id);
         const f = (c, s) => tpl[c] ?? tpl[s] ?? '';
         const subj = document.getElementById('em-subject');
         // Use message_top as the markdown source (saved there on previous edits),
@@ -920,7 +898,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
   function closeEmailModal() {
     if (emailModal) emailModal.style.display = 'none';
     document.body.style.overflow = '';
-    emTemplateId = null; emSubscriptionId = null;
+    emTemplateId = null;
     const subj = document.getElementById('em-subject');
     if (subj) subj.value = '';
     if (emMdBody) emMdBody.value = '';
@@ -970,47 +948,26 @@ const openTemplates = emailTemplates.filter((t: any) => {
     emConfirm.textContent = 'Saving…';
 
     try {
-      // 1. Save template edits
+      // 1. Save template edits (only workspace templates are offered; the API refuses a system one)
       const subject = document.getElementById('em-subject')?.value?.trim();
       const markdownBody = emMdBody?.value?.trim() || '';
-      let finalTemplateId = emTemplateId;
-
-      const tplBody = {
-        subject,
-        body_markdown: markdownBody || null,
-      };
-      // Safety: system templates must never be PATCHed directly — this path
-      // should no longer be reachable since we only show workspace templates,
-      // but guard anyway.
-      if (emIsSystemTemplate) {
-        const res = await fetch(`${apiUrl}/api/platform/workspaces/${wsId}/email-templates`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-          body: JSON.stringify({ template_type: 'custom', name: document.getElementById('em-template-name')?.textContent || 'Custom', enabled: true, ...tplBody }),
-        });
-        if (res.ok) { const t = await res.json().catch(() => null); if (t?.id) finalTemplateId = t.id; }
-      } else {
-        const patchRes = await fetch(`${apiUrl}/api/platform/email/templates/${emTemplateId}`, {
-          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
-          body: JSON.stringify(tplBody),
-        });
-        if (!patchRes.ok) {
-          const d = await patchRes.json().catch(() => ({}));
-          throw new Error(d.detail || `Template update failed: ${patchRes.status}`);
-        }
+      const templateId = emTemplateId; // closing the modal clears emTemplateId while these requests run
+      const patchRes = await fetch(`${apiUrl}/api/platform/email/templates/${templateId}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
+        body: JSON.stringify({ subject, body_markdown: markdownBody || null }),
+      });
+      if (!patchRes.ok) {
+        const d = await patchRes.json().catch(() => ({}));
+        throw new Error(d.detail || `Template update failed: ${patchRes.status}`);
       }
 
-      // 2. Delete old subscription if editing
-      if (emIsEdit && emSubscriptionId) {
-        await fetch(`${apiUrl}/api/groups/email-event-subscriptions/${emSubscriptionId}`, { method: 'DELETE', credentials: 'include' }).catch(() => {});
-      }
-
-      // 3. Create new subscription
+      // 2. Create new subscription
       const rawEmails = recipientType === 'specific' ? emSpecificEmail?.value?.trim() : null;
       const emails = rawEmails ? rawEmails.split(/[,\n]+/).map(s => s.trim()).filter(Boolean) : null;
       const res = await fetch(`${apiUrl}/api/groups/email-event-subscriptions`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'include',
         body: JSON.stringify({
-          template_id: finalTemplateId,
+          template_id: templateId,
           event_type: type,
           recipient_type: recipientType,
           recipient_field: recipientType === 'event_field' ? emEventField?.value : null,
@@ -1024,7 +981,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
     } catch (e) {
       alert('Error: ' + e.message);
       emConfirm.disabled = false;
-      emConfirm.textContent = emIsEdit ? 'Save' : 'Connect';
+      emConfirm.textContent = 'Connect';
     }
   });
 </script>
@@ -1214,10 +1171,9 @@ const openTemplates = emailTemplates.filter((t: any) => {
   .event-category {
     font-size: 12px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    text-transform: capitalize;
     color: var(--accent);
-    background: rgba(79, 156, 132, 0.1);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
     padding: 3px 8px;
     border-radius: 4px;
   }
@@ -1244,8 +1200,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
   .chain-label {
     font-size: 11px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     margin-right: 2px;
   }
@@ -1253,7 +1207,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
     font-size: 12px;
     padding: 2px 10px;
     border: 1px solid var(--line);
-    border-radius: 999px;
+    border-radius: 6px;
     color: var(--ink);
     background: var(--panel);
     text-decoration: none;
@@ -1298,8 +1252,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
     margin: 0;
     font-size: 11px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
   }
   .sm-hint { margin: 0; font-size: 12px; color: var(--muted); }
@@ -1494,13 +1446,10 @@ const openTemplates = emailTemplates.filter((t: any) => {
 
   .em-email-input { min-width: 220px; }
 
-  .em-template-section { border-top: 1px solid var(--line); padding-top: 16px; }
 
   .em-section-divider {
     font-size: 11px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     margin-bottom: 14px;
   }
@@ -1590,7 +1539,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
 
   :global(.em-vars) { margin-top: 14px; }
   :global(.em-vars-header) { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
-  :global(.em-vars-title) { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); }
+  :global(.em-vars-title) { font-size: 11px; font-weight: 700; color: var(--muted); }
   :global(.em-vars-hint) { font-size: 11px; color: var(--muted); }
   :global(.em-vars-hint code) { font-size: 10px; background: var(--panel); border: 1px solid var(--line); padding: 1px 4px; border-radius: 3px; }
   :global(.em-vars-chips) { display: flex; flex-wrap: wrap; gap: 4px; }

@@ -4,6 +4,7 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { createSdkClient } from "@/lib/sdk";
 import { isForbidden } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
@@ -39,7 +40,7 @@ function statusClass(status: string): string {
 }
 ---
 
-<AppLayout crumb="automation.webhooks.log" adminOnly={adminOnly}>
+<AppLayout width="full" crumb="automation.webhooks.log" adminOnly={adminOnly}>
   <div class="page-header">
     <h2>Webhook Activity Log</h2>
     <p>Execution history for all webhooks in this workspace</p>
@@ -56,7 +57,7 @@ function statusClass(status: string): string {
     <div class="alert alert-error"><strong>Error:</strong> {error}</div>
   ) : filteredLogs.length === 0 ? (
     <div class="empty-state">
-      <div class="empty-icon">🔗</div>
+      <div class="empty-icon"><Icon name="webhook" /></div>
       <p class="empty-title">No webhook executions yet</p>
       <p class="empty-desc">Logs appear here after webhooks fire or are tested</p>
       <a href="/automation/webhooks" class="button">View Webhooks</a>
@@ -168,8 +169,6 @@ function statusClass(status: string): string {
     border-bottom: 1px solid var(--line);
   }
 
-  .page-header h2 { margin: 0 0 8px; font-size: 24px; font-weight: 600; }
-  .page-header p { margin: 0; color: var(--muted); font-size: 14px; }
 
   .filters { display: flex; gap: 8px; margin-bottom: 24px; }
 
@@ -197,7 +196,6 @@ function statusClass(status: string): string {
     border: 1px solid var(--color-error);
   }
 
-  .empty-state { padding: 80px 24px; text-align: center; }
   .empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.3; }
   .empty-title { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
   .empty-desc { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
@@ -215,8 +213,6 @@ function statusClass(status: string): string {
     padding: 10px 12px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     border-bottom: 2px solid var(--line);
     white-space: nowrap;
@@ -259,7 +255,6 @@ function statusClass(status: string): string {
   .detail-label {
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
     color: var(--muted);
   }
 
@@ -298,10 +293,10 @@ function statusClass(status: string): string {
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
+    text-transform: capitalize;
   }
 
-  .status-success { background: rgba(79, 156, 132, 0.1); color: var(--accent); }
+  .status-success { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
   .status-failed { background: rgba(239, 68, 68, 0.1); color: var(--color-error); }
   .status-timeout { background: rgba(217, 119, 6, 0.1); color: #d97706; }
   .status-none { color: var(--muted); }
@@ -313,7 +308,7 @@ function statusClass(status: string): string {
     border-radius: 3px;
   }
 
-  .http-code.ok { background: rgba(79, 156, 132, 0.1); color: var(--accent); }
+  .http-code.ok { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
   .http-code.err { background: rgba(239, 68, 68, 0.1); color: var(--color-error); }
 
   .method-badge {

@@ -9,6 +9,7 @@ from marvin.routes._base import BaseUserController, controller
 from marvin.routes._base.checks import require_workspace_admin
 from marvin.schemas.admin.email import EmailSuccess, EmailTest
 from marvin.services.email.email_service import EmailService
+from marvin.services.event_bus_service.event_types import EventEmailTemplateData, EventOperation, EventTypes
 
 router = APIRouter(prefix="/email")
 
@@ -109,6 +110,13 @@ class PlatformEmailController(BaseUserController):
             if not template:
                 raise HTTPException(status_code=404, detail="Template not found or not editable.")
 
+            # The same rule create applies: the password reset email is never a workspace's own.
+            if data.get("template_type") == "password_reset":
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="The password reset email is the platform's own; a workspace template can't replace it.",
+                )
+
             allowed = {"name", "description", "subject", "body_markdown", "custom_html", "enabled", "template_type"}
             for key, val in data.items():
                 if key in allowed:
@@ -116,7 +124,23 @@ class PlatformEmailController(BaseUserController):
                     setattr(template, key, None if val == "" else val)
             session.commit()
             session.refresh(template)
-            return EmailTemplateRead.model_validate(template)
+            updated = EmailTemplateRead.model_validate(template)
+
+        self.event_bus.dispatch(
+            integration_id="email_template_management",
+            group_id=self.group_id,
+            event_type=EventTypes.email_template_updated,
+            document_data=EventEmailTemplateData(
+                operation=EventOperation.update,
+                template_id=str(template_id),
+                template_type=updated.template_type,
+                system_template=False,
+                workspace_id=self.group_id,
+            ),
+            message=f"Email template updated: {updated.name}",
+            user_id=self.user.id if self.user else None,
+        )
+        return updated
 
     @router.post("/templates/{template_id}/test")
     def send_template_test_email(self, template_id: UUID4, data: TemplateTestRequest) -> dict:
@@ -168,49 +192,22 @@ class PlatformEmailController(BaseUserController):
             }
 
             warning = None
+            email_service = EmailService(group_id=str(self.group_id))
             try:
-                email_service = EmailService(group_id=str(self.group_id))
-                success = email_service._send_db_template(data.recipient_email, template, test_variables)
-                if not success:
-                    raise HTTPException(
-                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                        detail="Failed to send test email. Check SMTP configuration.",
-                    )
-            except ValueError as e:
-                # Required vars missing from template content — warn but still attempt send
-                # by bypassing validation for test sends
-                warning = str(e)
-                self.logger.warning(f"Test send bypassing validation: {e}")
                 try:
-                    email_service = EmailService(group_id=str(self.group_id))
-                    from marvin.services.email.email_service import EmailTemplate
-                    from marvin.services.secrets.resolver import resolve
-
-                    group_id = template.group_id
-
-                    def _r(text):
-                        return resolve(text or "", group_id, allow_secrets=False, context=test_variables)
-
-                    from jinja2 import Template as JinjaTemplate
-
-                    tpl = EmailTemplate(
-                        subject=JinjaTemplate(_r(template.subject)).render(**test_variables),
-                        header_text=JinjaTemplate(_r(template.header_text)).render(**test_variables),
-                        message_top=JinjaTemplate(_r(template.message_top)).render(**test_variables),
-                        message_bottom=JinjaTemplate(_r(template.message_bottom or "")).render(**test_variables),
-                        button_link=test_variables.get("button_link", ""),
-                        button_text=JinjaTemplate(_r(template.button_text or "")).render(**test_variables),
-                        workspace_name=test_variables.get("workspace_name", ""),
-                    )
-                    email_service.send_email(data.recipient_email, tpl)
-                except Exception as inner:
-                    self.logger.error(f"Template test fallback send failed: {inner}")
-                    raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(inner)) from inner
-            except HTTPException:
-                raise
+                    success = email_service._send_db_template(data.recipient_email, template, test_variables)
+                except ValueError as e:
+                    # A test shows the template as it is: warn about the missing required variables and send it anyway.
+                    warning = str(e)
+                    success = email_service._send_db_template(data.recipient_email, template, test_variables, require_vars=False)
             except Exception as e:
                 self.logger.error(f"Template test email failed: {e}")
                 raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e)) from e
+            if not success:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Failed to send test email. Check SMTP configuration.",
+                )
 
         result = {"message": f"Test email sent to {data.recipient_email}"}
         if warning:

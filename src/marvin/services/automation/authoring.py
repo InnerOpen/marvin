@@ -29,9 +29,25 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from .actions.integration import MAX_REFERENCES
+
 # What the guide offers (`section=`, one or several); without one it gives the index.
 SECTIONS = (
-    "shape", "triggers", "events", "target", "conditions", "actions", "media", "email", "records", "templates", "workspace", "examples", "editor",
+    "shape",
+    "triggers",
+    "events",
+    "target",
+    "conditions",
+    "actions",
+    "media",
+    "email",
+    "records",
+    "agent",
+    "social",
+    "templates",
+    "workspace",
+    "examples",
+    "editor",
 )
 
 # The index: one line per section — what it holds, and when a request needs it. The guide is read like a vault: the
@@ -49,8 +65,13 @@ SECTION_GUIDE: dict[str, str] = {
     "media": (
         "the media step's ops (resize, crop, render, OCR, PDF, zip, watermark…) and the render templates · when images or documents are involved"
     ),
-    "email": "the email step in full: who it may write to, sending once, links by role, what a dry run shows · when a step writes to a member",
-    "records": "the metric, snapshot and schema_check steps in full · when counting, keeping versions or checking JSON",
+    "email": (
+        "the email step in full (who it may write to, sending once, links by role, what a dry run shows) and the alert step "
+        "· when a step writes to a member, or alerts the owners and admins"
+    ),
+    "records": "metric, snapshot, schema_check, automation_result, delete_entries, entry template steps · counts, versions, JSON, bulk work",
+    "agent": "the agent step in full: its fields, what the agent may do, Playbooks, output and guards · when a job goes to an agent",
+    "social": "social.post and the engagement capabilities (comments, reply, like, hide, delete, repost, message) · when posting or answering",
     "templates": (
         "the ${…} names a step can read (event, entry, asset, steps, input, member…) and how they resolve · when a step reads the "
         "entry or an earlier step"
@@ -61,8 +82,8 @@ SECTION_GUIDE: dict[str, str] = {
     "examples": "the Library recipes this workspace can run; recipe=<id> shows one in full · first, to start from one instead of writing",
     "editor": "the workflow editor's own labels for each part · when telling a person what to click",
 }
-INDEX_BUDGET = 4_000  # characters: the index is read on every request
-SECTION_BUDGET = 16_000
+INDEX_BUDGET = 4_750  # characters: the index is read on every request; a new step kind costs ~40 here, a section ~130 (was 4_700; +1 step)
+SECTION_BUDGET = 17_100  # characters: the `actions` section lists every step kind, so each new kind costs ~120 here (was 16_950; +1 step)
 
 # Workspace lists are capped, like workspace_overview's structure: the guide must stay one tool result.
 REF_LIMIT = 50
@@ -124,6 +145,8 @@ class WorkspaceRefs:
     handlers: list[dict] = field(default_factory=list)
     grade_presets: list[str] = field(default_factory=list)  # a media step's `grade` presets: built-in + the workspace's
     custom_events: list[dict] = field(default_factory=list)  # the workspace's own events: {event_type, description, fields}
+    agents: list[dict] = field(default_factory=list)  # persona agents an agent step may name: {slug, name, enabled}; model-only ones left out
+    playbooks: list[dict] = field(default_factory=list)  # published Playbooks, system ones included: {name, manual_only}
 
 
 def automation_operations(session, group_id) -> list | None:
@@ -132,13 +155,10 @@ def automation_operations(session, group_id) -> list | None:
     from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
     from marvin.services.ai.operations import list_operations
 
-    from .runner import AUTOMATION_SOURCE
+    from .actions.base import AUTOMATION_SOURCE, automation_ai_allowed
 
     settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
-    if not (settings and getattr(settings, "enabled", False)):
-        return None
-    policy = settings.invocation_sources
-    if isinstance(policy, dict) and policy.get(AUTOMATION_SOURCE, True) is False:
+    if not (settings and getattr(settings, "enabled", False)) or not automation_ai_allowed(session, group_id):
         return None
     from marvin.services.ai.operations.custom import CUSTOM
 
@@ -154,6 +174,7 @@ def _integration_actions(provider_slug: str) -> list[dict] | None:
     if not INTEGRATIONS_AVAILABLE:
         return None
     from marvin.services.integrations import get_provider
+    from marvin.services.integrations.alert_routing import needs_approval
 
     try:
         provider = get_provider(provider_slug)
@@ -171,7 +192,7 @@ def _integration_actions(provider_slug: str) -> list[dict] | None:
                 "args": {k: (v.get("type") if isinstance(v, dict) else None) or "any" for k, v in props.items()},
                 "required": list(schema.get("required") or []),
                 "capability": getattr(a, "capability", None),
-                **({"requires_approval": True} if getattr(a, "requires_approval", False) else {}),
+                **({"requires_approval": True} if needs_approval(a) else {}),
             }
         )
     return out
@@ -287,6 +308,11 @@ def workspace_refs(session, group_id) -> WorkspaceRefs:
         }
         for e in custom_events.read(session, group_id)
     ]
+    from marvin.services.ai.agents import list_agents
+    from marvin.services.playbooks import published_playbooks
+
+    refs.agents = [{"slug": a.slug, "name": a.name, "enabled": bool(a.enabled)} for a in list_agents(session, group_id) if a.kind == "persona"]
+    refs.playbooks = [{"name": p.name, "manual_only": bool(p.manual_only)} for p in published_playbooks(session, group_id, system=True)][:REF_LIMIT]
     return refs
 
 
@@ -325,8 +351,10 @@ def _events(refs: WorkspaceRefs) -> dict:
     from marvin.services.events.event_catalog import (
         CATALOG_BY_TYPE,
         OPERATIONS,
+        SOCIAL,
         offered_emittable,
         operational_fields,
+        social_fields,
         trigger_groups,
         workflow_reads,
     )
@@ -346,6 +374,21 @@ def _events(refs: WorkspaceRefs) -> dict:
                 "integration step), so it can't loop; its own failures still reach people through Settings → Automation → Notifications, "
                 "which needs no workflow. Scheduled tasks count only the workspace's own, not the platform's. A repeat while a repair task "
                 "is open should make no second one: look it up first (a `collect` step on a metadata key) and `when` the create on none."
+            ),
+        }
+    if SOCIAL in groups:
+        out["social"] = {
+            "fields": {e: {k: f["type"] for k, f in social_fields(e).items()} for e in groups[SOCIAL]},
+            "note": (
+                "social_comment_received: a new comment, reply or mention on a connected network that offers social.comments, once per "
+                "item, from the Social engagement scheduled task's poll (Marvin makes and enables it itself while a network reads comments; "
+                "a network's auto-reply setting, even off, doesn't matter). Never the account's own, nothing older than 7 days, and the "
+                "first poll announces no backlog. A workflow reads "
+                "${event.id}, .kind, .text, .author.handle, .author.name, .post_url, .url, .network, .integration (the connection's "
+                "slug) and conditions key on them (event.kind eq mention, event.text contains refund). To answer, an integration "
+                'step takes the slug as a template: {"kind": "integration", "integration": "${event.integration}", "capability": '
+                '"social.reply", "args": {"comment_id": "${event.id}", "text": "…"}} after an Approval step; social.hide and '
+                "social.like need no approval. Its own reply is the account's own item, so it never starts the workflow again."
             ),
         }
     out["form_submission_received"] = {  # its extra namespace, for a step that classifies or routes the submission
@@ -412,7 +455,20 @@ def _conditions() -> dict:
 
 
 # Step kinds whose fields and rules live in their own guide section (kind → section); `actions` names them in one line.
-OWN_SECTION_KINDS = {"media": "media", "email": "email", "metric": "records", "snapshot": "records", "schema_check": "records"}
+OWN_SECTION_KINDS = {
+    "media": "media",
+    "email": "email",
+    "alert": "email",
+    "metric": "records",
+    "snapshot": "records",
+    "delete_entries": "records",
+    "create_entries_from_template": "records",
+    "apply_template": "records",
+    "apply_picture_preset": "records",
+    "schema_check": "records",
+    "automation_result": "records",
+    "agent": "agent",
+}
 
 
 def _kind_doc(model) -> dict:
@@ -456,6 +512,7 @@ def _actions() -> dict:
         "when": WHEN_NOTE,
         "collect": COLLECT_NOTE,
         "fetch": FETCH_NOTE,
+        "request": REQUEST_NOTE,
         "parallel": PARALLEL_NOTE,
     }
 
@@ -471,6 +528,13 @@ def _render_templates() -> dict:
     }
 
 
+AUTOMATION_RESULT_NOTE = (
+    "automation_result reports back on work handed to another system. An integration step whose action declares a hand-off is kept "
+    "as one result (in flight, or failed) with nothing to add; when the other side replies (a workflow on an incoming webhook), this "
+    "step settles it: status is that system's own word (${event.payload.status}), which the `integration` named turns into in flight | "
+    "succeeded | failed; remote_id (the run's id over there) finds the result, else the newest one in flight for entry_id (default: "
+    "the triggering entry). A report that matches nothing is kept as a new result, never dropped. Outputs result_id, status, matched, created."
+)
 COLLECT_NOTE = (
     "collect is many → one: it runs a query (entity entry|asset|resource, query = a target's keys; dates may be relative, "
     "published_after: -7d) under any trigger and outputs rows (each like ${entry.*} / ${asset.*}, plus extra `fields` "
@@ -485,6 +549,42 @@ FETCH_NOTE = (
     "no answer, 404, 410 or 5xx (401/403/429 are a server refusing robots). url: a resource's page "
     '(${resource.url}) → `when` on output.ok; find: "sold out" (any case) → output.found lists what is there. Public addresses only.'
 )
+REQUEST_NOTE = (
+    "request calls any web API (fetch only reads public pages): an Airtable row, a Mailchimp or MailerLite subscribe, a "
+    "link shortener — an API with a long-lived key (not one whose tokens expire within the hour, like Google's OAuth). "
+    "Put the key in a workspace secret and name it — secret_ref: AIRTABLE_TOKEN (Bearer), or a "
+    'header value "{{AIRTABLE_TOKEN}}" — never the key itself. body is JSON unless body_type is form or text; GET/HEAD take '
+    "`query` instead. Later steps read ${steps.<id>.output.json.<field>} (an id the API returned) and .status. A non-2xx "
+    "fails the run unless fail_on_error: false (then `when` on output.ok). Add retries: 2 for a flaky API, and an "
+    "idempotency_key (e.g. airtable-${entry.id}) when a re-run must not add the row twice. {{SLUG}} resolves in headers "
+    "and secret_ref, not the url. Needs an admin's role."
+)
+SOCIAL_NOTE = (
+    "social posting is an integration step with capability: social.post (Instagram, a Facebook Page, Bluesky, Mastodon — "
+    "whichever are connected). args: text (required), images (asset ids or slugs, ${steps.<id>.output.rows}, ${entry.image} "
+    "or public https URLs — Marvin hands each network the asset's public URL and refuses a missing, trashed or private one), "
+    "alt (one per image; defaults to the assets' alt text), link. Posting is public, so an Approval step must come before it "
+    '(refused at save otherwise): a person approves the post text, e.g. message: "Post? ${steps.draft.output.post}". '
+    "Leave `integration` out to post to every connected network, one after another; the output is results [{integration, "
+    "network, posted, url, post_id, error}], posted_count, failed_count, and one failing doesn't stop the others — the step "
+    "fails at the end unless fail_on_error: false. Add an idempotency_key (e.g. share-${entry.id}) so a re-run posts only "
+    "where it hasn't. Name an `integration` to post to that one only. per_network overrides args for one network, keyed by "
+    'the integration\'s slug or its network\'s name — {"bluesky": {"text": "${entry.title|truncate:280}"}} — because each '
+    "network has its own limit (a network refuses a post that is too long or lacks a picture it needs, naming why; a dry "
+    "run shows each one's answer and sends nothing). "
+    "Engagement — answering comments — is more capabilities, each on ONE network, so the step must name its `integration` "
+    "(never every network): social.comments (args since = the cursor it returned last time, limit, kinds; output items "
+    "[{id, kind, post_id, post_url, author {id, handle, name}, text, created_at, url, network}] oldest first, and cursor), "
+    "social.reply (comment_id = an item's id, text, private: true by default — a private reply to the commenter, false "
+    "replies in the thread; a network that can't do the mode refuses with `unsupported`; output replied, reply_id, url), "
+    "social.like (comment_id), social.hide (comment_id, hidden), social.delete_comment (comment_id), social.repost "
+    "(post_id), social.message (to {id or handle}, text). reply, message, repost and delete_comment need an Approval step "
+    "before them like a post does; comments, like and hide don't. A workflow can start on a new comment: the event "
+    "social_comment_received (see the events section) carries the comment, and its steps name the connection as a template, "
+    '"integration": "${event.integration}", with "comment_id": "${event.id}". Automatic keyword replies are not a workflow: '
+    "they are the engagement engine's social-auto-reply rules, switched on per network (off, rehearsal or on) under Social in the "
+    "sidebar (the Social page of the manual)."
+)
 SCHEMA_CHECK_NOTE = (
     "schema_check holds a JSON document against a JSON Schema: document: ${steps.page.output.json} (a fetch step's parsed "
     "body; a string holding JSON is read as JSON text) and schema: {…} inline, or schema_resource: <resource id or slug> "
@@ -493,6 +593,21 @@ SCHEMA_CHECK_NOTE = (
     "review with ${steps.<id>.output.text} — and fails the run only with fail_on_invalid: true. A malformed inline schema "
     "is refused when the workflow is saved. Formats aren't asserted; $ref reaches only into the schema; documents over "
     "100 KB are reported, not checked."
+)
+AGENT_NOTE = (
+    "agent hands a job to one of the workspace's agents (a persona: list its slugs in the workspace section) and waits: the agent works "
+    "alone with its own tools, permissions and Playbooks, at the role of the workflow's author, on `message` (templates allowed; "
+    "`on_entry` adds which entry the run is about). Only the tools its permission matrix sets to Allow are offered: Ask-first and off "
+    "ones aren't, so an agent that should draft needs Entries: author set to Allow (Settings → AI → Agents). What it writes lands as "
+    "drafts for a person; gate anything public with an Approval step after it. `playbooks` (≤ 3 published names) are loaded in full "
+    "for this run. `max_steps` is its tool-call budget (default 8, at most 15). `check_work: true` has it check its work before it "
+    "finishes (failed tools, drafts that can't be published, the Playbooks' Done when list; .check in the output). "
+    "Say in the message to write the text itself and save "
+    "it with create_draft / update_draft: compose_entry and revise_entry use Marvin's own AI, which never sees Playbooks, so the "
+    "Playbook's voice would be lost. Output ${steps.<id>.output.answer}, .entries (id, title, status, url, reviewLink), .playbooks "
+    "(names used), .stopped (complete | max_steps | refused). An over-budget workspace fails the step (on_failure runs); entries it "
+    "saves count as a reaction hop (loop guard), and the step never runs for an event this same workflow's run caused. Not inside "
+    "repeat or parallel."
 )
 PARALLEL_NOTE = (
     "parallel: ${steps.<id>.output.branches.<name>.output.<key>} is a branch's last step. A "
@@ -506,6 +621,20 @@ EMAIL_NOTE = (
     "once: the same event handled twice sends nothing more; once_per: welcome:${member.id} sends that person this step's email "
     "once, ever. Links by role: a `when` on ${member.role} (eq/in) per email step; ${site.url} is the public site, "
     "${site.app_url} the admin app. A dry run shows the rendered email (would_send) and sends nothing."
+)
+TEMPLATE_NOTE = (
+    "Templates are the entry type's (get_entry_type lists them). Preview first (mode preview: rows with each title, from the picture's name, and "
+    "the values set; todo, text), then mode create/apply with confirm_total ${steps.<preview>.output.todo}. Fills only empty values unless "
+    "replace. Output: created, updated, entry_ids, text, rows."
+)
+PRESET_NOTE = (
+    "Picture presets are the entry type's (get_entry_type lists them; a template may name one). Preview first, then mode apply with "
+    "confirm_total ${steps.<preview>.output.todo}. Output: treated (original → treated id), ids, made, reused, placed, text."
+)
+DELETE_ENTRIES_NOTE = (
+    'Preview first (mode preview → total, text "144 scenes and 600 beats", by_type), then an approval, then mode trash (restorable; slugs '
+    "freed for new entries) or permanent (author ADMIN+; approvers admin) with confirm_total ${steps.<preview>.output.total}. Output: deleted, "
+    "text, by_type, seconds. Trash never re-touches trashed entries; permanent takes them only when the query's statuses name trashed."
 )
 SNAPSHOT_NOTE = (
     "snapshot capture keeps the entry's content, status, collections, asset refs → "
@@ -528,7 +657,15 @@ MEDIA_NOTE = (
     "own HTML/CSS with {{ fields.<name> }} / {{ images.<name> }} — with fields (text) and images (name → an asset, as source "
     "takes), at width × height (the template's own size by default), and saves the screenshot as a new asset; no network or "
     "script runs in it. An integration action with an image.* capability (openai_images.generate) "
-    "keeps its pictures the same way — output images: [{asset}] — and takes attach_as and tags too. extract_text: a PDF's "
+    "keeps its pictures the same way — output images: [{asset}] — and takes attach_as and tags too; references: [asset ids "
+    "or slugs] (up to 16; or one template for the whole list, e.g. ${entry.data.references}, comma-separated text, blanks dropped; "
+    'an item may itself be a list or comma text, e.g. ["${entry.data.references}", "${scene.anchor}"]) '
+    "adds pictures to go by, e.g. a character's master (source, if set, is the one it edits). An action with a "
+    "speech.* or audio.* capability (elevenlabs.synthesize, .dialogue, .sound_effect, .music) keeps its audio as an asset — "
+    "output asset {id, url, duration_seconds} — and takes attach_as and tags; speech.transcribe takes an audio or video "
+    "asset as source and answers text with word times. An action with a video.* capability (elevenlabs.make_video) takes a "
+    "picture as source (the frame it starts from) and keeps its video as an asset — output asset {id, url, duration_seconds} "
+    "plus model_id, resolution, generation_id — and takes attach_as and tags. extract_text: a PDF's "
     "own text is free, a scanned page or a picture costs one vision call (ocr: never skips them); outputs text with "
     "[page N] marks and pages. pages outputs asset (first) and assets. find_sensitive outputs regions + count; redact "
     "takes boxes: ${steps.<id>.output.regions} (count 0 makes nothing). zip takes files: a gather step's rows. "
@@ -567,13 +704,19 @@ def _item_ops() -> dict:
 
 def _templates() -> dict:
     from .engine import TEMPLATE_NAMESPACES
+    from .filters import guide as filters_guide
 
     return {
         "syntax": [
             '"${path}" as a whole value keeps the value\'s type; inside text ("Hi ${entry.title}") it is stringified.',
-            '"$path" (whole value, no braces) also works. {{...}}, steps[...] and other forms are NOT templates.',
-            '"${path|url}" URL-encodes the value: for a share link\'s text or a query string.',
+            '"$path" (whole value, no braces) also works. {{SLUG}} (upper case) in any text is the workspace Variable of that name, '
+            "the same as ${vars.SLUG}; never a Secret, which only a header or an integration argument reads. steps[...] and other forms "
+            "are NOT templates.",
+            '"${path|filter}" turns the value first; filters chain left to right and take arguments after a colon, '
+            "comma-separated (quote one holding a comma or a bar): \"${entry.published_at|date:'%d %b %Y',Europe/Madrid}\", "
+            '"${entry.title|truncate:60|default:\'Untitled\'}", "${entry.tags|join:\' · \'}", "${entry.url|url}".',
         ],
+        "filters": filters_guide(),
         "namespaces": TEMPLATE_NAMESPACES,
         "where": "step fields (input, args, body, metadata, data, entity_slug, collection_slug, reason…), target.query values, condition values",
     }
@@ -598,6 +741,8 @@ def _workspace(refs: WorkspaceRefs) -> dict:
             else refs.operations
         ),
         "handlers": refs.handlers,
+        "agents": [a["slug"] for a in refs.agents if a["enabled"]],  # what an agent step's `agent` names
+        "playbooks": [p["name"] for p in refs.playbooks],  # what an agent step's `playbooks` names (a step naming a manual-only one loads it)
     }
 
 
@@ -608,10 +753,13 @@ GIST = 110  # characters of a recipe's outcome in the examples list
 
 
 def _gist(text: str) -> str:
-    """A recipe's outcome cut to its first clause, or to a word boundary near GIST characters, marked "…" when cut."""
+    """A recipe's outcome cut to its first sentence or clause, or to a word boundary near GIST characters, marked "…" when
+    cut mid-sentence (the plain-language outcomes are short sentences: the first one is the gist)."""
     if len(text) <= GIST:
         return text
     head = text[:GIST]
+    if (at := head.find(". ")) > GIST // 3:
+        return head[: at + 1]
     for stop in ("; ", " — ", ", "):
         if (at := head.find(stop)) > GIST // 2:
             return head[:at] + "…"
@@ -684,13 +832,22 @@ def authoring_guide(session, group_id, section: str | None = None, recipe: str |
     if "media" in want:
         out["media"] = {"step": _step_doc("media"), "note": MEDIA_NOTE, "render_templates": _render_templates()}
     if "email" in want:
-        out["email"] = {"step": _step_doc("email"), "note": EMAIL_NOTE}
+        out["email"] = {"step": _step_doc("email"), "note": EMAIL_NOTE, "alert": _step_doc("alert")}
     if "records" in want:
         out["records"] = {
             "metric": _step_doc("metric"),
             "snapshot": {**_step_doc("snapshot"), "note": SNAPSHOT_NOTE},
+            "delete_entries": {**_step_doc("delete_entries"), "note": DELETE_ENTRIES_NOTE},
+            "create_entries_from_template": {**_step_doc("create_entries_from_template"), "note": TEMPLATE_NOTE},
+            "apply_template": {**_step_doc("apply_template"), "note": TEMPLATE_NOTE},
+            "apply_picture_preset": {**_step_doc("apply_picture_preset"), "note": PRESET_NOTE},
             "schema_check": {**_step_doc("schema_check"), "note": SCHEMA_CHECK_NOTE},
+            "automation_result": {**_step_doc("automation_result"), "note": AUTOMATION_RESULT_NOTE},
         }
+    if "agent" in want:
+        out["agent"] = {"step": _step_doc("agent"), "note": AGENT_NOTE}
+    if "social" in want:
+        out["social"] = {"note": SOCIAL_NOTE}
     if "templates" in want:
         out["templates"] = _templates()
     if "workspace" in want or "examples" in want:
@@ -737,10 +894,6 @@ def _index(session, group_id) -> dict:
             "detail": "section=workspace",
         },
     }
-
-
-def guide_size(guide: dict) -> int:
-    return len(json.dumps(guide))
 
 
 # ── Reading what a model passed ──────────────────────────────────────────────
@@ -940,6 +1093,7 @@ def _step_issues(
     def bad(key: str, message: str) -> None:
         issues.add(f"{path}.{key}" if key else path, where, message)
 
+    _filter_issues(step, bad)
     kind = step.get("kind")
     if kind == "operation":
         _operation_step_issues(step, refs, subject, bad)
@@ -960,28 +1114,274 @@ def _step_issues(
     elif kind == "integration":
         slug, key, capability = step.get("integration"), step.get("action"), step.get("capability")
         row = next((i for i in refs.integrations if i["slug"] == slug), None)
-        if row is None:
+        if _templated(slug):
+            _templated_integration_issues(step, after_approval, bad)
+        elif not slug and capability and not key:
+            _every_integration_issues(capability, refs, bad, after_approval)
+            _engagement_args_issues(step, capability, bad)
+        elif row is None:
             bad("integration", f"No integration “{slug}” here. Integrations: {_close(str(slug), [i['slug'] for i in refs.integrations])}.")
         elif not key and capability:
             if row.get("capabilities") is not None and capability not in row["capabilities"]:
                 able = ", ".join(i["slug"] for i in refs.integrations if capability in (i.get("capabilities") or [])) or "(none here)"
                 bad("capability", f"“{slug}” can't {capability}. Integrations that can: {able}.")
+            else:
+                _gated_capability_issue(capability, after_approval, bad)
+                _engagement_args_issues(step, capability, bad)
+                _image_generate_issue(row, slug, capability, after_approval, bad)
         elif row["actions"] is not None and key not in {a["action"] for a in row["actions"]}:
             actions = ", ".join(a["action"] for a in row["actions"]) or "(none)"
             bad("action", f"“{slug}” has no action “{key}” a workflow can run. Actions: {actions}.")
         elif row["actions"] is not None and not after_approval and any(a["action"] == key and a.get("requires_approval") for a in row["actions"]):
             bad("action", f"“{slug}.{key}” needs a person's approval: put an Approval step before it (it runs once approved).")
-        elif (step.get("attach_as") or step.get("tags") or step.get("source")) and row["actions"] is not None:
-            declared = next((a for a in row["actions"] if a["action"] == key), None)
-            if declared is not None and not str(declared.get("capability") or "").startswith("image."):
-                field_name = next(f for f in ("source", "attach_as", "tags") if step.get(f))
-                bad(field_name, f"{field_name} goes with an action that makes images; “{slug}.{key}” doesn't.")
-    elif kind == "media":
-        _media_step_issues(step, refs, bad)
-    elif kind == "fetch":
-        _fetch_step_issues(step, bad)
-    elif kind == "email":
-        _email_step_issues(step, bad)
+        elif (step.get("attach_as") or step.get("tags") or step.get("source") or step.get("references")) and row["actions"] is not None:
+            _picture_fields_issue(step, row["actions"], slug, key, bad)
+    elif kind in _CHECKS_BY_KIND:
+        _CHECKS_BY_KIND[kind](step, refs, bad)
+
+
+def _picture_fields_issue(step: dict, actions: list[dict], slug, key, bad) -> None:
+    """`source`, `references`, `attach_as` and `tags` on an integration action: they go with one that makes pictures, audio or
+    video (`source` also on speech.transcribe, which reads audio, and on a video.* action, the picture it starts from), and
+    `references` is a list of up to 16 pictures for an image.* action."""
+    declared = next((a for a in actions if a["action"] == key), None)
+    capability = str((declared or {}).get("capability") or "")
+    makes_audio = capability.startswith(("speech.", "audio.")) and capability != "speech.transcribe"
+    makes_video = capability.startswith("video.")
+    refs = step.get("references")
+    if declared is not None and not capability.startswith("image.") and not makes_audio and not makes_video and capability != "speech.transcribe":
+        field_name = next(f for f in ("source", "references", "attach_as", "tags") if step.get(f))
+        bad(field_name, f"{field_name} goes with an action that makes images, audio or video; “{slug}.{key}” doesn't.")
+    elif makes_audio and (step.get("source") or refs):
+        field_name = "source" if step.get("source") else "references"
+        bad(field_name, f"{field_name} goes with an action that works on a picture; “{slug}.{key}” makes audio.")
+    elif makes_video and refs:
+        bad("references", f"references goes with an action that makes pictures; “{slug}.{key}” makes a video from its `source` picture.")
+    elif refs and not isinstance(refs, list | str):
+        bad("references", "references is a list of asset ids or slugs (templates allowed).")
+    elif isinstance(refs, list) and len(refs) > MAX_REFERENCES:
+        bad("references", f"references takes up to {MAX_REFERENCES} pictures; this lists {len(refs)}.")
+    elif capability == "speech.transcribe" and (step.get("attach_as") or step.get("tags")):
+        bad("attach_as" if step.get("attach_as") else "tags", f"“{slug}.{key}” answers text: nothing to attach or tag.")
+
+
+def _agent_step_issues(step: dict, refs: WorkspaceRefs, bad) -> None:
+    """An agent step names a persona agent that is switched on, and Playbooks that are published (a manual-only one counts: the step loads it)."""
+    slug = step.get("agent")
+    if not _templated(slug):
+        row = next((a for a in refs.agents if a["slug"] == str(slug).strip().lower()), None)
+        if row is None:
+            bad("agent", f"No agent “{slug}” that can work here. Agents: {_close(str(slug), [a['slug'] for a in refs.agents])}.")
+        elif not row["enabled"]:
+            bad("agent", f"Agent “{slug}” is switched off (Settings → AI → Agents).")
+    by_name = {p["name"]: p for p in refs.playbooks}
+    for name in step.get("playbooks") or ():
+        if _templated(name):
+            continue
+        if name not in by_name:
+            bad("playbooks", f"No published Playbook “{name}”. Playbooks: {_close(str(name), list(by_name))}.")
+
+
+def agent_step_warnings(session, group_id, definition: dict, role: int) -> list[dict]:
+    """What would make an agent step do nothing, as warnings (the editor's check; a draft is held to errors only): an agent whose
+    permissions, at the author's `role`, offer no tool it could save a draft with, or no tool at all. The tools are those a
+    run offers (`standalone_tools`): the agent's Allow ones."""
+    from types import SimpleNamespace
+
+    from marvin.services.ai.agents import resolve_agent
+    from marvin.services.ai.tools.builtins_agents import standalone_tools
+
+    from .validation import iter_steps
+
+    out = []
+    for _list_key, where, i, path, step in iter_steps(definition):
+        if step.get("kind") != "agent" or _templated(step.get("agent")):
+            continue
+        spec = resolve_agent(session, group_id, str(step.get("agent") or "").strip().lower())
+        if spec is None or spec.kind != "persona":
+            continue
+        tools = standalone_tools(spec, SimpleNamespace(), role)
+        issue = None
+        if not tools:
+            issue = f"“{spec.slug}” has no tool it may use on its own here: every one is Ask-first or off for it (Settings → AI → Agents)."
+        elif not any(t.name in ("create_draft", "update_draft") for t in tools) and any(
+            word in str(step.get("message") or "").lower() for word in ("draft", "write", "create", "save")
+        ):
+            issue = (
+                f"The message asks “{spec.slug}” to write something, but it may not save drafts on its own here: "
+                "set Entries: author to Allow for it (Settings → AI → Agents)."
+            )
+        if issue:
+            out.append({"level": "warning", "message": issue, "where": where, "index": i, "path": f"{path}.agent"})
+    return out
+
+
+def inbox_items_warnings(session, group_id, definition: dict) -> list[dict]:
+    """A `social.inbox_items` step on an incoming webhook that isn't signed, as a warning: whatever reaches that URL would
+    become Social inbox items, so anyone holding it could put fake messages there. Sign the webhook (Signing)."""
+    from marvin.db.models.groups.incoming_webhooks import WorkspaceIncomingWebhookModel
+    from marvin.services.integrations.social import SOCIAL_INBOX_ITEMS
+
+    from .validation import iter_steps
+
+    trigger = definition.get("trigger") if isinstance(definition.get("trigger"), dict) else {}
+    if trigger.get("type") != "incoming_webhook":
+        return []
+    steps = [(i, path, s) for _, _, i, path, s in iter_steps(definition, ("actions",)) if s.get("capability") == SOCIAL_INBOX_ITEMS]
+    if not steps:
+        return []
+    slug = trigger.get("webhook")
+    query = session.query(WorkspaceIncomingWebhookModel).filter_by(group_id=group_id)
+    hooks = query.all() if slug in (None, "", "any") else query.filter_by(slug=slug).all()
+    unsigned = [h.slug for h in hooks if not (h.signing_secret_ref or "").strip()]
+    if not unsigned:
+        return []
+    names = ", ".join(f"“{s}”" for s in unsigned)
+    message = (
+        f"The incoming webhook {names} isn't signed, so anyone with its URL could put items in the Social inbox through this step. "
+        "Set up Signing on it (the network's own scheme, such as meta)."
+    )
+    return [{"level": "warning", "message": message, "where": "action", "index": i, "path": f"{path}.capability"} for i, path, _ in steps]
+
+
+def variable_warnings(session, group_id, definition: dict) -> list[dict]:
+    """A step naming a Variable this workspace doesn't have (`{{SHOP_URL}}` or `${vars.SHOP_URL}`), as warnings: the run
+    leaves the text as written. A `{{SLUG}}` that names a Secret is fine where a Secret belongs (a header, an integration
+    argument) and is never filled in anywhere else, so it isn't flagged."""
+    from marvin.services.secrets.factory import get_secret_backend
+
+    from .engine import _variables_context
+    from .matcher import _BRACED, VARIABLE_REF
+
+    def names(value: Any):
+        if isinstance(value, str):
+            yield from VARIABLE_REF.findall(value)
+            yield from (m.split("|")[0].strip()[5:] for m in _BRACED.findall(value) if m.strip().startswith("vars."))
+        elif isinstance(value, dict):
+            for v in value.values():
+                yield from names(v)
+        elif isinstance(value, list):
+            for v in value:
+                yield from names(v)
+
+    found = [
+        (key, where, i, name)
+        for key, where in (("actions", "action"), ("on_failure", "on_failure"))
+        for i, step in enumerate(definition.get(key) or [])
+        for name in dict.fromkeys(names(step))
+    ]
+    if not found:
+        return []
+    known = set(_variables_context(session, group_id)) | set(get_secret_backend().list_slugs(group_id))
+    return [
+        {
+            "level": "warning",
+            "message": f"There is no Variable called “{name}” (Settings → Variables), so the run will leave “{{{{{name}}}}}” as written.",
+            "where": where,
+            "index": i,
+            "path": f"{key}[{i}]",
+        }
+        for key, where, i, name in found
+        if name not in known
+    ]
+
+
+def _templated_integration_issues(step: dict, after_approval: bool, bad) -> None:
+    """`integration: "${event.integration}"`: the connection is known only when the run starts, so what it can do is checked then.
+    Only a capability step may take one (an action key belongs to one provider); the approval and argument rules apply as ever."""
+    capability = step.get("capability")
+    if step.get("action") or not capability:
+        bad(
+            "integration",
+            "A templated `integration` (such as ${event.integration}) goes with a `capability` step; an action key belongs to one provider.",
+        )
+        return
+    _gated_capability_issue(capability, after_approval, bad)
+    _engagement_args_issues(step, capability, bad)
+
+
+def _image_generate_issue(row: dict, slug, capability: str, after_approval: bool, bad) -> None:
+    """A paid capability (`image.generate`, `speech.synthesize`, …) on a connection whose action asks for approval (OpenAI Images and
+    ElevenLabs spend credits) runs only once a person approved the run: an Approval step before it, as with a named action."""
+    from marvin.services.integrations.alert_routing import PAID_CAPABILITIES
+
+    asks = any(a.get("capability") == capability and a.get("requires_approval") for a in row["actions"] or [])
+    if capability in PAID_CAPABILITIES and asks and not after_approval:
+        bad("capability", f"“{slug}” needs a person's approval to {capability}: put an Approval step before it (it runs once approved).")
+
+
+def _gated_capability_issue(capability: str, after_approval: bool, bad) -> None:
+    """A capability that speaks or destroys in public (social.post, .reply, .message, .repost, .delete_comment) runs only
+    once a person approved the run: an Approval step before it."""
+    from marvin.services.integrations.alert_routing import GATED_CAPABILITIES
+    from marvin.services.integrations.social import SOCIAL_DELETE_COMMENT, SOCIAL_MESSAGE, SOCIAL_REPLY, SOCIAL_REPOST
+
+    if capability in GATED_CAPABILITIES and not after_approval:
+        does = {
+            SOCIAL_REPLY: "replies to a comment",
+            SOCIAL_MESSAGE: "sends a message",
+            SOCIAL_REPOST: "reposts",
+            SOCIAL_DELETE_COMMENT: "deletes a comment (it can't be undone)",
+        }.get(capability, "posts publicly")
+        bad("capability", f"“{capability}” {does} and needs a person's approval: put an Approval step before it (it runs once approved).")
+
+
+def _engagement_args_issues(step: dict, capability: str, bad) -> None:
+    """A social engagement capability acts on one network's own comment or post: it names its `integration` (it never runs
+    on every network) and carries the arguments it can't run without, as values or templates."""
+    from marvin.services.integrations.social import ENGAGEMENT_CAPABILITIES, REQUIRED_ARGS, SOCIAL_INBOX_ITEMS
+
+    if capability == SOCIAL_INBOX_ITEMS and not step.get("integration"):
+        bad(
+            "integration", f"“{capability}” keeps one network's delivery in its inbox, so it needs an `integration` (it never runs on every network)."
+        )
+        return
+    if capability not in ENGAGEMENT_CAPABILITIES:
+        return
+    if not step.get("integration"):
+        bad(
+            "integration", f"“{capability}” acts on one network's own comment or post, so it needs an `integration` (it never runs on every network)."
+        )
+    args = step.get("args") if isinstance(step.get("args"), dict) else {}
+    if missing := [k for k in REQUIRED_ARGS.get(capability, ()) if args.get(k) in (None, "", {}, [])]:
+        bad("args", f"“{capability}” needs {', '.join(missing)} in args (a value, or a template such as ${{steps.read.output.items[0].id}}).")
+
+
+def _every_integration_issues(capability: str, refs: WorkspaceRefs, bad, after_approval: bool) -> None:
+    """A capability step with no `integration` runs on every connected integration that offers it: at least one must, and a
+    gated capability needs its Approval step. (An engagement capability never fans out: its step is refused for that
+    by `_engagement_args_issues`, not for having no integration that can.)"""
+    from marvin.services.integrations.social import ENGAGEMENT_CAPABILITIES, SOCIAL_INBOX_ITEMS
+
+    able = [i for i in refs.integrations if i.get("enabled") and capability in (i.get("capabilities") or [])]
+    known = all(i.get("capabilities") is not None for i in refs.integrations)
+    if not able and known and capability not in ENGAGEMENT_CAPABILITIES and capability != SOCIAL_INBOX_ITEMS:
+        bad("capability", f"No connected integration can {capability} (Settings → Integrations): connect one, or name an `integration`.")
+    _gated_capability_issue(capability, after_approval, bad)
+
+
+def _filter_issues(step: dict, bad) -> None:
+    """A template filter that won't work (``${entry.title|tuncate:40}``) is refused at save: at run time it would quietly
+    give nothing. A nested step (a parallel branch's, a repeat's) is checked as its own step."""
+    from .filters import filter_problem, split_expression
+    from .matcher import _BRACED
+
+    def walk(value: Any, key: str) -> None:
+        if isinstance(value, str) and "|" in value:
+            for expr in _BRACED.findall(value):
+                for text in split_expression(expr)[1:]:
+                    if problem := filter_problem(text):
+                        bad(key, f"In ${{{expr}}}: {problem}")
+        elif isinstance(value, dict):
+            for v in value.values():
+                walk(v, key)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v, key)
+
+    for key, value in step.items():
+        if key not in ("steps", "branches", "actions"):
+            walk(value, key)
 
 
 def _email_step_issues(step: dict, bad) -> None:
@@ -1001,6 +1401,17 @@ def _fetch_step_issues(step: dict, bad) -> None:
     url = step.get("url")
     if isinstance(url, str) and not _templated(url) and urlparse(url.strip()).scheme not in ("http", "https"):
         bad("url", f"“{url}” isn't a web address: it needs http:// or https://.")
+
+
+def _request_step_issues(step: dict, bad) -> None:
+    """The address, and no key typed into a header: a credential belongs in a workspace secret, named by {{SLUG}}."""
+    _fetch_step_issues(step, bad)
+    from .actions.webhook import _CREDENTIAL_HEADER
+
+    for name, value in (step.get("headers") or {}).items() if isinstance(step.get("headers"), dict) else ():
+        text = str(value or "").strip()
+        if _CREDENTIAL_HEADER.search(str(name)) and text and "{{" not in text and not _templated(text):
+            bad("headers", f"Header {name} holds a credential typed in: keep it in a workspace secret and write {{{{SLUG}}}} instead.")
 
 
 def _emit_event_issues(step: dict, refs: WorkspaceRefs, bad) -> None:
@@ -1045,23 +1456,23 @@ def _render_step_issues(step: dict, bad) -> None:
 
 
 def _entry_step_issues(step: dict, refs: WorkspaceRefs, bad) -> None:
+    from .validation import missing_entry_value
+
     op = step.get("op")
-    if op in ("add_to_collection", "remove_from_collection"):
+    if missing := missing_entry_value(step):
+        hints = {
+            "collection_slug": f"“{op}” needs collection_slug.",
+            "asset": "attach_asset needs `asset`: the asset's id or slug — a template to a step's picture works "
+            "(${steps.<id>.output.images.0.asset.id}).",
+            "metadata": "set_metadata needs `metadata`: the keys to merge into the entry's metadata.",
+            "data": "set_data needs `data`: the entry type's field keys and their new values.",
+        }
+        bad(missing, hints[missing])
+    elif op in ("add_to_collection", "remove_from_collection"):
         ref = step.get("collection_slug")
         known = {c["slug"] for c in refs.collections} | {c["name"] for c in refs.collections}
-        if not ref and not step.get("collection_id"):
-            bad("collection_slug", f"“{op}” needs collection_slug.")
-        elif isinstance(ref, str) and not _templated(ref) and ref not in known:
+        if isinstance(ref, str) and not _templated(ref) and ref not in known:
             bad("collection_slug", f"No collection “{ref}” here. Collections: {_close(ref, [c['slug'] for c in refs.collections])}.")
-    if op == "attach_asset" and not step.get("asset"):
-        bad(
-            "asset",
-            "attach_asset needs `asset`: the asset's id or slug — a template to a step's picture works (${steps.<id>.output.images.0.asset.id}).",
-        )
-    if op == "set_metadata" and not step.get("metadata"):
-        bad("metadata", "set_metadata needs `metadata`: the keys to merge into the entry's metadata.")
-    if op == "set_data" and not step.get("data"):
-        bad("data", "set_data needs `data`: the entry type's field keys and their new values.")
     if op == "create":
         ref = step.get("entry_type")
         known = {t["slug"]: t for t in refs.entry_types}
@@ -1072,6 +1483,16 @@ def _entry_step_issues(step: dict, refs: WorkspaceRefs, bad) -> None:
                 unknown = sorted(k for k in (step.get("data") or {}) if k not in known[ref]["fields"])
                 if unknown:
                     bad("data", f"“{ref}” has no field {', '.join(unknown)}. Its fields: {', '.join(known[ref]['fields']) or '(none)'}.")
+
+
+# The checks of the kinds whose rules are one function: (step, refs, bad).
+_CHECKS_BY_KIND = {
+    "media": _media_step_issues,
+    "fetch": lambda step, refs, bad: _fetch_step_issues(step, bad),
+    "request": lambda step, refs, bad: _request_step_issues(step, bad),
+    "email": lambda step, refs, bad: _email_step_issues(step, bad),
+    "agent": _agent_step_issues,
+}
 
 
 def draft_issues(session, group_id, definition: dict) -> list[dict]:

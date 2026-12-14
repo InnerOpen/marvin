@@ -97,7 +97,7 @@ const examplePayload =
             {isConnected
               ? 'This webhook fires on every ' + eventInfo.label + ' event. Disconnect to stop.'
               : 'Connect to start receiving ' + eventInfo.label + ' events at this URL.'}
-            {' '}<a href={`/automation/webhooks/${webhookId}`} class="wh-link">Edit webhook →</a>
+            {' '}<a href={`/automation/webhooks/${webhookId}`} class="wh-link">Edit webhook</a>
           </span>
           <div class="wh-actions">
             {isConnected
@@ -165,13 +165,13 @@ const examplePayload =
   .wh-header h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; }
   .wh-url { font-size: 11px; font-family: ui-monospace, monospace; color: var(--muted); }
 
-  .connected-pill { background: rgba(79,156,132,0.1); color: var(--accent); border: 1px solid rgba(79,156,132,0.25); border-radius: 20px; padding: 4px 12px; font-size: 12px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+  .connected-pill { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: 20px; padding: 4px 12px; font-size: 12px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
   .disconnected-pill { background: var(--bg); color: var(--muted); border: 1px solid var(--line); border-radius: 20px; padding: 4px 12px; font-size: 12px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 
   .wh-body { padding: 20px 24px; }
   .wh-label { margin: 0 0 10px; font-size: 12px; color: var(--muted); line-height: 1.5; }
   .wh-label strong { color: var(--ink); }
-  .var-tag { font-size: 11px; font-family: ui-monospace, monospace; color: var(--accent); background: rgba(79,156,132,0.08); padding: 1px 5px; border-radius: 3px; }
+  .var-tag { font-size: 11px; font-family: ui-monospace, monospace; color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); padding: 1px 5px; border-radius: 3px; }
 
   .wh-payload { font-size: 12px; font-family: ui-monospace, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; overflow-x: auto; max-height: 360px; overflow-y: auto; white-space: pre; margin: 0; color: var(--ink); line-height: 1.5; }
 

@@ -5,8 +5,8 @@ CRUD for credentialed connections to external services, plus a provider catalog,
 health check, and an action test-fire. Credentials are written to the configured secret
 backend and referenced by `secret_ref` — never stored on the row or returned.
 
-Every route is workspace-admin only except the provider catalog (what can be installed, no workspace
-data) and the public logo route: connections carry config, checks and actions spend the workspace's
+Every route is workspace-admin only except the footprint (names of what it installed: EDITOR), the provider catalog (what can be
+installed, no workspace data) and the public logo route: connections carry config, checks and actions spend the workspace's
 credentials, and the workflow engine already requires ADMIN for integration actions.
 """
 
@@ -23,9 +23,11 @@ from marvin.core.root_logger import get_logger
 from marvin.db.models.groups.integration_event_subscriptions import IntegrationEventSubscriptionModel
 from marvin.db.models.groups.integrations import IntegrationModel
 from marvin.routes._base import BaseUserController, controller
-from marvin.routes._base.checks import refuse_platform_events, require_workspace_admin
+from marvin.routes._base.checks import refuse_platform_events, require_workspace_admin, require_workspace_editor
 from marvin.routes._base.logo_response import logo_response
 from marvin.schemas.group.integration import (
+    FootprintFieldChange,
+    FootprintItem,
     HandledFailurePage,
     IntegrationActionResult,
     IntegrationAlertPage,
@@ -36,6 +38,7 @@ from marvin.schemas.group.integration import (
     IntegrationEventSubscriptionCreate,
     IntegrationEventSubscriptionRead,
     IntegrationEventSubscriptionUpdate,
+    IntegrationFootprint,
     IntegrationHealthRow,
     IntegrationOption,
     IntegrationOptionsRequest,
@@ -46,6 +49,8 @@ from marvin.schemas.group.integration import (
     IntegrationRetryRead,
     IntegrationUpdate,
 )
+from marvin.services.automation.removed_integration import keep_webhooks
+from marvin.services.blueprints import footprint
 from marvin.services.integrations import (
     INTEGRATION_REGISTRY,
     IntegrationContext,
@@ -58,6 +63,7 @@ from marvin.services.integrations import (
     load_reports,
     logos,
 )
+from marvin.services.integrations.alert_routing import needs_approval
 from marvin.services.secrets import get_secret_backend
 from marvin.services.secrets.resolver import resolve_secret
 
@@ -168,7 +174,19 @@ class IntegrationsController(BaseUserController):
     def list_provider_catalog(self):
         """The available integration providers (the 'add integration' catalog)."""
         # has_logo is core's verdict, not the SDK's: a logo the validator refused reads as none.
-        return [IntegrationProviderInfo(**{**p.info(), "has_logo": logos.has_logo(p.slug)}) for p in list_providers()]
+        from marvin.services.playbooks.system import system_playbooks
+
+        shipped = system_playbooks().values()
+        return [
+            IntegrationProviderInfo(
+                **{
+                    **p.info(),
+                    "has_logo": logos.has_logo(p.slug),
+                    "system_playbooks": [{"name": s.name, "description": s.description, "label": s.label} for s in shipped if s.owner == p.slug],
+                }
+            )
+            for p in list_providers()
+        ]
 
     @router.get("/plugins", response_model=list[IntegrationPluginInfo])
     def list_plugins(self):
@@ -262,8 +280,14 @@ class IntegrationsController(BaseUserController):
         provider = self._provider_or_none(integ.provider)
         if provider is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Provider '{integ.provider}' is not installed.")
-        if provider.get_action(data.action) is None:
+        action = provider.get_action(data.action)
+        if action is None:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"'{integ.provider}' has no action '{data.action}'.")
+        if needs_approval(action):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"'{data.action}' needs a person's approval, so an event can't run it. Use a workflow with an Approval step.",
+            )
 
         row = IntegrationEventSubscriptionModel(
             session=self.session,
@@ -357,10 +381,30 @@ class IntegrationsController(BaseUserController):
         self.session.add(row)
         self.session.commit()
         self.session.refresh(row)
+        keep_webhooks(self.session, self.group_id)  # a webhook an earlier connection of this provider left behind is this one's now
 
         # Run an initial health check so the row lands with a real status.
         self._run_check(row)
+        _social_plumbing(self.session, self.group_id)
         return _to_read(row, errors.open_alerts(self.session, self.group_id).get(row.id))
+
+    @router.get("/{integration_id}/footprint", response_model=IntegrationFootprint)
+    def get_footprint(self, integration_id: UUID4):
+        """What this integration's blueprints installed here: workflows, webhooks, scheduled tasks, collections, Playbooks, and the
+        entry types its field blueprints changed. Names only, no configuration — so an EDITOR may read it, unlike the rest
+        of this controller."""
+        require_workspace_editor(self.user, self.group_id)
+        row = self._get_or_404(integration_id)
+        found = footprint.installed_items(self.session, self.group_id, row.id)
+        changes = footprint.field_changes(self.session, self.group_id, row.id, row.provider)
+        found["playbooks"] = footprint.playbooks_of(self.session, self.group_id, row.id)  # entries: not in the installed-by columns
+        as_items = {kind: [FootprintItem(id=i.id, name=i.name, enabled=i.enabled) for i in items] for kind, items in found.items()}
+        return IntegrationFootprint(
+            integration_id=row.id,
+            **as_items,
+            field_changes=[FootprintFieldChange(**asdict(c)) for c in changes],
+            total=sum(len(items) for items in found.values()),
+        )
 
     @router.patch("/{integration_id}", response_model=IntegrationRead)
     def update_integration(self, integration_id: UUID4, data: IntegrationUpdate):
@@ -399,6 +443,7 @@ class IntegrationsController(BaseUserController):
         self.session.refresh(row)
         if provider is not None:
             self._run_check(row)
+        _social_plumbing(self.session, self.group_id)
         return _to_read(row, errors.open_alerts(self.session, self.group_id).get(row.id))
 
     @router.delete("/{integration_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -410,6 +455,8 @@ class IntegrationsController(BaseUserController):
             _delete_secret_quietly(row.secret_ref, self.group_id, self.session)
         self.session.delete(row)
         self.session.commit()
+        keep_webhooks(self.session, self.group_id)  # its incoming webhook goes to a connection of the same provider that stays
+        _social_plumbing(self.session, self.group_id)
 
     # ---- health check ------------------------------------------------------------
 
@@ -418,10 +465,15 @@ class IntegrationsController(BaseUserController):
         if provider is None:
             status_str, err = "unavailable", f"Provider '{row.provider}' is not installed."
         else:
+            secret = None
             try:
-                status_str, err = provider.check(self._context(row))
+                context = self._context(row)
+                secret = context.secret
+                status_str, err = provider.check(context)
             except Exception as e:  # noqa: BLE001 — a provider bug must not 500 the request
                 status_str, err = "error", str(e)
+            # A provider may quote the credential it could not use: scrubbed, as a failed run's error is.
+            err = errors.redact(err, errors.secret_values(secret)) if err else err
         row.status = status_str
         row.last_error = err
         row.last_checked_at = datetime.now(UTC)
@@ -511,7 +563,16 @@ class IntegrationsController(BaseUserController):
         """Manually fire a provider action (also how the automation engine will call it)."""
         require_workspace_admin(self.user, self.group_id)
         row, provider = self._runnable(integration_id)
-        return IntegrationActionResult(ok=True, result=self._execute(row, provider, action_key, args))
+        try:
+            result = self._execute(row, provider, action_key, args)
+        except HTTPException as e:
+            # A provider refusing (a bad key, a plan that does not allow the voice) arrives as a 502 from `_execute`, and
+            # Cloudflare swaps an origin 502 for its own error page, so the person saw "502" instead of the reason. A 422
+            # keeps the provider's message, the same as the option picker below.
+            if e.status_code != status.HTTP_502_BAD_GATEWAY:
+                raise
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=e.detail) from e
+        return IntegrationActionResult(ok=True, result=result)
 
     # ---- option source for action inputs -------------------------------------------
 
@@ -591,6 +652,18 @@ def provider_logo(slug: str, request: Request):
     """A provider's validated logo. Public: logos aren't secret, they're platform-wide rather than
     per-workspace, and an <img> can't send a Bearer header. 404 → the UI shows the provider's emoji."""
     return logo_response(logos.get_logo(slug), request)
+
+
+def _social_plumbing(session, group_id) -> None:
+    """Social needs no setup: while a connected network offers `social.*` capabilities the rule type exists, and the engine's task runs
+    while one reads comments (services/integrations/social_setup.py). Best-effort: never fails the integration call."""
+    from marvin.services.integrations import social_setup
+
+    try:
+        social_setup.reconcile(session, group_id)
+    except Exception:  # noqa: BLE001
+        session.rollback()
+        logger.warning("social plumbing could not be reconciled for workspace %s", group_id, exc_info=True)
 
 
 def _delete_secret_quietly(ref: str, group_id, session) -> None:

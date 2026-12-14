@@ -125,6 +125,8 @@ With a pattern set, each entry of that type gets a URL:
 
 The URL is built whatever the entry's status, because a draft's link is where it will live; the publishing API serves only published entries anyway. Entry types shared by every workspace (system types with no workspace) can't hold a pattern; the copies a workspace starts with can. The pattern travels with workspace exports and imports.
 
+**Site links check.** **Settings → General → Site links** lists what keeps entry links from working: no Canonical URL, or a publishable entry type (not internal, publishable, routable) without a page URL pattern, each with a link to the place that fixes it (`GET /api/groups/{group_id}/preferences/site-links`; agents get the same list from `check_site_links`). **Check the live links** fetches one published entry per type from your site and reports any that don't answer 200 (`POST …/site-links/probe`, workspace admins; it makes outbound requests, so it only runs when you click). A workflow that uses `${entry.url}` also warns, when you edit it, when it is drafted by an agent and in its dry run, if the entry types it acts on have no pattern (`${entry.url}` will be empty) or the workspace has no Canonical URL (a bare path, not a link). The warnings never block a save.
+
 **Placeholder links block publishing.** Moving an entry to `published` fails with 422, like a missing required field, when a markdown or richtext field, the summary or the description contains a link with no real target: `[text](#)`, `[text]()`, `<a href="#">` or `<a href="">`. The error names each affected link text, e.g. `'Body' has placeholder link(s) with no real URL: 'Blue Heron', 'Gone'.` In-page anchors such as `[prices](#prices)` are real links and pass. Scheduled publishing skips such an entry and keeps its schedule, as with any other unmet requirement.
 
 ## Site rebuilds
@@ -169,5 +171,5 @@ Endpoints predate rc.40. `data`/`description` on list items: rc.48 (`fadb3f52`).
 
 - [Collections](collections.md) — public and smart collections as served here.
 - [Media embeds](media-embeds.md) — `embeds` and `site.embeds`.
-- Design: [publishing-api.md](https://github.com/InnerOpen/marvin/blob/develop/docs/publishing-api.md), [site-clients-and-publishing.md](https://github.com/InnerOpen/marvin/blob/develop/docs/site-clients-and-publishing.md)
+- Reference: [Publishing API reference](../reference/publishing-api.md), [site-clients-and-publishing.md](https://github.com/InnerOpen/marvin/blob/develop/docs/archive/site-clients-and-publishing.md)
 - [Glossary](../glossary.md)

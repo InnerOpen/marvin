@@ -4,6 +4,7 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { createSdkClient } from "@/lib/sdk";
 import { isForbidden } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
@@ -40,7 +41,7 @@ function statusClass(status: string): string {
 }
 ---
 
-<AppLayout crumb="automation.scheduled-tasks.log" adminOnly={adminOnly}>
+<AppLayout width="full" crumb="automation.scheduled-tasks.log" adminOnly={adminOnly}>
   <div class="page-header">
     <h2>Activity Log</h2>
     <p>Execution history for all scheduled tasks in this workspace</p>
@@ -57,7 +58,7 @@ function statusClass(status: string): string {
     <div class="alert alert-error"><strong>Error:</strong> {error}</div>
   ) : filteredLogs.length === 0 ? (
     <div class="empty-state">
-      <div class="empty-icon">📋</div>
+      <div class="empty-icon"><Icon name="timer" /></div>
       <p class="empty-title">No execution logs yet</p>
       <p class="empty-desc">Logs appear here after tasks have been triggered or run on schedule</p>
       <a href="/workspace/scheduled-tasks" class="button">View Tasks</a>
@@ -112,7 +113,7 @@ function statusClass(status: string): string {
                 </tr>
                 {hasDetails && (
                   <tr class="detail-row" id={`details-${i}`} style="display:none">
-                    <td colspan="6">
+                    <td colspan="7">
                       <div class="detail-body">
                         {output && (
                           <div class="detail-section">
@@ -165,8 +166,6 @@ function statusClass(status: string): string {
     border-bottom: 1px solid var(--line);
   }
 
-  .page-header h2 { margin: 0 0 8px; font-size: 24px; font-weight: 600; }
-  .page-header p { margin: 0; color: var(--muted); font-size: 14px; }
 
   .filters {
     display: flex;
@@ -198,7 +197,6 @@ function statusClass(status: string): string {
     border: 1px solid var(--color-error);
   }
 
-  .empty-state { padding: 80px 24px; text-align: center; }
   .empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.3; }
   .empty-title { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
   .empty-desc { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
@@ -216,8 +214,6 @@ function statusClass(status: string): string {
     padding: 10px 12px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     border-bottom: 2px solid var(--line);
     white-space: nowrap;
@@ -262,8 +258,6 @@ function statusClass(status: string): string {
   .detail-label {
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
   }
 
@@ -307,10 +301,10 @@ function statusClass(status: string): string {
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
+    text-transform: capitalize;
   }
 
-  .status-success { background: rgba(79, 156, 132, 0.1); color: var(--accent); }
+  .status-success { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
   .status-failed { background: rgba(239, 68, 68, 0.1); color: var(--color-error); }
   .status-timeout { background: rgba(217, 119, 6, 0.1); color: #d97706; }
   .status-cancelled { background: rgba(128, 128, 128, 0.1); color: var(--muted); }

@@ -4,10 +4,11 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { type CollectionRead, listCollections } from "@/lib/api/collections";
 import { FULL_CONTENT_ACCESS, getContentAccess } from "@/lib/api/workspaces";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 // Everyone reads; creating, reordering, editing and deleting collections is EDITOR+.
-const { canEdit } = authToken ? await getContentAccess(authToken) : FULL_CONTENT_ACCESS;
+const { canEdit } = authToken ? await getContentAccess(authToken, Astro.locals) : FULL_CONTENT_ACCESS;
 
 let collections: CollectionRead[] = [];
 let error: string | null = null;
@@ -16,7 +17,7 @@ if (!authToken) {
   error = "Not authenticated";
 } else {
   try {
-    collections = await listCollections(authToken);
+    collections = await listCollections(authToken, Astro.locals);
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
     console.error("[Collections] Failed to load:", error);
@@ -38,7 +39,7 @@ const systemCollections = sortedCollections.filter((c) => c.isSystem);
 // System collections are always private and already carry a "System" pill, so only flag user
 // collections someone switched off "Visible to sites".
 const isPrivate = (c: CollectionRead) => c.isPublic === false && !c.isSystem;
-const PRIVATE_TITLE = "Hidden from the publishing API — sites can't list or read it";
+const PRIVATE_TITLE = "Hidden from the publishing API. Sites can't list or read it";
 // The sidebar lists a collection under Collections unless its "Sidebar" switch is off.
 const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: boolean }).inSidebar !== false;
 ---
@@ -54,7 +55,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
     <>
       <div class="toolbar">
         <div>
-          <h2 style="margin:0;font-size:20px;">Collections</h2>
+          <h2>Collections</h2>
           <p style="margin:4px 0 0;color:var(--muted);">Curated groupings of related entries.</p>
         </div>
         <div style="display:flex;gap:0.75rem;">
@@ -77,7 +78,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
 
       {sortedCollections.length === 0 ? (
         <div class="empty-state">
-          <div class="empty-icon">📚</div>
+          <div class="empty-icon"><Icon name="library" /></div>
           <h3>No collections yet</h3>
           <p>Collections are curated groupings of entries, like Featured Projects or Recent Articles.</p>
           {canEdit && <a href="/workspace/collections/new" class="button">Create Your First Collection</a>}
@@ -171,7 +172,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                 <div class="section-head">
                   <h3 class="section-title">System Collections</h3>
                   <span class="collection-count">{systemCollections.length}</span>
-                  <span class="section-sub">Workflow pipeline — managed by Marvin</span>
+                  <span class="section-sub">Workflow pipeline, managed by Marvin</span>
                 </div>
                 <table class="table">
                   <thead>
@@ -205,7 +206,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                           <span class="pill system-pill">System</span>
                         </td>
                         <td class="count-cell">{collection.entryCount ?? 0}</td>
-                        <td><span class="locked-note" title="System workflow collection — managed by Marvin">🔒 Locked</span></td>
+                        <td><span class="locked-note" title="System workflow collection, managed by Marvin"><Icon name="lock" /> Locked</span></td>
                       </tr>
                     ))}
                   </tbody>
@@ -253,7 +254,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                         <td class="count-cell">{collection.entryCount ?? 0}</td>
                         <td>
                           {collection.isSystem ? (
-                            <span class="locked-note" title="System workflow collection — managed by Marvin">🔒 Locked</span>
+                            <span class="locked-note" title="System workflow collection, managed by Marvin"><Icon name="lock" /> Locked</span>
                           ) : canEdit && (
                             <div class="actions">
                               <a href={`/workspace/collections/${collection.id}/edit`} class="button secondary small">Edit</a>
@@ -310,7 +311,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                         <td class="count-cell">{collection.entryCount ?? 0}</td>
                         <td>
                           {collection.isSystem ? (
-                            <span class="locked-note" title="System workflow collection — managed by Marvin">🔒 Locked</span>
+                            <span class="locked-note" title="System workflow collection, managed by Marvin"><Icon name="lock" /> Locked</span>
                           ) : canEdit && (
                             <div class="actions">
                               <a href={`/workspace/collections/${collection.id}/edit`} class="button secondary small">Edit</a>
@@ -336,40 +337,8 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
 </AppLayout>
 
 <script>
-  // Intercept collection delete submits so a failed delete (e.g. 409 — collection
-  // still in use by entries) shows an inline banner instead of navigating to the
-  // /delete endpoint and rendering raw JSON. The button's onclick confirm() has
-  // already gate-kept the submit, so no second prompt here.
-  document.addEventListener('submit', async (e) => {
-    const form = e.target as HTMLFormElement;
-    if (!(form instanceof HTMLFormElement)) return;
-    if (!/\/api\/collections\/[^/]+\/delete$/.test(form.getAttribute('action') || '')) return;
-
-    e.preventDefault();
-    const res = await fetch(form.action, { method: 'POST' });
-    if (res.ok) {
-      window.location.href = '/workspace/collections';
-      return;
-    }
-
-    let msg = 'Failed to delete collection';
-    try {
-      const data = await res.json();
-      if (data?.error) msg = data.error;
-    } catch {
-      // keep the generic message
-    }
-    const banner = document.getElementById('delete-error');
-    if (banner) {
-      const strong = document.createElement('strong');
-      strong.textContent = "Couldn't delete collection:";
-      const p = document.createElement('p');
-      p.append(strong, ` ${msg}`);
-      banner.replaceChildren(p);
-      banner.style.display = 'flex';
-      banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  });
+  import { guardCollectionDelete } from '@/lib/collectionDelete';
+  guardCollectionDelete();
 
   const searchInput = document.getElementById('filter-search') as HTMLInputElement;
   const typeFilter = document.getElementById('type-filter') as HTMLSelectElement;
@@ -520,13 +489,6 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
     color: var(--color-error);
   }
 
-  .empty-state {
-    display: grid;
-    place-items: center;
-    gap: 1rem;
-    padding: 4rem 2rem;
-    text-align: center;
-  }
 
   .empty-icon {
     font-size: 4rem;
@@ -541,7 +503,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
   }
 
   .empty-state p {
-    margin: 0;
+    margin: 0.5rem auto 1rem;
     color: var(--muted);
     max-width: 32rem;
   }

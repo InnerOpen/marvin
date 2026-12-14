@@ -1,4 +1,5 @@
 ---
+import "@/styles/fields.css";
 /**
  * BooleanField Component
  * Renders a checkbox/toggle for boolean values
@@ -22,7 +23,7 @@ const inputId = `field-${field.key}`;
 const checked = value !== undefined ? value : field.defaultValue || false;
 ---
 
-<div class="field-group">
+<div class="field-group schema-field">
   <div class="checkbox-wrapper">
     <input
       type="checkbox"
@@ -33,6 +34,8 @@ const checked = value !== undefined ? value : field.defaultValue || false;
       disabled={field.readOnly}
       class:list={['field-checkbox', { error }]}
     />
+    {/* A disabled box is not sent with the form, and a save replaces the entry's data: a read-only one that is on (filled in by a job) sends it. */}
+    {field.readOnly && checked && <input type="hidden" name={`dataJson.${field.key}`} value="true" />}
     <label for={inputId}>
       {field.label}
       {field.required && <span class="required">*</span>}
@@ -44,10 +47,6 @@ const checked = value !== undefined ? value : field.defaultValue || false;
 </div>
 
 <style>
-  .field-group {
-    display: grid;
-    gap: 0.5rem;
-  }
 
   .checkbox-wrapper {
     display: flex;
@@ -84,27 +83,15 @@ const checked = value !== undefined ? value : field.defaultValue || false;
   }
 
   label {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: var(--ink);
     cursor: pointer;
     user-select: none;
   }
 
-  .required {
-    color: var(--color-error);
-    margin-left: 2px;
+  .field-group .field-help {
+    margin: 0 0 0 1.625rem;
   }
 
-  .field-help {
+  .field-group .field-error {
     margin: 0 0 0 1.625rem;
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-
-  .field-error {
-    margin: 0 0 0 1.625rem;
-    font-size: 0.75rem;
-    color: var(--color-error);
   }
 </style>

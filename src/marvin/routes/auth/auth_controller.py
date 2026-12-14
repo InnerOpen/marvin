@@ -22,7 +22,7 @@ from starlette.datastructures import URLPath  # For constructing absolute URLs
 
 from marvin.core import root_logger, security
 from marvin.core.config import get_app_settings
-from marvin.core.dependencies import get_current_user  # Dependency for authenticated user
+from marvin.core.dependencies.dependencies import session_user  # A signed-in session, never an API token
 from marvin.core.exceptions import MissingClaimException  # Custom exceptions
 from marvin.core.security.providers.openid_provider import OpenIDProvider  # OIDC auth provider
 from marvin.core.security.security import get_auth_provider  # General auth provider factory
@@ -32,6 +32,7 @@ from marvin.routes._base.controller import controller
 from marvin.routes._base.routers import UserAPIRouter  # Base router for authenticated user endpoints
 from marvin.schemas.user import PrivateUser  # Pydantic schema for user data
 from marvin.schemas.user.auth import CredentialsRequestForm  # Schema for form-based login
+from marvin.services.event_bus_service.event_bus_service import EventBusService
 from marvin.services.event_bus_service.event_types import (
     INTERNAL_INTEGRATION_ID,
     EventLoginFailedData,
@@ -187,7 +188,8 @@ class PublicAuthenticiationController(BasePublicController):
             if attempts > security_policy("SECURITY_MAX_LOGIN_ATTEMPTS")
             else (security_policy("SECURITY_LOGIN_LOCKOUT_MINUTES"))
         )
-        self.event_bus.dispatch(
+        # Published now, not queued: the 401 that follows is raised, and FastAPI drops a raised response's background tasks.
+        EventBusService(bg_tasks=None, session=self.session).dispatch(
             integration_id=INTERNAL_INTEGRATION_ID,
             group_id=None,
             event_type=EventTypes.login_failed_multiple_times,
@@ -322,11 +324,12 @@ class PublicAuthenticiationController(BasePublicController):
 @controller(user_router)
 class UserAuthenticationController(BaseUserController):
     @user_router.get("/refresh", response_model=MarvinAuthToken, summary="Refresh Access Token")
-    async def refresh_token(self, current_user: PrivateUser = Depends(get_current_user)) -> dict[str, str]:
+    async def refresh_token(self, current_user: PrivateUser = Depends(session_user)) -> dict[str, str]:
         """
         Refreshes an access token for an currently authenticated user.
 
-        Requires a valid existing access token (either via cookie or Authorization header).
+        Requires a signed-in session (cookie or Authorization header). API tokens are refused: the new token is not
+        bound to a workspace and would outlive revoking them.
         Generates a new access token with a new expiration time.
         Also dispatches an event to the event bus upon successful token refresh.
 

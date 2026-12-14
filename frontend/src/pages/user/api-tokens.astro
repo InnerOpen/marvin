@@ -4,6 +4,9 @@ import LocalTime from "@/components/LocalTime.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { createSdkClient } from "@/lib/sdk";
+import type { WorkspaceWithMembership } from "@inneropen/marvin-sdk/platform";
+import { listWorkspaces } from "@/lib/api/workspaces";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
@@ -13,6 +16,11 @@ let error: string | null = null;
 // Apps that signed in to Marvin's remote MCP server as this user (OAuth): one per approval, revocable here.
 type ConnectedApp = { id: string; pinned?: boolean; clientName: string; redirectHost: string; access: string; workspace: string; createdAt: string | null; lastUsedAt: string | null };
 const connectedApps = await fetchApi<ConnectedApp[]>("/api/users/self/connected-apps", {}, authToken).catch(() => [] as ConnectedApp[]);
+// A pinned token carries its workspace's id; this names it. Unknown (workspace no longer visible) falls back to "one workspace".
+const workspaceNames = new Map<string, string>(
+  (await listWorkspaces(authToken, Astro.locals).catch(() => [] as WorkspaceWithMembership[])).map((w) => [w.workspace.id, w.workspace.name]),
+);
+const pinnedTo = (token: { groupId?: string | null }) => (token.groupId ? (workspaceNames.get(token.groupId) ?? "one workspace") : null);
 try {
   tokens = await sdk.user.listApiTokens();
 } catch (e) {
@@ -48,7 +56,7 @@ function relativeDate(date: string | null | undefined): string | null {
       <div class="alert alert-error"><strong>Error:</strong> {error}</div>
     ) : tokens.length === 0 ? (
       <div class="empty-state">
-        <div class="empty-icon">🔑</div>
+        <div class="empty-icon"><Icon name="key-round" /></div>
         <p class="empty-title">No API tokens</p>
         <p class="empty-description">Create a token to access Marvin from scripts</p>
         <a href="/user/api-tokens/new" class="button">Create Token</a>
@@ -61,6 +69,8 @@ function relativeDate(date: string | null | undefined): string | null {
               <strong>{token.name}</strong>
               {token.description && <p class="token-desc">{token.description}</p>}
               <div class="token-meta">
+                <span data-testid="token-scope">{pinnedTo(token) ? `Workspace: ${pinnedTo(token)}` : "All workspaces"}</span>
+                <span>•</span>
                 <span>Last used: {relativeDate(token.lastUsedAt) ?? <LocalTime iso={token.lastUsedAt} format="date" />}</span>
                 <span>•</span>
                 <span>Created: {relativeDate(token.createdAt) ?? <LocalTime iso={token.createdAt} format="date" />}</span>
@@ -177,17 +187,7 @@ function relativeDate(date: string | null | undefined): string | null {
 
   .toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
 
-  .toolbar h2 {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-  }
 
-  .toolbar p {
-    margin: 8px 0 0;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .page-container {
     max-width: 900px;
@@ -215,10 +215,6 @@ function relativeDate(date: string | null | undefined): string | null {
     font-size: 16px;
   }
 
-  .empty-state {
-    padding: 80px 24px;
-    text-align: center;
-  }
 
   .empty-icon {
     font-size: 64px;

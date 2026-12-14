@@ -35,6 +35,9 @@ class MetricObservationModel(SqlAlchemyBase, BaseMixins):
     window_start: Mapped[date] = mapped_column(sa.Date, nullable=False)
     """The window's first day (a week's Monday) — what a date range filters on."""
     value: Mapped[float] = mapped_column(sa.Float, nullable=False)
+    unit: Mapped[str] = mapped_column(sa.String(16), nullable=False, default="", server_default="")
+    """What the number counts, as the step named it ("" when it named none): ``cents`` is shown as money, any other text
+    follows the number ("12 kg"). The dashboard panel adds a metric's observations up, so a metric should keep one unit."""
     automation_id: Mapped[GUID | None] = mapped_column(GUID, sa.ForeignKey("workspace_automations.id", ondelete="SET NULL"), nullable=True)
     """The workflow whose step recorded it (None once it is deleted, or for a dry-run-free manual write)."""
 

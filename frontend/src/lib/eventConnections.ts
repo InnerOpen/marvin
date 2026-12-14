@@ -4,6 +4,8 @@
  * the Events catalog and the admin Events page share. Run the tests with `npm test`.
  */
 
+import { parseUtc } from "./localDatetime.ts";
+
 export type ReactionKind = "workflow" | "integration_action" | "email" | "webhook" | "builtin";
 export type SenderKind = "marvin" | "workflow" | "incoming_webhook" | "scheduled_task";
 
@@ -71,6 +73,8 @@ export interface EventConnectionCounts {
   name: string;
   category: string;
   senders: number;
+  /** The distinct kinds of thing that send it, sorted (lets a list group types by sender). */
+  senderKinds?: SenderKind[];
   reactions: number;
   activeReactions: number;
   builtinReactions: number;
@@ -197,16 +201,10 @@ export function isConnected(c: EventConnectionCounts | undefined): boolean {
   return !!c && c.reactions > 0;
 }
 
-/** API datetimes may carry microseconds and no zone; read them as UTC. */
-export function parseApiDate(iso: string): Date {
-  const trimmed = iso.replace(/(\.\d{3})\d+/, "$1");
-  return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(trimmed) ? trimmed : `${trimmed}Z`);
-}
-
 /** "just now", "5 min ago", "3 hours ago", "2 days ago", then the date. */
 export function formatWhen(iso: string, now: Date = new Date()): string {
-  const d = parseApiDate(iso);
-  if (Number.isNaN(d.getTime())) return iso;
+  const d = parseUtc(iso);
+  if (!d) return iso;
   const secs = Math.round((now.getTime() - d.getTime()) / 1000);
   if (secs < 60) return "just now";
   const mins = Math.floor(secs / 60);

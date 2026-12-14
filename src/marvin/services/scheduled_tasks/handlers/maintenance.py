@@ -410,9 +410,114 @@ class PruneScheduledTaskExecutionsHandler(ScheduledTaskHandler):
         return summary
 
 
+class PruneSocialInboxItemsHandler(ScheduledTaskHandler):
+    """
+    Delete old rows from social_inbox_items (the Social inbox's comments, replies and mentions; all workspaces).
+
+    Admin-only. The 5-minute social engagement poll keeps every item it reads (services/integrations/social_inbox.py), so
+    without this the table grows with the accounts' comment traffic.
+
+    Configuration (task_config):
+    - retention_days: int (default: 30) - Delete items written (on the network) more than this many days ago. <= 0 disables.
+      An item with a live reply is kept for REPLIED_RETENTION_DAYS (180) instead: the reply on the item is what stops the
+      engine answering the comment again (services/integrations/social_inbox.py).
+    """
+
+    name = "Prune Social Inbox Items"
+    description = "Delete Social inbox items older than the retention window (admin only)"
+    admin_only = True
+    config_schema = {
+        "type": "object",
+        "properties": {
+            "retention_days": {
+                "type": "integer",
+                "default": 30,
+                "description": "Delete inbox items written more than this many days ago (<=0 disables).",
+            },
+        },
+    }
+
+    def execute(self, task: ScheduledTaskModel, event_bus: EventBusService) -> str | None:
+        if task.group_id:
+            return "Skipped: prune_social_inbox_items is admin-only and cannot run in a workspace context"
+
+        from marvin.services.integrations import social_inbox
+
+        retention_days = task.task_config.get("retention_days", social_inbox.RETENTION_DAYS)
+        if not retention_days or retention_days <= 0:
+            return "Skipped: social inbox retention disabled (retention_days <= 0)"
+
+        with session_context() as session:
+            now = datetime.now(UTC)
+            deleted = social_inbox.prune(
+                session,
+                now - timedelta(days=retention_days),
+                keep_replied_after=now - timedelta(days=max(retention_days, social_inbox.REPLIED_RETENTION_DAYS)),
+            )
+
+        if not deleted:
+            return None
+        summary = f"Pruned {deleted} social inbox item{'s' if deleted != 1 else ''} older than {retention_days} days"
+        logger.info("Social inbox prune: %s", summary)
+        return summary
+
+
+class PruneAutomationResultsHandler(ScheduledTaskHandler):
+    """
+    Delete old rows from automation_results (the record of work handed to other systems; all workspaces).
+
+    Admin-only. Every hand-off an integration action declares is kept (services/automation_results.py), so without this the table grows
+    with the workspaces' automation.
+
+    Configuration (task_config):
+    - retention_days: int (default: 30) - Delete results that succeeded (or failed and were dismissed) more than this many days ago. <= 0
+      disables. One still in flight, or failed and not dismissed, is kept for UNHANDLED_RETENTION_DAYS (180) instead: it is still
+      asking for a look.
+    """
+
+    name = "Prune Automation Results"
+    description = "Delete Automation results older than the retention window (admin only)"
+    admin_only = True
+    config_schema = {
+        "type": "object",
+        "properties": {
+            "retention_days": {
+                "type": "integer",
+                "default": 30,
+                "description": "Delete settled results more than this many days old (<=0 disables).",
+            },
+        },
+    }
+
+    def execute(self, task: ScheduledTaskModel, event_bus: EventBusService) -> str | None:
+        if task.group_id:
+            return "Skipped: prune_automation_results is admin-only and cannot run in a workspace context"
+
+        from marvin.services import automation_results
+
+        retention_days = task.task_config.get("retention_days", automation_results.RETENTION_DAYS)
+        if not retention_days or retention_days <= 0:
+            return "Skipped: automation results retention disabled (retention_days <= 0)"
+
+        with session_context() as session:
+            now = datetime.now(UTC)
+            deleted = automation_results.prune(
+                session,
+                now - timedelta(days=retention_days),
+                now - timedelta(days=max(retention_days, automation_results.UNHANDLED_RETENTION_DAYS)),
+            )
+
+        if not deleted:
+            return None
+        summary = f"Pruned {deleted} automation result{'s' if deleted != 1 else ''} older than {retention_days} days"
+        logger.info("Automation results prune: %s", summary)
+        return summary
+
+
 class ResyncSmartCollectionsHandler(ScheduledTaskHandler):
     """
-    Reconcile smart-collection membership across all workspaces (platform-wide).
+    Reconcile smart-collection membership: the task's workspace when it has one (a workflow's step), else every
+    workspace (the platform task).
 
     Membership is normally kept live by the SmartCollectionReactionListener on entry changes;
     this is a safety net that re-materializes every smart collection from its rules, catching
@@ -424,16 +529,16 @@ class ResyncSmartCollectionsHandler(ScheduledTaskHandler):
     admin_only = True
 
     def execute(self, task: ScheduledTaskModel, event_bus: EventBusService) -> str | None:
-        if task.group_id:
-            return "Skipped: resync_smart_collections is admin-only and cannot run in a workspace context"
-
         from marvin.db.models.platform.collections import Collections
         from marvin.services.collections.smart_collections import sync_collection
 
         collections = 0
         changed = 0
         with session_context() as session:
-            for collection in session.query(Collections).filter_by(is_smart=True).all():
+            query = session.query(Collections).filter_by(is_smart=True)
+            if task.group_id:
+                query = query.filter_by(group_id=task.group_id)
+            for collection in query.all():
                 collections += 1
                 changed += sync_collection(session, collection.group_id, collection)
             session.commit()
@@ -617,6 +722,8 @@ TaskHandlerRegistry.register("prune_event_logs", PruneEventLogsHandler)
 TaskHandlerRegistry.register("prune_ai_executions", PruneAIExecutionsHandler)
 TaskHandlerRegistry.register("prune_workflow_runs", PruneWorkflowRunsHandler)
 TaskHandlerRegistry.register("prune_scheduled_task_executions", PruneScheduledTaskExecutionsHandler)
+TaskHandlerRegistry.register("prune_social_inbox_items", PruneSocialInboxItemsHandler)
+TaskHandlerRegistry.register("prune_automation_results", PruneAutomationResultsHandler)
 TaskHandlerRegistry.register("resync_smart_collections", ResyncSmartCollectionsHandler)
 TaskHandlerRegistry.register("prune_revoked_tokens", PruneRevokedTokensHandler)
 TaskHandlerRegistry.register("optimize_database", OptimizeDatabaseHandler)

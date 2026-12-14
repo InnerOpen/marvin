@@ -5,7 +5,6 @@ feedback scenarios within the Marvin application.
 It includes models for:
 - `ErrorResponse`: A structured error response.
 - `SuccessResponse`: A generic success response, often with a message.
-- `FileTokenResponse`: A response for operations that return a file access token.
 
 Each model includes a `respond` class method as a convenient way to construct
 and serialize the response, particularly useful when providing detail payloads

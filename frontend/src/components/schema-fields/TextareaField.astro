@@ -1,4 +1,7 @@
 ---
+import "@/styles/fields.css";
+import FountainToolbar from "./FountainToolbar.astro";
+import "../../styles/fountain.css";
 /**
  * TextareaField Component
  * Renders a multi-line plain text field
@@ -16,24 +19,42 @@ export interface Props {
     min?: number;
     max?: number;
     rows?: number;
+    /** What the text is: `fountain` (a screenplay) adds a Preview tab that draws it as one. */
+    format?: "fountain";
   };
   value?: string;
   error?: string;
+  /** The control\'s name and id when it is not an entry\'s own field (a row of a guided step\'s list), and just the control without its label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
 }
 
-const { field, value, error } = Astro.props;
-const inputId = `field-${field.key}`;
+const { field, value, error, name, id, bare = false } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
+const fountain = field.format === "fountain";
 ---
 
-<div class="field-group">
-  <label for={inputId}>
-    {field.label}
-    {field.required && <span class="required">*</span>}
-  </label>
+<div class:list={["field-group", "schema-field", { "fountain-field": fountain }]}>
+  {!bare && (
+    <label for={inputId}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </label>
+  )}
+
+  {fountain && (
+    <div class="fountain-tabs">
+      <button type="button" class="tab-button active" data-tab="write">Write</button>
+      <button type="button" class="tab-button" data-tab="preview">Preview</button>
+    </div>
+  )}
+  {fountain && !field.readOnly && <FountainToolbar />}
 
   <textarea
     id={inputId}
-    name={`dataJson.${field.key}`}
+    name={inputName}
     placeholder={field.placeholder}
     required={field.required}
     readonly={field.readOnly}
@@ -41,65 +62,99 @@ const inputId = `field-${field.key}`;
     maxlength={field.max}
     rows={field.rows || 4}
     class:list={['field-textarea', { error }]}
+    data-fountain-input={fountain ? '' : undefined}
   >{value || field.defaultValue || ''}</textarea>
 
-  {field.helpText && <p class="field-help">{field.helpText}</p>}
-  {error && <p class="field-error">{error}</p>}
+
+  {fountain && <div class="fountain-preview" data-fountain-preview hidden></div>}
+
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
 </div>
 
 <style>
-  .field-group {
-    display: grid;
-    gap: 0.5rem;
+  .fountain-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--line);
+    gap: 0.25rem;
   }
 
-  label {
-    font-weight: 600;
+  .tab-button {
+    padding: 0.4rem 0.9rem;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
     font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .tab-button:hover {
     color: var(--ink);
   }
 
-  .required {
-    color: var(--color-error);
-    margin-left: 2px;
+  .tab-button.active {
+    color: var(--ink);
+    border-bottom-color: var(--color-primary);
   }
 
-  .field-textarea {
-    padding: 0.75rem;
+  .fountain-preview {
     border: 1px solid var(--line);
     border-radius: 6px;
     background: var(--bg);
+    padding: 0.75rem;
+    min-height: 12rem;
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+
+  .fountain-preview[hidden] {
+    display: none;
+  }
+
+  .field-textarea {
     font-size: 0.875rem;
     font-family: inherit;
     line-height: 1.6;
-    resize: vertical;
-    transition: border-color 0.2s;
   }
 
-  .field-textarea:focus {
-    outline: none;
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px var(--color-primary-alpha);
-  }
-
-  .field-textarea:read-only {
-    background: var(--muted-bg);
-    cursor: not-allowed;
-  }
-
-  .field-textarea.error {
-    border-color: var(--color-error);
-  }
-
-  .field-help {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-
-  .field-error {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--color-error);
-  }
 </style>
+
+<script>
+  import { fountainToHtml } from '@/lib/fountain';
+
+  // A Fountain text field: Write is the textarea, Preview draws what it holds as a screenplay (redrawn as it is typed in, once a moment passes).
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll<HTMLElement>('.fountain-field').forEach((field) => {
+      const write = field.querySelector<HTMLButtonElement>('[data-tab="write"]');
+      const preview = field.querySelector<HTMLButtonElement>('[data-tab="preview"]');
+      const input = field.querySelector<HTMLTextAreaElement>('[data-fountain-input]');
+      const page = field.querySelector<HTMLElement>('[data-fountain-preview]');
+      if (!write || !preview || !input || !page) return;
+
+      const draw = () => {
+        const html = fountainToHtml(input.value);
+        if (html) page.innerHTML = html;
+        else page.textContent = 'Nothing to preview';
+      };
+      const show = (previewing: boolean) => {
+        preview.classList.toggle('active', previewing);
+        write.classList.toggle('active', !previewing);
+        input.style.display = previewing ? 'none' : '';
+        page.hidden = !previewing;
+        if (previewing) draw();
+      };
+      write.addEventListener('click', () => show(false));
+      preview.addEventListener('click', () => show(true));
+
+      let timer: number;
+      input.addEventListener('input', () => {
+        clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          if (!page.hidden) draw();
+        }, 300);
+      });
+    });
+  });
+</script>

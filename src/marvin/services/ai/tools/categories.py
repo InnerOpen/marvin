@@ -49,6 +49,12 @@ CATEGORIES: tuple[ToolCategory, ...] = (
     ),
     ToolCategory("insights", "AI insights", False, "AI executions and settings"),
     ToolCategory("docs_read", "Read Marvin's documentation", False, "Search and read Marvin's user manual (how Marvin works, not workspace data)"),
+    ToolCategory(
+        "playbooks_read",
+        "Playbooks: read",
+        False,
+        "List and load the workspace's published Playbooks (written procedures) and read their reference files",
+    ),
     ToolCategory("agents_read", "Agents: read", False, "List the workspace's agents"),
     # A hand-off is not a write: the child's tools are already capped by the caller's role.
     ToolCategory("agents_run", "Agents: delegate", False, "Run another agent on the caller's behalf"),
@@ -66,13 +72,16 @@ CATEGORY_BY_TOOL: dict[str, str] = {
     "find_entries": "entries_read",
     "get_entry": "entries_read",
     "list_entry_types": "entries_read",
+    "check_site_links": "entries_read",
     "get_entry_type": "entries_read",
+    "list_templates": "entries_read",
     "get_entity_history": "entries_read",
     "preview_embed": "entries_read",  # what a media link becomes; writes no entry
     "compose_entry": "entries_author",
     "revise_entry": "entries_author",
     "create_draft": "entries_author",
     "update_draft": "entries_author",
+    "propose_playbook_change": "entries_author",  # a separate inbox draft naming the Playbook it would replace
     "add_embed": "entries_author",  # staged as a suggestion, like a staged revise
     "archive_entries": "entries_archive",
     "trash_entries": "entries_trash",
@@ -97,6 +106,7 @@ CATEGORY_BY_TOOL: dict[str, str] = {
     "read_attachment": "library_read",  # reads a document's text; writes nothing back
     "workspace_overview": "library_read",  # counts + index coverage; the "what is in the RAG?" answer
     "import_asset": "assets_import",
+    "apply_preset": "assets_import",  # makes treated versions of pictures; the originals are never changed
     "move_to_assets": "assets_import",  # files an Ask file (chat attachment) in the library; reversible
     "list_events": "automation_read",
     "describe_event": "automation_read",
@@ -105,6 +115,13 @@ CATEGORY_BY_TOOL: dict[str, str] = {
     "get_workflow": "automation_read",
     "workflow_authoring_guide": "automation_read",
     "get_scheduled_task_history": "automation_read",
+    "list_workflow_runs": "automation_read",
+    "get_workflow_run": "automation_read",
+    "get_event": "automation_read",
+    "list_automation_results": "automation_read",
+    "list_webhook_deliveries": "automation_read",
+    "check_caption": "automation_read",
+    "connection_health": "automation_read",
     "run_workflow": "automation_run",
     "set_automation_enabled": "automation_manage",
     "draft_workflow": "automation_author",
@@ -114,6 +131,9 @@ CATEGORY_BY_TOOL: dict[str, str] = {
     "get_ai_settings": "insights",
     "search_docs": "docs_read",
     "read_doc": "docs_read",
+    "list_playbooks": "playbooks_read",
+    "read_playbook_file": "playbooks_read",
+    "load_playbook": "playbooks_read",  # guidance as text; grants no tools or permissions
     "list_agents": "agents_read",
     "suggest_agent": "agents_read",  # a referral runs nothing
     "run_agent": "agents_run",

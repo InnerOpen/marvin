@@ -13,6 +13,8 @@ runs only as a scheduled task an admin created, never from an automation.
 
 from collections import defaultdict
 
+from fastapi import HTTPException
+
 from marvin.core.root_logger import get_logger
 from marvin.db.db_setup import session_context
 from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
@@ -186,7 +188,11 @@ def _persist_records(session, gid, outputs: dict, records: list[dict]) -> int:
         if session.query(Entries.id).filter_by(group_id=gid, slug=slug).first():
             continue
         title = title_template.format_map(defaultdict(str, {**record, "slug": slug}))
-        service.create({"entry_type_id": entry_type.id, "title": title, "slug": slug, "status": status, "data_json": record})
+        try:
+            service.create({"entry_type_id": entry_type.id, "title": title, "slug": slug, "status": status, "data_json": record})
+        except HTTPException as e:  # asked to publish one that is not complete: skip it, keep the rest
+            logger.warning("Integration record '%s' not stored: %s", slug, e.detail)
+            continue
         created += 1
     return created
 

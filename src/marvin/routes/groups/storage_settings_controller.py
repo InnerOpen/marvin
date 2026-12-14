@@ -234,6 +234,8 @@ class StorageSettingsController(BaseUserController):
         self._require_owner()
         try:
             task, workspace = admin.start_backup(self.session, self.group_id, self.user.id)
+        except admin.WorkspaceBackupRunning as e:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e)) from None
         except admin.WorkspaceStorageError as e:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from None
         self.event_bus.dispatch(
@@ -252,6 +254,7 @@ class StorageSettingsController(BaseUserController):
         """Stream one backup from the workspace's own bucket (checked against the sha256 it was saved with). Import it
         from Admin → Backups, with the workspace's backup key."""
         self._require_owner()
+        import shutil
         import tempfile
         from pathlib import Path
 
@@ -261,16 +264,19 @@ class StorageSettingsController(BaseUserController):
         from marvin.services.storage.workspace_backups import WorkspaceBackupError, fetch_backup
 
         work = Path(tempfile.mkdtemp(prefix="marvin-own-backup-"))
+
+        def cleanup() -> None:
+            shutil.rmtree(work, ignore_errors=True)
+
         try:
             path = fetch_backup(self.session, self.group_id, key, work)
         except WorkspaceBackupError as e:
+            cleanup()
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from None
+        except Exception:
+            cleanup()
+            raise
         self.logger.info(f"Workspace storage: {self._name()} downloaded own backup {key}")
-
-        def cleanup() -> None:
-            import shutil
-
-            shutil.rmtree(work, ignore_errors=True)
 
         return FileResponse(path, media_type="application/zip", filename=path.name.split("-", 1)[1], background=BackgroundTask(cleanup))
 

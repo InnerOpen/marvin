@@ -1,0 +1,4 @@
+---
+// Packages is at Settings → Integrations → Packages; this older address keeps working (see automation/packages.astro for why 302).
+return Astro.redirect(`/workspace/settings/integrations/packages${Astro.url.search}`, 302);
+---

@@ -3,24 +3,25 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import type { WorkspaceRole } from "@/lib/api/types";
 import { getWorkspaceTrashSettings, type TrashAutoEmpty } from "@/lib/api/trash";
-import { listWorkspaceMembers } from "@/lib/api/workspaceMembers";
 import { getWorkspacePreferences } from "@/lib/api/workspaceSettings";
-import { getCurrentWorkspace } from "@/lib/api/workspaces";
+import { canManageCurrentWorkspace, getCurrentWorkspace, listWorkspaces } from "@/lib/api/workspaces";
+import { navHref } from "@/lib/navTree";
 import { requireAuth } from "@/lib/auth";
 import { AUTO_EMPTY_CHOICES, autoEmptyLabel } from "@/lib/trash";
 
-const currentUser = await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname);
+const currentUser = await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 
 const authToken = getAuthToken(Astro.cookies);
 let workspace = null;
 let preferences = null;
 let error: string | null = null;
 let currentUserRole: WorkspaceRole | null = null;
+let canManage = false;
 let isPlatformAdmin = false;
 let trashSettings: TrashAutoEmpty | null = null;
 
 try {
-  workspace = await getCurrentWorkspace(authToken);
+  workspace = await getCurrentWorkspace(authToken, Astro.locals);
 
   if (workspace) {
     // Get workspace preferences
@@ -31,23 +32,16 @@ try {
     }
     trashSettings = await getWorkspaceTrashSettings(workspace.id, authToken).catch(() => null);
 
-    // Get current user's role and admin status
-    const members = await listWorkspaceMembers(workspace.id, authToken);
-    const currentMembership = members.find(
-      (m) => (m as any).userId === currentUser.id || (m as any).user_id === currentUser.id,
-    );
-    currentUserRole = (currentMembership as any)?.workspaceRole || (currentMembership as any)?.workspace_role || null;
-    isPlatformAdmin = currentUser.admin === true;
-    if (!currentUserRole && isPlatformAdmin) {
-      currentUserRole = "ADMIN" as WorkspaceRole;
-    }
+    // From the caller's own memberships: the member list is ADMIN+.
+    canManage = await canManageCurrentWorkspace(authToken, Astro.locals);
+    const own = (await listWorkspaces(authToken, Astro.locals)).find((w) => w.isActive)?.role as WorkspaceRole | undefined;
+    isPlatformAdmin = currentUser.platformRole === "SUPER_ADMIN";
+    currentUserRole = own ?? (isPlatformAdmin ? "ADMIN" : null);
   }
 } catch (e) {
   console.error("[settings] Error loading:", e);
   error = e instanceof Error ? e.message : String(e);
 }
-
-const canManage = currentUserRole && (currentUserRole === "OWNER" || currentUserRole === "ADMIN");
 
 const urlParams = Astro.url.searchParams;
 const success = urlParams.get("success") === "1";
@@ -99,123 +93,15 @@ const success = urlParams.get("success") === "1";
         </div>
       </section>
 
-      <section class="settings-section">
-        <h3>Site Configuration</h3>
+      <section class="settings-section" id="publishing-workflows">
+        <h3>Publishing &amp; workflows</h3>
+        <p>How publishing and workflows behave in this workspace. The site itself (title, address, logo, SEO, links) is set on <a href={navHref("publishing.site")}>Publishing → Site</a>.</p>
         <form
           id="site-settings-form"
           data-workspace-id={workspace.id}
           class="settings-form"
         >
           <div class="form-grid">
-            <label>
-              <span>Site Title</span>
-              <input
-                type="text"
-                name="site_title"
-                value={preferences?.siteTitle || ''}
-                disabled={!canManage}
-                placeholder="My Awesome Site"
-              />
-              <small>The public title of your site</small>
-            </label>
-
-            <label>
-              <span>Site Tagline</span>
-              <input
-                type="text"
-                name="site_tagline"
-                value={preferences?.siteTagline || ''}
-                disabled={!canManage}
-                placeholder="Building amazing things"
-              />
-              <small>A short tagline or slogan</small>
-            </label>
-
-            <label>
-              <span>Site Description</span>
-              <textarea
-                name="site_description"
-                rows="3"
-                disabled={!canManage}
-                placeholder="A comprehensive description of your site"
-              >{preferences?.siteDescription || ''}</textarea>
-              <small>Description for SEO and social sharing</small>
-            </label>
-
-            <label>
-              <span>Canonical URL</span>
-              <input
-                type="url"
-                name="site_canonical_url"
-                value={preferences?.siteCanonicalUrl || ''}
-                disabled={!canManage}
-                placeholder="https://example.com"
-              />
-              <small>The canonical URL where this site is published. Also the base for entry links when an entry type has a Page URL pattern.</small>
-            </label>
-
-            <label>
-              <span>Site Logo</span>
-              <input
-                type="text"
-                name="site_logo"
-                value={preferences?.siteLogo || ''}
-                disabled={!canManage}
-                placeholder="logo"
-              />
-              <small>An asset's slug (follows the asset wherever it's stored), or a path or URL</small>
-            </label>
-
-            <label>
-              <span>Site Favicon</span>
-              <input
-                type="text"
-                name="site_favicon"
-                value={preferences?.siteFavicon || ''}
-                disabled={!canManage}
-                placeholder="favicon"
-              />
-              <small>An asset's slug (follows the asset wherever it's stored), or a path or URL</small>
-            </label>
-
-            <label>
-              <span>Locale</span>
-              <input
-                type="text"
-                name="site_locale"
-                value={preferences?.siteLocale || 'en-US'}
-                disabled={!canManage}
-                placeholder="en-US"
-              />
-              <small>The locale for your site (e.g., en-US, en-GB, fr-FR)</small>
-            </label>
-
-            <label>
-              <span>Timezone</span>
-              <input
-                type="text"
-                name="site_timezone"
-                value={preferences?.siteTimezone || 'America/New_York'}
-                disabled={!canManage}
-                placeholder="America/New_York"
-                list="tz-list"
-              />
-              <small>Your site's time zone: workflow waits ("at 09:00", "next Monday") and scheduled times are read in it. Pick from the list — an unknown name falls back to the default.</small>
-            </label>
-            <datalist id="tz-list"></datalist>
-
-            <label>
-              <span>Contact Email</span>
-              <input
-                type="email"
-                name="site_contact_email"
-                value={preferences?.siteContactEmail || ''}
-                disabled={!canManage}
-                placeholder="contact@example.com"
-              />
-              <small>Primary contact email for the site</small>
-            </label>
-
             <label class="checkbox-row">
               <span>Rebuild the site automatically</span>
               <span>
@@ -225,8 +111,8 @@ const success = urlParams.get("success") === "1";
                   checked={preferences?.siteAutoRebuild !== false}
                   disabled={!canManage}
                 />
-                When published content changes — a publish, an edit to a live entry, a collection or site-settings
-                change — Marvin requests one rebuild, sent once edits go quiet (~1 minute). Needs an outgoing webhook
+                When published content changes (a publish, an edit to a live entry, a collection or site-settings
+                change), Marvin requests one rebuild, sent once edits go quiet (~1 minute). Needs an outgoing webhook
                 (your host's deploy hook) on <strong>Site Rebuild Sent</strong>.
               </span>
             </label>
@@ -261,33 +147,17 @@ const success = urlParams.get("success") === "1";
             </label>
 
             <label>
-              <span>Social Links (JSON)</span>
-              <textarea
-                name="site_social_json"
-                rows="6"
-                disabled={!canManage}
-                placeholder='{"twitter": "https://twitter.com/...", "github": "https://github.com/..."}'
-                class="metadata-editor"
-              >{preferences?.siteSocialJson ? JSON.stringify(preferences.siteSocialJson, null, 2) : ''}</textarea>
-              <small>Social media links as JSON (deprecated - use Site Metadata instead)</small>
+              <span>Paid approvals a day</span>
+              <input type="number" name="paid_approvals_per_day" min="1" max="1000" placeholder="no limit"
+                value={(preferences as any)?.paidApprovalsPerDay ?? ""} disabled={!canManage} />
+              <span class="hint">At most this many approvals of a paid step (an image, a voice line, a sound) may be approved a day, counted from midnight UTC; past it Approve is refused until the next day, and Deny still works. Blank: no limit.</span>
             </label>
 
-            <label>
-              <span>Site Metadata (JSON)</span>
-              <textarea
-                name="site_metadata_json"
-                rows="8"
-                disabled={!canManage}
-                placeholder='{"social": {"twitter": "...", "github": "..."}, "seo": {"keywords": [...]}}'
-                class="metadata-editor"
-              >{preferences?.siteMetadataJson ? JSON.stringify(preferences.siteMetadataJson, null, 2) : ''}</textarea>
-              <small>Flexible metadata for framework-specific settings (include social links under 'social' key)</small>
-            </label>
           </div>
 
           {canManage && (
             <div class="form-actions">
-              <button type="submit" id="submit-site-btn" class="button">Save Site Settings</button>
+              <button type="submit" id="submit-site-btn" class="button">Save</button>
               <button type="reset" class="button secondary">Reset</button>
             </div>
           )}
@@ -343,7 +213,7 @@ const success = urlParams.get("success") === "1";
           </div>
           <div class="info-item">
             <span class="info-label">Active Status</span>
-            <span class="info-value">{true ? "Active" : "Inactive"}</span>
+            <span class="info-value">Active</span>
           </div>
         </div>
       </section>
@@ -403,18 +273,6 @@ const success = urlParams.get("success") === "1";
 
   // Site settings form submission
   if (siteForm && submitSiteBtn) {
-    // The zones this browser knows, as suggestions for the free-text field: a mistyped zone falls back
-    // to the default in workflow waits without a word, so pick from the list.
-    const tzList = document.getElementById('tz-list');
-    const intl = Intl as any;
-    if (tzList && typeof intl.supportedValuesOf === 'function') {
-      for (const zone of intl.supportedValuesOf('timeZone') as string[]) {
-        const opt = document.createElement('option');
-        opt.value = zone;
-        tzList.appendChild(opt);
-      }
-    }
-
     siteForm.addEventListener('submit', async (e) => {
       e.preventDefault();
 
@@ -429,56 +287,22 @@ const success = urlParams.get("success") === "1";
 
       try {
         const formData = new FormData(siteForm);
+        // Only this section's settings: the site's own (title, address, SEO…) are saved on Publishing → Site, and the update is partial.
         const data: any = {
-          site_title: formData.get('site_title') as string || null,
-          site_tagline: formData.get('site_tagline') as string || null,
-          site_description: formData.get('site_description') as string || null,
-          site_canonical_url: formData.get('site_canonical_url') as string || null,
-          site_logo: formData.get('site_logo') as string || null,
-          site_favicon: formData.get('site_favicon') as string || null,
-          site_locale: formData.get('site_locale') as string || null,
-          site_timezone: formData.get('site_timezone') as string || null,
-          site_contact_email: formData.get('site_contact_email') as string || null,
           site_auto_rebuild: formData.has('site_auto_rebuild'),
           scheduled_publish_requires_approval: formData.has('scheduled_publish_requires_approval'),
           // Blank goes back to the platform default (null).
           workflow_max_steps: Number(formData.get('workflow_max_steps')) || null,
           approval_expires_hours: Number(formData.get('approval_expires_hours')) || null,
+          paid_approvals_per_day: Number(formData.get('paid_approvals_per_day')) || null,
         };
-
-        // Parse JSON fields
-        const socialJson = formData.get('site_social_json') as string;
-        const metadataJson = formData.get('site_metadata_json') as string;
-
-        if (socialJson && socialJson.trim()) {
-          try {
-            data.site_social_json = JSON.parse(socialJson);
-          } catch (e) {
-            alert('Invalid JSON in Social Links field');
-            submitSiteBtn.disabled = false;
-            submitSiteBtn.textContent = 'Save Site Settings';
-            return;
-          }
-        }
-
-        if (metadataJson && metadataJson.trim()) {
-          try {
-            data.site_metadata_json = JSON.parse(metadataJson);
-          } catch (e) {
-            alert('Invalid JSON in Site Metadata field');
-            submitSiteBtn.disabled = false;
-            submitSiteBtn.textContent = 'Save Site Settings';
-            return;
-          }
-        }
-
         await sdk.workspaces.updatePreferences(workspaceId, data);
 
-        window.location.href = '/workspace/settings?success=1';
+        window.location.href = '/workspace/settings/general?success=1#publishing-workflows';
       } catch (err) {
         alert('Error: ' + (err instanceof Error ? err.message : 'Failed to update site settings'));
         submitSiteBtn.disabled = false;
-        submitSiteBtn.textContent = 'Save Site Settings';
+        submitSiteBtn.textContent = 'Save';
       }
     });
   }
@@ -495,18 +319,6 @@ const success = urlParams.get("success") === "1";
     margin-bottom: 32px;
     padding-bottom: 20px;
     border-bottom: 1px solid var(--line);
-  }
-
-  .toolbar h2 {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-  }
-
-  .toolbar p {
-    margin: 8px 0 0;
-    color: var(--muted);
-    font-size: 14px;
   }
 
   .settings-container {
@@ -533,6 +345,9 @@ const success = urlParams.get("success") === "1";
     font-size: 14px;
   }
 
+  /* A jump to a section (#publishing-workflows, #trash) clears the sticky header. */
+  .settings-section[id] { scroll-margin-top: 80px; }
+
   .form-grid {
     display: grid;
     gap: 20px;
@@ -550,17 +365,26 @@ const success = urlParams.get("success") === "1";
 
   .form-grid small {
     font-size: 13px;
+    font-weight: 400; /* not the label's weight */
     color: var(--muted);
     margin-top: -4px;
   }
 
   .form-grid input,
-  .form-grid textarea {
+  .form-grid textarea,
+  .form-grid select {
     padding: 10px 12px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--ink);
+    font-family: inherit;
     font-size: 14px;
+    font-weight: 400; /* not the label's weight */
   }
+
+  .form-grid select { max-width: 360px; }
+  #trash .form-grid { grid-template-columns: minmax(0, 1fr); } /* one setting: its help text takes the card's width */
 
   .form-grid textarea {
     resize: vertical;
@@ -568,17 +392,11 @@ const success = urlParams.get("success") === "1";
   }
 
   .form-grid input:disabled,
-  .form-grid textarea:disabled {
+  .form-grid textarea:disabled,
+  .form-grid select:disabled {
     background: var(--panel-2);
     color: var(--muted);
     cursor: not-allowed;
-  }
-
-  .metadata-editor {
-    font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
-    font-size: 12px;
-    line-height: 1.5;
-    background: var(--panel-2);
   }
 
   .form-actions {
@@ -603,8 +421,6 @@ const success = urlParams.get("success") === "1";
     font-size: 13px;
     font-weight: 500;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
   }
 
   .info-value {
@@ -629,26 +445,18 @@ const success = urlParams.get("success") === "1";
     font-weight: 500;
   }
 
+  /* Red like the admin workspace page's Delete workspace panel, not the warning orange. */
   .danger-zone {
-    border-color: var(--warn);
+    border-color: var(--color-error);
   }
 
   .danger-zone h3 {
-    color: var(--warn);
-  }
-
-  .backup-actions {
-    display: grid;
-    gap: 8px;
-  }
-
-  .backup-actions small {
-    font-size: 13px;
-    color: var(--muted);
+    color: var(--color-error);
   }
 
   .danger-actions {
     display: grid;
+    justify-items: start;
     gap: 8px;
   }
 
@@ -658,13 +466,13 @@ const success = urlParams.get("success") === "1";
   }
 
   .button.danger {
-    background: var(--warn);
-    color: white;
-    border: none;
+    background: transparent;
+    color: var(--color-error);
+    border: 1px solid var(--color-error);
   }
 
   .button.danger:hover:not(:disabled) {
-    background: var(--accent);
+    background: var(--color-error-bg);
   }
 
   .button.danger:disabled {
@@ -691,12 +499,6 @@ const success = urlParams.get("success") === "1";
     border-radius: var(--radius);
     padding: 16px;
     margin-bottom: 24px;
-  }
-
-  .empty-state {
-    text-align: center;
-    padding: 60px 20px;
-    color: var(--muted);
   }
 
   .muted {

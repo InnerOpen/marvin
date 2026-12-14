@@ -10,6 +10,7 @@ on LDAP group membership.
 from datetime import timedelta
 
 import ldap
+from ldap.filter import escape_filter_chars
 from ldap.ldapobject import LDAPObject
 from sqlalchemy.orm.session import Session
 
@@ -77,19 +78,21 @@ class LDAPProvider(CredentialsProvider):
         if not self.data:
             return None
 
+        # Escaped: the name is typed by whoever is signing in, and must only ever be a value in the filter.
+        username = escape_filter_chars(self.data.username)
         user_filter = ""
         if self.settings.LDAP_USER_FILTER:
             # fill in the template provided by the user to maintain backwards compatibility
             user_filter = self.settings.LDAP_USER_FILTER.format(
                 id_attribute=self.settings.LDAP_ID_ATTRIBUTE,
                 mail_attribute=self.settings.LDAP_MAIL_ATTRIBUTE,
-                input=self.data.username,
+                input=username,
             )
         # Don't assume the provided search filter has (|({id_attribute}={input})({mail_attribute}={input}))
         search_filter = "(&(|({id_attribute}={input})({mail_attribute}={input})){filter})".format(
             id_attribute=self.settings.LDAP_ID_ATTRIBUTE,
             mail_attribute=self.settings.LDAP_MAIL_ATTRIBUTE,
-            input=self.data.username,
+            input=username,
             filter=user_filter,
         )
 
@@ -135,7 +138,9 @@ class LDAPProvider(CredentialsProvider):
         """
 
         db = get_repositories(self.session, group_id=None)
-        if not self.data:
+        # A bind with a name and no password is an "unauthenticated bind" (RFC 4513 5.1.2), which some directories
+        # answer with success: it proves nothing, so it is never attempted.
+        if not self.data or not self.data.password:
             return None
         data = self.data
 
@@ -206,10 +211,8 @@ class LDAPProvider(CredentialsProvider):
 
         if self.settings.LDAP_ADMIN_FILTER:
             should_be_admin = len(conn.search_s(user_dn, ldap.SCOPE_BASE, self.settings.LDAP_ADMIN_FILTER, [])) > 0
-            if user.admin != should_be_admin:
-                self.logger.debug(f"[LDAP] {'Setting' if should_be_admin else 'Removing'} user as admin")
-                user.admin = should_be_admin
-                db.users.update(user.id, user)
+            self.sync_platform_admin(user.id, should_be_admin)
+            user = db.users.get_one(user.id)
 
         conn.unbind_s()
         return user

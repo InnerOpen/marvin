@@ -1,4 +1,5 @@
 import { getApiUrl, getCookieName, getSiteClientToken, hasApiBackend } from "./config";
+import { readErrorBody } from "./errorBody";
 
 export class ApiRequestError extends Error {
   status: number;
@@ -41,6 +42,28 @@ export function getAuthToken(cookies?: { get: (name: string) => { value?: string
 }
 
 /**
+ * A file's bytes from the API (`/api/platform/assets/{id}/content`), for a page that has to hold the file itself (the picture cropper):
+ * the same address, cookie or token and error class as `fetchApi`, but the answer is a Blob, not JSON. One try, no retries: the
+ * caller shows the error.
+ */
+export async function fetchApiBlob(path: string, authToken?: string): Promise<Blob> {
+  if (!hasApiBackend()) {
+    throw new Error("MARVIN_API_URL is not configured.");
+  }
+  const url = getApiUrl(path);
+  const headers = new Headers();
+  if (authToken) headers.set("Authorization", `Bearer ${authToken}`);
+  const response = await fetch(url, { headers, credentials: "include" });
+  if (response.status === 401) {
+    throw new ApiRequestError("Unauthorized - please log in", response.status, url.toString());
+  }
+  if (!response.ok) {
+    throw new ApiRequestError(`The file could not be read (${response.status}).`, response.status, url.toString());
+  }
+  return response.blob();
+}
+
+/**
  * Main API client function with retry logic and improved error handling
  *
  * @param path - API endpoint path
@@ -48,6 +71,22 @@ export function getAuthToken(cookies?: { get: (name: string) => { value?: string
  * @param authToken - Optional authentication token (from Astro.cookies)
  */
 export async function fetchApi<T>(path: string, init: RequestInit = {}, authToken?: string): Promise<T> {
+  return (await request<T>(path, init, authToken)).body;
+}
+
+/**
+ * One page of a list that says its total in `X-Total-Count` (GET /entries, GET /collections/{id}/entries with `limit`):
+ * the items and that total (the items' count when the header is missing). Same auth, retries and errors as `fetchApi`.
+ */
+export async function fetchApiPage<T>(path: string, authToken?: string): Promise<{ items: T[]; total: number }> {
+  const { body, headers } = await request<T[]>(path, {}, authToken);
+  const items = body ?? [];
+  const total = Number.parseInt(headers.get("X-Total-Count") ?? "", 10);
+  return { items, total: Number.isFinite(total) ? total : items.length };
+}
+
+/** fetchApi's request, with the answer's headers. */
+async function request<T>(path: string, init: RequestInit, authToken?: string): Promise<{ body: T; headers: Headers }> {
   if (!hasApiBackend()) {
     throw new Error("MARVIN_API_URL is not configured.");
   }
@@ -117,26 +156,7 @@ export async function fetchApi<T>(path: string, init: RequestInit = {}, authToke
 
       // Handle other errors
       if (!response.ok) {
-        let errorBody: any;
-        const contentType = response.headers.get("content-type");
-
-        try {
-          // Clone response to allow reading body multiple times if needed
-          const _responseClone = response.clone();
-
-          if (contentType?.includes("application/json")) {
-            errorBody = await response.json();
-          } else {
-            errorBody = await response.text();
-          }
-        } catch (_parseError) {
-          // If parsing fails, try to get text from the clone
-          try {
-            errorBody = await response.text();
-          } catch {
-            errorBody = `Failed to parse error response (${response.status})`;
-          }
-        }
+        const errorBody: any = await readErrorBody(response);
 
         // FastAPI error `detail` may be a string, or an array/object (e.g. 422 validation
         // errors). Never String() an object — that yields "[object Object]".
@@ -153,7 +173,8 @@ export async function fetchApi<T>(path: string, init: RequestInit = {}, authToke
             detailText = JSON.stringify(d);
           }
         }
-        const errorMessage = detailText ?? `API request failed with ${response.status}`;
+        // A 413 with no detail is the network in front of Marvin (Cloudflare's 100 MB body limit), not Marvin's own message.
+        const errorMessage = detailText ?? (response.status === 413 ? "The file is too big for one upload (about 100 MB at most)." : `API request failed with ${response.status}`);
 
         const error = new ApiRequestError(errorMessage, response.status, url.toString(), errorBody);
 
@@ -171,10 +192,10 @@ export async function fetchApi<T>(path: string, init: RequestInit = {}, authToke
 
       // 204 / empty bodies (DELETE) have nothing to parse.
       if (response.status === 204 || response.headers.get("content-length") === "0") {
-        return undefined as T;
+        return { body: undefined as T, headers: response.headers };
       }
       const text = await response.text();
-      return (text.trim() ? JSON.parse(text) : undefined) as T;
+      return { body: (text.trim() ? JSON.parse(text) : undefined) as T, headers: response.headers };
     } catch (error) {
       lastError = error instanceof Error ? error : new Error(String(error));
 

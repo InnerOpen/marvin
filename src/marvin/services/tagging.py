@@ -11,7 +11,7 @@ from marvin.core.root_logger import get_logger
 from marvin.repos.all_repositories import get_repositories
 from marvin.services.event_bus_service.event_types import (
     EventAssetData,
-    EventEntryData,
+    EventEntryTagData,
     EventOperation,
     EventResourceData,
     EventTypes,
@@ -99,10 +99,12 @@ def _emit(session, group_id, entity_type, entity, tag, event_type, actor_id, eve
     )
 
     if entity_type == "entry":
-        doc = EventEntryData(
+        doc = EventEntryTagData(
+            tag_name=tag.name,
             operation=EventOperation.update,
             entry_id=entity.id,
             entry_title=entity.title,
+            entry_slug=entity.slug,
             entry_type=entity.entry_type.slug if entity.entry_type else None,
             workspace_id=group_id,
             workspace_name=workspace_name,

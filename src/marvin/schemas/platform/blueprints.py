@@ -14,7 +14,7 @@ template the workspace is held to.
 
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, field_validator, model_validator
+from pydantic import UUID4, Field, StringConstraints, field_validator, model_validator
 
 from marvin.schemas._marvin import _MarvinModel
 
@@ -26,6 +26,9 @@ BlueprintKind = Literal[
     "event_subscription",
     "incoming_webhook",
     "workflow",
+    "playbook",
+    "wizard",
+    "view",
 ]
 
 #: Kinds that wire up one *connection* rather than workspace content: they reference an integration
@@ -51,6 +54,21 @@ ParameterKind = Literal["entry_type", "collection", "integration", "text", "numb
 REQUIREMENT_KINDS = ("entry_type", "collection")
 
 CORE_SOURCE = "core"
+
+
+#: The submission settings an `entry_fields` blueprint may set on a form (payload.submission): where its submissions go and what a
+#: submission is. Deliberately these two and no others (honeypot, captcha, rate limits, redirects… stay the workspace's).
+SUBMISSION_HOOK_VALUES = {"destination": ("audience", "entries"), "kind": ("message", "signup")}
+
+
+def _check_submission_hook(submission) -> None:
+    if not isinstance(submission, dict) or not submission:
+        raise ValueError("payload.submission must be an object with destination and/or kind")
+    for key, value in submission.items():
+        if key not in SUBMISSION_HOOK_VALUES:
+            raise ValueError(f"payload.submission may set only {' and '.join(SUBMISSION_HOOK_VALUES)}, not {key!r}")
+        if value not in SUBMISSION_HOOK_VALUES[key]:
+            raise ValueError(f"payload.submission.{key} must be one of {', '.join(SUBMISSION_HOOK_VALUES[key])}")
 
 
 class BlueprintParameter(_MarvinModel):
@@ -119,12 +137,19 @@ class Blueprint(_MarvinModel):
     """The body handed to the creating repository — a CollectionCreate / EntryTypes /
     ScheduledTaskCreate shape, minus the workspace scoping the core adds. By kind:
 
-    - `entry_fields`: `{"entry_type": "<slug or {{param}}>", "fields": [<schema field>, …]}` — fields
-      appended to that existing type when their key is missing; existing fields are never changed.
+    - `entry_fields`: `{"entry_type": "<slug or {{param}}>", "fields": [<schema field>, …], "submission": {…}?}` — fields
+      appended to that existing type when their key is missing; existing fields are never changed. The optional `submission`
+      is the one hook a blueprint has on a form's settings: `{"destination": "audience" | "entries", "kind": "message" |
+      "signup"}` (nothing else), set on a submittable type only for the keys the type doesn't already store, so a choice
+      someone made is kept. A blueprint that only sets these declares `fields: []`.
     - `incoming_webhook`: `{name?, description?, signature_scheme?, signature_header?,
       signing_secret_ref?}` — created disabled and without a token.
     - `workflow`: `{name?, definition: {trigger, conditions, actions, …}}` — created
-      disabled, authored by whoever applies it."""
+      disabled, authored by whoever applies it.
+    - `playbook`: `{"skill_md": "<SKILL.md text>", "files": {"references/x.md": "<text>"}}` — an integration's Playbook, created as a
+      **draft** (never published) with its reference files. The SKILL.md `name` is the slug and starts with the provider's slug
+      (checked in the catalog); text files only, capped, no scripts (`services/playbooks/blueprint.py`). Never required, no
+      parameters."""
 
     @field_validator("requires")
     @classmethod
@@ -152,10 +177,36 @@ class Blueprint(_MarvinModel):
                 raise ValueError(f"a {self.kind} blueprint must not set {forbidden!r}")
         if self.kind == "entry_fields":
             fields = self.payload.get("fields")
-            if not self.payload.get("entry_type") or not isinstance(fields, list) or not fields:
-                raise ValueError("an entry_fields blueprint needs payload.entry_type and a non-empty payload.fields list")
+            submission = self.payload.get("submission")
+            if not self.payload.get("entry_type") or not isinstance(fields, list) or not (fields or submission):
+                raise ValueError("an entry_fields blueprint needs payload.entry_type and a non-empty payload.fields list (or payload.submission)")
+            if submission is not None:
+                _check_submission_hook(submission)
         if self.kind == "workflow" and not isinstance(self.payload.get("definition"), dict):
             raise ValueError("a workflow blueprint needs payload.definition")
+        if self.kind == "playbook":
+            from marvin.services.playbooks.blueprint import payload_problem
+
+            if self.required or self.parameters or self.requires:
+                raise ValueError("a playbook blueprint is never required and takes no parameters or requirements")
+            if self.payload.get("scope") == "system":
+                raise ValueError("a system Playbook is listed in system_playbooks (or a plugin's playbooks), not in content: it is never an Add item")
+            if problem := payload_problem(self.payload, self.slug):
+                raise ValueError(problem)
+        if self.kind == "wizard":
+            from marvin.services.blueprints.wizards import payload_problem as wizard_problem
+
+            if self.required or self.parameters or self.requires:
+                raise ValueError("a wizard blueprint is never required and takes no parameters or requirements")
+            if problem := wizard_problem(self.payload, self.slug):
+                raise ValueError(problem)
+        if self.kind == "view":
+            from marvin.services.blueprints.views import payload_problem as view_problem
+
+            if self.required or self.parameters or self.requires:
+                raise ValueError("a view blueprint is never required and takes no parameters or requirements")
+            if problem := view_problem(self.payload, self.slug):
+                raise ValueError(problem)
         return self
 
 
@@ -173,8 +224,26 @@ class BlueprintRead(Blueprint):
     A parameterised blueprint is judged by its defaults."""
 
     outdated: bool = False
-    """Applied, but the provider now declares something different (workflows only) — the card offers
-    Update, which replaces the workflow's steps (hand edits included) and keeps whether it's on."""
+    """An Update is worth offering (workflows and Playbooks): the state is `update`, `edited_update` or `differs`.
+    Update replaces the workflow's steps and keeps whether it's on; for a Playbook it replaces the text and files and keeps its status."""
+
+    state: Literal["current", "update", "edited", "edited_update", "differs"] | None = None
+    """Where an applied workflow or Playbook stands against the provider's current version (None: not applied, or
+    neither). `edited`/`edited_update`: changed in this workspace since it was installed; `differs`:
+    installed before that was recorded, so an old version can't be told from an edit."""
+
+    edited: bool = False
+    """True for `edited` and `edited_update` — the workspace has changed it."""
+
+    installed_id: UUID4 | None = None
+    """A Playbook blueprint once applied: the id of the Playbook it made (the card links to it)."""
+
+    installed_status: str | None = None
+    """That Playbook's status. A new one is a `draft` until someone publishes it."""
+
+    conflict: str | None = None
+    """A Playbook blueprint whose name is taken by something else (a person's Playbook, any entry, one in the Trash): why Add is
+    refused, in words the card shows in place of Add. None when it can be added or is already applied."""
 
 
 class BlueprintApplyResult(_MarvinModel):
@@ -186,10 +255,18 @@ class BlueprintApplyResult(_MarvinModel):
     """False when it already existed; the existing object is left exactly as it was."""
 
     updated: bool = False
-    """True when an Update replaced an applied workflow's steps with the provider's current version."""
+    """True when an Update replaced an applied workflow's steps (or a Playbook's text and files) with the provider's current version."""
+
+    needs_confirmation: bool = False
+    """True when an Update was refused because it would replace changes made in this workspace; repeat it
+    with `replace_edits` once the person has agreed."""
 
     detail: str = ""
     """Why nothing was created, when nothing was."""
+
+    fits: bool = True
+    """False when an entry type with this slug already exists but lacks fields the blueprint defines: it is a different thing under the
+    same name, and left as it is. `detail` says which fields."""
 
     name: str = ""
     """The created object's name, after parameter substitution."""

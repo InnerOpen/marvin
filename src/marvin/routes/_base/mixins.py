@@ -133,20 +133,25 @@ class HttpRepo(Generic[C, R, U]):
         # Determine the user-facing error message
         msg = self.get_exception_message(ex)
 
+        # A database error's text carries the SQL and its bound values (a password hash on a duplicate user): the log
+        # has it, the caller gets only the kind of error.
+        is_database_error = isinstance(ex, sqlalchemy.exc.SQLAlchemyError)
+        reason = type(ex).__name__ if is_database_error else str(ex)
+
         # Convert specific SQLAlchemy exceptions to HTTP status codes
         if isinstance(ex, sqlalchemy.exc.NoResultFound):
             # Typically, NoResultFound from repo.get_one would be caught before this,
             # but if repo.update/delete queries and doesn't find, it might raise this.
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=ErrorResponse.respond(message=msg or "Resource not found.", exception=str(ex)),
+                detail=ErrorResponse.respond(message=msg or "Resource not found.", exception=reason),
             )
         # Add more specific exception type handling here if needed (e.g., IntegrityError for 409)
         else:
             # Default to 400 Bad Request for other handled operational errors
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,  # Or consider 500 for truly unexpected internal errors
-                detail=ErrorResponse.respond(message=msg, exception=str(ex)),
+                detail=ErrorResponse.respond(message=msg, exception=reason),
             )
 
     def create_one(self, data: C) -> R:  # Return type R, as create usually returns the created object
@@ -231,49 +236,6 @@ class HttpRepo(Generic[C, R, U]):
         except Exception as ex:
             self.handle_exception(ex)
             raise  # Unreachable due to handle_exception raising
-
-    def patch_one(self, item_id: int | str | UUID4, data: U) -> R:  # item_id first
-        """
-        Partially updates an existing resource using a PATCH-like approach.
-
-        Verifies the resource exists, then applies partial updates.
-        `data.model_dump(exclude_unset=True, exclude_defaults=True)` is used to get
-        only the fields explicitly provided in the patch request.
-
-        Args:
-            item_id (int | str | UUID4): The ID of the resource to patch.
-            data (U): The Pydantic schema (Update type) containing partial data for the update.
-                      Only fields present in `data` will be updated.
-
-        Returns:
-            R: The Pydantic schema (Read type) of the patched resource.
-
-        Raises:
-            HTTPException (404 Not Found): If the resource to patch is not found.
-            HTTPException: If the patch operation fails (via `handle_exception`).
-        """
-        _ = self.get_one(item_id)  # Ensures item exists, will raise 404 if not.
-
-        try:
-            # Prepare data for partial update (only fields that are set)
-            patch_data = data.model_dump(exclude_unset=True, exclude_defaults=True)
-            if not patch_data:  # If no actual data sent for patching
-                raise HTTPException(
-                    status.HTTP_400_BAD_REQUEST,
-                    detail=ErrorResponse.respond(message="No fields provided for patch operation."),
-                )
-            # Assuming repo.patch exists and handles partial updates, or repo.update can differentiate
-            # based on exclude_unset=True in model_dump if it receives a dict.
-            # If repo.patch is not distinct, this might just call repo.update with partial data.
-            # The original had `repo.patch(item_id, patch_data)`, assuming such a method.
-            # If `RepositoryGeneric` has a `patch` method:
-            # patched_item = self.repo.patch(item_id, patch_data)
-            # If not, and `update` handles dicts with partial data:
-            patched_item = self.repo.update(item_id, patch_data)  # type: ignore # If update expects full U schema
-            return patched_item
-        except Exception as ex:
-            self.handle_exception(ex)
-            raise  # Unreachable
 
     def delete_one(self, item_id: int | str | UUID4) -> R:  # Return type R for consistency
         """

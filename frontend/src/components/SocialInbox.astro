@@ -1,0 +1,467 @@
+---
+// The inbox list of Social: the comments, replies and mentions the engagement poll kept (30 days), what was replied (rehearsal or
+// sent, recorded on the item), and what to do with each: reply (private by default), like, hide, delete, message the author,
+// make an auto-reply rule from it, open it on its network. Editors read, like and hide; admins reply, delete and message (the
+// API's `can` says which). A row is compact on every screen; tapping it opens the item with its actions. Used by the all-networks
+// page (/workspace/social) and by each network's Inbox tab (/workspace/social/<integration>).
+// Backend: routes/groups/social_inbox_controller.py. Pure logic: lib/socialInbox.ts (socialInbox.test.mjs).
+import type { InboxList } from "@/lib/api/socialInbox";
+import { jsonScript } from "@/lib/jsonScript";
+import {
+  bucketChips,
+  emptyNotice,
+  type Filters,
+  filtersToQuery,
+  hasFilters,
+  type InboxSummary,
+  integrationOptions,
+  KINDS,
+  type SocialNetwork,
+  STATUSES,
+} from "@/lib/socialInbox";
+
+interface Props {
+  summary: InboxSummary | null;
+  list: InboxList | null;
+  filters: Filters;
+  /** The page's own path: where a filter change goes. */
+  basePath: string;
+  /** The network this inbox is limited to (its own page); none on the all-networks page, which offers a Network filter. */
+  network?: SocialNetwork | null;
+}
+const { summary, list, filters, basePath, network = null } = Astro.props;
+const options = summary ? integrationOptions(summary.integrations) : [];
+const empty = emptyNotice(summary, hasFilters({ ...filters, integration: "" }), network);
+const data = jsonScript({ summary, list, filters, basePath, network });
+const chips = bucketChips(list?.buckets, filters.bucket);
+const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuery({ ...filters, bucket: active ? "" : value })}`;
+---
+
+<div class="social-inbox">
+  <script type="application/json" id="si-data" is:inline set:html={data}></script>
+  <div class="si-bar">
+    <form class="si-filters" id="si-filters" method="get" action={basePath} role="search">
+      {!network && (
+        <label>Network
+          <select class="input" name="integration">
+            <option value="">All networks</option>
+            {options.map((o) => <option value={o.value} selected={o.value === filters.integration}>{o.label}</option>)}
+          </select>
+        </label>
+      )}
+      <label>Kind
+        <select class="input" name="kind">
+          <option value="">All kinds</option>
+          {KINDS.map((k) => <option value={k.value} selected={k.value === filters.kind}>{k.label}</option>)}
+        </select>
+      </label>
+      <label>Status
+        <select class="input" name="status">
+          <option value="">Any status</option>
+          {STATUSES.map((s) => <option value={s.value} selected={s.value === filters.status}>{s.label}</option>)}
+        </select>
+      </label>
+      <label class="grow">Search
+        <input class="input" type="search" name="q" value={filters.q} placeholder="Text, @handle or name" maxlength="200" />
+      </label>
+      <input type="hidden" name="bucket" value={filters.bucket} />
+      <button class="button secondary" type="submit">Search</button>
+    </form>
+    <button type="button" class="button secondary" id="si-mark-all" hidden>Mark all seen</button>
+  </div>
+
+  {chips.length > 0 && (
+    <nav class="si-chips" aria-label="What items need">
+      {chips.map((c) => (
+        <a class:list={["si-chip", { active: c.active }]} href={chipHref(c.value, c.active)} aria-current={c.active ? "true" : undefined}>
+          {c.label} <span class="si-chip-count">{c.count}</span>
+        </a>
+      ))}
+    </nav>
+  )}
+
+  <p class="si-muted si-small" id="si-page-note" role="status" hidden></p>
+  <ul class="si-list" id="si-list" aria-label="Social inbox"></ul>
+  <p class="si-muted si-count" id="si-count" hidden></p>
+  <button type="button" class="button secondary si-more" id="si-more" hidden>Show more</button>
+
+  <div class="si-empty" id="si-empty" hidden>
+    <h3 id="si-empty-title">{empty.title}</h3>
+    <p id="si-empty-body">{empty.body}</p>
+    <p id="si-empty-link">{empty.link && <a class="button secondary" href={empty.link.href}>{empty.link.label}</a>}</p>
+  </div>
+</div>
+
+<dialog id="si-dialog" class="si-dialog" aria-labelledby="si-d-title">
+  <div class="si-d-head">
+    <h3 id="si-d-title">Item</h3>
+    <button type="button" class="si-d-close" data-close aria-label="Close">×</button>
+  </div>
+  <div class="si-d-body" id="si-d-body"></div>
+</dialog>
+
+<script>
+  import { byId as $, badgeHtml, wireFilters, wireShowMore, appendNew, wireDialogClose } from "@/lib/rowList";
+  import { escapeHtml as esc } from "@/lib/html";
+  import * as api from "@/lib/api/socialInbox";
+  import { installLogoFallback, markHtml } from "@/lib/integrationLogo";
+  import {
+    type ActionButton,
+    actionButtons,
+    authorLabel,
+    type Can,
+    confirmText,
+    emptyNotice,
+    excerpt,
+    type Filters,
+    filtersToQuery,
+    hasFilters,
+    type InboxItem,
+    type InboxSummary,
+    kindLabel,
+    attachmentLinks,
+    itemText,
+    DIRECT_KINDS,
+    openHref,
+    replyAgainText,
+    replyBadge,
+    heldBadge,
+    heldText,
+    BUCKETS,
+    bucketBadge,
+    replyForm,
+    replyText,
+    type SocialNetwork,
+    statusBadge,
+    timeAgo,
+    errorMessage,
+  } from "@/lib/socialInbox";
+
+
+  const init = JSON.parse($("si-data").textContent || "{}");
+  const summary: InboxSummary | null = init.summary ?? null;
+  const filters: Filters = init.filters;
+  const basePath: string = init.basePath;
+  const network: SocialNetwork | null = init.network ?? null;
+  const can: Can = summary?.can ?? {};
+  const ideaTypes = summary?.ideaTypes ?? [];
+  let items: InboxItem[] = init.list?.items ?? [];
+  let total: number = init.list?.total ?? 0;
+  let newCount: number = init.list?.new ?? summary?.new ?? 0;
+  let openId: string | null = null;
+
+
+  // The logo is served under the plugin's slug: the integration's provider, else the network the item names (the same word).
+  const providerOf = (integration: string, fallback: string) => summary?.integrations.find((n) => n.slug === integration)?.provider ?? fallback;
+  const mark = (item: InboxItem) => markHtml({ slug: providerOf(item.integration, item.network), fallbackIcon: "message-circle", hasLogo: true });
+
+  function badgesHtml(item: InboxItem): string {
+    const replied = replyBadge(item.reply);
+    const repliedHtml = replied ? badgeHtml(replied) : "";
+    const status = item.status === "replied" && replied ? "" : badgeHtml(statusBadge(item.status));
+    const held = heldBadge(item);
+    const bucket = bucketBadge(item);
+    return `${bucket ? badgeHtml(bucket) : ""}${status}${repliedHtml}${held ? badgeHtml(held) : ""}`;
+  }
+
+  function rowHtml(item: InboxItem): string {
+    const unread = item.status === "new";
+    return `<li><button type="button" class="si-row${unread ? " unread" : ""}" data-id="${esc(item.id)}" aria-haspopup="dialog">
+      <span class="si-mark">${mark(item)}</span>
+      <span class="si-main">
+        <span class="si-line"><strong class="si-author">${esc(authorLabel(item.author))}</strong><span class="si-kind">${esc(kindLabel(item.kind))}</span></span>
+        <span class="si-text">${esc(excerpt(itemText(item)))}</span>
+      </span>
+      <span class="si-meta"><time datetime="${esc(item.createdAt)}" title="${esc(new Date(item.createdAt).toLocaleString())}">${esc(timeAgo(item.createdAt))}</time><span class="si-badges">${badgesHtml(item)}</span></span>
+    </button></li>`;
+  }
+
+  function render() {
+    const filtered = hasFilters({ ...filters, integration: "" });
+    $("si-list").innerHTML = items.map(rowHtml).join("");
+    $("si-empty").hidden = items.length > 0;
+    if (items.length === 0) {
+      const notice = emptyNotice(summary, filtered, network);
+      $("si-empty-title").textContent = notice.title;
+      $("si-empty-body").textContent = notice.body;
+      $("si-empty-link").innerHTML = notice.link ? `<a class="button secondary" href="${esc(notice.link.href)}">${esc(notice.link.label)}</a>` : "";
+    }
+    $("si-count").hidden = items.length === 0;
+    $("si-count").textContent = `${items.length} of ${total}${newCount ? ` · ${newCount} new in the workspace` : ""}`;
+    $("si-more").hidden = items.length >= total;
+    $("si-mark-all").hidden = !(can.seen && newCount > 0);
+    installLogoFallback();
+  }
+
+  // ── filters: a change goes to the URL, so a view can be bookmarked ───────────────────────────────────────────────
+  const form = $("si-filters") as HTMLFormElement | null;
+  wireFilters(form, (f) => `${basePath}${filtersToQuery({ integration: network ? "" : (f.integration ?? ""), kind: f.kind ?? "", status: f.status ?? "", q: f.q ?? "", bucket: f.bucket ?? "" })}`);
+
+  wireShowMore(
+    $("si-more"),
+    async () => {
+    const more = await api.listItems(filters, items.length);
+    items = appendNew(items, more.items);
+    total = more.total;
+    newCount = more.new;
+    render();
+    },
+    (e) => {
+    $("si-count").textContent = errorMessage(e);
+    },
+  );
+
+  $("si-mark-all").addEventListener("click", async () => {
+    const button = $("si-mark-all") as HTMLButtonElement;
+    button.disabled = true;
+    try {
+      const integration = network?.slug ?? filters.integration;
+      await api.markSeen({ all: true, ...(integration ? { integration } : {}) });
+      location.reload();
+    } catch (e) {
+      button.disabled = false;
+      $("si-count").hidden = false;
+      $("si-count").textContent = errorMessage(e);
+    }
+  });
+
+  // ── the item ─────────────────────────────────────────────────────────────────────────────────────────────────────
+  const dialog = $("si-dialog") as HTMLDialogElement;
+  const body = $("si-d-body") as HTMLElement;
+  const current = () => items.find((i) => i.id === openId) ?? null;
+
+  function buttonHtml(b: ActionButton): string {
+    const tone = b.destructive ? " si-danger" : " secondary";
+    return `<button type="button" class="button${tone} si-btn-sm" data-act="${b.key}">${esc(b.label)}</button>`;
+  }
+
+  function dialogHtml(item: InboxItem): string {
+    const open = openHref(item);
+    const replied = replyBadge(item.reply);
+    const buttons = actionButtons(item, can);
+    const reply = buttons.some((b) => b.key === "reply") ? replyForm(item.replyModes) : null;
+    const canMessage = buttons.some((b) => b.key === "message");
+    const direct = DIRECT_KINDS.has(item.kind);
+    const canIdea = Boolean(can.idea) && !item.ideaEntryId && ideaTypes.length > 0;
+    const carried = attachmentLinks(item);
+    return `
+      <div class="si-d-who">${mark(item)}<div><strong>${esc(authorLabel(item.author))}</strong>${item.author.name && item.author.handle ? ` <span class="si-muted">${esc(item.author.name)}</span>` : ""}
+        <div class="si-muted si-small">${esc(kindLabel(item.kind))} on ${esc(item.network)}${item.integration && item.integration !== item.network ? ` (${esc(item.integration)})` : ""} · <time title="${esc(new Date(item.createdAt).toLocaleString())}">${esc(timeAgo(item.createdAt))}</time></div></div>
+        <span class="si-badges">${badgesHtml(item)}</span></div>
+      <p class="si-full">${esc(itemText(item))}</p>
+      ${heldBadge(item) && item.held
+        ? `<p class="si-held si-small" data-status-icon="warn">${esc(heldText(item.held))}${item.held.ruleEntryId ? ` <a href="/workspace/entries/${esc(item.held.ruleEntryId)}">The rule</a>` : ""}</p>`
+        : ""}
+      ${carried.length
+        ? `<div class="si-attachments">${carried
+            .map((a) => `<a href="${esc(a.href)}" target="_blank" rel="noopener noreferrer">${a.picture ? `<img src="${esc(a.href)}" alt="${esc(a.label)}" loading="lazy" referrerpolicy="no-referrer" />` : ""}<span>${esc(a.label)}</span></a>`)
+            .join("")}</div>`
+        : ""}
+      <p class="si-muted si-small si-links">${item.postUrl ? `<a href="${esc(item.postUrl)}" target="_blank" rel="noopener noreferrer">The post</a>` : ""}${open ? `${item.postUrl ? " · " : ""}<a href="${esc(open)}" target="_blank" rel="noopener noreferrer">Open on ${esc(item.network)}</a>` : ""}${item.reply?.ruleEntryId ? ` · <a href="/workspace/entries/${esc(item.reply.ruleEntryId)}">The rule that answered</a>` : ""}${item.ideaEntryId ? ` · <a href="/workspace/entries/${esc(item.ideaEntryId)}">The idea it was saved as</a>` : ""}</p>
+      <div class="si-actions">${buttons.map(buttonHtml).join("")}${canIdea ? `<button type="button" class="button secondary si-btn-sm" data-idea-open>Save as idea</button>` : ""}</div>
+      ${canIdea
+        ? `<form class="si-form" data-form="idea" hidden>
+            <label for="si-idea-type">Save as a draft</label>
+            <select id="si-idea-type" class="input">${ideaTypes.map((t) => `<option value="${esc(t.slug)}">${esc(t.name)}</option>`).join("")}</select>
+            <p class="si-muted si-small">A draft entry with this ${esc(kindLabel(item.kind).toLowerCase())} as its brief, and a link back, for a post that answers it.</p>
+            <div class="si-form-actions"><button class="button si-btn-sm" type="submit">Save draft</button><button class="button secondary si-btn-sm" type="button" data-cancel>Cancel</button></div>
+          </form>`
+        : ""}
+      ${can.sort
+        ? `<label class="si-sort si-small">Needs <select class="input" data-sort>
+            <option value=""${item.bucket ? "" : " selected"}>Unsorted</option>
+            ${BUCKETS.map((b) => `<option value="${b.value}" title="${esc(b.hint)}"${item.bucket === b.value ? " selected" : ""}>${esc(b.label)}</option>`).join("")}
+          </select></label>`
+        : ""}
+      ${
+        reply
+          ? `<form class="si-form" data-form="reply" hidden>
+              <label for="si-reply-text">Reply</label>
+              <textarea id="si-reply-text" class="input" rows="3" maxlength="10000" required></textarea>
+              ${
+                reply.showToggle
+                  ? `<fieldset class="si-modes"><legend class="si-sr">Reply as</legend>
+                      ${reply.modes.map((m) => `<label><input type="radio" name="si-mode" value="${m}"${m === reply.mode ? " checked" : ""} /> ${m === "private" ? "Private (only them)" : "Public (in the thread)"}</label>`).join("")}</fieldset>`
+                  : `<p class="si-muted si-small">${reply.mode === "private" ? "Sent privately to them." : "Sent publicly in the thread."}</p>`
+              }
+              <div class="si-form-actions"><button class="button si-btn-sm" type="submit">Send reply</button><button class="button secondary si-btn-sm" type="button" data-cancel>Cancel</button></div>
+              <p class="si-muted si-small">Your pressing Send is the approval: it is sent as you and recorded on this comment, so no rule answers it again.</p>
+            </form>`
+          : ""
+      }
+      ${
+        canMessage
+          ? `<form class="si-form" data-form="message" hidden>
+              <label for="si-msg-text">${direct ? "Reply to" : "Message"} ${esc(authorLabel(item.author))}</label>
+              <textarea id="si-msg-text" class="input" rows="3" maxlength="10000" required></textarea>
+              <div class="si-form-actions"><button class="button si-btn-sm" type="submit">Send message</button><button class="button secondary si-btn-sm" type="button" data-cancel>Cancel</button></div>
+              <p class="si-muted si-small">${direct
+                ? "Sent as a direct message and recorded on this item. Networks allow it only for a while after their last message (Instagram: 24 hours)."
+                : "A direct message, not a reply to this comment."}</p>
+            </form>`
+          : ""
+      }
+      <p class="si-result" id="si-result" role="status" hidden></p>`;
+  }
+
+  function showItem(item: InboxItem) {
+    openId = item.id;
+    $("si-d-title").textContent = `${authorLabel(item.author)} · ${kindLabel(item.kind)}`;
+    body.innerHTML = dialogHtml(item);
+    installLogoFallback();
+  }
+
+  /** A line above the list, for what happened after the dialog closed (an item moved to the Trash). */
+  function flash(text: string) {
+    const note = $("si-page-note");
+    note.textContent = text;
+    note.hidden = false;
+  }
+
+  function say(text: string, ok = true) {
+    const out = $("si-result");
+    out.hidden = false;
+    out.className = `si-result ${ok ? "ok" : "bad"}`;
+    out.innerHTML = text;
+  }
+
+  /** The item came back changed: keep it in the list, redraw its row and the open dialog. */
+  function update(next: InboxItem) {
+    items = items.map((i) => (i.id === next.id ? next : i));
+    showItem(next);
+    const row = document.querySelector(`.si-row[data-id="${CSS.escape(next.id)}"]`);
+    if (row) row.closest("li")!.outerHTML = rowHtml(next);
+  }
+
+  function busy(on: boolean) {
+    body.querySelectorAll("button, textarea, input").forEach((el: HTMLButtonElement) => (el.disabled = on));
+  }
+
+  async function run(work: () => Promise<void>) {
+    busy(true);
+    try {
+      await work();
+    } catch (e) {
+      say(esc(errorMessage(e)), false);
+    } finally {
+      busy(false);
+    }
+  }
+
+  $("si-list").addEventListener("click", async (event: Event) => {
+    const row = (event.target as HTMLElement).closest<HTMLElement>(".si-row");
+    const item = row ? items.find((i) => i.id === row.dataset.id) : null;
+    if (!item) return;
+    showItem(item);
+    dialog.showModal();
+    if (item.status === "new" && can.seen) {
+      try {
+        await api.markSeen({ ids: [item.id] });
+        newCount = Math.max(0, newCount - 1);
+        update({ ...item, status: "seen" });
+        render();
+      } catch {
+        /* the item stays new; opening it is not worth an error */
+      }
+    }
+  });
+
+  wireDialogClose(dialog, () => (openId = null));
+
+  body.addEventListener("click", async (event: Event) => {
+    const target = event.target as HTMLElement;
+    const item = current();
+    if (!item) return;
+    if (target.closest("[data-cancel]")) {
+      target.closest<HTMLElement>(".si-form")!.hidden = true;
+      return;
+    }
+    if (target.closest("[data-idea-open]")) {
+      body.querySelectorAll<HTMLElement>(".si-form").forEach((f) => (f.hidden = f.dataset.form !== "idea"));
+      body.querySelector<HTMLSelectElement>("#si-idea-type")?.focus();
+      return;
+    }
+    const act = target.closest<HTMLElement>("[data-act]")?.dataset.act;
+    if (!act) return;
+    if (act === "reply" || act === "message") {
+      body.querySelectorAll<HTMLElement>(".si-form").forEach((f) => (f.hidden = f.dataset.form !== act));
+      const text = body.querySelector<HTMLTextAreaElement>(`[data-form="${act}"] textarea`);
+      text?.focus();
+      const again = act === "reply" ? replyAgainText(item) : null;
+      if (again) say(esc(again), true);
+      return;
+    }
+    if (act === "delete" && !confirm(confirmText("delete", item))) return;
+    await run(async () => {
+      if (act === "like") {
+        update((await api.like(item.id)).item!);
+        say("Liked.");
+      } else if (act === "hide") {
+        const hidden = item.status !== "hidden";
+        update((await api.hide(item.id, hidden)).item!);
+        say(hidden ? "Hidden on the network." : "Unhidden.");
+      } else if (act === "trash") {
+        const trashed = !item.trashedAt;
+        await api.trash(item.id, trashed);
+        items = items.filter((i) => i.id !== item.id);  // it leaves this view: the inbox, or the Trash
+        total = Math.max(0, total - 1);
+        dialog.close();
+        render();
+        flash(trashed ? "Moved to Trash. Restore it from Status → Trash." : "Restored to the inbox.");
+      } else if (act === "delete") {
+        await api.remove(item.id);
+        items = items.filter((i) => i.id !== item.id);
+        total = Math.max(0, total - 1);
+        dialog.close();
+        render();
+      } else if (act === "rule") {
+        const typed = body.querySelector<HTMLTextAreaElement>('[data-form="reply"] textarea')?.value ?? "";
+        const rule = await api.makeRule(item.id, replyText(typed) ?? "");
+        say(
+          `A draft rule was made (keywords: ${esc(rule.keywords.join(", ") || "none suggested")}). It does nothing until you publish it: <a href="${esc(rule.path)}">open it to adjust and publish</a>.`,
+        );
+      }
+    });
+  });
+
+  body.addEventListener("change", async (event: Event) => {
+    const select = (event.target as HTMLElement).closest<HTMLSelectElement>("[data-sort]");
+    const item = current();
+    if (!select || !item) return;
+    await run(async () => {
+      update((await api.sortItem(item.id, select.value || null)).item!);
+      say(select.value ? `Sorted as ${esc(select.selectedOptions[0].text)}.` : "Unsorted.");
+    });
+  });
+
+  body.addEventListener("submit", async (event: Event) => {
+    event.preventDefault();
+    const formEl = event.target as HTMLFormElement;
+    const item = current();
+    if (item && formEl.dataset.form === "idea") {
+      const type = formEl.querySelector<HTMLSelectElement>("#si-idea-type")!.value;
+      await run(async () => {
+        const out = await api.saveIdea(item.id, type);
+        update({ ...item, ideaEntryId: out.id });
+        say(`${out.existing ? "Already saved as" : "Saved as"} a draft: <a href="${esc(out.path)}">open it</a>.`);
+      });
+      return;
+    }
+    const text = replyText(formEl.querySelector("textarea")!.value);
+    if (!item || !text) return;
+    await run(async () => {
+      if (formEl.dataset.form === "reply") {
+        const mode = (formEl.querySelector<HTMLInputElement>('input[name="si-mode"]:checked')?.value ?? replyForm(item.replyModes).mode) as string;
+        const out = await api.reply(item.id, text, mode === "private");
+        update(out.item);
+        say(`${out.private ? "Private" : "Public"} reply sent.`);
+      } else {
+        const out = await api.message(item.id, text);
+        update(out.item!);
+        say("Message sent.");
+      }
+    });
+  });
+
+  render();
+</script>

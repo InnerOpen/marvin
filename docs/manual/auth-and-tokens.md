@@ -21,9 +21,11 @@ Two external providers can replace the password check:
 
 Self-registration is off unless `ALLOW_SIGNUP=true` (OIDC has its own `OIDC_SIGNUP_ENABLED`, default on).
 
+**Admin groups.** With `OIDC_ADMIN_GROUP` or `LDAP_ADMIN_FILTER` set, membership decides the platform role at every sign-in through that provider: members become `SUPER_ADMIN`, everyone else becomes `NONE`, including an account that was made a super admin by hand. The last super admin is never demoted. With neither set, signing in changes no one's role. OIDC signs in only accounts whose sign-in method is OIDC: a matching username or email on any other account is refused.
+
 ## Roles
 
-A user has one platform role, `NONE` or `SUPER_ADMIN`, and one workspace role per membership. Super admins pass every workspace-role check by default (`require_workspace_role(…, allow_platform_admin=True)`), and the content and settings gates also pass legacy `admin` users.
+A user has one platform role, `NONE` or `SUPER_ADMIN`, and one workspace role per membership. Super admins pass every workspace-role check by default (`require_workspace_role(…, allow_platform_admin=True)`), The legacy `admin` and `is_superuser` flags grant nothing.
 
 | Workspace role | Rank | Can (from `roles.py` helpers) |
 |---|---|---|
@@ -33,7 +35,9 @@ A user has one platform role, `NONE` or `SUPER_ADMIN`, and one workspace role pe
 | `AUTHOR` | 2 | create entries and edit or delete their own until approved or published (never approve, publish or schedule one), upload assets, add tags |
 | `VIEWER` | 1 | read; every content write answers 403 |
 
-The content routes enforce these with the helpers in `marvin.routes._base.checks` (`require_workspace_role`, `require_workspace_editor`, `require_workspace_admin`, `require_can_create_entry`, `require_can_edit_entry`), before anything is looked up, so a member below the gate gets 403 rather than a 404 that confirms an id exists. Reads of content (lists, gets, counts, collection members) are open to every member. The admin hides the create, edit and delete controls a role can't use and shows a read-only note instead. The full route table is in [`docs/admin-model.md`](https://github.com/InnerOpen/marvin/blob/develop/docs/admin-model.md) (Content route gates).
+Managing members follows rank, as invitations do: nobody gives, changes or removes a role above their own, so an `ADMIN` cannot make someone `OWNER`, or demote or remove one. Owners and super admins can, and the last owner can never be removed or demoted.
+
+The content routes enforce these with the helpers in `marvin.routes._base.checks` (`require_workspace_role`, `require_workspace_editor`, `require_workspace_admin`, `require_can_create_entry`, `require_can_edit_entry`), before anything is looked up, so a member below the gate gets 403 rather than a 404 that confirms an id exists. Reads of content (lists, gets, counts, collection members) are open to every member. The admin hides the create, edit and delete controls a role can't use and shows a read-only note instead. The full route table is in [Roles and permissions](reference/admin-model.md) (Content route gates).
 
 **Workspace settings are admin-only.** Integrations (including running an action, a health check or an option list), outgoing and incoming webhooks, workflows, scheduled tasks, SMTP profiles, email event subscriptions and test sends, variables and secrets, AI providers and MCP servers, export and backups, and the invitation list need OWNER or ADMIN, for reads as well as writes; other members get 403 and the admin page shows an admins-only note. Member pages still read the integration provider catalog, webhook and task-type lists, secret slugs, email templates, workspace preferences and AI settings. Scheduling a platform maintenance task type (the `admin_only` ones) needs a platform super admin. Before rc.197 several of these settings routes and every content write had no role check.
 
@@ -43,7 +47,7 @@ The route dependencies are `require_workspace_owner`, `require_workspace_admin`,
 
 ## Personal API tokens (`marvin_tk_`)
 
-Create them from **Profile → Manage Tokens** (`/user/api-tokens`) or with `POST /api/users/self/api-tokens`; the same prefix offers list, get, `PATCH`, `DELETE` and `POST …/{token_id}/revoke`. Send it in the `Authorization: Bearer <token>` header. `get_current_user` detects the `SECURITY_TOKEN_PREFIX_USER` prefix, finds the token by a SHA-256 lookup of it (so a wrong token costs one query, not a bcrypt check per stored token; site-client tokens are found the same way), verifies its bcrypt hash and updates `last_used_at`; the token then **is the user**. There are no scopes: a personal token can do exactly what its owner can do in each workspace, as decided by the workspace role above. Only the hash is stored, so the plaintext is available once: creating or rotating a token shows it in a dialog with a copy button and a warning that it won't be shown again, and wipes it from the page however the dialog is closed. Since rc.183 the token never goes into the page URL, where it used to end up in browser history and in the access logs of every proxy in between.
+Create them from **Profile → Manage Tokens** (`/user/api-tokens`) or with `POST /api/users/self/api-tokens`; the same prefix offers list, get, `PATCH`, `DELETE` and `POST …/{token_id}/revoke`. Send it in the `Authorization: Bearer <token>` header. `get_current_user` detects the `SECURITY_TOKEN_PREFIX_USER` prefix, finds the token by a SHA-256 lookup of it (so a wrong token costs one query, not a bcrypt check per stored token; site-client tokens are found the same way), verifies its bcrypt hash (once: the process remembers a confirmed token for up to 5 minutes (`SECURITY_TOKEN_VERIFY_CACHE_TTL`, `SECURITY_TOKEN_VERIFY_CACHE_SIZE`; `0` TTL turns it off), keyed by its lookup and stored hash, so later requests skip bcrypt while the row query still refuses a revoked, disabled, rotated or deleted token at once) and updates `last_used_at`; the token then **is the user**. There are no scopes: a personal token can do exactly what its owner can do in each workspace, as decided by the workspace role above. Only the hash is stored, so the plaintext is available once: creating or rotating a token shows it in a dialog with a copy button and a warning that it won't be shown again, and wipes it from the page however the dialog is closed. Since rc.183 the token never goes into the page URL, where it used to end up in browser history and in the access logs of every proxy in between.
 
 **Profile → Set up the CLI & MCP** (`/user/cli-and-mcp`, also linked from API Tokens) has the commands to install `@inneropen/marvin-cli`, sign it in with a personal token and a site client token, and add `@inneropen/marvin-mcp` to Claude Code or any MCP client, with this installation's public API address and the current workspace filled in. Tokens appear only as placeholders there.
 
@@ -69,7 +73,9 @@ The create and edit forms group the keys the routes check under **Content** and 
 
 Workspace **secrets** (`/api/groups/secrets`) never come back in a list or a read; **variables** (`/api/groups/variables`) are readable plain text. Creating, changing, deleting and revealing a secret (`POST /api/groups/secrets/{id}/reveal`, API only) are for workspace OWNERs and ADMINs and platform super admins, and so is the secret list (`GET /api/groups/secrets`: names, descriptions, dates). Other members can still list the slugs (`GET /api/groups/secrets/slugs`), which workflow and webhook forms offer, but never the values or the full list. Before rc.182 any member could create, overwrite or delete a secret, and before rc.183 reveal checked the legacy platform admin flag instead of the workspace role. Both are managed under **Settings → General → Environment** (`/workspace/settings/environment`). Both are referenced as `{{SLUG}}` in outgoing-webhook headers and bodies, workflow webhook steps, incoming-webhook `signing_secret_ref`, CAPTCHA settings, an integration's credential field and email templates. `services/secrets/resolver.py` resolves a secret first, then a variable. An unresolved slug is left as `{{SLUG}}` when `PRODUCTION=false` and replaced with a sentinel that drops the containing header when `PRODUCTION=true`.
 
-`SECRET_BACKEND` selects where secret values live: `database` (default), `disk` (`SECRETS_DIR`, default `DATA_DIR/secrets/`), `env`, `vault` (`VAULT_ADDR`, `VAULT_TOKEN`, `VAULT_MOUNT`, `VAULT_PATH_PREFIX`) or `bitwarden` (`BITWARDEN_ACCESS_TOKEN`, `BITWARDEN_PROJECT_ID`, `BITWARDEN_API_URL`, `BITWARDEN_IDENTITY_URL`).
+`SECRET_BACKEND` selects where secret values live: `database` (default), `disk` (`SECRETS_DIR`, default `DATA_DIR/secrets/`), `env`, `vault` (`VAULT_ADDR`, `VAULT_TOKEN`, `VAULT_MOUNT`, `VAULT_PATH_PREFIX`) or `bitwarden` (`BITWARDEN_ACCESS_TOKEN`, `BITWARDEN_PROJECT_ID`, `BITWARDEN_API_URL`, `BITWARDEN_IDENTITY_URL`). The name is not case-sensitive; any other value stops the server at startup.
+
+With `SECRET_BACKEND=env`, a workspace's `{{SLUG}}` reads `MARVIN_SECRET_<first 8 hex of the workspace id>_SLUG`, then `MARVIN_SECRET_SLUG`. It never reads a variable named just `SLUG`: rename any a workspace relied on. Platform secrets still read the bare name.
 
 ## Token security settings
 
@@ -79,6 +85,8 @@ Workspace **secrets** (`/api/groups/secrets`) never come back in a list or a rea
 | `SECURITY_TOKEN_PREFIX_CLIENT` | `marvin_sk_` | prefix of API client tokens |
 | `SECURITY_TOKEN_RANDOM_BYTES` | `32` | entropy; 32 bytes is a 43-character base64url body |
 | `SECURITY_BCRYPT_ROUNDS` | `12` | bcrypt cost for passwords, personal tokens and client tokens |
+| `SECURITY_TOKEN_VERIFY_CACHE_TTL` | `300` | seconds the process remembers an API token bcrypt has confirmed; `0` switches this off, so every request does the bcrypt check (negative counts as `0`) |
+| `SECURITY_TOKEN_VERIFY_CACHE_SIZE` | `1000` | most tokens remembered at once, least recently used first out; minimum `1` |
 | `SECURITY_MAX_LOGIN_ATTEMPTS` | `5` | failed sign-ins before an account is refused |
 | `SECURITY_LOGIN_LOCKOUT_MINUTES` | `15` | how long an account (or IP) is refused |
 | `SECURITY_LOGIN_LONG_LOCKOUT_MINUTES` | `60` | how long from twice the limit on |

@@ -8,6 +8,18 @@ from pydantic import UUID4, AliasChoices, ConfigDict, Field, PrivateAttr, String
 from marvin.schemas._marvin import _MarvinModel
 
 
+class AssetUsage(_MarvinModel):
+    """One entry an asset is attached to, and the role the attachment carries (a beat's `still`)."""
+
+    entry_id: UUID4
+    slug: str
+    title: str
+    status: str | None = None
+    entry_type: str
+    entry_type_name: str
+    role: str | None = None
+
+
 class TypeCount(_MarvinModel):
     """How many of a kind there are (an asset type, a resource type): the sidebar's folds."""
 
@@ -26,7 +38,7 @@ class AssetUploadRequest(_MarvinModel):
     """Alt text for accessibility."""
     description: str | None = None
     """Optional description of the asset."""
-    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json"))
+    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json", "metadataJson"))
     """Optional asset metadata."""
     scope: str = "library"
     """'library', or 'ask' for a file attached to a chat question (services/assets/scope.py)."""
@@ -60,7 +72,7 @@ class AssetCreateInternal(_MarvinModel):
 
     alt_text: str | None = None
     description: str | None = None
-    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json"))
+    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json", "metadataJson"))
 
     scope: str = "library"
     origin: Literal["upload", "derived", "generated"] = "upload"
@@ -76,38 +88,11 @@ class AssetUpdate(_MarvinModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = None
     alt_text: str | None = Field(default=None, validation_alias=AliasChoices("alt_text", "altText"))
     description: str | None = None
-    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json"))
+    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json", "metadataJson"))
     tag_ids: list[UUID4] | None = Field(default=None, validation_alias=AliasChoices("tag_ids", "tagIds"))
     """Existing tag IDs to replace this asset's tags (resolve typed names via POST /tags first)."""
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
-
-
-class AssetCreate(_MarvinModel):
-    """Legacy schema for backwards compatibility - prefer AssetCreateInternal."""
-
-    slug: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-    """URL-friendly slug for the asset."""
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-    """Name of the asset."""
-    file_path: Annotated[str, StringConstraints(min_length=1)]
-    """Path to the file in storage."""
-    file_size: int
-    """Size of the file in bytes."""
-    mime_type: str
-    """MIME type of the file."""
-    width: int | None = None
-    """Width in pixels (for images)."""
-    height: int | None = None
-    """Height in pixels (for images)."""
-    alt_text: str | None = None
-    """Alt text for accessibility."""
-    description: str | None = None
-    """Optional description of the asset."""
-    metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata", "metadata_json"))
-    """Optional asset metadata."""
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 class AssetSummary(_MarvinModel):

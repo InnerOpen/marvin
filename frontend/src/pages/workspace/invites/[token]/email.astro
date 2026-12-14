@@ -10,7 +10,7 @@ let workspace = null;
 let error: string | null = null;
 
 try {
-  workspace = await getCurrentWorkspace(authToken);
+  workspace = await getCurrentWorkspace(authToken, Astro.locals);
 } catch (e) {
   console.error("[invites/email] Error:", e);
   error = e instanceof Error ? e.message : String(e);
@@ -102,17 +102,7 @@ const registerUrl = `${Astro.url.origin}/register?token=${token}`;
     border-bottom: 1px solid var(--line);
   }
 
-  .page-header h2 {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-  }
 
-  .page-header p {
-    margin: 8px 0 0;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .form-container {
     max-width: 600px;

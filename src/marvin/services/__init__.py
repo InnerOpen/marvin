@@ -9,8 +9,6 @@ consistency and reduces boilerplate in concrete service implementations.
 
 from logging import Logger  # For type hinting the logger attribute
 
-from pydantic import ConfigDict
-
 # Marvin core components for accessing application-wide configurations and utilities
 from marvin.core.config import AppDirectories, AppSettings, get_app_dirs, get_app_settings
 from marvin.core.root_logger import get_logger  # For obtaining a logger instance
@@ -65,6 +63,3 @@ class BaseService:
         if not self._directories:
             self._directories = get_app_dirs()
         return self._directories
-
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-    """Pydantic model configuration to allow arbitrary types."""

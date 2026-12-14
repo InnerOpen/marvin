@@ -6,6 +6,7 @@
  */
 
 import { createSdkClient } from "../sdk";
+import { fetchApi } from "./client";
 
 /** Plain, ungrounded chat completion (no tools, no RAG). */
 export async function sendChat(message: string) {
@@ -58,40 +59,26 @@ export async function runAgent(
 }
 
 // ── Named agents (system + workspace-defined) ────────────────────────────────
-// Not in the SDK yet; same-origin fetch through the proxy (cookie → Bearer server-side).
+// Not in the SDK yet: fetchApi, through the same-origin proxy (cookie → Bearer server-side).
 
-import { getApiBaseUrl } from "./config";
+export { listAgents } from "./aiAgents";
 
-export interface AgentSummary {
-  slug: string;
-  name: string;
-  kind: "persona" | "model";
-  description?: string | null;
-  isSystem: boolean;
+/** The Social Battery (services/ai/mood.py): how `agent` feels about the caller right now; `enabled: false` while the workspace keeps it off. */
+export function getMood(agent: string) {
+  return fetchApi<MoodRead>(`/api/ai/mood?agent=${encodeURIComponent(agent)}`);
+}
+
+/** "Reset our relationship": the caller's meter for `agent` starts over. */
+export function resetMood(agent: string) {
+  return fetchApi<MoodRead>("/api/ai/mood/reset", { method: "POST", body: JSON.stringify({ agent }) });
+}
+
+export interface MoodRead {
+  agent: string;
   enabled: boolean;
-  allowWrites: boolean;
-}
-
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${getApiBaseUrl()}${path}`, {
-    credentials: "include",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    ...init,
-  });
-  if (!res.ok) {
-    let detail: unknown = res.statusText;
-    try {
-      detail = (await res.json())?.detail ?? detail;
-    } catch {
-      /* non-JSON error body */
-    }
-    throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
-  }
-  return res.json() as Promise<T>;
-}
-
-export function listAgents() {
-  return api<AgentSummary[]>("/api/ai/agents");
+  level?: number | null;
+  band?: string | null;
+  visible?: boolean;
 }
 
 /** Run a named agent — same shape as runAgent, routed to `/api/ai/agents/{slug}/run`. */
@@ -102,7 +89,7 @@ export function runAgentAs(
   ref: BubbleRunRef,
   register?: string, // a tone slug (@/lib/tones)
 ) {
-  return api<any>(`/api/ai/agents/${encodeURIComponent(slug)}/run`, {
+  return fetchApi<any>(`/api/ai/agents/${encodeURIComponent(slug)}/run`, {
     method: "POST",
     body: JSON.stringify({
       message,

@@ -1,5 +1,6 @@
 """AI providers as plugins (services/ai/registry.py): core ships none (slice 5, 2026-10-11) — every vendor is an
-installed `marvin.ai_providers` plugin (marvin-ai-openai, -anthropic, -google, -ollama), unknown slugs refused, and everything that reads the registry — the
+installed `marvin.ai_providers` plugin (marvin-ai-openai, -anthropic, -google, -ollama), unknown slugs refused, and
+everything that reads the registry — the
 factory's credential modes, prices, embedding and model defaults, the provider-types list, the admin
 Plugins page and the startup check. The fake provider is the SDK's (`marvin_integration_sdk.ai.fake`):
 no vendor, no network."""
@@ -408,3 +409,10 @@ def test_with_no_provider_installed_startup_only_warns(entry_points, caplog, mon
     assert registry.default_provider(SimpleNamespace(AI_DEFAULT_PROVIDER="")) is None
     factory.validate_ai_config(SimpleNamespace(AI_DEFAULT_PROVIDER="", model_fields_set=set()))
     assert "no AI provider is installed" in caplog.text
+
+
+def test_core_declares_no_google_model_over_the_plugins(entry_points, monkeypatch):
+    from marvin.core.settings.settings import AppSettings
+
+    for field in ("GOOGLE_MODEL", "GOOGLE_EMBEDDING_MODEL"):
+        assert AppSettings.model_fields[field].default is None, field

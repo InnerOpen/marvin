@@ -6,9 +6,9 @@ action kinds, and the operations available as actions — so the UI is backend-d
 """
 
 from contextlib import contextmanager
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
 from pydantic import UUID4
 
 from marvin.db.models.groups.automations import WorkspaceAutomationModel
@@ -18,12 +18,15 @@ from marvin.routes._base.checks import require_workspace_admin
 from marvin.routes._base.controller import controller
 from marvin.schemas.group.automation import (
     AutomationActionOption,
+    AutomationAgentOption,
+    AutomationAttention,
     AutomationConditionField,
     AutomationCreate,
     AutomationExecutionDetail,
     AutomationExecutionRead,
     AutomationIncomingWebhookOption,
     AutomationOptions,
+    AutomationPlaybookOption,
     AutomationPreviewMatch,
     AutomationPreviewRequest,
     AutomationPreviewResult,
@@ -37,13 +40,22 @@ from marvin.schemas.group.automation import (
     IntegrationRetryRead,
     RecipeConfigureRequest,
     RecipeConfigureResult,
+    WorkflowApprovalDecideMany,
     WorkflowApprovalDecision,
+    WorkflowApprovalManyResult,
     WorkflowApprovalRead,
     WorkflowLibraryRead,
     WorkflowLibraryRefs,
     WorkflowRecipe,
+    WorkflowRunState,
+    WorkflowSelection,
+    WorkflowSelectionRequest,
+    WorkflowState,
 )
+from marvin.services.automation.approvals import MAX_ENTRY_FILTER
 from marvin.services.automation.workflows import WorkflowError, create_workflow, delete_workflow, update_workflow
+
+MAX_RUNS_ABOUT = 5  # GET /runs: the latest runs of a workflow about one entry
 
 router = APIRouter(prefix="/automations", route_class=MarvinCrudRoute)
 
@@ -80,6 +92,32 @@ def _get_or_404(session, automation_id: UUID4, group_id: UUID4) -> WorkspaceAuto
     if not row or row.group_id != group_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Automation not found.")
     return row
+
+
+def _agent_step_options(session, group_id, user) -> tuple[list[AutomationAgentOption], list[AutomationPlaybookOption]]:
+    """What an agent step's pickers offer: the persona agents (and whether each may save drafts for this person, by its
+    own permissions) and the published Playbooks."""
+    from types import SimpleNamespace
+
+    from marvin.services.ai.agents import list_agents
+    from marvin.services.ai.tools.base import user_role
+    from marvin.services.ai.tools.builtins_agents import standalone_tools
+    from marvin.services.playbooks import published_playbooks
+
+    role = user_role(user, group_id)
+    agents = []
+    for spec in list_agents(session, group_id):
+        if spec.kind != "persona":
+            continue
+        can_draft = any(t.name in ("create_draft", "update_draft") for t in standalone_tools(spec, SimpleNamespace(), role))
+        agents.append(
+            AutomationAgentOption(slug=spec.slug, name=spec.name, description=spec.description, enabled=bool(spec.enabled), can_draft=can_draft)
+        )
+    playbooks = [
+        AutomationPlaybookOption(name=p.name, description=p.description, manual_only=bool(p.manual_only))
+        for p in published_playbooks(session, group_id, system=True)
+    ]
+    return agents, playbooks
 
 
 def _recipe_uses(session, group_id) -> dict[str, list[dict]]:
@@ -131,22 +169,37 @@ def _library_recipe(item: dict, refs, uses: dict[str, list[dict]] | None = None)
     )
 
 
-def _run_in_background(group_id, automation_id, user_id, inputs: dict | None = None) -> None:
-    """A Run-button run that answered first: in its own session, after the response. A failure is logged and lands in
-    the workflow's Runs and the automation_failed event like any run's."""
+def _run_reserved(session, group_id, row, recorder, **kwargs) -> dict:
+    """Run a workflow whose run was recorded ahead of it (`recorder.reserve`, so the Run button's answer can name it).
+    A run that stops before its first step would leave that row at "running" for good: it is closed as failed."""
+    from marvin.services.automation.engine import run_automation_now
+
+    try:
+        res = run_automation_now(session, group_id, row, recorder=recorder, **kwargs)
+    except Exception as e:
+        recorder.close_unstarted(f"The run did not start: {e}")
+        raise
+    recorder.close_unstarted("The run did not start: the entries it acts on could not be read.")
+    return res
+
+
+def _run_in_background(group_id, automation_id, user_id, inputs: dict | None = None, execution_id=None) -> None:
+    """A Run-button run that answered first: in its own session, after the response, recorded in the row the answer
+    named (`execution_id`). A failure is logged and lands in the workflow's Runs and the automation_failed event like
+    any run's."""
     from marvin.core.root_logger import get_logger
     from marvin.db.db_setup import session_context
-    from marvin.services.automation.engine import run_automation_now
     from marvin.services.automation.recorder import ExecutionRecorder
 
     logger = get_logger(__name__)
     try:
         with session_context() as session:
+            recorder = ExecutionRecorder(session, group_id, execution_id=execution_id)
             row = session.get(WorkspaceAutomationModel, automation_id)
             if row is None or str(row.group_id) != str(group_id) or not row.enabled:
+                recorder.close_unstarted("The run did not start: the workflow was removed or switched off first.")
                 return
-            recorder = ExecutionRecorder(session, group_id)
-            run_automation_now(session, group_id, row, user_id=user_id, logger=logger, recorder=recorder, inputs=inputs)
+            _run_reserved(session, group_id, row, recorder, user_id=user_id, logger=logger, inputs=inputs)
     except Exception as e:  # noqa: BLE001 — a background run must never take the worker down
         logger.error(f"background run of workflow {automation_id} failed: {e}", exc_info=True)
 
@@ -161,17 +214,24 @@ def _rank(user, group_id) -> int:
 
 
 def _approval_read(session, row) -> WorkflowApprovalRead:
+    from marvin.db.models.groups.workflow_approvals import APPROVAL_PENDING
     from marvin.db.models.platform.entries import Entries
+    from marvin.db.models.users.users import Users
+    from marvin.services.automation.approvals import edited_names, post_preview, spend_limit
     from marvin.services.automation.authz import ROLE_ADMIN
+    from marvin.services.integrations.estimate import approval_estimate
 
     automation = session.get(WorkspaceAutomationModel, row.automation_id)
     entry = session.get(Entries, row.entry_id) if row.entry_id else None
+    decider = session.get(Users, row.decided_by) if row.decided_by else None
     return WorkflowApprovalRead(
         id=row.id,
         automation_id=row.automation_id,
         automation_name=getattr(automation, "name", None),
         automation_slug=getattr(automation, "slug", None),
+        execution_id=row.execution_id,
         message=row.message,
+        detail=row.detail,
         approvers="admin" if row.min_role >= ROLE_ADMIN else "editor",
         status=row.status,
         entry_id=row.entry_id,
@@ -179,11 +239,20 @@ def _approval_read(session, row) -> WorkflowApprovalRead:
         created_at=row.created_at,
         expires_at=row.expires_at,
         decided_by=row.decided_by,
+        decided_by_name=(getattr(decider, "full_name", None) or getattr(decider, "username", None)) if decider else None,
         decided_at=row.decided_at,
         note=row.note,
         choices=row.choices or None,
         choice=row.choice,
         image_url=row.image_url,
+        post_preview=post_preview(session, row),
+        fields=row.fields or None,
+        field_values=row.field_values if row.status == "approved" and row.fields else None,
+        edited_fields=edited_names(row),
+        redo=(row.carry or {}).get("redo"),
+        estimate=approval_estimate(session, row),
+        paid=bool(row.paid),
+        spend_limit=spend_limit(session, row.group_id) if row.paid and row.status == APPROVAL_PENDING else None,
     )
 
 
@@ -203,8 +272,24 @@ class AutomationsController(BaseUserController):
     @router.get("", response_model=list[AutomationRead], summary="List Automations")
     def list_automations(self) -> list[AutomationRead]:
         _require_admin(self.user, self.group_id)
-        rows = self.session.query(WorkspaceAutomationModel).filter_by(group_id=self.group_id).order_by(WorkspaceAutomationModel.name).all()
-        return [AutomationRead.model_validate(r) for r in rows]
+        from marvin.services.automation import attention
+
+        rows = attention.workflow_rows(self.session, self.group_id)
+        return [
+            AutomationRead.model_validate(r).model_copy(
+                update={"last_run_at": at, "last_run_status": status, "attention": reason, "failed_runs_7d": failed}
+            )
+            for r, at, status, reason, failed in rows
+        ]
+
+    @router.get("/attention", response_model=AutomationAttention, summary="What in Automation needs a look")
+    def attention_summary(self) -> AutomationAttention:
+        """One count per kind of automation item that needs a look, and the first page with something flagged."""
+        _require_admin(self.user, self.group_id)
+        from marvin.services.automation import attention
+
+        counts = attention.summary(self.session, self.group_id)
+        return AutomationAttention(total=counts["total"], kinds=counts["kinds"], first_page=counts["first_page"])
 
     @router.get("/options", response_model=AutomationOptions, summary="Automation builder options")
     def options(self) -> AutomationOptions:
@@ -269,6 +354,8 @@ class AutomationsController(BaseUserController):
             .all()
         ]
 
+        agents, playbooks = _agent_step_options(self.session, self.group_id, self.user)
+
         from marvin.schemas.group.automation_definition import TRIGGER_MODELS, definition_json_schema
         from marvin.services.automation.validation import condition_field_catalog
 
@@ -286,6 +373,8 @@ class AutomationsController(BaseUserController):
             webhooks=webhooks,
             automations=targets,
             incoming_webhooks=incoming_webhooks,
+            agents=agents,
+            playbooks=playbooks,
             # The definition's JSON Schema — the one structural declaration the builder + SDK mirror.
             definition_schema=definition_json_schema(),
         )
@@ -297,13 +386,15 @@ class AutomationsController(BaseUserController):
         capabilities the ideas wait on, and the workspace's names the setup pickers offer."""
         _require_admin(self.user, self.group_id)
         from marvin.schemas.platform.entries import ENTRY_STATUSES, TRASHED
-        from marvin.services.automation import recipes
+        from marvin.services.automation import recipes, runner_recipes
         from marvin.services.automation.authoring import workspace_refs
 
         refs = workspace_refs(self.session, self.group_id)
         uses = _recipe_uses(self.session, self.group_id)
+        # Marvin's and the integrations' recipes, then the ones a runner that is online now offers for what it can do.
+        offered_by_runners = [built["entry"] for built in runner_recipes.recipes(self.session, self.group_id).values()]
         return WorkflowLibraryRead(
-            recipes=[_library_recipe(item, refs, uses) for item in recipes.entries()],
+            recipes=[_library_recipe(item, refs, uses) for item in [*recipes.entries(), *offered_by_runners]],
             capabilities=recipes.catalogue()["capabilities"],
             refs=WorkflowLibraryRefs(
                 entry_types=refs.entry_types,
@@ -312,6 +403,7 @@ class AutomationsController(BaseUserController):
                 outgoing_webhooks=refs.outgoing_webhooks,
                 incoming_webhooks=refs.incoming_webhooks,
                 statuses=sorted(ENTRY_STATUSES - {TRASHED}),  # a workflow moves entries to the Trash with its own step
+                agents=[{"slug": a["slug"], "name": a["name"]} for a in refs.agents if a["enabled"]],
             ),
         )
 
@@ -342,23 +434,140 @@ class AutomationsController(BaseUserController):
         )
 
     # ── Approval steps: runs waiting for a person (services/automation/approvals.py) ──
-    @router.get("/approvals", response_model=list[WorkflowApprovalRead], summary="Workflow runs waiting for approval")
-    def list_approvals(self) -> list[WorkflowApprovalRead]:
-        """The runs in this workspace waiting at an Approval step that you may decide (your role is at least the step's
-        `approvers`), oldest first. EDITOR and above."""
+    @router.get("/approvals", response_model=list[WorkflowApprovalRead], summary="Workflow runs waiting for approval, or recently decided")
+    def list_approvals(
+        self,
+        state: Literal["pending", "decided"] = "pending",
+        automation: str | None = None,
+        entry_id: list[UUID4] | None = Query(None, max_length=MAX_ENTRY_FILTER),  # noqa: B008 — FastAPI's way to declare it
+        execution_id: UUID4 | None = None,
+    ) -> list[WorkflowApprovalRead]:
+        """`state=pending` (the default): the runs in this workspace waiting at an Approval step that you may decide (your
+        role is at least the step's `approvers`), oldest first, at most 100. `state=decided`: the latest decisions on
+        approvals you may decide, newest first, each with who decided, when and the note. EDITOR and above.
+
+        Narrow either list to what a page is about, before the cap: `automation` (a workflow's slug), `entry_id` (repeat
+        it, up to 50: approvals about those entries) and `execution_id` (the run that asked). Together they all apply."""
         from marvin.db.models.users.roles import WorkspaceRole
         from marvin.routes._base.checks import require_workspace_role
         from marvin.services.automation import approvals
 
         require_workspace_role(self.user, self.group_id, WorkspaceRole.EDITOR)
         role = _rank(self.user, self.group_id)
-        return [_approval_read(self.session, row) for row in approvals.pending(self.session, self.group_id, role)]
+        listed = approvals.decided if state == "decided" else approvals.pending
+        rows = listed(self.session, self.group_id, role, automation=automation, entry_ids=entry_id, execution_id=execution_id)
+        return [_approval_read(self.session, row) for row in rows]
+
+    @router.get("/runs", response_model=list[WorkflowRunState], summary="The latest runs of a workflow about an entry")
+    def list_runs_about(
+        self,
+        automation: str,
+        entry_id: UUID4,
+        limit: int = Query(1, ge=1, le=MAX_RUNS_ABOUT),
+    ) -> list[WorkflowRunState]:
+        """The latest runs of the workflow `automation` (its slug) that acted on the entry `entry_id`, newest first, each
+        as `GET /runs/{execution_id}` says it: a page that did not start a run (a reload, another tab) finds out whether
+        one is still going (starting, running, waiting or working) before it offers to start another. Only first runs (one
+        that went on after an approval is followed from it); a run with no step recorded yet is not listed. EDITOR and
+        above."""
+        from marvin.db.models.users.roles import WorkspaceRole
+        from marvin.routes._base.checks import require_workspace_role
+        from marvin.services.automation.run_state import runs_about
+
+        require_workspace_role(self.user, self.group_id, WorkspaceRole.EDITOR)
+        found = runs_about(self.session, self.group_id, automation, entry_id, role=_rank(self.user, self.group_id), limit=limit)
+        return [WorkflowRunState.model_validate(r) for r in found]
+
+    @router.get("/runs/{execution_id}", response_model=WorkflowRunState, summary="Where a workflow run stands")
+    def get_run_state(self, execution_id: UUID4) -> WorkflowRunState:
+        """What a run is doing now, for whoever started it (`POST /{id}/run` answers with its `execution_id`): `state` is
+        starting, running, waiting (on a person: `waitingOn` names the approvals), working (the run ended, the worker job
+        it started has not: `job`), done, failed (`error`) or cancelled. A run that went on after an approval or a wait
+        is followed (`continuedBy`), so one id answers until the end. Step counts only: no outputs, no log. EDITOR and
+        above; 404 for a run this workspace doesn't have."""
+        from marvin.db.models.users.roles import WorkspaceRole
+        from marvin.routes._base.checks import require_workspace_role
+        from marvin.services.automation.run_state import run_state
+
+        require_workspace_role(self.user, self.group_id, WorkspaceRole.EDITOR)
+        found = run_state(self.session, self.group_id, execution_id, role=_rank(self.user, self.group_id))
+        if found is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found.")
+        return WorkflowRunState.model_validate(found)
+
+    @router.get("/state", response_model=WorkflowState, summary="One workflow by slug: is it there, on, and yours to run")
+    def get_workflow_state(self, slug: str) -> WorkflowState:
+        """For a page that offers to run a workflow it knows by slug (a guided setup's run step): `found`, its `id`, `enabled`,
+        `name`, and `canRun`, whether the caller may run it now (a workspace admin, and it is on). EDITOR and above, who
+        may not list the workflows themselves."""
+        from marvin.db.models.users.roles import WorkspaceRole
+        from marvin.routes._base.checks import _bypasses_workspace_roles, require_workspace_role
+        from marvin.services.automation.authz import ROLE_ADMIN
+
+        require_workspace_role(self.user, self.group_id, WorkspaceRole.EDITOR)
+        row = self.session.query(WorkspaceAutomationModel).filter_by(group_id=self.group_id, slug=slug).first()
+        if row is None:
+            return WorkflowState(found=False)
+        is_admin = _bypasses_workspace_roles(self.user) or _rank(self.user, self.group_id) >= ROLE_ADMIN
+        return WorkflowState(found=True, id=row.id, enabled=bool(row.enabled), name=row.name, can_run=is_admin and bool(row.enabled))
+
+    @router.post("/selection", response_model=WorkflowSelection, summary="What a workflow would act on if it ran now")
+    def get_selection(self, data: WorkflowSelectionRequest) -> WorkflowSelection:
+        """The entries a manual workflow's first step, a `collect`, would gather with these `inputs` (as `POST /{id}/run`
+        takes them), without running anything: their `ids` in its order, `count`, `total` (all that match, before its
+        `limit`) and, for each `left_out` reason (a `where` put in place of the collect's own), how many match it
+        instead. `found` false: no such workflow, or it does not start by gathering entries. A page that offers to run
+        it (a guided setup's run step) lists them first. 400 for inputs it does not take. Any member, as for reading
+        entries (it says no more than an entry query would): someone who may not run it still sees what it would do.
+
+        A workflow that starts by previewing a template (`create_entries_from_template` or `apply_template`, `mode:
+        preview`) answers that step's `preview` instead: one row per picture or entry, with the title, the values it
+        would set and the picture; `count` is its `todo`. Any member too: it names pictures, a template's values and the
+        entries those pictures already have, which the assets, the entry type and an entry query say to any member."""
+        from marvin.services.automation.actions.base import AutomationActionError
+        from marvin.services.automation.inputs import RunInputError
+        from marvin.services.automation.selection import selection
+
+        row = self.session.query(WorkspaceAutomationModel).filter_by(group_id=self.group_id, slug=data.slug).first()
+        if row is None:
+            return WorkflowSelection(found=False)
+        reasons = [[c.model_dump() for c in reason] for reason in data.left_out]
+        try:
+            return WorkflowSelection.model_validate(selection(self.session, self.group_id, row, data.inputs, left_out=reasons))
+        except (RunInputError, AutomationActionError) as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+
+    @router.post("/approvals/decide-many", response_model=list[WorkflowApprovalManyResult], summary="Approve or deny several waiting runs")
+    def decide_many_approvals(self, data: WorkflowApprovalDecideMany) -> list[WorkflowApprovalManyResult]:
+        """Answer up to 50 waiting approvals at once, each `{id, choice?, fields?}` as `decide` takes them; the runs go on one after
+        another behind the answer. Each item says how it went: its `status`, or the `error` (and HTTP `code`) that kept it back
+        (already decided, not yours to decide, a box refused) while the others still went. EDITOR and above."""
+        from marvin.db.models.users.roles import WorkspaceRole
+        from marvin.routes._base.checks import require_workspace_role
+        from marvin.services.automation import approvals
+
+        require_workspace_role(self.user, self.group_id, WorkspaceRole.EDITOR)
+        try:
+            done = approvals.decide_many(
+                self.session,
+                self.group_id,
+                [item.model_dump() for item in data.items],
+                data.decision,
+                user_id=self.user.id,
+                role=_rank(self.user, self.group_id),
+                note=data.note,
+            )
+        except approvals.ApprovalError as e:
+            raise HTTPException(status_code=e.status, detail=str(e)) from e
+        return [WorkflowApprovalManyResult(**r) for r in done]
 
     @router.post("/approvals/{approval_id}/decide", response_model=WorkflowApprovalRead, summary="Approve or deny a waiting run")
     def decide_approval(self, approval_id: UUID4, data: WorkflowApprovalDecision) -> WorkflowApprovalRead:
         """Approve or deny; the run goes on from the next step with `${steps.<id>.output.decision}` (approved, denied — or
         stale when the entry changed after it was asked). One with `choices` is approved with one of them (`choice`:
-        the label or its index; 422 without). 403 below the step's role; 404 unknown; 409 already decided or expired."""
+        the label or its index; 422 without). One with `fields` may be approved with them changed (`fields`: {name:
+        text}; 422 an unknown box, too long, blank, or bringing in a {{NAME}} or ${…}). 403 below the step's role; 404
+        unknown; 409 already decided or expired."""
         from marvin.db.models.users.roles import WorkspaceRole
         from marvin.routes._base.checks import require_workspace_role
         from marvin.services.automation import approvals
@@ -367,7 +576,16 @@ class AutomationsController(BaseUserController):
         role = _rank(self.user, self.group_id)
         try:
             row = approvals.decide(
-                self.session, self.group_id, approval_id, data.decision, user_id=self.user.id, role=role, note=data.note, choice=data.choice
+                self.session,
+                self.group_id,
+                approval_id,
+                data.decision,
+                user_id=self.user.id,
+                role=role,
+                note=data.note,
+                choice=data.choice,
+                fields=data.fields,
+                background=True,
             )
         except approvals.ApprovalError as e:
             raise HTTPException(status_code=e.status, detail=str(e)) from e
@@ -380,7 +598,9 @@ class AutomationsController(BaseUserController):
         these block a save) and advisory **warnings** (coherent but won't match anything, e.g. entry.*
         under a webhook trigger). The builder surfaces both; only errors gate the save."""
         _require_admin(self.user, self.group_id)
+        from marvin.services.automation.authoring import inbox_items_warnings, variable_warnings
         from marvin.services.automation.validation import structural_issues, validate_definition
+        from marvin.services.site_links import workflow_url_issues
 
         # Errors first (most severe), then advisory warnings.
         structural = structural_issues(data.definition)
@@ -390,7 +610,26 @@ class AutomationsController(BaseUserController):
         if not structural:
             issues += self._missing_chain_warnings(data.definition)
             issues += self._custom_event_warnings(data.definition)
+            issues += self._agent_step_warnings(data.definition)
+            issues += variable_warnings(self.session, self.group_id, data.definition)
+            issues += inbox_items_warnings(self.session, self.group_id, data.definition)
+            issues += workflow_url_issues(self.session, self.group_id, data.definition)
         return AutomationValidateResult(issues=issues)
+
+    def _agent_step_warnings(self, definition: dict) -> list[dict]:
+        """An agent step naming an agent or Playbook this workspace lacks (or has switched off), or an agent whose permissions
+        leave it nothing to do the job with. Warnings: the workflow saves, and the step fails when it runs."""
+        from marvin.services.ai.tools.base import user_role
+        from marvin.services.automation.authoring import agent_step_warnings, reference_issues
+
+        if not any(isinstance(s, dict) and s.get("kind") == "agent" for key in ("actions", "on_failure") for s in definition.get(key) or []):
+            return []
+        named = [
+            {**issue, "level": "warning"}
+            for issue in reference_issues(self.session, self.group_id, definition)
+            if issue["path"].endswith((".agent", ".playbooks"))
+        ]
+        return named + agent_step_warnings(self.session, self.group_id, definition, user_role(self.user, self.group_id))
 
     def _custom_event_warnings(self, definition: dict) -> list[dict]:
         """A trigger or Emit event step naming a `custom.*` event this workspace hasn't registered (or sending a field it
@@ -548,6 +787,9 @@ class AutomationsController(BaseUserController):
         run over many entries (re-listing a shop) that would outlast the request. Its progress is the usual
         automation_started / automation_ran events (the activity toasts) and the workflow's Runs.
 
+        Either answer of a real run carries ``execution_id``, the run as it is recorded: ``GET /runs/{execution_id}``
+        says where it stands (running, waiting for an approval, working on a job, done, failed).
+
         ``dry_run=true`` resolves the target + each action's inputs but executes nothing (no AI call,
         no mutation, no webhook POST) and records nothing — it returns ``plan``, the resolved per-step
         preview. A disabled draft can be dry-run (that's when you most want to preview it).
@@ -580,27 +822,37 @@ class AutomationsController(BaseUserController):
 
         inputs = (body.inputs if body else None) or None
         if dry_run and (entry_id or event_id or trigger_event(row)):
-            return {"status": "dry_run", **self._dry_run_with_sample(row, entry_id=entry_id, event_id=event_id)}
+            return {"status": "dry_run", **self._dry_run_with_sample(row, entry_id=entry_id, event_id=event_id), **self._dry_run_warnings(row)}
         try:
             resolve(self.session, self.group_id, row, inputs, dry_run=dry_run)  # refused now, not after answering
         except RunInputError as e:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
-        if background and not dry_run:
-            bg_tasks.add_task(_run_in_background, self.group_id, row.id, self.user.id, inputs)
-            return {"status": "started", "ok": True}
+        if dry_run:
+            try:
+                res = run_automation_now(self.session, self.group_id, row, user_id=self.user.id, dry_run=True, inputs=inputs)
+            except Exception as e:
+                raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e)) from e
+            return {"status": "dry_run", **res, **self._dry_run_warnings(row)}
+        # The run is recorded before it begins, so the answer names it whether or not it waits for it.
+        recorder = ExecutionRecorder(self.session, self.group_id)
+        reserved = recorder.reserve(row, user_id=self.user.id)
+        named = {"execution_id": str(reserved) if reserved else None}
+        if background:
+            bg_tasks.add_task(_run_in_background, self.group_id, row.id, self.user.id, inputs, reserved)
+            return {"status": "started", "ok": True, **named}
         try:
-            res = run_automation_now(
-                self.session,
-                self.group_id,
-                row,
-                user_id=self.user.id,
-                dry_run=dry_run,
-                recorder=None if dry_run else ExecutionRecorder(self.session, self.group_id),
-                inputs=inputs,
-            )
+            res = _run_reserved(self.session, self.group_id, row, recorder, user_id=self.user.id, inputs=inputs)
         except Exception as e:
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e)) from e
-        return {"status": "dry_run" if dry_run else "ran", **res}
+        return {"status": "ran", **res, **named}
+
+    def _dry_run_warnings(self, row) -> dict:
+        """The advisory warnings a dry run adds beside the plan (`warnings`, messages; absent when there are none): what the
+        plan can't show, like `${entry.url}` resolving empty for an entry type with no page URL pattern."""
+        from marvin.services.site_links import workflow_url_issues
+
+        messages = [w["message"] for w in workflow_url_issues(self.session, self.group_id, row.definition)]
+        return {"warnings": messages} if messages else {}
 
     def _dry_run_with_sample(self, row, *, entry_id, event_id) -> dict:
         """An event-triggered dry run: against the picked (or default) sample event; with no sample

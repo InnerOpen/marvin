@@ -61,7 +61,7 @@ export function parseWorkflowJson(text: string): ParsedWorkflowJson {
     if (!("trigger" in parsed) && !("actions" in parsed)) {
       return {
         ok: false,
-        error: `This doesn't look like a workflow — it has no "trigger" or "actions". ${ACCEPTED_SHAPES}`,
+        error: `This doesn't look like a workflow. It has no "trigger" or "actions". ${ACCEPTED_SHAPES}`,
       };
     }
     definition = { ...parsed };
@@ -153,4 +153,30 @@ export function definitionDifferences(a: unknown, b: unknown, path = ""): string
     return keys.flatMap((key) => definitionDifferences(a[key], b[key], path ? `${path}.${key}` : key));
   }
   return Object.is(a, b) ? [] : [path || "(definition)"];
+}
+
+export const APPROVAL_DEFAULT_APPROVERS = "editor";
+const MAX_APPROVAL_HOURS = 720;
+
+/**
+ * The `approvers` and `expires_in_hours` an approval step keeps after the builder reads its form. Unset means "use the default" (editors, and
+ * the workspace's own expiry), so the builder writes them only when they were already set or the person chose something else: writing the
+ * defaults back would pin the expiry at one number for a step that followed the workspace's, and would make every approval step read as changed.
+ */
+export function approvalPolicy(hadApprovers: boolean, approvers: string, hoursText: string): { approvers?: string; expires_in_hours?: number } {
+  const out: { approvers?: string; expires_in_hours?: number } = {};
+  if (hadApprovers || (approvers && approvers !== APPROVAL_DEFAULT_APPROVERS)) out.approvers = approvers || APPROVAL_DEFAULT_APPROVERS;
+  const hours = Number(hoursText);
+  if (hoursText.trim() !== "" && Number.isFinite(hours) && hours >= 1) out.expires_in_hours = Math.min(Math.round(hours), MAX_APPROVAL_HOURS);
+  return out;
+}
+
+/**
+ * What a trigger input's `required` is written as after the builder reads its checkbox. An input is required unless it says otherwise, so a
+ * ticked box needs no key; but if the definition already said `required: true` (or the person ticked or unticked the box) that is written
+ * down too, or the builder would drop it and report it as a difference.
+ */
+export function inputRequired(wasSet: boolean, checked: boolean): boolean | undefined {
+  if (!checked) return false;
+  return wasSet ? true : undefined;
 }

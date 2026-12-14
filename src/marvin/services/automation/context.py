@@ -7,6 +7,10 @@ exactly the `$event.*` a real run would have seen.
 
 from typing import Any
 
+from marvin.core.root_logger import get_logger
+
+logger = get_logger(__name__)
+
 
 def event_context(
     event_type: str,
@@ -69,6 +73,7 @@ def event_context_from_event(event) -> dict:
         try:
             document = jsonable_encoder(event.document_data, by_alias=False)
         except Exception:
+            logger.warning("an event's data could not be read; conditions on it will not match", exc_info=True)
             document = {}
     from marvin.services.event_bus_service.event_types import event_entity
 

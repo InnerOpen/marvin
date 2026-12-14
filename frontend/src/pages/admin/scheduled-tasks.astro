@@ -6,7 +6,7 @@ import { listAllTasks } from "@/lib/api/admin/scheduledTasks";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
 
-await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname);
+await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 const authToken = getAuthToken(Astro.cookies);
 
 let tasks: ScheduledTaskRead[] = [];
@@ -210,8 +210,6 @@ function formatSchedule(task: ScheduledTaskRead): string {
     border-bottom: 1px solid var(--line);
   }
 
-  .toolbar h2 { margin: 0; font-size: 24px; font-weight: 600; }
-  .toolbar p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
 
   .toolbar-actions { display: flex; gap: 8px; }
 
@@ -226,10 +224,6 @@ function formatSchedule(task: ScheduledTaskRead): string {
     border: 1px solid var(--color-error);
   }
 
-  .empty-state {
-    padding: 80px 24px;
-    text-align: center;
-  }
 
   .empty-title { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
   .empty-desc { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
@@ -270,7 +264,7 @@ function formatSchedule(task: ScheduledTaskRead): string {
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
+    text-transform: capitalize;
   }
 
   .scope-badge.system {
@@ -279,7 +273,7 @@ function formatSchedule(task: ScheduledTaskRead): string {
   }
 
   .scope-badge.workspace {
-    background: rgba(79, 156, 132, 0.1);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
     color: var(--accent);
   }
 
@@ -290,11 +284,11 @@ function formatSchedule(task: ScheduledTaskRead): string {
     border-radius: 4px;
     font-size: 12px;
     font-weight: 600;
-    text-transform: uppercase;
+    text-transform: capitalize;
     white-space: nowrap;
   }
 
-  .status-badge.active { background: rgba(79, 156, 132, 0.1); color: var(--accent); }
+  .status-badge.active { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
   .status-badge.inactive { background: rgba(128, 128, 128, 0.1); color: var(--muted); }
 
   .task-meta {
@@ -311,8 +305,6 @@ function formatSchedule(task: ScheduledTaskRead): string {
   .meta-label {
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
   }
 

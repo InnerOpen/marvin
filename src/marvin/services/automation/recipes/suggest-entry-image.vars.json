@@ -1,0 +1,20 @@
+{
+  "recipe": "suggest-entry-image",
+  "variables": {
+    "entry_type": {
+      "type": "entry_type_slug",
+      "description": "The entry type that should always have an image.",
+      "example": "article"
+    },
+    "style_note": {
+      "type": "text",
+      "description": "The look you want for the photo, in a few words. Leave blank for no particular style.",
+      "example": "documentary workshop photo, warm light"
+    },
+    "suggestion_key": {
+      "type": "text",
+      "description": "The name of the field on the entry where the suggestion is saved. The 'Create an image' recipe reads the same one.",
+      "example": "image_suggestion"
+    }
+  }
+}

@@ -11,7 +11,7 @@ different field types, following Marvin's existing pattern from scheduled tasks
 
 from typing import Annotated, Any, Literal
 
-from pydantic import ConfigDict, Field, StringConstraints, field_validator
+from pydantic import ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from marvin.schemas._marvin import _MarvinModel
 
@@ -51,6 +51,24 @@ class BaseFieldSchema(_MarvinModel):
     read_only: bool = Field(default=False, alias="readOnly")
     """If true, field cannot be edited (useful for computed/system fields)."""
 
+    exclusive_with: list[Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[a-zA-Z_][a-zA-Z0-9_]*$")]] | None = Field(
+        default=None, alias="exclusive_with"
+    )
+    """Fields this one takes turns with: one of them may hold something, not both (a script written in the box, or the same
+    script as a file). The form shows the other one closed while one is filled, and a write that would fill both is refused.
+    Either side naming the other is enough. A name that is not a field of the type is ignored (a package applying it is refused)."""
+
+    @field_validator("exclusive_with")
+    @classmethod
+    def _exclusive_with_others(cls, value: list[str] | None, info) -> list[str] | None:
+        if not value:
+            return None
+        if len(set(value)) != len(value):
+            raise ValueError("exclusive_with names each field once")
+        if info.data.get("key") in value:
+            raise ValueError("exclusive_with names the other fields, not the field itself")
+        return value
+
 
 class TextFieldSchema(BaseFieldSchema):
     """Single-line text input field."""
@@ -68,12 +86,26 @@ class TextareaFieldSchema(BaseFieldSchema):
     min: int | None = Field(default=None, description="Minimum string length")
     max: int | None = Field(default=None, description="Maximum string length")
     rows: int | None = Field(default=None, description="Number of visible rows")
+    format: Literal["fountain"] | None = Field(
+        default=None,
+        description="What the text is, so the field can show it: `fountain` (a screenplay) adds a Preview tab that draws it as one.",
+    )
+    display: Literal["report"] | None = Field(
+        default=None,
+        description="How a read-only field shows its text: `report` (what a job wrote, like a check or a plan) draws it as the guided steps "
+        "show a job's result, with the text as written one click away.",
+    )
 
 
 class MarkdownFieldSchema(BaseFieldSchema):
     """Markdown editor field."""
 
     type: Literal["markdown"]
+    format: Literal["fountain"] | None = Field(
+        default=None,
+        description="What the text is, so the field can show it: `fountain` (a screenplay) makes the Preview tab draw it as one, and leaves out the "
+        "media embed button.",
+    )
     auto_embed: bool = Field(default=True, alias="autoEmbed")
     """A supported media link (YouTube, Vimeo, Spotify, …) alone on its own line becomes a player on the
     site (published under the entry's ``embeds``). ``false`` keeps every link in this field a plain link."""
@@ -86,6 +118,24 @@ class NumberFieldSchema(BaseFieldSchema):
     min: float | None = None
     max: float | None = None
     step: float | None = Field(default=None, description="Increment step for number input")
+    slider: bool | None = Field(
+        default=None,
+        description="A drag slider beside the number box (a level from 0 to 1, a length of time). By default (left out) any field with both "
+        "`min` and `max` gets one; false opts out; true asks for one where it would not come by itself (a read-only field) and needs `min` "
+        "and `max`. The box and its up and down arrows stay: type a value, step it or drag; an empty box means not set.",
+    )
+
+    meter: bool = Field(
+        default=False,
+        description="Also draw a meter bar above the box for a measured value (a level in dB): how far it is from `min` to `max`. "
+        "Needs `min` and `max`.",
+    )
+
+    @model_validator(mode="after")
+    def _a_slider_or_meter_needs_its_ends(self):
+        if (self.slider is True or self.meter) and (self.min is None or self.max is None or self.max <= self.min):
+            raise ValueError("a slider or a meter needs a min and a max above it")
+        return self
 
 
 class BooleanFieldSchema(BaseFieldSchema):
@@ -148,6 +198,11 @@ class AssetFieldSchema(BaseFieldSchema):
     """A single linked asset (image/file). Value is an asset id."""
 
     type: Literal["asset"]
+    role: str | None = None
+    """The role the attachment gets (``hero``, ``gallery``): what the site renderer and the completeness contract look for.
+    Defaults to the field's key."""
+    preview: Literal["text"] | None = None
+    """``text``: the chosen file is text (a script, whatever its file type says) and the form can show it, read-only, under the field."""
     model_config = ConfigDict(extra="allow")
 
 
@@ -157,6 +212,9 @@ class AssetListFieldSchema(BaseFieldSchema):
     type: Literal["asset-list"]
     min: int | None = None
     max: int | None = None
+    role: str | None = None
+    """The role the attachment gets (``hero``, ``gallery``): what the site renderer and the completeness contract look for.
+    Defaults to the field's key."""
     model_config = ConfigDict(extra="allow")
 
 
@@ -164,6 +222,9 @@ class ResourceFieldSchema(BaseFieldSchema):
     """A single linked resource. Value is a resource id."""
 
     type: Literal["resource"]
+    role: str | None = None
+    """The role the attachment gets (``hero``, ``gallery``): what the site renderer and the completeness contract look for.
+    Defaults to the field's key."""
     model_config = ConfigDict(extra="allow")
 
 
@@ -173,6 +234,9 @@ class ResourceListFieldSchema(BaseFieldSchema):
     type: Literal["resource-list"]
     min: int | None = None
     max: int | None = None
+    role: str | None = None
+    """The role the attachment gets (``hero``, ``gallery``): what the site renderer and the completeness contract look for.
+    Defaults to the field's key."""
     model_config = ConfigDict(extra="allow")
 
 
@@ -242,6 +306,21 @@ class EntryTypeSchemaDefinition(_MarvinModel):
 
     fields: list[FieldSchema] = Field(default_factory=list)
     """List of field definitions for this entry type."""
+
+    def exclusive_pairs(self) -> list[tuple[FieldSchema, FieldSchema]]:
+        """The pairs of fields that take turns (``exclusive_with``, from either side), each once, in schema order. A name that is
+        not a field here is left out."""
+        pairs: list[tuple[FieldSchema, FieldSchema]] = []
+        seen: set[frozenset[str]] = set()
+        for field in self.fields:
+            for other_key in field.exclusive_with or []:
+                other = self.get_field(other_key)
+                pair = frozenset((field.key, other_key))
+                if other is None or other is field or pair in seen:
+                    continue
+                seen.add(pair)
+                pairs.append((field, other))
+        return pairs
 
     def get_field(self, key: str) -> FieldSchema | None:
         """Get a field definition by key.

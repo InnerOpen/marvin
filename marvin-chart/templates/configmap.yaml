@@ -40,6 +40,3 @@ data:
   {{- end }}
   frontendPort: {{ .Values.config.frontendPort | quote }}
   schedulerInterval: {{ .Values.config.schedulerInterval | quote }}
-  webhookRetryAttempts: {{ .Values.config.webhookRetryAttempts | quote }}
-  webhookRetryDelay: {{ .Values.config.webhookRetryDelay | quote }}
-  webhookTimeout: {{ .Values.config.webhookTimeout | quote }}

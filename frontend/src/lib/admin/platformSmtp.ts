@@ -1,7 +1,7 @@
 // Admin → Email → Platform SMTP: the block's pure helpers (the save payload, what each pill and hint says).
 // Run the tests with `npm test`.
 
-import type { PlatformSmtp, PlatformSmtpField, PlatformSmtpUpdate, SmtpSource } from "../api/admin/platformSmtp";
+import type { PlatformSmtp, PlatformSmtpField, PlatformSmtpUpdate } from "../api/admin/platformSmtp";
 
 export type Tone = "ok" | "warn" | "muted";
 
@@ -29,10 +29,6 @@ export function passwordHint(
   if (smtp.passwordSource === "admin") return "Set here: leave blank to keep it";
   if (smtp.passwordSource === "env") return "From the environment: type one to override it";
   return "Not set";
-}
-
-export function sourceLabel(source: SmtpSource): string {
-  return source === "admin" ? "Admin" : source === "env" ? "Environment" : "Not set";
 }
 
 /** The PUT body. A blank field is null (back to the environment's); the port a number; the password only when typed. */

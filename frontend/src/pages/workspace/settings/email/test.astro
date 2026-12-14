@@ -6,11 +6,11 @@ import { canManageCurrentWorkspace, getCurrentWorkspace } from "@/lib/api/worksp
 
 const authToken = getAuthToken(Astro.cookies);
 // Admin-only page (the API refuses members with a 403); if the role can't be read, let the API decide.
-const adminOnly = !(await canManageCurrentWorkspace(authToken!).catch(() => true));
+const adminOnly = !(await canManageCurrentWorkspace(authToken!, Astro.locals).catch(() => true));
 
 let workspace = null;
 try {
-  workspace = await getCurrentWorkspace(authToken);
+  workspace = await getCurrentWorkspace(authToken, Astro.locals);
 } catch (e) {
   console.error("[email-test] Error loading workspace:", e);
 }
@@ -22,7 +22,7 @@ const apiUrl = getBrowserFetchBaseUrl();
   <div class="toolbar">
     <div>
       <h2>Test Emails</h2>
-      <p>Send a test email to verify SMTP delivery for {workspace?.workspace?.name || 'this workspace'}</p>
+      <p>Send a test email to verify SMTP delivery for {workspace?.name || 'this workspace'}</p>
     </div>
   </div>
 
@@ -128,17 +128,7 @@ const apiUrl = getBrowserFetchBaseUrl();
     border-bottom: 1px solid var(--line);
   }
 
-  .toolbar h2 {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-  }
 
-  .toolbar p {
-    margin: 8px 0 0;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .email-test {
     max-width: 900px;
@@ -211,7 +201,7 @@ const apiUrl = getBrowserFetchBaseUrl();
 
   .test-result.info,
   .test-result.success {
-    background: rgba(79, 156, 132, 0.1);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
     color: var(--accent);
     border: 1px solid var(--accent);
   }

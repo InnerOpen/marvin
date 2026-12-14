@@ -1,16 +1,28 @@
 ---
+import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/workspaceRole";
+import SaveErrorBanner from "@/components/SaveErrorBanner.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import type { InviteTokenCreate } from "@/lib/api/invites";
 import { createInviteToken } from "@/lib/api/invites";
 import { getCurrentWorkspace } from "@/lib/api/workspaces";
+import { describeSaveError, type SaveError } from "@/lib/saveError";
 
 const authToken = getAuthToken(Astro.cookies);
+
+// Lowest first, as the list reads on this form.
+const ROLE_OPTIONS = (Object.keys(ROLE_LABELS) as (keyof typeof ROLE_LABELS)[]).reverse().map((role) => [role, `${ROLE_LABELS[role]} - ${ROLE_DESCRIPTIONS[role]}`]);
+// What the form shows: the defaults, or what a refused create was sent with.
+const chosen = { uses: "10", role: "EDITOR" };
+let saveError: SaveError | null = null;
 
 // Handle form submission (server-side)
 if (Astro.request.method === "POST" && authToken) {
   try {
     const formData = await Astro.request.formData();
+
+    chosen.uses = String(formData.get("uses_left") ?? chosen.uses);
+    chosen.role = String(formData.get("workspace_role") ?? chosen.role);
 
     const data: InviteTokenCreate = {
       usesLeft: parseInt(formData.get("uses_left") as string, 10),
@@ -21,7 +33,7 @@ if (Astro.request.method === "POST" && authToken) {
     return Astro.redirect("/workspace/invites?created=true");
   } catch (e) {
     console.error("[invites/new] Failed to create invite:", e);
-    // Error will be shown below
+    saveError = describeSaveError(e);
   }
 }
 
@@ -29,7 +41,7 @@ let workspace = null;
 let error: string | null = null;
 
 try {
-  workspace = await getCurrentWorkspace(authToken);
+  workspace = await getCurrentWorkspace(authToken, Astro.locals);
 } catch (e) {
   console.error("[invites/new] Error:", e);
   error = e instanceof Error ? e.message : String(e);
@@ -40,7 +52,7 @@ try {
   <div class="page-header">
     <div>
       <h2>Create Invite Token</h2>
-      <p>Generate an invitation link for {workspace?.workspace?.name || 'this workspace'}</p>
+      <p>Generate an invitation link for {workspace?.name || 'this workspace'}</p>
     </div>
   </div>
 
@@ -48,6 +60,7 @@ try {
     <div class="alert alert-error"><strong>Error:</strong> {error}</div>
   ) : (
     <div class="form-container">
+      {saveError && <SaveErrorBanner error={saveError} title="Not created" />}
       <form id="create-invite-form" method="POST" class="form">
         <div class="form-section">
           <h3>Invite Settings</h3>
@@ -57,7 +70,7 @@ try {
             <input
               type="number"
               name="uses_left"
-              value="10"
+              value={chosen.uses}
               min="-1"
               required
               class="input"
@@ -68,11 +81,9 @@ try {
           <label class="form-field">
             <span class="label">Workspace Role</span>
             <select name="workspace_role" class="input" required>
-              <option value="VIEWER">Viewer - Read-only access</option>
-              <option value="AUTHOR">Author - Create and edit own content</option>
-              <option value="EDITOR" selected>Editor - Create and edit all content</option>
-              <option value="ADMIN">Admin - Manage settings and members</option>
-              <option value="OWNER">Owner - Full control</option>
+              {ROLE_OPTIONS.map(([value, label]) => (
+                <option value={value} selected={chosen.role === value}>{label}</option>
+              ))}
             </select>
             <small class="hint">The role invited users will receive</small>
           </label>
@@ -99,17 +110,7 @@ try {
     border-bottom: 1px solid var(--line);
   }
 
-  .page-header h2 {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-  }
 
-  .page-header p {
-    margin: 8px 0 0;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .form-container {
     max-width: 600px;

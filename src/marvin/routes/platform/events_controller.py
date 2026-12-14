@@ -27,6 +27,8 @@ FEED_OVERLAP = timedelta(seconds=10)
 FEED_FIRST_LOOK = timedelta(seconds=5)
 # A site rebuild's "what changed" list, as polled every few seconds: the newest this many.
 FEED_MAX_CHANGES = 20
+ALERT_LEVELS = ("info", "warning", "error")  # a workflow alert's (schemas/group/automation_definition.py AlertAction)
+FEED_MAX_DETAILS = 4000  # a workflow alert's details in a toast; the event log keeps them all
 
 
 def _document(event_data: dict) -> dict:
@@ -34,8 +36,12 @@ def _document(event_data: dict) -> dict:
     return doc if isinstance(doc, dict) else {}
 
 
-def _detail(event_data: dict) -> str | None:
+def _detail(event_data: dict, event_type: str | None = None) -> str | None:
+    """A failure's reason (a red line under the toast), or a workflow alert's details (behind its More)."""
     doc = _document(event_data)
+    if event_type == "workflow_alert":
+        details = doc.get("details")
+        return str(details)[:FEED_MAX_DETAILS] if details else None
     reason = doc.get("error") or doc.get("errorMessage") or doc.get("error_message")
     return str(reason)[:500] if reason else None
 
@@ -71,6 +77,7 @@ def _progress(event_data: dict) -> dict:
         "target_count": _int(doc.get("targetCount")),
         "quiet_seconds": _int(doc.get("quietSeconds")),
         "max_wait_seconds": _int(doc.get("maxWaitSeconds")),
+        "level": doc.get("level") if doc.get("level") in ALERT_LEVELS else None,
     }
 
 
@@ -79,7 +86,7 @@ def _feed_item(event) -> EventFeedItem:
     changes, request_count = _changes(event_data)
     return EventFeedItem(
         **EventLogSummary.model_validate(event).model_dump(),
-        detail=_detail(event_data),
+        detail=_detail(event_data, getattr(event, "event_type", None)),
         changes=changes,
         request_count=request_count,
         **_progress(event_data),
@@ -178,6 +185,7 @@ class EventsController(BaseUserController):
             event_type=event_type,
             entity_type=entity_type,
             user_id=user_id,
+            entity_id=entity_id,
             correlation_id=correlation_id,
             start_date=start_date,
             end_date=end_date,
@@ -185,10 +193,6 @@ class EventsController(BaseUserController):
             offset=offset,
             visible=self._visible(),
         )
-
-        # Filter by entity_id if provided (repo method doesn't support this param yet)
-        if entity_id:
-            events = [e for e in events if e.entity_id == entity_id]
 
         # Convert to summary schema (lighter payload)
         return [EventLogSummary.model_validate(e) for e in events]
@@ -247,6 +251,11 @@ class EventsController(BaseUserController):
                 detail="You do not have access to this event.",
             )
 
+        # A form submission's event carries the submitter's IP: whole for an ADMIN and above, masked for everyone else.
+        from marvin.services.entry_privacy import can_see_full_ip, mask_event_ips
+
+        if not can_see_full_ip(self.user, self.group_id):
+            event = event.model_copy(update={"event_data": mask_event_ips(event.event_data)})
         return event
 
     @router.get("/entity/{entity_id}", response_model=list[EventLogSummary])
@@ -276,16 +285,14 @@ class EventsController(BaseUserController):
             limit = 100
 
         # Get events for this entity
-        events = self.repos.event_log.get_by_entity(
+        events = self.repos.event_log.get_by_workspace(
+            workspace_id=self.group_id,
             entity_id=entity_id,
             entity_type=entity_type,
             limit=limit,
             offset=offset,
             visible=self._visible(),
         )
-
-        # Filter to only events in current workspace
-        events = [e for e in events if e.workspace_id == self.group_id]
 
         # Convert to summary schema
         return [EventLogSummary.model_validate(e) for e in events]
@@ -321,7 +328,8 @@ class EventsController(BaseUserController):
             limit = 100
 
         # Get events for this user
-        events = self.repos.event_log.get_by_user(
+        events = self.repos.event_log.get_by_workspace(
+            workspace_id=self.group_id,
             user_id=user_id,
             event_type=event_type,
             start_date=start_date,
@@ -330,9 +338,6 @@ class EventsController(BaseUserController):
             offset=offset,
             visible=self._visible(),
         )
-
-        # Filter to only events in current workspace
-        events = [e for e in events if e.workspace_id == self.group_id]
 
         # Convert to summary schema
         return [EventLogSummary.model_validate(e) for e in events]

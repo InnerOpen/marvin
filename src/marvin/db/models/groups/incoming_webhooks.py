@@ -21,13 +21,13 @@ from .. import BaseMixins, SqlAlchemyBase
 from .._model_utils.auto_init import auto_init
 from .._model_utils.datetime import AwareDateTime
 from .._model_utils.guid import GUID
-from .._model_utils.installed_by import InstalledByMixin
+from .._model_utils.installed_by import InstalledByMixin, PackagedMixin
 
 if TYPE_CHECKING:
     from .groups import Groups
 
 
-class WorkspaceIncomingWebhookModel(SqlAlchemyBase, BaseMixins, InstalledByMixin):
+class WorkspaceIncomingWebhookModel(SqlAlchemyBase, BaseMixins, InstalledByMixin, PackagedMixin):
     """A tokened ingress endpoint. A POST to its URL emits an `incoming_webhook` event.
 
     Deny-by-default: an incoming webhook only accepts requests when `enabled` is true AND a `token`
@@ -60,10 +60,22 @@ class WorkspaceIncomingWebhookModel(SqlAlchemyBase, BaseMixins, InstalledByMixin
     signature_scheme: Mapped[str | None] = mapped_column(sa.String, nullable=True)
     signature_url: Mapped[str | None] = mapped_column(sa.String, nullable=True)
     signature_config: Mapped[dict | None] = mapped_column(sa.JSON, nullable=True)
+    # Optional answer to a sender's verification request (services/webhooks/incoming_verification.py): a GET carrying a
+    # challenge and a verify token matching `verify_token_ref` (a workspace secret) gets the challenge back. Where they
+    # arrive comes from `verification_scheme` (an integration's, or `custom` with `verification_config`). Null: a GET is
+    # refused, as before. A GET never delivers; it records an `incoming_webhook_verified` event.
+    verification_scheme: Mapped[str | None] = mapped_column(sa.String, nullable=True)
+    verification_config: Mapped[dict | None] = mapped_column(sa.JSON, nullable=True)
+    verify_token_ref: Mapped[str | None] = mapped_column(sa.String, nullable=True)
 
     # Observability — surfaced in the management UI so an admin can confirm deliveries land.
     received_count: Mapped[int] = mapped_column(sa.Integer, default=0, nullable=False)
     last_received_at: Mapped[datetime | None] = mapped_column(AwareDateTime, nullable=True)
+    # The last delivery the hook turned away (a bad signature, a refused verification, switched off) — recorded only when
+    # the URL's token matched this hook, never with the payload, so it says why a sender's calls stopped landing.
+    refused_count: Mapped[int] = mapped_column(sa.Integer, default=0, server_default="0", nullable=False)
+    last_refused_at: Mapped[datetime | None] = mapped_column(AwareDateTime, nullable=True)
+    last_refused_reason: Mapped[str | None] = mapped_column(sa.String, nullable=True)
 
     __table_args__ = (sa.UniqueConstraint("group_id", "slug", name="uq_incoming_webhooks_group_slug"),)
 

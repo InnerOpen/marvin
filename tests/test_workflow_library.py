@@ -38,10 +38,10 @@ from marvin.db.models.users.workspace_members import WorkspaceMembers  # noqa: E
 from marvin.services.ai.media import render  # noqa: E402
 from marvin.services.ai.tools import get_tool  # noqa: E402
 from marvin.services.automation import recipes  # noqa: E402
-from marvin.services.automation.authoring import authoring_guide, draft_issues, guide_size, parse_workflow, workspace_refs  # noqa: E402
+from marvin.services.automation.authoring import authoring_guide, draft_issues, parse_workflow, workspace_refs  # noqa: E402
 from marvin.services.automation.context import event_context  # noqa: E402
 from marvin.services.automation.engine import run_automation_now, run_automations_for_event  # noqa: E402
-from marvin.services.automation.library import RecipeConfigError, configure, placeholders, unresolved  # noqa: E402
+from marvin.services.automation.library import RecipeConfigError, configure, placeholders  # noqa: E402
 from marvin.services.automation.recorder import ExecutionRecorder  # noqa: E402
 from marvin.services.email import email_senders  # noqa: E402
 from tests.test_workflow_fetch import _web  # noqa: E402
@@ -94,10 +94,10 @@ def test_catalogue_covers_every_recipe_file_and_every_status_is_honest():
         if r["status"] == "verified-current":
             assert r["verification"]["level"] == "fixture-executed", r["id"]
             assert r["verification"]["test"].startswith("tests/test_workflow_library.py::"), r["id"]
-        # Setup variables in the catalogue mirror the vars file exactly, and only workflows have them.
+        # A workflow's setup variables are defined once, in its vars file; loading the catalogue fills them in.
         if r["shape"] == "workflow":
             _, vars_ = _recipe(r["id"])
-            assert {v["name"]: v["type"] for v in r["setup_variables"]} == {k: v["type"] for k, v in vars_.items()}, r["id"]
+            assert {v["name"]: v["type"] for v in recipes.entry(r["id"])["setup_variables"]} == {k: v["type"] for k, v in vars_.items()}, r["id"]
 
 
 def test_every_verified_recipe_has_an_execution_test_here():
@@ -235,6 +235,28 @@ class _Images(IntegrationProvider):
         return {"images": [{"image_b64": base64.b64encode(_picture((900, 600))).decode()}], "usage": {"model": "gpt-image-1"}}
 
 
+class _Social(IntegrationProvider):
+    """A social network's plugin shape: one approval-gated `post` action declaring social.post (text, images, link, dry_run)."""
+
+    actions = (
+        ProviderAction(key="post", label="Post", capability="social.post", requires_approval=True),
+        ProviderAction(key="comments", label="Comments", capability="social.comments"),
+        ProviderAction(key="hide", label="Hide a comment", capability="social.hide"),
+    )
+
+    def __init__(self, slug):
+        self.slug, self.name = slug, f"{slug} (fake)"
+        self.calls: list[dict] = []
+        self.hidden: list[dict] = []
+
+    def run_action(self, key, args, ctx):
+        if key == "hide":
+            self.hidden.append(dict(args))
+            return {"hidden": True, "network": self.slug}
+        self.calls.append(dict(args))
+        return {"posted": True, "post_id": f"{self.slug}-1", "url": f"https://{self.slug}.example/p/1", "network": self.slug}
+
+
 def _picture(size=(1600, 1200), color=(180, 90, 40), fmt="PNG") -> bytes:
     out = io.BytesIO()
     Image.new("RGB", size, color).save(out, format=fmt)
@@ -250,6 +272,7 @@ def ws(db_session, monkeypatch):
     """A workspace with everything the library's setup variables can name: entry types, a collection,
     the three integration connections (fake providers), outgoing webhooks and AI on (fake provider)."""
     from marvin.db.models.groups import Groups
+    from marvin.db.models.groups.agents import WorkspaceAgentModel
     from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
     from marvin.db.models.groups.integrations import IntegrationModel
     from marvin.db.models.groups.webhooks import GroupWebhooksModel, Method
@@ -257,9 +280,17 @@ def ws(db_session, monkeypatch):
     from marvin.db.models.platform.collections import Collections
     from marvin.db.models.users.users import Users
     from marvin.services.ai import factory
+    from marvin.services.entries.templates import check_templates
     from marvin.services.event_bus_service.event_types import WebhookMode
 
-    providers = {"buttondown": _Buttondown(), "apprise": _Apprise(), "n8n": _N8n(), "openai_images": _Images()}
+    providers = {
+        "buttondown": _Buttondown(),
+        "apprise": _Apprise(),
+        "n8n": _N8n(),
+        "openai_images": _Images(),
+        "bluesky": _Social("bluesky"),
+        "mastodon": _Social("mastodon"),
+    }
     for slug, provider in providers.items():
         monkeypatch.setitem(INTEGRATION_REGISTRY, slug, provider)
     monkeypatch.setattr("marvin.services.secrets.resolver.resolve_secret", lambda ref, gid=None: "tok")
@@ -287,7 +318,7 @@ def ws(db_session, monkeypatch):
         "article": ([_field("body", "markdown", required=True), _field("project")], "/articles/{slug}", None),
         "campaign": ([_field("utm_source"), _field("utm_medium")], "/campaigns/{slug}", None),
         "contact-request": ([_field("email"), _field("message", "textarea")], None, {"submittable": True}),
-        "project": ([_field("stage"), _field("collaborators")], None, None),
+        "project": ([_field("stage"), _field("collaborators"), _field("cover", "asset")], None, None),
         "person": ([_field("handle"), _field("ok_to_tag", "boolean"), _field("role")], None, None),
         "rsvp": ([_field("event"), _field("email")], None, None),
         "event": ([_field("date", "date")], None, None),
@@ -297,10 +328,28 @@ def ws(db_session, monkeypatch):
         et.id = uuid.uuid4()
         et.page_url_pattern = pattern
         et.capabilities_json = caps
+        if slug == "project":  # the template the picture drop zone makes its entries with
+            from_photo = {"slug": "from-photo", "name": "From a photo", "fields": {"stage": "photographed"}, "tags": ["from-a-photo"]}
+            et.templates_json = check_templates([{**from_photo, "assetField": "cover", "assetRole": "cover"}], et.schema_json)
         db_session.add(et)
         types[slug] = et.id
     db_session.add(Collections(session=db_session, group_id=gid, name="Featured", slug="featured"))
-    for slug, provider in (("newsletter", "buttondown"), ("alerts", "apprise"), ("automation-hub", "n8n"), ("openai-images", "openai_images")):
+    # The picture drop zone: an asset collection whose rules a PNG or a PDF meets when it is uploaded (a JPEG does not),
+    # and the project type's template.
+    db_session.add(
+        Collections(
+            session=db_session, group_id=gid, name="Studio photos", slug="studio-photos", target_type="asset", is_smart=True,
+            smart_rules={"mime_types": ["image/png", "application/pdf"]},
+        )
+    )  # fmt: skip
+    for slug, provider in (
+        ("newsletter", "buttondown"),
+        ("alerts", "apprise"),
+        ("automation-hub", "n8n"),
+        ("openai-images", "openai_images"),
+        ("social-bluesky", "bluesky"),
+        ("social-mastodon", "mastodon"),
+    ):
         db_session.add(IntegrationModel(session=db_session, group_id=gid, provider=provider, name=slug, slug=slug, enabled=True, config={}))
     webhooks = {}
     for name, url in (
@@ -317,6 +366,13 @@ def ws(db_session, monkeypatch):
         db_session.flush()
         webhooks[name] = str(row.id)
     db_session.add(WorkspaceAISettingsModel(session=db_session, group_id=gid, enabled=True, model="fake-model", approval_mode="allow-draft-update"))
+    # The agent the agent recipes name: it may save drafts on its own (Entries: author → Allow).
+    db_session.add(
+        WorkspaceAgentModel(
+            session=db_session, group_id=gid, slug="writer", name="Writer", kind="persona", enabled=True, allow_writes=True,
+            tool_policy={"entries_author": "allow"},
+        )
+    )  # fmt: skip
     db_session.commit()
     # The workspace's own `custom.milestone` event (Achievement cabinet starts on it).
     from marvin.schemas.group.custom_events import CustomEventDefinition
@@ -346,6 +402,7 @@ def ws(db_session, monkeypatch):
         "form_entry_type": "contact-request",
         "message_field": "message",
         "notify_integration": "alerts",
+        "hide_networks": ["bluesky"],
         "collection_name": "Featured",
         "n8n_integration": "automation-hub",
         "n8n_webhook_path": "editorial-tasks",
@@ -368,12 +425,20 @@ def ws(db_session, monkeypatch):
         "notes_entry_type": "newsletter-issue",
         "task_entry_type": "article",
         "image_role": "hero",
+        "picture_entry_type": "project",
+        "image_field": "cover",
+        "drop_collection": "studio-photos",
+        "picture_template": "from-photo",
         "quality": 82,
         "min_width": 1200,
         "min_sharpness": 60,
         "tag": "brand",
         "preset": "warm",
         "image_integration": "openai-images",
+        "role": "hero",
+        "style_prefix": "Documentary photograph, natural light, no text, no logos.",
+        "style_note": "documentary workshop photo, warm light",
+        "suggestion_key": "image_suggestion",
         "style": "a 1950s sci-fi pulp",
         "project_type": "project",
         "status_field": "stage",
@@ -388,6 +453,9 @@ def ws(db_session, monkeypatch):
         "compare_tag": "compare",
         "timezone": "America/New_York",
         "newsletter_body_field": "body",
+        "agent": "writer",
+        "message": "Draft a short post about it.",
+        "playbooks": [],
         "since": "-14d",
         "title": "Brand board",
         "index_slug": "series-index",
@@ -472,6 +540,7 @@ def ws(db_session, monkeypatch):
         groups=groups,
     )
 
+    from marvin.db.models.groups.agents import WorkspaceAgentModel
     from marvin.db.models.groups.automation_executions import AutomationActionExecutionModel, AutomationExecutionModel
     from marvin.db.models.groups.automations import WorkspaceAutomationModel
     from marvin.services.group.group_purge import purge_group_dependents
@@ -481,6 +550,7 @@ def ws(db_session, monkeypatch):
     db_session.query(AutomationExecutionModel).filter(AutomationExecutionModel.group_id == gid).delete()
     db_session.query(WorkspaceAutomationModel).filter(WorkspaceAutomationModel.group_id == gid).delete()
     db_session.query(IntegrationModel).filter(IntegrationModel.group_id == gid).delete()
+    db_session.query(WorkspaceAgentModel).filter(WorkspaceAgentModel.group_id.in_([gid, *groups])).delete()  # agent steps (no cascade)
     db_session.query(WorkspaceAISettingsModel).filter(WorkspaceAISettingsModel.group_id == gid).delete()
     purge_group_dependents(db_session, gid)
     from marvin.db.models.groups.workflow_email_sends import WorkflowEmailSendModel
@@ -523,7 +593,7 @@ def _configured(ws, rid: str) -> dict:
     as a copy from the library would hand it to POST /api/automations."""
     doc, vars_ = _recipe(rid)
     configured = configure(doc, {k: ws.values[k] for k in placeholders(doc)}, vars_)
-    assert unresolved(configured) == set()
+    assert placeholders(configured) == set()
     before, after = json.dumps(doc).count("${"), json.dumps(configured).count("${")
     assert before == after, f"{rid}: setup substitution must leave every ${{…}} run-time template in place"
     parsed = parse_workflow(configured)
@@ -1519,6 +1589,134 @@ class TestExecution:
         assert call["prompt"] == "A bright, hand-drawn poster: a glowing brass lantern"
         assert ws.session.query(EntryAssets).filter_by(entry_id=project.id, role="celebration").count() == 1
 
+    # ── image recipes: a suggestion for new entries, and an image made on request (any image.generate connection) ──
+    SUGGESTION = "A brass lantern on an oak bench, shallow focus, low warm light."
+
+    def test_suggest_entry_image(self, ws, store):
+        from marvin.db.models.platform import EntryAssets
+
+        _install(ws, "suggest-entry-image")
+        fresh = _entry(ws, "article", "Brass lantern", data={"body": "Cutting the glass for a lantern."})
+        ws.ai.reply_text(json.dumps({"suggestion": self.SUGGESTION}))
+
+        _fire(ws, "entry_created", _entry_doc(fresh), entity=fresh.id, entity_type="entry")
+
+        assert _reload(ws, fresh).metadata_json["image_suggestion"] == self.SUGGESTION
+        assert "Brass lantern" in ws.ai.last_request() and "documentary workshop photo" in ws.ai.last_request()
+        assert [r.status for r in _runs(ws, "suggest-entry-image")] == ["success"]
+        assert ws.providers["openai_images"].calls == []  # a suggestion only: nothing is generated
+
+        # Skipped: it has an image, it already has a suggestion, it is another type.
+        pictured = _entry(ws, "article", "Has a picture", data={"body": "x"})
+        photo = self._picture_asset(ws, store, "photo", _picture())
+        ws.session.add(EntryAssets(entry_id=pictured.id, asset_id=photo.id, role="hero", position=0))
+        suggested = _entry(ws, "article", "Has a note", data={"body": "x"}, metadata={"image_suggestion": "Already written."})
+        other = _entry(ws, "newsletter-issue", "Issue 3", data={"body": "x"})
+        ws.session.commit()
+        for entry in (pictured, suggested, other):
+            _fire(ws, "entry_created", _entry_doc(entry), entity=entry.id, entity_type="entry", correlation_id=f"c-{entry.slug}")
+        assert len(ws.ai.requests) == 1 and len(_runs(ws, "suggest-entry-image")) == 1
+        assert _reload(ws, suggested).metadata_json["image_suggestion"] == "Already written."
+        assert "image_suggestion" not in (_reload(ws, pictured).metadata_json or {})
+
+    def _create_image(self, ws, row, entry):
+        recorder = ExecutionRecorder(ws.session, ws.gid)
+        return run_automation_now(ws.session, ws.gid, row, user_id=ws.uid, recorder=recorder, inputs={"entry": entry.slug})
+
+    def _assert_image_made_and_attached(self, ws, entry, prompt):
+        from marvin.db.models.platform import EntryAssets
+
+        (call,) = ws.providers["openai_images"].calls  # one generate call, with the saved suggestion
+        assert call["prompt"] == prompt and call["count"] == 1
+        link = ws.session.query(EntryAssets).filter_by(entry_id=entry.id, role="hero").one()
+        assert link.asset.metadata_json["generated_by"] == "openai_images.generate"
+
+    def test_create_entry_image(self, ws, store):
+        row = _install(ws, "create-entry-image")
+        prefix = ws.values["style_prefix"]
+        entry = _entry(ws, "article", "Brass lantern", data={"body": "x"}, metadata={"image_suggestion": self.SUGGESTION})
+
+        self._create_image(ws, row, entry)
+        assert ws.providers["openai_images"].calls == [] and not ws.ai.requests  # waiting for a yes; the saved suggestion is reused
+        self._decide(ws)
+
+        self._assert_image_made_and_attached(ws, entry, f"{prefix} {self.SUGGESTION}")
+        assert [r.status for r in _runs(ws, "create-entry-image")][-1] == "success"
+
+        # Denied: nothing is generated or attached.
+        again = _entry(ws, "article", "Second lantern", data={"body": "x"}, metadata={"image_suggestion": self.SUGGESTION})
+        self._create_image(ws, row, again)
+        self._decide(ws, "deny")
+        assert len(ws.providers["openai_images"].calls) == 1
+
+    def test_create_entry_image_writes_the_suggestion_first_when_there_is_none(self, ws, store):
+        row = _install(ws, "create-entry-image")
+        entry = _entry(ws, "article", "Brass lantern", data={"body": "Cutting glass."})
+        ws.ai.reply_text(json.dumps({"suggestion": self.SUGGESTION}))
+
+        self._create_image(ws, row, entry)
+        assert _reload(ws, entry).metadata_json["image_suggestion"] == self.SUGGESTION  # saved before anyone approves
+        self._decide(ws)
+
+        self._assert_image_made_and_attached(ws, entry, f"{ws.values['style_prefix']} {self.SUGGESTION}")
+        assert len(ws.ai.requests) == 1
+
+    def test_create_entry_image_through_run_workflow_the_agent_and_mcp_path(self, ws, store):
+        _install(ws, "create-entry-image")
+        entry = _entry(ws, "article", "Brass lantern", data={"body": "x"}, metadata={"image_suggestion": self.SUGGESTION})
+
+        listed = {w["slug"]: w for w in _tool(ws, "list_workflows", {})["workflows"]}
+        assert [i["name"] for i in listed["create-entry-image"]["inputs"]] == ["entry"]
+        result = _tool(ws, "run_workflow", {"workflow": "create-entry-image", "inputs": {"entry": entry.slug}})
+        assert result["workflow"] == "create-entry-image"
+        self._decide(ws)
+
+        self._assert_image_made_and_attached(ws, entry, f"{ws.values['style_prefix']} {self.SUGGESTION}")
+        assert _tool(ws, "run_workflow", {"workflow": "create-entry-image"})["error"]  # an entry is needed
+
+    def test_the_image_recipes_stay_in_their_workspace(self, ws, store):
+        from marvin.services.automation import inputs as run_inputs
+
+        row = _install(ws, "create-entry-image")
+        _install(ws, "suggest-entry-image")
+        entry = _entry(ws, "article", "Brass lantern", data={"body": "x"})
+        elsewhere = uuid.uuid4()
+
+        with pytest.raises(run_inputs.RunInputError, match="no entry"):
+            run_inputs.resolve(ws.session, elsewhere, row, {"entry": entry.slug})
+        ctx = event_context("entry_created", _entry_doc(entry), entity_id=entry.id, entity_type="entry", user_id=None, correlation_id="x")
+        assert run_automations_for_event(ws.session, elsewhere, ctx, recorder=ExecutionRecorder(ws.session, elsewhere)) == 0
+        assert _runs(ws, "suggest-entry-image") == [] and ws.providers["openai_images"].calls == []
+
+    def test_share_published_entry(self, ws):
+        _install(ws, "share-published-entry")
+        article = _entry(ws, "article", "Engraving brass", status="published", data={"body": "Brass, step by step."})
+        ws.ai.reply_text(json.dumps({"post": "Engraving brass, step by step: patience first, tools second."}))
+        social = [ws.providers["bluesky"], ws.providers["mastodon"]]
+
+        _fire(ws, "entry_published", _entry_doc(article), entity=article.id, entity_type="entry", correlation_id="pub-share-1")
+        assert [p.calls for p in social] == [[], []]  # waiting for a person: nothing is posted before they say so
+        self._decide(ws)
+
+        for provider in social:
+            (call,) = provider.calls
+            assert call["text"] == "Engraving brass, step by step: patience first, tools second."
+            assert call["dry_run"] is False and call["images"] == []
+        ws.ai.reply_text(json.dumps({"post": "Engraving brass, step by step: patience first, tools second."}))
+        _fire(ws, "entry_published", _entry_doc(article), entity=article.id, entity_type="entry", correlation_id="pub-share-2")
+        self._decide(ws)  # published again and approved again: the idempotency key says it is already posted
+        assert [len(p.calls) for p in social] == [1, 1]
+
+    def test_share_published_entry_posts_nothing_when_denied(self, ws):
+        _install(ws, "share-published-entry")
+        article = _entry(ws, "article", "Engraving brass", status="published", data={"body": "Brass."})
+        ws.ai.reply_text(json.dumps({"post": "Engraving brass, step by step: patience first, tools second."}))
+
+        _fire(ws, "entry_published", _entry_doc(article), entity=article.id, entity_type="entry", correlation_id="pub-share-3")
+        self._decide(ws, "deny")
+
+        assert [p.calls for p in (ws.providers["bluesky"], ws.providers["mastodon"])] == [[], []]
+
     # ── documents and privacy (a media step's extract_text / pages / find_sensitive / redact) ──
     def _document(self, ws, store, name, pages):
         return self._picture_asset(ws, store, name, pdf(pages), mime="application/pdf", asset_type="document")
@@ -1537,6 +1735,60 @@ class TestExecution:
         (notes,) = self._issues(ws)
         assert (notes.title, notes.status, notes.metadata_json["source_document"]) == ("Notes: waxing canvas", "draft", guide.slug)
         assert len(ws.ai.requests) == 1  # the text layer was read without AI
+
+    def test_entry_from_upload(self, ws, store):
+        from marvin.db.models.platform import Entries, EntryAssets
+
+        _install(ws, "entry-from-upload")
+        painting = self._picture_asset(ws, store, "blue-hour", _picture())
+        guide = self._document(ws, store, "wax-guide", ["Warm the wax."])
+
+        for asset in (painting, guide):  # pictures only: the PDF makes nothing
+            self._upload(ws, asset, correlation_id=f"up-{asset.slug}")
+        self._upload(ws, painting, correlation_id=f"up-{painting.slug}")  # the same delivery handled twice makes one entry
+
+        ws.session.expire_all()
+        (entry,) = [e for e in ws.session.query(Entries).filter_by(group_id=ws.gid).all() if (e.metadata_json or {}).get("source_asset")]
+        assert (entry.entry_type_id, entry.title, entry.status) == (ws.types["project"], painting.name, "draft")
+        assert (entry.data_json["cover"], entry.metadata_json["source_asset"]) == (str(painting.id), painting.slug)
+        # the image field did the attaching, in its role (the key, "cover", as the fixture's project type sets none)
+        links = [(ea.asset_id, ea.role) for ea in ws.session.query(EntryAssets).filter_by(entry_id=entry.id)]
+        assert links == [(painting.id, "cover")]
+
+    def test_picture_drop_zone(self, ws, store):
+        from marvin.db.models.platform import Entries, EntryAssets
+        from marvin.services.collections.smart_collections import sync_item
+
+        _install(ws, "picture-drop-zone")
+
+        def uploaded(name, data=None, mime="image/png", **extra):
+            """A file as an upload leaves it: in the library, its smart collections worked out before the event is sent."""
+            row = self._picture_asset(ws, store, name, data or _picture(), mime=mime, **extra)
+            sync_item(ws.session, ws.gid, row, "asset")
+            ws.session.commit()
+            return row
+
+        owl = uploaded("snowy-owl")
+        banner = uploaded("site-banner", _picture(fmt="JPEG"), mime="image/jpeg")  # a picture the collection's rules leave out
+        crop = uploaded("snowy-owl-crop", source_asset_id=owl.id, origin="derived")  # in it, but a version made from the owl
+        guide = uploaded("wax-guide", pdf(["Warm the wax."]), mime="application/pdf", asset_type="document")  # in it, not a picture
+        context = event_context("asset_uploaded", {"asset_id": str(owl.id)}, entity_id=owl.id, entity_type="asset")
+        assert context["asset_id"] == str(owl.id)
+
+        for asset in (owl, banner, crop, guide):
+            self._upload(ws, asset, correlation_id=f"up-{asset.slug}")
+        self._upload(ws, owl, correlation_id="up-again")  # the picture has its entry: a second upload event makes no other
+
+        ws.session.expire_all()
+        (entry,) = [e for e in ws.session.query(Entries).filter_by(group_id=ws.gid).all() if e.entry_type_id == ws.types["project"]]
+        # One entry, in the Inbox, titled after the picture, with the template's values, tag and the picture in its place.
+        assert (entry.title, entry.status) == (owl.name, "inbox")
+        assert entry.data_json == {"stage": "photographed", "cover": str(owl.id)}
+        assert [t.slug for t in entry.tags] == ["from-a-photo"]
+        assert [(ea.asset_id, ea.role) for ea in ws.session.query(EntryAssets).filter_by(entry_id=entry.id)] == [(owl.id, "cover")]
+        # Only the owl started a run (the JPEG, the version and the PDF did not); its second event ran and made nothing.
+        first, again = _runs(ws, "picture-drop-zone")
+        assert (first.status, again.status) == ("success", "success")
 
     def test_document_preview_factory(self, ws, store):
         from marvin.db.models.platform import EntryAssets
@@ -2964,6 +3216,58 @@ class TestExecution:
         assert run(a_value=3, window="day")["ok"] and len(observed()) == 3  # another window is another observation
         assert "variant a" in _reload(ws, post).metadata_json["experiment_report"]
 
+    def test_triage_new_comments(self, ws):
+        from marvin.db.models.groups.metric_observations import MetricObservationModel
+
+        _install(ws, "triage-new-comments")
+        bluesky, mastodon, notices = ws.providers["bluesky"], ws.providers["mastodon"], ws.providers["apprise"]
+
+        def comment(cid, text, network, **extra):
+            integration = f"social-{network}"
+            return {
+                "id": cid, "kind": "comment", "post_id": "p1", "post_url": f"https://{network}.example/p/1", "text": text,
+                "author": {"id": "u1", "handle": "alice", "name": "Alice"}, "created_at": "2026-10-20T11:00:00Z",
+                "url": f"https://{network}.example/c/{cid}", "network": network, "integration": integration,
+                "integration_id": str(uuid.uuid4()), **extra,
+            }  # fmt: skip
+
+        def fire(cid, text, network, category):
+            if category:
+                ws.ai.reply_text(json.dumps({"category": category, "reason": f"it reads as {category}"}))
+            return _fire(ws, "social_comment_received", comment(cid, text, network), correlation_id=f"comment-{cid}")
+
+        fire("c1", "Get free followers at spam.example", "bluesky", "spam")  # hidden where the workflow can: no notice
+        assert bluesky.hidden == [{"comment_id": "c1"}] and notices.calls == []
+        asked = json.dumps(ws.ai.requests[-1])
+        assert "Get free followers" in asked and "alice" in asked and "bluesky" in asked
+
+        fire("c2", "Win a prize, click here", "mastodon", "spam")  # a network left out of hide_networks: told, not hidden
+        assert mastodon.hidden == [] and len(notices.calls) == 1
+        assert notices.calls[0]["title"] == "spam on mastodon: alice" and "Win a prize" in notices.calls[0]["body"]
+
+        fire("c3", "Is this available in blue?", "bluesky", "question")
+        fire("c4", "It arrived broken", "bluesky", "complaint")
+        assert [n["title"] for n in notices.calls[1:]] == ["question on bluesky: alice", "complaint on bluesky: alice"]
+        assert notices.calls[1]["body"].startswith("Is this available in blue?") and notices.calls[1]["body"].endswith("https://bluesky.example/c/c3")
+
+        fire("c5", "Love it, thank you!", "bluesky", "praise")  # counted, left alone
+        assert len(notices.calls) == 3 and bluesky.hidden == [{"comment_id": "c1"}]
+        before = len(ws.ai.requests)
+        assert fire("c6", "", "bluesky", None) == 0 and len(ws.ai.requests) == before  # nothing written: no AI call, no run
+
+        ws.session.expire_all()
+        counted = {
+            (o.variant, o.subject): o.value for o in ws.session.query(MetricObservationModel).filter_by(group_id=ws.gid, metric="social-comments")
+        }
+        assert counted == {
+            ("spam", "bluesky"): 1.0,
+            ("spam", "mastodon"): 1.0,
+            ("question", "bluesky"): 1.0,
+            ("complaint", "bluesky"): 1.0,
+            ("praise", "bluesky"): 1.0,
+        }
+        assert [r.status for r in _runs(ws, "triage-new-comments")] == ["success"] * 5
+
     @needs_browser
     def test_best_of_month(self, ws, store):
         row = _install(ws, "best-of-month")
@@ -3013,6 +3317,58 @@ class TestExecution:
         assert (collage.width, collage.height, board.width, board.height) == (1200, 1200, 1600, 1200)
         assert sorted(board.metadata_json["rendered_from"]["tiles"]) == sorted([str(sea.id), str(sand.id)])
 
+    def test_agent_on_publish(self, ws, monkeypatch):
+        from tests.test_workflow_agent_step import DRAFT_ARGS, Scripted, _agent, _turn
+
+        fake = Scripted(_turn("", ("create_draft", DRAFT_ARGS)), _turn("Drafted the post."))
+        monkeypatch.setattr("marvin.services.ai.factory.get_workspace_ai_provider", lambda *a, **k: fake)
+        _agent(ws)
+        _install(ws, "agent-on-publish")
+        article = _entry(ws, "article", "Brass lantern", status="published", data={"body": "x"})
+        other = _entry(ws, "newsletter-issue", "Not an article", status="published", data={"body": "x"})
+
+        _fire(ws, "entry_published", _entry_doc(other), entity=other.id, entity_type="entry")
+        assert fake.offered == []  # another type: the agent isn't asked
+        _fire(ws, "entry_published", _entry_doc(article), entity=article.id, entity_type="entry", user_id=ws.uid)
+
+        asked = fake.users[0]
+        assert "Draft a short post about it." in asked and "“Brass lantern”" in asked
+        assert "create_draft" in asked and "compose_entry and revise_entry" in asked  # told to write the text itself
+        (run,) = _runs(ws, "agent-on-publish")
+        assert run.status == "success"
+        output = next(a for a in run.actions if a.kind == "agent").output_snapshot
+        assert output["answer"] == "Drafted the post." and [e["title"] for e in output["entries"]] == ["Launch post"]
+
+    def test_agent_weekly_review(self, ws, monkeypatch):
+        from zoneinfo import ZoneInfo
+
+        from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
+        from marvin.services.automation.workflows import sync_schedule
+        from tests.test_workflow_agent_step import Scripted, _agent, _turn
+
+        fake = Scripted(_turn("Two typos in Chore coat; the rest is fine."))
+        monkeypatch.setattr("marvin.services.ai.factory.get_workspace_ai_provider", lambda *a, **k: fake)
+        _agent(ws, "writer")
+        row = _install(ws, "agent-weekly-review")
+        sync_schedule(ws.session, ws.gid, row)
+        task = ws.session.query(ScheduledTaskModel).filter_by(group_id=ws.gid, slug=f"wf-{row.id}").one()
+        next_run = task.next_run_at if task.next_run_at.tzinfo else task.next_run_at.replace(tzinfo=UTC)
+        assert (next_run.astimezone(ZoneInfo("America/New_York")).weekday(), next_run.astimezone(ZoneInfo("America/New_York")).hour) == (0, 9)
+
+        self._run(ws, row, trigger_kind="schedule")  # nothing changed this week: the agent is not asked
+        assert fake.offered == []
+
+        self._aged(ws, _entry(ws, "article", "Chore coat", status="published", data={"body": "x"}), updated=0)
+        self._aged(ws, _entry(ws, "article", "Old loom", status="published", data={"body": "x"}), updated=30)
+        self._run(ws, row, trigger_kind="schedule")
+
+        asked = fake.users[0]
+        assert "Chore coat" in asked and "Old loom" not in asked and "create_draft" in asked
+        last = _runs(ws, row.slug)[-1]
+        assert next(a for a in last.actions if a.kind == "agent").output_snapshot["answer"].startswith("Two typos")
+        ws.session.delete(task)
+        ws.session.commit()
+
 
 # ── A dry run previews what an AI step's answer feeds ────────────────────────
 # The AI isn't called in a dry run, so a custom step's answer is a stand-in (‹AI answer: key›) and the steps after it —
@@ -3057,6 +3413,19 @@ def test_a_dry_run_of_a_scheduled_digest_and_an_event_recipe_passes(ws):
     preview = dry_run_for_event(ws.session, ws.gid, row, ctx)
     assert preview["would_fire"] and _step_errors(preview["plan"]) == []
     assert preview["plan"][-1]["resolved"]["title"] == "‹AI answer: title›"
+
+
+def test_a_dry_run_of_triage_new_comments_asks_no_ai_and_hides_nothing(ws):
+    from marvin.services.automation.engine import dry_run_for_event
+
+    row = _install(ws, "triage-new-comments")
+    doc = {
+        "id": "c1", "kind": "comment", "text": "free followers!", "author": {"id": "u1", "handle": "bot", "name": "Bot"},
+        "network": "bluesky", "integration": "social-bluesky", "integration_id": str(uuid.uuid4()), "url": "https://bluesky.example/c/c1",
+    }  # fmt: skip
+    preview = dry_run_for_event(ws.session, ws.gid, row, event_context("social_comment_received", doc, correlation_id="dry-triage"))
+    assert preview["would_fire"] and _step_errors(preview["plan"]) == []
+    assert ws.ai.requests == [] and ws.providers["bluesky"].hidden == [] and ws.providers["apprise"].calls == []
 
 
 def test_a_dry_run_of_the_new_member_welcome_shows_the_email_and_sends_nothing(ws, outbox, monkeypatch):
@@ -3221,7 +3590,7 @@ def test_guide_offers_the_recipes_this_workspace_can_run(ws):
     assert offered == set(WORKFLOW_RECIPES)  # the fixture has every connection and AI on
 
     section = authoring_guide(ws.session, ws.gid, "examples")
-    assert sorted(r["recipe"] for r in section["examples"]["recipes"]) == WORKFLOW_RECIPES and guide_size(section) < 16_000
+    assert sorted(r["recipe"] for r in section["examples"]["recipes"]) == WORKFLOW_RECIPES and len(json.dumps(section)) < 17_500
     one = authoring_guide(ws.session, ws.gid, "examples", "newsletter-delivery")["examples"]["newsletter-delivery"]
     assert one["definition"] == recipes.load_recipe("newsletter-delivery")["definition"] and "newsletter_integration" in one["setup_variables"]
     assert "{{" in json.dumps(one["definition"]) and "${entry.title}" in json.dumps(one["definition"])
@@ -3233,12 +3602,27 @@ def test_guide_offers_the_recipes_this_workspace_can_run(ws):
     ws.session.commit()
     refs = workspace_refs(ws.session, ws.gid)
     assert "newsletter-delivery" not in {r["id"] for r in recipes.offered(refs)}
-    assert recipes.missing_prerequisites(recipes.entry("newsletter-delivery"), refs) == ["needs a connected buttondown integration"]
+    assert recipes.missing_prerequisites(recipes.entry("newsletter-delivery"), refs)[0].startswith("needs a connection to Buttondown")
     asked = authoring_guide(ws.session, ws.gid, "examples", "newsletter-delivery")["examples"]
-    assert "buttondown" in asked["error"] and "publication-ledger" in asked["available"]
+    assert "buttondown" in asked["error"].lower() and "publication-ledger" in asked["available"]
     assert "no such recipe" in authoring_guide(ws.session, ws.gid, "examples", "nope")["examples"]["error"]
     # An idea is never offered, however the workspace is set up.
     assert "status is needs-engine-capability" in authoring_guide(ws.session, ws.gid, "examples", "reply-drafting-desk")["examples"]["error"]
+
+
+def test_create_entry_image_is_ready_only_with_a_connection_that_can_generate_images(ws):
+    from marvin.db.models.groups.integrations import IntegrationModel
+
+    item = recipes.entry("create-entry-image")
+    assert item["prerequisites"]["integrations"][0]["capability"] == "image.generate"
+    assert recipes.missing_prerequisites(item, workspace_refs(ws.session, ws.gid)) == []  # an OpenAI-Images-shaped connection qualifies
+
+    ws.session.query(IntegrationModel).filter_by(group_id=ws.gid, slug="openai-images").update({"enabled": False})
+    ws.session.commit()
+    refs = workspace_refs(ws.session, ws.gid)
+    assert "create-entry-image" not in {r["id"] for r in recipes.offered(refs)}
+    assert "generate images" in recipes.missing_prerequisites(item, refs)[0]
+    assert "suggest-entry-image" in {r["id"] for r in recipes.offered(refs)}  # the suggestion needs AI, not a connection
 
 
 def test_draft_workflow_instantiates_a_recipe_with_typed_vars(ws):
@@ -3434,3 +3818,8 @@ def test_the_guide_and_describe_event_say_what_a_run_on_a_submission_reads(ws):
     assert draft_issues(ws.session, ws.gid, ok) == []
     wrong = {**ok, "actions": [{"kind": "operation", "op": "classify-form-submission", "entity_type": "entry"}]}
     assert "runs on form_submission" in draft_issues(ws.session, ws.gid, wrong)[0]["message"]
+
+
+def test_the_catalogue_file_does_not_repeat_the_setup_variables_of_workflow_recipes():
+    raw = json.loads((RECIPES_DIR / "catalogue.json").read_text())
+    assert [r["id"] for r in raw["recipes"] if r["shape"] == "workflow" and "setup_variables" in r] == []

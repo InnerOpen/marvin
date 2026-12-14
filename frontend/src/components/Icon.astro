@@ -1,0 +1,10 @@
+---
+/** A line icon from lib/icons.ts. Decorative: put the words beside it, or an aria-label on its button. */
+import { type IconName, iconSvg } from "@/lib/icons";
+
+interface Props {
+  name: IconName;
+}
+---
+
+<Fragment set:html={iconSvg(Astro.props.name)} />

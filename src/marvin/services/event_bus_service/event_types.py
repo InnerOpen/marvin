@@ -15,6 +15,7 @@ from pydantic import (
     UUID4,
     Field,
     SerializeAsAny,
+    field_serializer,
     field_validator,
 )  # Core Pydantic components. Removed unused ValidationInfo.
 
@@ -149,6 +150,24 @@ class EventTypes(EventTypeBase):
     """Event dispatched when an archived entry is restored, or a trashed one is restored from the Trash."""
     entry_trashed = auto()
     """Event dispatched when an entry is moved to the Trash (Delete, the `trash` workflow op, trash_entries)."""
+    # ==========================================================================
+    # Worker Job Events (a `job` entry's life: queued, picked up, running, ended, errored)
+    # ==========================================================================
+    job_queued = auto()
+    """A job was queued: a `job` entry was made, or put back, with status `queued`, waiting for a worker."""
+    job_claimed = auto()
+    """A worker picked a queued job up (status `claimed`)."""
+    job_started = auto()
+    """A worker began running a job (status `running`)."""
+    job_done = auto()
+    """A job ended successfully (status `done`); its result is on the job entry."""
+    job_failed = auto()
+    """A job ended in error (status `failed`); the reason is on the job entry's log."""
+    worker_offline = auto()
+    """A worker's heartbeat went quiet (a `worker` entry's `last_seen` is older than three minutes): it stopped, or lost its connection."""
+    worker_online = auto()
+    """A worker that had gone quiet reported in again."""
+
     entry_scheduled_publish_blocked = auto()
     """An entry's Scheduled Publish time arrived but the scheduled publish is holding it back (the publish gate
     refused it, or the workspace publishes only approved entries on schedule). Once per distinct reason."""
@@ -298,6 +317,9 @@ class EventTypes(EventTypeBase):
     """Event dispatched when an API client is enabled."""
     api_client_disabled = auto()
     """Event dispatched when an API client is disabled."""
+    incoming_webhook_verified = auto()
+    """A sender's verification request to an incoming webhook (a GET with a challenge and a matching verify token) was
+    answered. Separate from deliveries: a workflow on `incoming_webhook` never starts on one."""
     incoming_webhook = auto()
     """An external system POSTed to a tokened incoming-webhook URL. Carries the request payload so
     automations (and any other subscriber) can react — the ingress side of the webhook story."""
@@ -317,6 +339,8 @@ class EventTypes(EventTypeBase):
     """Event dispatched when a resource is restored from the Trash."""
     trash_auto_empty_soon = auto()
     trash_emptied = auto()
+    entries_bulk_deleted = auto()
+    entry_template_applied = auto()
     """Event dispatched once a day per workspace when the Trash's auto-empty will delete items forever within a day."""
 
     # ==========================================================================
@@ -465,6 +489,8 @@ class EventTypes(EventTypeBase):
     """A workflow run is waiting at an Approval step — the approvers are told (push, Automation → Approvals)."""
     workflow_approval_decided = auto()
     """A waiting workflow run was approved, denied, expired or found stale — and went on."""
+    workflow_alert = auto()
+    """A workflow's Send an alert step: the bell shows it, and Notifications sends it where "Sent by a workflow" goes."""
     automation_enabled = auto()
     """A workflow was switched on — from its page, the API, or an agent with the admin's approval."""
     automation_disabled = auto()
@@ -490,6 +516,9 @@ class EventTypes(EventTypeBase):
     was switched on — from the Events page, the API, or an agent with the admin's approval."""
     integration_action_disabled = auto()
     """An integration action was switched off."""
+    social_comment_received = auto()
+    """A new comment, reply or mention arrived on a connected social network (found by the engagement poll, once each).
+    Never the account's own."""
 
 
 class EventDocumentTypeBase(Enum):
@@ -653,6 +682,10 @@ class EventUserSignupData(EventDocumentDataBase):
     """The username of the newly signed-up user."""
     email: str
     """The email address of the newly signed-up user."""
+    user_full_name: str | None = None
+    """The user's name, for a greeting."""
+    workspace_name: str | None = None
+    """The workspace they joined."""
 
 
 class EventPasswordResetData(EventDocumentDataBase):
@@ -736,6 +769,8 @@ class EventEntryData(EventDocumentDataBase):
     """The unique identifier of the entry."""
     entry_title: str
     """The title of the entry."""
+    entry_slug: str | None = None
+    """The entry's URL slug."""
     entry_type: str | None = None
     """The type/schema of the entry."""
     workspace_id: UUID4
@@ -767,6 +802,22 @@ class EventEntryCollectionData(EventEntryData):
     """The collection the entry joined or left."""
     collection_name: str | None = None
     """The name of that collection."""
+
+
+class EventEntryResourceData(EventEntryData):
+    """Data payload for `entry_resource_attached` / `entry_resource_detached`."""
+
+    resource_id: UUID4 | None = None
+    """The resource that was attached or detached."""
+    resource_name: str | None = None
+    """The name of that resource."""
+
+
+class EventEntryTagData(EventEntryData):
+    """Data payload for `entry_tag_attached` / `entry_tag_detached`."""
+
+    tag_name: str | None = None
+    """The tag that was attached or detached."""
 
 
 class EventScheduledPublishBlockedData(EventEntryData):
@@ -977,6 +1028,13 @@ class EventAssetData(EventDocumentDataBase):
         )
 
 
+class EventAssetLinkData(EventAssetData):
+    """Data payload for `asset_attached_to_entry` / `asset_detached_from_entry`: the asset, and the entry it is about."""
+
+    entry_title: str | None = None
+    """The title of that entry."""
+
+
 class EventMemberData(EventDocumentDataBase):
     """Data payload for workspace member events."""
 
@@ -1010,6 +1068,10 @@ class EventInvitationData(EventDocumentDataBase):
     """The name of the workspace."""
     inviter_name: str | None = None
     """The name of the user who created the invitation."""
+    username: str | None = None
+    """The username of the person who accepted (`invitation_accepted`)."""
+    user_full_name: str | None = None
+    """Their name."""
     invitee_email: str | None = None
     """The email address of the invited user (if applicable)."""
     uses_left: int | None = None
@@ -1429,6 +1491,47 @@ class EventTrashEmptiedData(EventDocumentDataBase):
     """The workspace's Trash (the system collection)."""
 
 
+class EventEntriesBulkDeletedData(EventDocumentDataBase):
+    """Data payload for `entries_bulk_deleted`: the entries a saved search selected, moved to the Trash (``mode: trash``)
+    or deleted for good (``mode: permanent``) in one bulk delete (services/entries/bulk_delete.py). The entries send no
+    ``entry_trashed`` / ``entry_deleted`` of their own: this one event stands for all of them."""
+
+    document_type: EventDocumentTypeBase = EventDocumentType.generic
+    workspace_id: UUID4
+    workspace_name: str | None = None
+    mode: str
+    """``trash`` (restorable from the Trash) or ``permanent``."""
+    total: int
+    """How many entries went."""
+    by_type: dict[str, int] = {}
+    """Entry type slug → how many of that type went."""
+    description: str | None = None
+    """What the caller said the entries were (e.g. what an import made for a story)."""
+    complete: bool = True
+    """False when the job stopped part way (an error): ``total`` is what went before it stopped."""
+
+
+class EventEntryTemplateAppliedData(EventDocumentDataBase):
+    """Data payload for `entry_template_applied`: a template made entries from pictures and/or filled existing ones, in
+    one go (services/entries/templates.py). The entries send no ``entry_created`` / ``entry_updated`` of their own: this
+    one event stands for all of them."""
+
+    document_type: EventDocumentTypeBase = EventDocumentType.generic
+    workspace_id: UUID4
+    workspace_name: str | None = None
+    entry_type: str
+    """The entry type's slug."""
+    template: str
+    """The template's slug."""
+    template_name: str | None = None
+    created: int = 0
+    """How many entries were made."""
+    updated: int = 0
+    """How many existing entries were filled."""
+    entry_ids: list[str] = []
+    """The entries made and filled."""
+
+
 class EventTrashAutoEmptyData(EventDocumentDataBase):
     """Data payload for `trash_auto_empty_soon`: what the workspace's Trash auto-empty will delete forever within
     the next 24 hours (services/trash.py remind_auto_empty), sent at most once a day per workspace."""
@@ -1556,6 +1659,27 @@ class EventWorkflowApprovalData(EventDocumentDataBase):
     entry_id: UUID4 | None = None
     expires_at: str | None = None
     note: str | None = None
+    edited_fields: list[str] | None = None
+    """The boxes (`fields`) the approver changed: their names only — the texts stay on the approval."""
+
+
+class EventWorkflowAlertData(EventDocumentDataBase):
+    """Data payload for a workflow's own alert (workflow_alert): what it says up front, and the details it opens to."""
+
+    document_type: EventDocumentTypeBase = EventDocumentType.generic
+    operation: EventOperationBase = EventOperation.info
+    automation_id: UUID4 | None = None
+    automation_name: str | None = None
+    automation_slug: str | None = None
+    title: str
+    level: str = "info"
+    """info, warning or error."""
+    message: str | None = None
+    details: str | None = None
+    """The longer part, shown when the alert is expanded."""
+    link: str | None = None
+    """A page in the admin (a path) or a web address."""
+    entry_id: UUID4 | None = None
 
 
 class EventAIApprovalData(EventDocumentDataBase):
@@ -1730,6 +1854,43 @@ class EventIntegrationAttentionData(EventDocumentDataBase):
     workspace_id: UUID4
 
 
+class EventSocialAuthor(_MarvinModel):
+    """Who wrote a comment, as the network says: any of these may be None."""
+
+    id: str | None = None
+    handle: str | None = None
+    name: str | None = None
+
+
+class EventSocialCommentData(EventDocumentDataBase):
+    """Data payload for social_comment_received: one new item from a connected network's ``social.comments``, as the
+    plugin normalised it, plus the connection it came through. A workflow reads it as ``${event.<field>}`` and replies
+    with ``{"integration": "${event.integration}", "capability": "social.reply", "args": {"comment_id": "${event.id}"}}``."""
+
+    document_type: EventDocumentTypeBase = EventDocumentType.integration
+    operation: EventOperationBase = EventOperation.info
+    id: str
+    """The item's id on its network: the ``comment_id`` every engagement capability takes."""
+    kind: str
+    """comment | reply | mention."""
+    post_id: str | None = None
+    post_url: str | None = None
+    author: EventSocialAuthor = Field(default_factory=EventSocialAuthor)
+    text: str = ""
+    created_at: str | None = None
+    """When it was written (ISO 8601, UTC), as the network gave it."""
+    url: str | None = None
+    """The item's own address."""
+    network: str
+    """The network's name, e.g. "instagram"."""
+    integration: str
+    """The connection's slug: what a step's ``integration`` names."""
+    bucket: str | None = None
+    """What it needs, when Marvin sorted it on arrival: keyword (it hit a rule's keyword) or support (only emoji, tags or a few
+    words of praise); empty while unsorted (services/integrations/social_buckets.py)."""
+    integration_id: UUID4
+
+
 class EventAIBudgetData(EventDocumentDataBase):
     """Data payload for AI budget / quota events (threshold, exceeded, provider quota)."""
 
@@ -1808,6 +1969,10 @@ class EventBusMessage(_MarvinModel):
         return v if v and v.strip() else "generic"  # Ensure non-empty and not just whitespace
 
 
+EMPTY_BODY = "generic"
+"""What an `EventBusMessage` holds for no body (webhook payloads carry it); templates and the log read it as empty."""
+
+
 class Event(_MarvinModel):
     """
     The main Pydantic model representing an event to be dispatched via the event bus.
@@ -1833,6 +1998,9 @@ class Event(_MarvinModel):
     """
 
     # Fields automatically set at instantiation
+    covered_by: tuple[str, ...] = Field(default=(), exclude=True)
+    """Event types that already put this in the Event Log. The event is still dispatched to everything that reacts; the
+    log skips it when the workspace records any of these. Not part of the payload."""
     event_id: UUID4 = Field(default_factory=uuid.uuid4)
     """A unique identifier for this specific event instance."""
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -1859,6 +2027,11 @@ class Event(_MarvinModel):
     """The workflows (automation ids) whose runs sent this event, read by `dispatch` from the runs on the call stack
     (correlation.workflows_running). Empty for what no workflow did. A failed delivery of this event can happen after
     the run ended; it is announced with these, so the workflows that caused it don't answer it."""
+
+    @field_serializer("event_type", when_used="json")
+    def _event_type_name(self, value) -> str:
+        """The name, not the enum's ordinal (which moves when a member is added): stored rows and payloads are read by it."""
+        return getattr(value, "name", value)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         """

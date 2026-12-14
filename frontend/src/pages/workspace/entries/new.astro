@@ -5,17 +5,23 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { createEntry } from "@/lib/api/entries";
 import { type EntryTypeRead, listEntryTypes } from "@/lib/api/entryTypes";
+import { listedTypes, onlyAssetType } from "@/lib/entryTypeListing";
 import { getContentAccess } from "@/lib/api/workspaces";
 import { describeSaveError, type SaveError } from "@/lib/saveError";
-import { coerceDataJsonValue, fieldTypeMap } from "@/lib/schemaFields";
+import { fieldTypeMap, readDataJson } from "@/lib/schemaFields";
+import { assetItems, resourceItem } from "@/lib/linkedItems";
+import { refOptionsFor } from "@/lib/refFieldsApi";
+import { getAssets } from "@/lib/api/platform";
+import { listResources } from "@/lib/api/resources";
 import { AUTHORS_ONLY } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 if (!authToken) {
   return Astro.redirect("/auth/login");
 }
 // Creating entries is AUTHOR+ (the API answers a VIEWER with 403).
-const access = await getContentAccess(authToken);
+const access = await getContentAccess(authToken, Astro.locals);
 
 let error: string | null = null;
 // A failed create re-renders the form with what was submitted and says why above it.
@@ -34,19 +40,13 @@ if (Astro.request.method === "POST") {
     let fieldTypes: Record<string, string> = {};
     if (entryTypeId) {
       try {
-        const type = (await listEntryTypes(authToken)).find((t) => t.id === entryTypeId);
+        const type = (await listEntryTypes(authToken, Astro.locals)).find((t) => t.id === entryTypeId);
         fieldTypes = fieldTypeMap(type?.schemaJson);
       } catch (e) {
         console.error("[NewEntry] Could not load schema for field coercion:", e);
       }
     }
-    const dataJson: Record<string, any> = {};
-    for (const [key, value] of formData.entries()) {
-      if (key.startsWith("dataJson.")) {
-        const fieldKey = key.replace("dataJson.", "");
-        dataJson[fieldKey] = coerceDataJsonValue(fieldTypes[fieldKey], value as string);
-      }
-    }
+    const dataJson = readDataJson(formData, fieldTypes);
 
     const data: Record<string, any> = {
       entry_type_id: formData.get("entry_type_id") as string,
@@ -57,7 +57,15 @@ if (Astro.request.method === "POST") {
       status: formData.get("status") as string,
       data_json: Object.keys(dataJson).length > 0 ? dataJson : {},
     };
-    submitted = data;
+    // Started from an asset (the asset page's "New entry from this asset"): when the type has an image field, the
+    // asset is already its value and saving attaches it in the field's role; otherwise attach it plainly, in the
+    // role typed (what the site reads the main image by), or with none.
+    const fromAssetId = (formData.get("asset_id") as string | null) || null;
+    const namedByAField = Object.values(dataJson).some((v) => v === fromAssetId || (Array.isArray(v) && v.includes(fromAssetId)));
+    if (fromAssetId && !namedByAField) {
+      data.asset_attachments = [{ asset_id: fromAssetId, role: ((formData.get("asset_role") as string | null) || "").trim() || null }];
+    }
+    submitted = { ...data, _asset_id: fromAssetId, _asset_role: (formData.get("asset_role") as string | null) || "" };
 
     const entry = await createEntry(data, authToken);
     return Astro.redirect(`/workspace/entries/${entry.id}`);
@@ -69,24 +77,44 @@ if (Astro.request.method === "POST") {
 
 // Get pre-selected type from a failed submission, or the query parameter (e.g., from Quick Create)
 const preSelectedTypeId = submitted?.entry_type_id || Astro.url.searchParams.get("type");
+// The asset this entry starts from (?asset=<id>, kept across the reload a type change makes).
+const fromAssetId: string | null = submitted?._asset_id ?? Astro.url.searchParams.get("asset");
 
 let entryTypes: EntryTypeRead[] = [];
+let pickerAssets: ReturnType<typeof assetItems> = [];
+let pickerResources: ReturnType<typeof resourceItem>[] = [];
 
 try {
-  entryTypes = await listEntryTypes(authToken);
+  entryTypes = await listEntryTypes(authToken, Astro.locals);
+  // For the schema's asset / resource fields; a failure here only leaves those pickers empty.
+  [pickerAssets, pickerResources] = await Promise.all([
+    getAssets(authToken, { sort: "newest" }).then((a) => assetItems(a)).catch(() => []),
+    listResources(authToken).then((r) => r.map(resourceItem)).catch(() => []),
+  ]);
 } catch (e) {
   error = e instanceof Error ? e.message : String(e);
   console.error("[NewEntry] Failed to load entry types:", error);
 }
 
-const sortedTypes = entryTypes.sort((a, b) => a.sortOrder - b.sortOrder);
+const sortedTypes = listedTypes(entryTypes).sort((a, b) => a.sortOrder - b.sortOrder);
+
+const fromAsset = fromAssetId ? (pickerAssets.find((a) => a.id === fromAssetId) ?? null) : null;
+// Started from an asset with no type chosen: when only one listed type has an image field, that is the type
+// (the asset goes in its field), so the person isn't asked to pick between types that can't hold it.
+const chosenTypeId = preSelectedTypeId || (fromAsset ? (onlyAssetType(entryTypes)?.id ?? null) : null);
 
 // Get pre-selected entry type schema if available
-const preSelectedType = preSelectedTypeId ? entryTypes.find((t) => t.id === preSelectedTypeId) : null;
+const preSelectedType = chosenTypeId ? entryTypes.find((t) => t.id === chosenTypeId) : null;
 const preSelectedSchema =
   preSelectedType?.schemaJson && (preSelectedType.schemaJson as any).fields?.length > 0
     ? preSelectedType.schemaJson
     : null;
+// A text field that holds another entry's slug (`ref`) is a pick list of that type's entries.
+const refs = await refOptionsFor(preSelectedSchema as any, authToken);
+// With a type chosen, the asset the entry starts from goes into its first image field (saving attaches it in that
+// field's role); a type without one gets it as a plain attachment, with the role typed below.
+const assetField = fromAsset ? ((preSelectedSchema as any)?.fields?.find((f: any) => f.type === "asset" || f.type === "asset-list") ?? null) : null;
+const prefill: Record<string, unknown> = fromAsset && assetField ? { [assetField.key]: assetField.type === "asset-list" ? [fromAsset.id] : fromAsset.id } : {};
 ---
 
 <AppLayout restrictedNote={access.canAuthor ? null : AUTHORS_ONLY} title="New Entry" eyebrow="Entries">
@@ -99,7 +127,7 @@ const preSelectedSchema =
     <>
       <div class="toolbar">
         <div>
-          <h2 style="margin:0;font-size:20px;">Create Entry</h2>
+          <h2>Create Entry</h2>
           <p style="margin:4px 0 0;color:var(--muted);">Create a draft entry. Add content and publish from the editor.</p>
         </div>
         <a class="button secondary" href="/workspace/entries">Cancel</a>
@@ -113,7 +141,7 @@ const preSelectedSchema =
             <select id="entry_type_id" name="entry_type_id" required>
               <option value="">Select an entry type...</option>
               {sortedTypes.map((type) => (
-                <option value={type.id} selected={type.id === preSelectedTypeId}>
+                <option value={type.id} selected={type.id === chosenTypeId}>
                   {type.icon && `${type.icon} `}{type.name}
                 </option>
               ))}
@@ -129,9 +157,28 @@ const preSelectedSchema =
               name="title"
               required
               placeholder="e.g., My First Project"
-              value={submitted?.title ?? ""}
+              value={submitted?.title ?? fromAsset?.name ?? ""}
             />
           </div>
+
+          {fromAsset && (
+            <div class="form-group from-asset">
+              <input type="hidden" name="asset_id" value={fromAsset.id} />
+              <label for="asset_role">From the asset</label>
+              <div class="from-asset-card">
+                {fromAsset.imageUrl ? <img src={fromAsset.imageUrl} alt={fromAsset.alt || fromAsset.name} /> : <span aria-hidden="true"><Icon name="file-text" /></span>}
+                <span>{fromAsset.name}</span>
+              </div>
+              {assetField ? (
+                <p class="form-help">It fills the {assetField.label || assetField.key} field below and is attached when you save.</p>
+              ) : (
+                <>
+                  <input type="text" id="asset_role" name="asset_role" placeholder="e.g. featured, hero" value={submitted?._asset_role ?? ""} />
+                  <p class="form-help">Attached to the new entry in this role, the one your site reads the main image by. Leave it empty to attach it without one.</p>
+                </>
+              )}
+            </div>
+          )}
 
           <div class="form-group">
             <label for="slug">Slug</label>
@@ -170,7 +217,7 @@ const preSelectedSchema =
 
           {/* Schema-driven content fields - dynamically populated */}
           <div id="schema-fields-container">
-            {preSelectedSchema && <SchemaForm schema={preSelectedSchema} values={submitted?.data_json ?? {}} />}
+            {preSelectedSchema && <SchemaForm schema={preSelectedSchema} values={submitted?.data_json ?? prefill} assets={pickerAssets} resources={pickerResources} refs={refs} />}
           </div>
 
           <div class="form-group">
@@ -223,6 +270,8 @@ const preSelectedSchema =
 </AppLayout>
 
 <style>
+  .from-asset-card { display: flex; align-items: center; gap: 0.75rem; margin: 0.25rem 0 0.5rem; }
+  .from-asset-card img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); }
   .error-banner {
     padding: 1.5rem;
     background: var(--color-error-bg);
@@ -386,22 +435,50 @@ const preSelectedSchema =
   rememberDisclosures();
 </script>
 
-<script define:vars={{ entryTypes: sortedTypes }}>
+<script>
+  import { slugify } from '@/lib/slug';
+  import { applyDataJson } from '@/lib/dataJson';
+
+  // What a change of type keeps of what was typed: the fields every entry has. The type's own fields are another type's.
+  const CARRIED_FIELDS = ['title', 'slug', 'summary', 'description', 'status'];
+  const CARRIED_KEY = 'marvin.newEntry.typed';
+  type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
+  /** The server draws a type's fields (SchemaForm, as the editor does), so a change of type loads the page for it. */
+  function loadType(typeId: string) {
+    const slugIsManual = document.getElementById('slug')?.dataset.manuallyEdited === 'true';
+    const values = CARRIED_FIELDS.map((id) => [id, (document.getElementById(id) as Field | null)?.value]);
+    sessionStorage.setItem(CARRIED_KEY, JSON.stringify({ values, slugIsManual }));
+    const url = new URL(window.location.href);
+    if (typeId) url.searchParams.set('type', typeId);
+    else url.searchParams.delete('type');
+    window.location.assign(url.toString());
+  }
+
+  function restoreTyped() {
+    const carried = sessionStorage.getItem(CARRIED_KEY);
+    if (!carried) return;
+    sessionStorage.removeItem(CARRIED_KEY);
+    const { values, slugIsManual } = JSON.parse(carried) as { values: [string, string | undefined][]; slugIsManual: boolean };
+    for (const [id, value] of values) {
+      const field = document.getElementById(id) as Field | null;
+      if (field && value) field.value = value;
+    }
+    const slug = document.getElementById('slug');
+    if (slug && slugIsManual) slug.dataset.manuallyEdited = 'true';
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
+    restoreTyped();
     // Auto-generate slug from title (unless user manually edits it)
-    const titleInput = document.getElementById('title');
-    const slugInput = document.getElementById('slug');
+    const titleInput = document.getElementById('title') as HTMLInputElement | null;
+    const slugInput = document.getElementById('slug') as HTMLInputElement | null;
 
     if (titleInput && slugInput) {
       titleInput.addEventListener('input', () => {
         // Only auto-generate if user hasn't manually edited the slug
         if (!slugInput.dataset.manuallyEdited) {
-          const slug = titleInput.value
-            .toLowerCase()
-            .trim()
-            .replace(/[^\w\s-]/g, '')
-            .replace(/[\s_-]+/g, '-')
-            .replace(/^-+|-+$/g, '');
+          const slug = slugify(titleInput.value);
           slugInput.value = slug;
         }
       });
@@ -415,19 +492,19 @@ const preSelectedSchema =
     // Function to sync form fields to JSON editor (defined early so it can be called later)
     function updateDataJsonFromForm() {
       const form = document.getElementById('entry-form');
-      const dataJsonEditor = document.getElementById('data_json_editor');
+      const dataJsonEditor = document.getElementById('data_json_editor') as HTMLTextAreaElement | null;
       if (!form || !dataJsonEditor) return;
 
-      const dataJson = {};
-      const dataJsonFields = form.querySelectorAll('[name^="dataJson."]');
+      const dataJson: Record<string, unknown> = {};
+      const dataJsonFields = form.querySelectorAll<HTMLInputElement>('[name^="dataJson."]');
 
       dataJsonFields.forEach(field => {
         const fieldKey = field.name.replace('dataJson.', '');
 
         if (field.type === 'checkbox') {
           dataJson[fieldKey] = field.checked;
-        } else if (!field.value) {
-          dataJson[fieldKey] = null;
+        } else if (!field.value || field.classList.contains('suggested')) {
+          dataJson[fieldKey] = null; // empty, or only a suggestion the person has not changed
         } else if (field.type === 'number') {
           const n = Number(field.value);
           dataJson[fieldKey] = Number.isNaN(n) ? null : n;
@@ -439,129 +516,18 @@ const preSelectedSchema =
       dataJsonEditor.value = JSON.stringify(dataJson, null, 2);
     }
 
-    // Dynamically render schema fields when entry type changes
-    const entryTypeSelect = document.getElementById('entry_type_id');
-    const schemaContainer = document.getElementById('schema-fields-container');
-
-    if (entryTypeSelect && schemaContainer) {
-      entryTypeSelect.addEventListener('change', () => {
-        console.log('[NewEntry] Entry type changed:', entryTypeSelect.value);
-        const selectedTypeId = entryTypeSelect.value;
-        const dataJsonGroup = document.getElementById('data-json-group');
-        const dataJsonEditor = document.getElementById('data_json_editor');
-
-        if (!selectedTypeId) {
-          schemaContainer.replaceChildren();
-          if (dataJsonGroup) dataJsonGroup.style.display = 'none';
-          return;
-        }
-
-        // Find the selected entry type
-        const selectedType = entryTypes.find(t => t.id === selectedTypeId);
-        console.log('[NewEntry] Selected type:', selectedType);
-
-        if (!selectedType || !selectedType.schemaJson || !selectedType.schemaJson.fields?.length) {
-          schemaContainer.replaceChildren();
-          if (dataJsonGroup) dataJsonGroup.style.display = 'none';
-          return;
-        }
-
-        // Show Data JSON editor and populate with empty template
-        if (dataJsonGroup) {
-          dataJsonGroup.style.display = '';
-
-          // Create template with all field keys and null/default values
-          const template = {};
-          console.log('[NewEntry] Schema fields:', selectedType.schemaJson.fields);
-          selectedType.schemaJson.fields.forEach(field => {
-            template[field.key] = field.defaultValue ?? null;
-          });
-
-          console.log('[NewEntry] Data JSON template:', template);
-          if (dataJsonEditor) {
-            dataJsonEditor.value = JSON.stringify(template, null, 2);
-          }
-        }
-
-        // Render schema fields dynamically. Built with createElement: the schema's label, key, placeholder,
-        // help text and options are set by whoever edits entry types, so they go in as text and DOM
-        // properties, never as markup.
-        const el = (tag, props, ...children) => {
-          const node = Object.assign(document.createElement(tag), props);
-          node.append(...children);
-          return node;
-        };
-        const formHelp = (text) => el('p', { className: 'form-help' }, text);
-
-        const schema = selectedType.schemaJson;
-        const fieldGroups = schema.fields.map(field => {
-          const fieldName = `dataJson.${field.key}`;
-          const required = !!field.required;
-          const placeholder = field.placeholder || '';
-          const helpText = field.helpText || '';
-          const label = el('label', { htmlFor: fieldName }, `${field.label}${field.required ? ' *' : ''}`);
-          const named = { id: fieldName, name: fieldName };
-          const group = (control, help = helpText ? formHelp(helpText) : '') =>
-            el('div', { className: 'form-group' }, label, control, help);
-
-          switch (field.type) {
-            case 'textarea':
-              return group(el('textarea', { ...named, rows: 4, placeholder, required }));
-            case 'number': {
-              const input = el('input', { type: 'number', ...named, placeholder, required });
-              if (field.min !== undefined) input.setAttribute('min', field.min);
-              if (field.max !== undefined) input.setAttribute('max', field.max);
-              return group(input);
-            }
-            case 'boolean': {
-              const checkLabel = el('label', { htmlFor: fieldName }, field.label);
-              checkLabel.style.margin = '0';
-              const row = el('div', {}, el('input', { type: 'checkbox', ...named, value: 'true' }), checkLabel);
-              row.style.cssText = 'display: flex; align-items: center; gap: 0.5rem;';
-              return el('div', { className: 'form-group' }, row, helpText ? formHelp(helpText) : '');
-            }
-            case 'select':
-              return group(
-                el(
-                  'select',
-                  { ...named, required },
-                  new Option('Select...', ''),
-                  ...(field.options || []).map(opt => new Option(opt, opt)),
-                ),
-              );
-            case 'date':
-              return group(el('input', { type: 'date', ...named, required }));
-            case 'datetime':
-              return group(el('input', { type: 'datetime-local', ...named, required }));
-            case 'embed':
-              return group(
-                el('input', { type: 'url', ...named, placeholder: placeholder || 'https://www.youtube.com/watch?v=…', required }),
-                formHelp(`A video, music or podcast link${helpText ? ` • ${helpText}` : ''}`),
-              );
-            case 'markdown':
-              return group(
-                el('textarea', { ...named, rows: 8, placeholder, required }),
-                formHelp(`Markdown supported${helpText ? ` • ${helpText}` : ''}`),
-              );
-            default:
-              // 'text' and any unknown type
-              return group(el('input', { type: 'text', ...named, placeholder, required }));
-          }
-        });
-
-        schemaContainer.replaceChildren(...fieldGroups);
-      });
-    }
+    const entryTypeSelect = document.getElementById('entry_type_id') as HTMLSelectElement | null;
+    entryTypeSelect?.addEventListener('change', () => loadType(entryTypeSelect.value));
 
     // Data JSON editor - bidirectional sync with form fields
     const form = document.getElementById('entry-form');
-    const dataJsonEditor = document.getElementById('data_json_editor');
+    const dataJsonEditor = document.getElementById('data_json_editor') as HTMLTextAreaElement | null;
     const applyDataJsonBtn = document.getElementById('apply-data-json-btn');
 
     if (form && dataJsonEditor && applyDataJsonBtn) {
       // Listen for changes to schema fields (updateDataJsonFromForm is defined above)
       form.addEventListener('input', (e) => {
-        const target = e.target;
+        const target = e.target as HTMLInputElement;
         if (target.name && target.name.startsWith('dataJson.')) {
           updateDataJsonFromForm();
         }
@@ -572,26 +538,10 @@ const preSelectedSchema =
         try {
           const dataJson = JSON.parse(dataJsonEditor.value);
 
-          // Update all matching form fields
-          let fieldsUpdated = 0;
-          for (const [key, value] of Object.entries(dataJson)) {
-            const fieldName = `dataJson.${key}`;
-            const field = form.querySelector(`[name="${CSS.escape(fieldName)}"]`);
-
-            if (field) {
-              if (field.type === 'checkbox') {
-                field.checked = !!value;
-              } else {
-                field.value = value !== null && value !== undefined ? String(value) : '';
-              }
-              fieldsUpdated++;
-            }
-          }
+          const fieldsUpdated = applyDataJson(form, dataJson);
 
           if (fieldsUpdated === 0) {
             alert('No matching form fields found. Make sure you have selected an entry type first.');
-          } else {
-            console.log(`[NewEntry] Applied JSON to ${fieldsUpdated} form fields`);
           }
         } catch (e) {
           alert('Invalid JSON. Please check your syntax and try again.');

@@ -7,11 +7,21 @@ An entry type with `capabilities.submittable: true` is a form: a public POST to 
 - A submittable entry type **is** the form; a submission **is** an entry (`status: "inbox"`, `created_by: null`). It uses the type's own field schema, so the site renders the form from the same schema the submission validates against.
 - The submit path runs, in order: **rate limit** (per IP, per type, only when `rateLimitMax` is set; `429` when exceeded) → **honeypot** (a filled hidden field returns success without storing anything) → **CAPTCHA** (`captchaToken` in the body, verified with the provider; `400` on failure) → **validation** against the type's `fields` schema (`400 Validation failed: …`) → **submission protection** → entry creation.
 - **Submission protection** classifies the submission by the first email-looking value (a field literally named `email` is preferred). Reasons: `domain_not_allowed:<d>`, `blocked_domain:<d>`, `disposable_domain:<d>`, `personal_domain:<d>`. Subdomains match (`mail.example.com` matches `example.com`). A submission with no email address gets no domain reasons.
-- What a suspicious verdict means depends on `mode`: `review` (default) still accepts the entry but lands it as `needs_review` with `metadata_json.submission.review_reasons`; `reject` returns `400`; `off` skips the checks. IPs or CIDRs in `exempt_ips` skip every check.
+- What a suspicious verdict means depends on `mode`: `review` (default) still accepts the entry but lands it as `needs_review` with `metadata_json.submission.review_reasons`; `reject` returns `400`; `off` skips the checks. IPs or CIDRs in `exempt_ips` skip every check. IPs or CIDRs in `blocked_ips` are suspicious whatever they send (reason `blocked_ip:<address>`), including a submission with no email; an address on both lists is exempt. The address a submission came from is shown on it (Audience, Submissions).
 - With `capture_client_info` on, `metadata_json.submission` also records `ip_address`, `user_agent`, `referer` and `received_at`.
 - **Surge detection**: a per-form counter emits `submission_surge_detected` exactly once, on the submission that makes the count equal `surge_threshold` inside `surge_window_minutes`.
 - The entry title comes from `titleTemplate` (Jinja over the submitted fields), else the first non-empty text value, else `<type name> submission <timestamp>`.
 - When `notify` is on (default), the scoped `form_submission_received` event fires; `entry_created` still fires from the entry service but is not the notification event.
+- **Where the submissions go** is a per-form setting, `destination`: **audience** (the default) lists them under Audience › Submissions and, as a default, unlists the type (*Show in content lists* off) so they stay out of your content; **entries** keeps them as ordinary entries to review and publish (see [Where a form's submissions go](#where-submissions-go)).
+
+### Where a form's submissions go {#where-submissions-go}
+
+Two settings under **Submission settings** (`capabilities.submission`):
+
+- `destination`: `audience` (default) or `entries`. **Audience**: people writing to you, kept out of your content. Choosing it sets `capabilities.listed` to false (the type's *Show in content lists* switch) as a default, so the entries stay out of All entries, the status lists (Inbox, Needs review, Archive…), their counts, search, the AI index, the dashboard pipeline and publishing (`services/entry_listing.py`), and are read under **Audience › Submissions**; the switch can be turned back on, and then they show in both. **Entries**: content to review and publish, e.g. testimonials, in Entries › Inbox as before (choosing it sets `listed` to true).
+- `kind`: `message` (default) or `signup`. **Message**: someone writing to you, listed under Submissions (when the destination is Audience). **Signup**: newsletter signups, listed under Audience › Subscribers (whatever the destination). See [Audience](audience.md#subscribers).
+
+A form that stored neither gets both defaults, so existing forms are Audience message forms; a migration set `listed: false` on them. The submission itself is unchanged: an entry of the form's type, `inbox` or `needs_review`, with the same events, match field and notification, and a workflow or query that names the type (`entry_type: <slug>`) still finds it. An invalid value is refused on save (`422`). See [Audience](audience.md).
 
 ### One entry per person
 
@@ -37,11 +47,12 @@ Without `matchField` every submission creates an entry, as before. Saving an ent
 | Entry type editor, "Submission settings" fieldset (shown while **Submittable** is checked) | `/workspace/entry-types/{id}` |
 | Platform defaults (**Admin → Settings → Submission Protection**) | `/admin/submission-protection` |
 | Workspace override (**Settings → Publishing → Submission Protection**), with a per-field **Use platform default** checkbox | `/workspace/settings/submission-protection` |
-| Submissions | Entries list, status `inbox` or `needs_review` |
+| Submissions (destination **Audience**, the default) | Audience › Submissions, `/workspace/audience/submissions` |
+| Submissions (destination **Entries**) | Entries list, status `inbox` or `needs_review` |
 
 ## How to use
 
-1. Open the entry type, tick **Submittable**, and fill the submission settings (success message, honeypot, CAPTCHA secret ref, rate limit, title template, and **Same person = same …** for one entry per person).
+1. Open the entry type, tick **Submittable**, and fill the submission settings (where the submissions go, success message, honeypot, CAPTCHA secret ref, rate limit, title template, and **Same person = same …** for one entry per person).
 2. On the site, fetch the form definition and render it from `formSchema`. When `metadata.honeypotField` is non-null, include a hidden input with that name.
 3. POST the field values as a JSON object to the submit URL with an API client token that has `write:public_entries` (**Submit Public Entries** under **Forms** on the client's form; **Submit Forms**, `write:form_submissions`, is also accepted).
 4. React to `form_submission_received` in a workflow (see [Workflows](workflows.md)); the payload carries `flagged`, `review_reasons`, `status`, `ip_address` and `user_agent`, so a step can skip flagged entries or forward the IP.
@@ -74,13 +85,17 @@ Event payload `form_submission_received` (`EventFormSubmissionData`): `form_id`,
 |---|---|---|
 | `successMessage`, `redirectUrl` | none | Returned to the site after a submission. |
 | `enableHoneypot`, `honeypotField` | `false`, `_website` | Hidden trap field; a filled value is dropped silently. |
-| `enableCaptcha`, `captchaProvider`, `captchaSecretRef` | `false`, `hcaptcha`, none | Providers offered: `hcaptcha`, `turnstile`, `recaptcha`. The secret is a `{{SLUG}}` workspace-secret ref, never plaintext. |
+| `enableCaptcha`, `captchaProvider`, `captchaSiteKey`, `captchaSecretRef` | `false`, `hcaptcha`, none, none | Providers offered: `hcaptcha`, `turnstile`, `recaptcha`. The site key is the widget's public key: with the CAPTCHA on, the published form carries `metadata.captcha` (`provider`, `siteKey`) so the site can show the widget (marvin-astro's `FormRenderer` does), and the widget's answer is submitted as `captchaToken`. The secret is a `{{SLUG}}` workspace-secret ref, never plaintext. With the CAPTCHA on, a submission without a valid token is refused (400), so switch it on only once the site shows the widget. |
 | `rateLimitMax`, `rateLimitWindowSeconds` | off, `3600` | Per-IP limit for this type; the window is rounded down to whole minutes (minimum 1). |
 | `notify` | `true` | Emit `form_submission_received`. |
 | `titleTemplate` | none | Jinja title for the created entry, e.g. `Contact from {{ name }}`. |
 | `matchField` | none | The field that identifies a submitter (e.g. `email`); a repeat updates their entry. See [One entry per person](#one-entry-per-person). |
+| `destination` | `audience` | `audience` or `entries`: where the submissions go. See [Where a form's submissions go](#where-submissions-go). |
+| `kind` | `message` | `message` or `signup`: what a submission is (Submissions or Subscribers). |
 
-Submission protection (platform defaults; every field overridable per workspace): `mode` (`review`), `blocked_domains`, `allowed_domains` (when non-empty, any other domain is flagged), `block_disposable_domains` (`true`), `block_personal_domains` (`false`), `capture_client_info` (`true`), `exempt_ips`, `surge_threshold` (off), `surge_window_minutes` (`10`). Domains are lower-cased and a leading `@` is stripped.
+A setting's name is accepted and stored in either spelling (`enableCaptcha` or `enable_captcha`; a package or an API call often sends the second). The entry type page shows a form stored either way and saves it with one copy of each setting; before 2026-11-23 it showed a form stored with underscores as if nothing was set, and saving it wrote a second, contradicting copy.
+
+Submission protection (platform defaults; every field overridable per workspace): `mode` (`review`), `blocked_domains`, `allowed_domains` (when non-empty, any other domain is flagged), `block_disposable_domains` (`true`), `block_personal_domains` (`false`), `capture_client_info` (`true`), `blocked_ips`, `exempt_ips`, `surge_threshold` (off), `surge_window_minutes` (`10`). Domains are lower-cased and a leading `@` is stripped.
 
 ## Since
 

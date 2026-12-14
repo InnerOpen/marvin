@@ -14,6 +14,10 @@ import threading
 import time
 from dataclasses import dataclass
 
+from marvin.core.root_logger import get_logger
+
+logger = get_logger(__name__)
+
 SECURITY_KEY = "security_policy"
 EMAIL_BRANDING_KEY = "email_branding"
 REMOTE_MCP_KEY = "remote_mcp"
@@ -67,7 +71,8 @@ def _stored(key: str) -> dict:
         with session_context() as session:
             value = PlatformSettingsService(session).get(key) or {}
     except Exception:  # noqa: BLE001 — no database (a script, a test without one): the environment decides
-        value = {}
+        value = hit[1] if hit else {}  # a blip keeps what was last read
+        logger.warning("platform setting %s could not be read; using %s", key, "the last value read" if hit else "the environment", exc_info=True)
     with _lock:
         _cache[key] = (time.monotonic(), value)
     return value
@@ -160,6 +165,14 @@ def email_branding() -> dict:
 def save_email_branding(session, values: dict) -> dict:
     from marvin.services.platform_settings import PlatformSettingsService
 
+    PlatformSettingsService(session).set(EMAIL_BRANDING_KEY, clean_email_branding(values))
+    clear_cache()
+    return email_branding()
+
+
+def clean_email_branding(values: dict | None) -> dict:
+    """The set values of a branding form, checked and tidied; a blank one is left out so it falls back. Shared with the
+    workspace's branding (services/email/branding.py). Raises PolicyError."""
     clean: dict = {}
     for key in DEFAULT_BRANDING:
         raw = (values or {}).get(key)
@@ -173,9 +186,7 @@ def save_email_branding(session, values: dict) -> dict:
         elif len(text) > (40 if key == "product_name" else 120):
             raise PolicyError(f"{'The product name' if key == 'product_name' else 'The footer'} is too long")
         clean[key] = text
-    PlatformSettingsService(session).set(EMAIL_BRANDING_KEY, clean)
-    clear_cache()
-    return email_branding()
+    return clean
 
 
 # ── remote MCP ───────────────────────────────────────────────────────────────

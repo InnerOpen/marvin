@@ -86,3 +86,29 @@ def test_admin_changes_a_members_role(world):
 
     assert res.status_code == 200, res.text
     assert world.client.get(f"{world.base}/{world.uid}").json()["workspaceRole"] == "EDITOR"
+
+
+def test_each_change_is_announced_with_the_admin_source(world, monkeypatch):
+    from marvin.services.event_bus_service.event_bus_service import EventBusService
+
+    sent = []
+    monkeypatch.setattr(EventBusService, "dispatch", lambda self, **kw: sent.append((kw["integration_id"], kw["event_type"].name, kw["message"])))
+
+    world.client.put(f"{world.base}/{world.uid}", json={"workspaceRole": "EDITOR"})
+    world.client.delete(f"{world.base}/{world.uid}")
+
+    assert [(source, event) for source, event, _ in sent] == [
+        ("workspace_management_admin", "member_role_changed"),
+        ("workspace_management_admin", "member_removed"),
+    ]
+    assert sent[0][2].endswith("role changed from VIEWER to EDITOR")
+
+
+def test_the_events_source_is_not_something_a_caller_can_set():
+    from tests._routes import api_routes
+
+    members = [r for r in api_routes(app) if "/members" in r.path]
+
+    assert members
+    assert not [r.path for r in members if "member_events_source" in [p.name for p in r.dependant.query_params]]
+    assert "member_events_source" not in str(app.openapi())

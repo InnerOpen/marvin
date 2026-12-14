@@ -37,6 +37,7 @@ class CollectionsRepository(GroupRepositoryGeneric[CollectionRead, Collections])
 
         # Extract entry_ids before creating collection
         entry_ids = data_dict.pop("entry_ids", None)
+        self._refuse_foreign_entries(data_dict.get("group_id"), entry_ids)
 
         # Create collection model instance but don't commit yet
         new_collection = self.model(session=self.session, **data_dict)
@@ -76,6 +77,7 @@ class CollectionsRepository(GroupRepositoryGeneric[CollectionRead, Collections])
 
         # Extract entry_ids before updating collection
         entry_ids = data_dict.pop("entry_ids", None)
+        self._refuse_foreign_entries(self.group_id, entry_ids)
 
         # Update the collection
         collection = super().update(match_value, data_dict, match_key=match_key)
@@ -142,6 +144,16 @@ class CollectionsRepository(GroupRepositoryGeneric[CollectionRead, Collections])
             .filter(EntryCollections.collection_id == collection_id, Entries.status != TRASHED)
         )
         return count_query.count()
+
+    def _refuse_foreign_entries(self, group_id: UUID4 | None, entry_ids: list[UUID4] | None) -> None:
+        """A collection holds only its own workspace's entries: the ids are the caller's. Checked before anything is
+        written. A repository bound to no workspace is system code, not a caller's request."""
+        if not group_id or not entry_ids:
+            return
+        own = self.session.query(Entries.id).filter(Entries.group_id == group_id, Entries.id.in_(entry_ids))
+        missing = {str(i) for i in entry_ids} - {str(row.id) for row in own}
+        if missing:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Entry not found in this workspace: {', '.join(sorted(missing))}")
 
     def _attach_entries(self, collection_id: UUID4, entry_ids: list[UUID4]) -> None:
         """Attach entries to a collection."""

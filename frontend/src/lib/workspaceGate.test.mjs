@@ -7,7 +7,7 @@ import { isNoWorkspaceError, needsWorkspace, noWorkspaceLanding } from "./worksp
 
 describe("needsWorkspace", () => {
   test("the dashboard and the workspace's pages need one", () => {
-    for (const path of ["/", "/workspace", "/workspace/entries/1", "/automation/workflows", "/publishing/site", "/workspaces", "/share"]) {
+    for (const path of ["/", "/workspace", "/workspace/entries/1", "/automation/workflows", "/publishing/site", "/share"]) {
       assert.equal(needsWorkspace(path), true, path);
     }
   });
@@ -19,7 +19,7 @@ describe("needsWorkspace", () => {
   });
 
   test("a prefix only matches a whole path segment", () => {
-    assert.equal(needsWorkspace("/workspaces-old"), false);
+    assert.equal(needsWorkspace("/workspace-old"), false);
     assert.equal(needsWorkspace("/sharepoint"), false);
   });
 });

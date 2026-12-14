@@ -1,10 +1,14 @@
 ---
+import { statusBadge } from "@/lib/entryStatusBadge";
 /**
  * Entries as an inbox-style list: one row each with the status dot, a small picture (the entry's featured / hero
- * image, else its first asset; none when the entry has no picture), title, summary, type, status and date.
+ * image, else its first asset; a play button when that asset is a recording; none when the entry has no picture), title, summary, type, status and date.
  * Used by a collection's page and the Entries page's List view, so both look the same.
  */
 import LocalTime from "@/components/LocalTime.astro";
+import PlayButton from "@/components/PlayButton.astro";
+import InlineVideo from "@/components/InlineVideo.astro";
+import { extraSound, thumbOf } from "@/lib/entryMedia";
 
 interface Props {
   entries: any[];
@@ -14,27 +18,21 @@ interface Props {
 
 const { entries, typeNames } = Astro.props;
 const typeName = (id: string) => (typeNames instanceof Map ? typeNames.get(id) : typeNames[id]);
-const statusMeta: Record<string, { label: string; cls: string }> = {
-  inbox: { label: "Inbox", cls: "s-inbox" },
-  processing: { label: "Processing", cls: "s-processing" },
-  draft: { label: "Draft", cls: "s-draft" },
-  needs_review: { label: "Needs Review", cls: "s-review" },
-  approved: { label: "Approved", cls: "s-approved" },
-  published: { label: "Published", cls: "s-published" },
-  archived: { label: "Archived", cls: "s-archived" },
-  trashed: { label: "In Trash", cls: "s-archived" },
-};
 ---
 
 <ul class="inbox">
   {entries.map((entry) => {
-    const s = statusMeta[entry.status] ?? { label: entry.status, cls: "s-default" };
-    const pic = entry.assets?.find((a: any) => a.role === "featured" || a.role === "hero") ?? entry.assets?.[0];
+    const s = statusBadge(entry.status);
+    const thumb = thumbOf(entry.assets, entry.title);
+    const sound = extraSound(entry.assets, entry.title);
     return (
-      <li class="inbox-row entry-wrapper" data-status={entry.status} data-title={(entry.title || "").toLowerCase()}>
+      <li class="inbox-row entry-wrapper" data-entry-id={entry.id} data-status={entry.status} data-title={(entry.title || "").toLowerCase()}>
         <a class="inbox-link" href={`/workspace/entries/${entry.id}`}>
           <span class={`status-dot ${s.cls}`} title={s.label}></span>
-          {pic?.publicUrl && <img class="inbox-thumb" src={pic.publicUrl} alt="" loading="lazy" style={`object-position: ${pic.focalPoint ?? "50% 50%"}`} />}
+          {thumb?.kind === "audio" && <PlayButton src={thumb.url} label={`Play ${entry.title}`} />}
+          {thumb?.kind === "video" && <InlineVideo variant="row" src={thumb.url} label={entry.title || "Untitled"} poster={thumb.poster} />}
+          {thumb?.kind === "image" && <img class="inbox-thumb" src={thumb.url} alt="" loading="lazy" style={`object-position: ${thumb.focalPoint ?? "50% 50%"}`} />}
+          {sound && <PlayButton src={sound.url} label={`Play ${entry.title}`} />}
           <span class="inbox-main">
             <span class="inbox-title">{entry.title || "Untitled"}</span>
             {entry.summary && <span class="inbox-summary">{entry.summary}</span>}
@@ -144,16 +142,7 @@ const statusMeta: Record<string, { label: string; cls: string }> = {
     white-space: nowrap;
   }
 
-  /* status colors (dot + pill tint) */
-  .s-inbox { --sc: #6b7280; }
-  .s-processing { --sc: #8b5cf6; }
-  .s-draft { --sc: #d97706; }
-  .s-review { --sc: #2563eb; }
-  .s-approved { --sc: #059669; }
-  .s-published { --sc: #16a34a; }
-  .s-archived { --sc: #9ca3af; }
-  .s-default { --sc: var(--muted); }
-
+  /* The colour of each status is its `.s-*` class (global.css). */
   .status-dot { background: var(--sc, var(--muted)); }
   .status-pill {
     color: var(--sc, var(--muted));

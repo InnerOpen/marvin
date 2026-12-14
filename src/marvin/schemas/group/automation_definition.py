@@ -48,12 +48,13 @@ class EventTrigger(_DefnBase):
 
 
 class RunInput(_DefnBase):
-    """One thing the person (or agent) running a manual workflow fills in, read as ${input.<name>}. `type`: text, number,
-    choice (one of `options`) or entry (an entry's id or slug — the run acts on it: ${entry.*}, entry steps)."""
+    """One thing the person (or agent) running a manual workflow fills in, read as ${input.<name>}. `type`: text, textarea
+    (several lines, for a written brief), number, choice (one of `options`), entry (an entry's id or slug — the run acts on it:
+    ${entry.*}, entry steps) or asset (an asset's slug, id or link: `${input.<name>}` is its id)."""
 
     name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,39}$")
     label: str | None = None
-    type: Literal["text", "number", "choice", "entry"] = "text"
+    type: Literal["text", "textarea", "number", "choice", "entry", "asset"] = "text"
     options: list[str] | None = None
     required: bool = True
     default: str | float | None = None
@@ -230,8 +231,8 @@ class OperationAction(_StepBase):
 
 
 class EntryAction(_StepBase):
-    """Changes an entry without AI — a status op, collection membership, a metadata/data write or a review
-    request — or creates one. `create` takes (`entry_type` slug, `title`, `data`, `metadata`, `status` inbox|draft; output
+    """Changes an entry without AI — status, collections, metadata/data, a review request — or creates one.
+    `create` takes (`entry_type` slug, `title`, `data`, `metadata`, `status` inbox|draft; output
     entry_id/slug). `trash` / `restore` also act on an asset or a resource (`entity_type`; unset, the kind of the
     target's or the triggering item): `entity_slug` / `entity_id`, else the current one — never `entity_query`."""
 
@@ -313,25 +314,44 @@ class EmitEventAction(_StepBase):
 
 
 MAX_CHOICES = 8
+MAX_APPROVAL_FIELDS = 4
+MAX_FIELD_TEXT = 20_000  # characters of one box (a whole image prompt fits)
+FIELD_NAME = r"^[a-z][a-z0-9_]{0,39}$"
+
+
+class ApprovalField(_DefnBase):
+    """A box the approver may change before approving: `value` (a template) is the text it starts with, as the steps
+    after it would use it. Approving gives ${steps.<id>.output.fields.<name>}: the text as approved, else as asked."""
+
+    name: str = Field(pattern=FIELD_NAME)
+    label: str | None = Field(default=None, max_length=80)
+    type: Literal["text", "textarea"] = "textarea"
+    value: str = ""
+    max_length: int = Field(default=MAX_FIELD_TEXT, ge=1, le=MAX_FIELD_TEXT)  # how long a changed text may be
+    required: bool = True  # a changed text may not be blank
 
 
 class ApprovalAction(_StepBase):
     """Waits for a person to approve or deny. The run parks here, `approvers` (members at that workspace role or above)
-    are asked `message`, and the run goes on from the next step once one decides — or when it expires — with
-    ${steps.<id>.output.decision}: approved | denied | expired | stale (the entry changed after it was asked). An
-    integration action that requires approval may follow it (it runs only when approved). `choices` (2–8 labels,
-    templates allowed, or a template to a list, e.g. ${steps.ideas.output.titles}) asks them to pick one: approving
-    sets ${steps.<id>.output.choice} (the label) and .choice_index (from 0); denying picks none. `image` shows a picture
-    with the question — a template to a picture URL, e.g. a step's generated asset (${steps.cover.output.images.0.asset.url})
-    or ${entry.image} — so the approver sees what they decide on."""
+    are asked `message` (`detail`: the long part, folded under it), and the run goes on once one decides, or it expires,
+    with ${steps.<id>.output.decision}: approved | denied | expired | stale (the entry changed since). An integration
+    action that requires approval may follow it (it runs only when approved). `choices` (2–8 labels, or a template to a
+    list) asks them to pick one: .choice (the label) and .choice_index (from 0); denying picks none. `image`: a picture
+    (or a recorded take, played) shown with the question, a template to an asset URL (${steps.cover.output.images.0.asset.url},
+    ${entry.image}). `fields`: boxes changeable before approving (.fields.<name>, .edited); `redo`: the choice whose
+    changes start the next try; `approved_when`: go on unasked."""
 
     kind: Literal["approval"]
     message: str  # what the approvers are asked (templates allowed)
+    detail: str | None = None  # the long part, shown folded under the message (templates allowed)
     approvers: Literal["editor", "admin"] = "editor"
     expires_in_hours: int = Field(default=72, ge=1, le=720)
     choices: list[str] | str | None = None  # 2–8 labels, or one template to a list
-    # A picture shown with the question: a template to an asset URL (${steps.cover.output.images.0.asset.url}, ${entry.image}).
+    # A picture (or a sound, played) shown with the question: a template to an asset URL (${steps.cover.output.images.0.asset.url}, ${entry.image}).
     image: str | None = None
+    fields: list[ApprovalField] | None = Field(default=None, max_length=MAX_APPROVAL_FIELDS)
+    redo: str | None = None  # the choice that makes it again (a Redo): its changed boxes go to the next approval
+    approved_when: list[Condition] | Condition | None = None
     id: str | None = None
 
     @field_validator("choices")
@@ -340,6 +360,60 @@ class ApprovalAction(_StepBase):
         if isinstance(value, list) and not 2 <= len(value) <= MAX_CHOICES:
             raise ValueError(f"choices needs 2 to {MAX_CHOICES} to pick from (or a template to a list)")
         return value
+
+    @field_validator("fields")
+    @classmethod
+    def _names_once(cls, value):
+        names = [f.name for f in value or []]
+        if len(names) != len(set(names)):
+            raise ValueError("each of an approval's fields needs its own name")
+        return value
+
+    @model_validator(mode="after")
+    def _redo_is_a_choice(self):
+        if self.redo is not None and isinstance(self.choices, list) and self.redo not in self.choices:
+            raise ValueError(f"redo must be one of the choices ({', '.join(self.choices)}), not “{self.redo}”")
+        if self.redo is not None and not self.fields:
+            raise ValueError("redo carries changed fields to the next try: give the step `fields`")
+        return self
+
+
+MAX_AGENT_PLAYBOOKS = 3
+AGENT_DEFAULT_STEPS = 8
+AGENT_MAX_STEPS = 15
+MAX_AGENT_MESSAGE = 8000
+
+
+class AgentAction(_StepBase):
+    """Runs a named agent on a job. `agent` is its slug; it works alone, with its own tools, permissions and Playbooks
+    (`playbooks`: up to 3 more, loaded in full), on `message` (templates allowed), and what it writes lands as drafts.
+    `on_entry` (default true) tells it which entry the run is about. Not inside repeat or parallel. The `agent` note has the
+    output and the rules."""
+
+    kind: Literal["agent"]
+    agent: str = Field(min_length=1)
+    message: str
+    playbooks: list[str] = Field(default_factory=list, max_length=MAX_AGENT_PLAYBOOKS)
+    max_steps: int = Field(default=AGENT_DEFAULT_STEPS, ge=1, le=AGENT_MAX_STEPS)
+    on_entry: bool = True
+    # Check its work before it finishes (services/ai/work_check.py), even when the agent itself doesn't. Off by default.
+    check_work: bool = False
+    id: str | None = None
+
+    @field_validator("message")
+    @classmethod
+    def _message_given(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("an agent step needs a message: the job the agent is given")
+        if len(value) > MAX_AGENT_MESSAGE:
+            raise ValueError(f"the message is {len(value)} characters; keep it under {MAX_AGENT_MESSAGE}")
+        return value
+
+
+def _no_agent_step(steps: Any, where: str) -> None:
+    """An agent step runs the AI loop for as long as its tools take: not once per item of a repeat or inside a branch."""
+    if isinstance(steps, list) and any(isinstance(s, dict) and s.get("kind") == "agent" for s in steps):
+        raise ValueError(f"an agent step can't run inside {where}: put it before or after, and pass what it needs in its message")
 
 
 class HandlerAction(_StepBase):
@@ -352,7 +426,7 @@ class HandlerAction(_StepBase):
 
 
 class WebhookAction(_StepBase):
-    """Calls one of the workspace's outgoing webhooks (`webhook_id`), or a raw `url`, with a JSON `body`.
+    """Calls a saved outgoing webhook (`webhook_id`) or a raw `url` with a JSON `body`.
     `idempotency_key` (a template, e.g. handoff-${entry.id}) makes the call once: the same key again at this webhook
     within `idempotency_window_hours` (default 24) calls nothing and reuses the first call's output."""
 
@@ -375,18 +449,24 @@ class IntegrationAction(_StepBase):
     `source` (an image.* action that works on a picture, e.g. image.edit) is that picture, as a media step's source: it
     is passed as image_b64 and the result is kept as a version of it. `idempotency_key` (a template, e.g.
     handoff-${entry.id}) makes the call once: the same key for this action within `idempotency_window_hours` (default 24)
-    calls nothing and reuses the first call's output; a failed call doesn't count, so a retry still makes it."""
+    calls nothing and reuses the first call's output; a failed call doesn't count, so a retry still makes it.
+    `capability: "social.post"` posts to social networks and needs an Approval step before it; with no `integration` it
+    posts to every connected network (see the guide's `social` section). Engagement (`social.reply`, `social.like`…) names its `integration` and,
+    for reply, message, repost and delete_comment, needs the Approval step too."""
 
     kind: Literal["integration"]
-    integration: str  # the workspace integration's slug
+    integration: str | None = None  # the workspace integration's slug; left out only by a capability step, for every integration that can
     action: str | None = None  # the provider action key…
     capability: str | None = None  # …or a capability it offers (`notify`), whatever the provider
     args: dict[str, Any] = Field(default_factory=dict)  # values may be templates; result → $steps.<id>.output
+    per_network: dict[str, dict[str, Any]] | None = None  # social.post: arguments for one network, over `args` ({"bluesky": {"text": …}})
+    fail_on_error: bool = True  # on every integration: false = a failed network is output (failed_count), not a failed step
     # An image.* action's pictures are kept as assets (output `images: [{asset}]`); attach_as links them to the run's
     # entry in this role.
     attach_as: str | None = None
     tags: list[str] | None = None  # …and these tags put on them
     source: str | None = None  # the picture an image.* action works on (an asset, ${entry.image}, role:<role>, a step's)
+    references: list[str] | str | None = None  # more pictures an image.* action goes by (each as `source`; up to 16) — the cast's masters
     idempotency_key: str | None = None  # a template: the same key for this action within the window is not called again
     idempotency_window_hours: int | None = Field(default=None, ge=1, le=720)  # how long a key counts (default 24)
     id: str | None = None
@@ -395,16 +475,22 @@ class IntegrationAction(_StepBase):
     def _action_or_capability(self):
         if not (self.action or self.capability):
             raise ValueError("an integration step needs `action` (the provider action key) or `capability` (e.g. notify)")
+        if not self.integration and self.action:
+            raise ValueError("an integration step needs `integration` (the integration's slug); only a `capability` step may leave it out")
         return self
 
 
 # What each media op takes beside source / attach_as — the media step's executor reads the same table
 # (services/automation/actions/media.py).
+MEDIA_GRADE_SETTINGS = ("brightness", "contrast", "saturation", "warmth", "vignette")
+"""A grade's free settings (services/ai/media/transforms.py GRADE_SETTINGS has their ranges): over its preset's, or alone."""
+MEDIA_FOCUS_PATTERN = r"^\s*(center|subject|([01](\.\d+)?|\.\d+)\s*,\s*([01](\.\d+)?|\.\d+))\s*$"
+"""A crop's focus: center, subject, or a fixed point "x,y" (0..1 from the left and from the top)."""
 MEDIA_OP_ARGS: dict[str, tuple[str, ...]] = {
     "resize": ("width", "height", "fit", "format", "quality"),
     "crop": ("aspect", "focus", "format", "quality"),
     "convert": ("format", "quality"),
-    "grade": ("preset", "format", "quality"),
+    "grade": ("preset", *MEDIA_GRADE_SETTINGS, "format", "quality"),
     "inspect": (),
     "palette": ("colors",),
     "render": ("template", "html", "width", "height", "fields", "images", "format", "quality"),
@@ -416,7 +502,22 @@ MEDIA_OP_ARGS: dict[str, tuple[str, ...]] = {
     "watermark": ("text", "logo", "position", "opacity", "size", "format", "quality"),
 }
 MEDIA_ARG_FIELDS = (
-    *("width", "height", "fit", "aspect", "focus", "format", "quality", "preset", "colors", "template", "html", "fields", "images"),
+    *(
+        "width",
+        "height",
+        "fit",
+        "aspect",
+        "focus",
+        "format",
+        "quality",
+        "preset",
+        *MEDIA_GRADE_SETTINGS,
+        "colors",
+        "template",
+        "html",
+        "fields",
+        "images",
+    ),
     *("ocr", "page", "count", "find", "boxes", "files", "name", "text", "logo", "position", "opacity", "size"),
 )
 MEDIA_ASPECT_PATTERN = r"^\s*[1-9]\d{0,2}\s*[:x/]\s*[1-9]\d{0,2}\s*$"
@@ -443,10 +544,17 @@ class MediaAction(_StepBase):
     height: int | None = Field(default=None, ge=1, le=10_000)  # resize: at most this tall
     fit: Literal["inside", "cover"] | None = None  # resize: inside (default) keeps it all; cover fills width × height
     aspect: str | None = Field(default=None, pattern=MEDIA_ASPECT_PATTERN)  # crop: 1:1, 4:5, 16:9…
-    focus: Literal["center", "subject"] | None = None  # crop: subject asks a vision model where the subject is
+    # crop: center (default); subject asks a vision model where the subject is; "x,y" (0..1) keeps that point, e.g. 0.5,0.3
+    focus: str | None = Field(default=None, pattern=MEDIA_FOCUS_PATTERN)
     format: Literal["jpeg", "png", "webp", "pdf"] | None = None  # convert; re-encodes any op that makes an image; pdf: a printed render
     quality: int | None = Field(default=None, ge=1, le=100)  # jpeg / webp quality (default 90)
     preset: str | None = None  # grade: a colour preset (built-in or the workspace's)
+    # grade: free settings, over the preset's or alone. Factors, 1 = as it is (1.1 = 10% more); warmth > 1 warms, < 1 cools
+    brightness: float | None = Field(default=None, ge=0, le=3)
+    contrast: float | None = Field(default=None, ge=0, le=3)
+    saturation: float | None = Field(default=None, ge=0, le=3)
+    warmth: float | None = Field(default=None, ge=0.5, le=1.5)
+    vignette: float | None = Field(default=None, ge=0, le=1)  # grade: how much the corners darken (0 none, 1 black)
     colors: int | None = Field(default=None, ge=1, le=16)  # palette: how many (default 5)
     template: str | None = None  # render: a built-in template (card, quote, poster, trading-card, meme, side-by-side, comic-4, newspaper)
     html: str | None = Field(default=None, max_length=200_000)  # render: or the step's own HTML/CSS ({{ fields.x }}, {{ images.y }})
@@ -491,8 +599,8 @@ class MediaAction(_StepBase):
             raise ValueError("crop needs an aspect like 1:1, 4:5 or 16:9")
         if self.op == "convert" and not self.format:
             raise ValueError("convert needs a format: jpeg, png or webp")
-        if self.op == "grade" and not (self.preset or "").strip():
-            raise ValueError("grade needs a preset")
+        if self.op == "grade" and not (self.preset or "").strip() and all(getattr(self, k) is None for k in MEDIA_GRADE_SETTINGS):
+            raise ValueError(f"grade needs a preset or a setting ({', '.join(MEDIA_GRADE_SETTINGS)})")
         if self.op == "render":
             if bool(self.template) == bool(self.html):
                 raise ValueError("render needs a template (a built-in one) or its own html — one of them")
@@ -540,6 +648,40 @@ class FetchAction(_StepBase):
     def _one_mode(self):
         if bool(self.url) == (self.links is not None):
             raise ValueError("a fetch step takes `url` (one address) or `links` (a text whose links to check)")
+        return self
+
+
+class RequestAction(_StepBase):
+    """Calls any web API. Later steps read its answer. `url`, `method` (GET default; POST, PUT, PATCH, DELETE,
+    HEAD), `query` (added to the address), `headers` ({{SLUG}} secrets resolve) and `body` (JSON by default; `body_type`
+    form or text). `secret_ref` sends
+    `Authorization: <auth_scheme> <secret>` (Bearer default; Basic encodes a "user:password" secret). Public addresses
+    only. `retries` (0–3) repeats a network blip, 429 or 5xx. A non-2xx fails the step unless `fail_on_error: false`.
+    Output `status`, `ok`, `content_type`, `headers`, `json`, `text`, `url`. `idempotency_key` calls once per window, as
+    on a webhook step. A dry run shows the request without sending it. Needs an admin's role, like a webhook step."""
+
+    kind: Literal["request"]
+    url: str = Field(min_length=1)
+    method: Literal["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"] = "GET"
+    query: dict[str, Any] | None = None  # added to the address, URL-encoded (templates allowed)
+    headers: dict[str, str] | None = None  # templates and {{SLUG}} secret references allowed
+    body: Any = None  # an object/list (sent as JSON), a form's fields, or text — see body_type
+    body_type: Literal["json", "form", "text"] = "json"
+    secret_ref: str | None = None  # a workspace secret, sent as `Authorization: <auth_scheme> <secret>`
+    auth_scheme: str | None = None  # Bearer (default) | Token | Basic (a "user:password" secret) | …
+    retries: int = Field(default=0, ge=0, le=3)  # repeat a network blip, a 429 or a 5xx, after 1s, 2s, 4s
+    timeout_seconds: int = Field(default=15, ge=1, le=60)
+    fail_on_error: bool = True  # false: a non-2xx answer is output (ok false) instead of a failed step
+    idempotency_key: str | None = None  # a template: the same key to this address within the window is not called again
+    idempotency_window_hours: int | None = Field(default=None, ge=1, le=720)  # how long a key counts (default 24)
+    id: str | None = None
+
+    @model_validator(mode="after")
+    def _body_fits(self):
+        if self.body is not None and self.method in ("GET", "HEAD"):
+            raise ValueError(f"a {self.method} request sends no body: use `query` for its parameters, or another method")
+        if self.body_type == "form" and self.body is not None and not isinstance(self.body, dict):
+            raise ValueError("a form body is an object of field → value")
         return self
 
 
@@ -595,6 +737,23 @@ class EmailAction(_StepBase):
         return self
 
 
+class AlertAction(_StepBase):
+    """Alerts the owners and admins. `level`: info (default), warning or error. `title` and `message` (optional) are what it
+    says up front; `details` (optional: text, or a template to a list or an object) is what it opens to. The bell shows it,
+    and Notifications sends it where "Sent by a workflow" alerts go. `link`: an admin path or a web address (default the
+    workflow's runs). `idempotency_key` sends once per key within `idempotency_window_hours`. Output `sent`, `title`, `channels`."""
+
+    kind: Literal["alert"]
+    title: str = Field(min_length=1, max_length=200)
+    level: Literal["info", "warning", "error"] = "info"
+    message: str | None = Field(default=None, max_length=1500)
+    details: Any = None
+    link: str | None = Field(default=None, max_length=2000)
+    idempotency_key: str | None = None  # a template: the same key from this workflow within the window sends nothing
+    idempotency_window_hours: int | None = Field(default=None, ge=1, le=720)  # how long a key counts (default 24)
+    id: str | None = None
+
+
 class SnapshotAction(_StepBase):
     """Keeps a version of an entry and puts it back (`op` capture | restore). It acts on the triggering entry, or `entity_id` / `entity_slug`."""
 
@@ -616,9 +775,140 @@ class SnapshotAction(_StepBase):
         return self
 
 
+class DeleteEntriesAction(_StepBase):
+    """Deletes many entries at once. `query` is an entry query, as a collect step's (templates allowed; it must narrow by
+    type, fields, entries, a collection, tags, text or where). `mode` preview (the default) counts them by
+    type and changes nothing; trash moves them to the Trash (restorable); permanent deletes them for good (the workflow's
+    author must be ADMIN/OWNER: put an approval with approvers admin before it). A delete needs `confirm_total`, the
+    preview step's total (${steps.<id>.output.total}): when the query no longer selects that many, it fails and deletes
+    nothing. No entry_trashed / entry_deleted per entry; one entries_bulk_deleted."""
+
+    kind: Literal["delete_entries"]
+    query: dict
+    mode: Literal["preview", "trash", "permanent"] = "preview"
+    confirm_total: int | str | None = None
+    description: str | None = Field(default=None, max_length=300)
+    id: str | None = None
+
+    @model_validator(mode="after")
+    def _confirmed(self):
+        if self.mode != "preview" and self.confirm_total in (None, ""):
+            raise ValueError("a trash or permanent delete needs confirm_total: the preview step's total (${steps.<id>.output.total})")
+        return self
+
+
+class CreateEntriesFromTemplateAction(_StepBase):
+    """Makes an entry per picture with a type's template. (services/entries/templates.py) `assets` is a list
+    of asset ids or slugs, or a template naming one (${steps.<collect>.output.ids}); at most 200. `mode` preview (the
+    default) answers one row per picture (the title from the picture's name, the values that would be set) and changes
+    nothing; create makes them as the template's status (Inbox), each with the picture in the template's asset field and
+    attached with its role. A picture an entry of this type already has fills that entry instead (empty values only,
+    unless `replace`). A create needs `confirm_total`, the preview step's todo (${steps.<id>.output.todo}): when there is
+    no longer that much to do, it fails and makes nothing. No entry_created per entry; one entry_template_applied."""
+
+    kind: Literal["create_entries_from_template"]
+    entry_type: str
+    template: str
+    assets: list | str
+    mode: Literal["preview", "create"] = "preview"
+    replace: bool = False
+    confirm_total: int | str | None = None
+    id: str | None = None
+
+    @model_validator(mode="after")
+    def _confirmed(self):
+        if self.mode != "preview" and self.confirm_total in (None, ""):
+            raise ValueError("a create needs confirm_total: the preview step's todo (${steps.<id>.output.todo})")
+        return self
+
+
+class ApplyTemplateAction(_StepBase):
+    """Fills entries with their type's template. Only what is empty unless `replace` (tags and collections
+    are added; the status is never changed; approved, published and archived entries are left alone). `entries` is a list
+    of entry ids or slugs, or a template naming one; at most 200. `mode` preview (the default) changes nothing; apply
+    fills them, and needs `confirm_total`, the preview step's todo. The workflow's author must be an EDITOR or above. No
+    entry_updated per entry; one entry_template_applied."""
+
+    kind: Literal["apply_template"]
+    entry_type: str
+    template: str
+    entries: list | str
+    mode: Literal["preview", "apply"] = "preview"
+    replace: bool = False
+    confirm_total: int | str | None = None
+    id: str | None = None
+
+    @model_validator(mode="after")
+    def _confirmed(self):
+        if self.mode != "preview" and self.confirm_total in (None, ""):
+            raise ValueError("an apply needs confirm_total: the preview step's todo (${steps.<id>.output.todo})")
+        return self
+
+
+class ApplyPicturePresetAction(_StepBase):
+    """Treats pictures with an entry type's picture preset. The preset (or a `template`'s) crops, sizes, grades and converts
+    in one pass. `assets` treats those pictures; `entries` treats each entry's picture and puts the treated one in
+    its place (the template's treated role, featured by default, and its asset field). A list of ids or slugs, or a
+    template naming one (${steps.<collect>.output.ids}); at most 200. `mode` preview (the default) changes nothing; apply
+    makes them here, needs `confirm_total` (the preview's todo) and outputs `treated` (original → treated id) and `ids`.
+    Each original makes one new picture kept as its version (reused by a re-run); originals are never changed, and no
+    asset_uploaded is sent. Entries need an EDITOR author."""
+
+    kind: Literal["apply_picture_preset"]
+    entry_type: str
+    preset: str | None = None
+    template: str | None = None
+    assets: list | str | None = None
+    entries: list | str | None = None
+    role: str | None = None
+    mode: Literal["preview", "apply"] = "preview"
+    confirm_total: int | str | None = None
+    id: str | None = None
+
+    @model_validator(mode="after")
+    def _shape(self):
+        if not (self.preset or self.template):
+            raise ValueError("name a preset, or a template that has one")
+        if bool(self.assets) == bool(self.entries):
+            raise ValueError("give assets (pictures to treat) or entries (whose pictures to treat), one of them")
+        if self.mode != "preview" and self.confirm_total in (None, ""):
+            raise ValueError("an apply needs confirm_total: the preview step's todo (${steps.<id>.output.todo})")
+        return self
+
+
+class AutomationResultAction(_StepBase):
+    """Settles a hand-off's result. For work an integration action that declares `hands_off` handed to another system (its results are listed
+    under Settings > Automation > Results). `status` is the other system's own word for how it went (a template is fine), turned into
+    in flight | succeeded | failed by the connection named in `integration`. The result is found
+    by `remote_id` (the run's id on the other side), else it is the newest one still in flight for `entry_id` (default: the
+    triggering entry) and `integration`. A report that matches nothing is kept as a new result rather than dropped. Optional
+    `target` (what was asked, kept on a new result), `message`, `remote_url` (a link to the run, kept when the result has none) and
+    `finished_at` (when it finished; default: now). Output
+    `result_id`, `status`, `matched` (remote_id | entry | none) and `created`."""
+
+    kind: Literal["automation_result"]
+    status: str
+    integration: str | None = None
+    remote_id: str | None = None
+    entry_id: str | None = None
+    target: str | None = None
+    message: str | None = None
+    remote_url: str | None = None
+    finished_at: str | None = None
+    id: str | None = None
+
+    @model_validator(mode="after")
+    def _shape(self):
+        if not self.status.strip():
+            raise ValueError("an automation_result step needs a `status` (the other system's word, or a template that gives it)")
+        return self
+
+
 class MetricAction(_StepBase):
     """Records a number as an observation (never a conclusion). `metric` (slug), `value`, optional `variant` / `subject`
-    labels, `window` day | week | month (the run's own, in the workspace zone; `at` = another date) or 2026-10-18 /
+    labels, `unit` (what the number counts, up to 16 characters: `cents`, `dollars`, `percent`, `ratio`, `seconds`, `minutes`,
+    `hours`, `bytes`, `count` show formatted; left out, a row keeps its unit),
+    `window` day | week | month (the run's own, in the workspace zone; `at` = another date) or 2026-10-18 /
     2026-W42 / 2026-10. One per metric+variant+subject+window. `op` record (the default) REPLACES it (a total you
     already have; a rerun can't double-count); `op` add raises it by `value` (default 1, negative counts down) — counting
     things as they happen — once per event delivery, so the same event handled twice adds once. A dry run writes
@@ -631,6 +921,7 @@ class MetricAction(_StepBase):
     value: float | str | None = None
     variant: str | None = None
     subject: str | None = None
+    unit: str | None = None
     window: str = "day"
     at: str | None = None
     window_from: str | None = None
@@ -713,16 +1004,19 @@ RepeatStep = Annotated[
     | MediaAction
     | CollectAction
     | FetchAction
+    | RequestAction
     | SchemaCheckAction
     | EmailAction
+    | AlertAction
     | MetricAction
-    | SnapshotAction,
+    | SnapshotAction
+    | AutomationResultAction,
     Field(discriminator="kind"),
 ]
 MAX_REPEAT_ITEMS = 25
 MAX_REPEAT_STEPS = 5
 # Names a repeat's item can't take: they'd hide what a run already reads.
-RESERVED_ITEM_NAMES = frozenset({"event", "entry", "asset", "resource", "steps", "previous", "input", "site", "error", "depth", "each"})
+RESERVED_ITEM_NAMES = frozenset({"event", "entry", "asset", "resource", "steps", "previous", "input", "site", "vars", "error", "depth", "each"})
 
 
 class RepeatAction(_StepBase):
@@ -738,6 +1032,13 @@ class RepeatAction(_StepBase):
     limit: int = Field(default=MAX_REPEAT_ITEMS, ge=1, le=MAX_REPEAT_ITEMS)
     on_item_error: Literal["stop", "continue"] = "stop"
     id: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_agent_inside(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            _no_agent_step(data.get("steps"), "a repeat step")
+        return data
 
     @field_validator("as_")
     @classmethod
@@ -765,6 +1066,7 @@ class ParallelBranch(_DefnBase):
     @classmethod
     def _plain_steps_only(cls, data: Any) -> Any:
         steps = data.get("steps") if isinstance(data, dict) else None
+        _no_agent_step(steps, "a parallel step's branches")
         held = sorted({str(s.get("kind")) for s in steps if isinstance(s, dict)} & set(NOT_IN_A_BRANCH)) if isinstance(steps, list) else []
         if held:
             raise ValueError(
@@ -802,13 +1104,21 @@ ACTION_MODELS: dict[str, type[_DefnBase]] = {
     "webhook": WebhookAction,
     "integration": IntegrationAction,
     "approval": ApprovalAction,
+    "agent": AgentAction,
     "media": MediaAction,
     "collect": CollectAction,
     "fetch": FetchAction,
+    "request": RequestAction,
     "schema_check": SchemaCheckAction,
     "email": EmailAction,
+    "alert": AlertAction,
     "metric": MetricAction,
     "snapshot": SnapshotAction,
+    "delete_entries": DeleteEntriesAction,
+    "create_entries_from_template": CreateEntriesFromTemplateAction,
+    "apply_template": ApplyTemplateAction,
+    "apply_picture_preset": ApplyPicturePresetAction,
+    "automation_result": AutomationResultAction,
     "wait": WaitAction,
     "repeat": RepeatAction,
     "parallel": ParallelAction,
@@ -822,13 +1132,21 @@ Action = Annotated[
     | WebhookAction
     | IntegrationAction
     | ApprovalAction
+    | AgentAction
     | MediaAction
     | CollectAction
     | FetchAction
+    | RequestAction
     | SchemaCheckAction
     | EmailAction
+    | AlertAction
     | MetricAction
     | SnapshotAction
+    | DeleteEntriesAction
+    | CreateEntriesFromTemplateAction
+    | ApplyTemplateAction
+    | ApplyPicturePresetAction
+    | AutomationResultAction
     | WaitAction
     | RepeatAction
     | ParallelAction,

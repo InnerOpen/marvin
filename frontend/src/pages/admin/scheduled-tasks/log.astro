@@ -6,7 +6,7 @@ import { getGlobalLog, listAllTasks } from "@/lib/api/admin/scheduledTasks";
 import { getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
 
-await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname);
+await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 const authToken = getAuthToken(Astro.cookies);
 
 const filter = Astro.url.searchParams.get("filter") || "all";
@@ -36,7 +36,7 @@ function statusClass(status: string): string {
 }
 ---
 
-<AdminLayout crumb="admin.scheduled-tasks.log">
+<AdminLayout width="full" crumb="admin.scheduled-tasks.log">
   <div class="page-header">
     <h2>Global Execution Log</h2>
     <p>Execution history across all tasks and workspaces</p>
@@ -137,8 +137,6 @@ function statusClass(status: string): string {
     border-bottom: 1px solid var(--line);
   }
 
-  .page-header h2 { margin: 0 0 8px; font-size: 24px; font-weight: 600; }
-  .page-header p { margin: 0; color: var(--muted); font-size: 14px; }
 
   .filters {
     display: flex;
@@ -170,7 +168,6 @@ function statusClass(status: string): string {
     border: 1px solid var(--color-error);
   }
 
-  .empty-state { padding: 60px 24px; text-align: center; }
   .empty-title { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
   .empty-desc { margin: 0; color: var(--muted); font-size: 14px; }
 
@@ -187,8 +184,6 @@ function statusClass(status: string): string {
     padding: 10px 12px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     border-bottom: 2px solid var(--line);
     white-space: nowrap;
@@ -233,8 +228,6 @@ function statusClass(status: string): string {
   .detail-label {
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
   }
 
@@ -278,10 +271,10 @@ function statusClass(status: string): string {
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
+    text-transform: capitalize;
   }
 
-  .status-success { background: rgba(79, 156, 132, 0.1); color: var(--accent); }
+  .status-success { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
   .status-failed { background: rgba(239, 68, 68, 0.1); color: var(--color-error); }
   .status-timeout { background: rgba(217, 119, 6, 0.1); color: #d97706; }
   .status-cancelled { background: rgba(128, 128, 128, 0.1); color: var(--muted); }

@@ -15,12 +15,11 @@ from typing import Any
 from marvin.schemas.group.automation_definition import MAX_REPEAT_ITEMS as MAX_ITEMS
 from marvin.schemas.group.automation_definition import RESERVED_ITEM_NAMES as RESERVED
 
-from ..matcher import interpolate, matches
-from .approval import PARK
-from .base import AutomationActionError, register_action, run_action
+from ..matcher import interpolate
+from .base import AutomationActionError, register_action
+from .inner import run_inner_steps, scoped
 
 NOT_INSIDE = frozenset({"wait", "approval", "repeat"})
-_MISSING = object()
 
 
 def _items(value: Any) -> list:
@@ -41,6 +40,8 @@ def _check(action: dict) -> tuple[str, list[dict]]:
     steps = [s for s in action.get("steps") or [] if isinstance(s, dict)]
     if not steps:
         raise AutomationActionError("a repeat needs steps to repeat")
+    if any(s.get("kind") == "agent" for s in steps):
+        raise AutomationActionError("a repeat can't hold an agent step: it would run the agent once per item, unbounded")
     if inside := sorted({str(s.get("kind")) for s in steps} & NOT_INSIDE):
         raise AutomationActionError(f"a repeat can't hold a {', '.join(inside)} step: a run can't wait in the middle of a loop")
     return name, steps
@@ -52,18 +53,18 @@ def run_repeat_action(session, group_id, action: dict, context: dict, *, user_id
     every = _items(interpolate(action.get("for_each"), context))
     limit = max(1, min(int(action.get("limit") or MAX_ITEMS), MAX_ITEMS))
     items, stop = every[:limit], (action.get("on_item_error") or "stop") == "stop"
-    saved = {key: context.get(key, _MISSING) for key in (name, "each", "steps", "previous", "_step")}
-    outer = dict(saved["_step"]) if isinstance(saved["_step"], dict) else {}
     results: list[dict] = []
     errors: list[dict] = []
-    try:
+    with scoped(context, (name, "each", "steps", "previous", "_step")) as saved:
+        outer = dict(saved["_step"]) if isinstance(saved["_step"], dict) else {}
         for i, item in enumerate(items):
             context[name] = item
             context["each"] = {"index": i, "number": i + 1, "count": len(items)}
             context["steps"] = dict(saved["steps"]) if isinstance(saved["steps"], dict) else {}
-            outputs, failure = _one_item(
-                session, group_id, steps, context, outer, i, item, user_id=user_id, authorizer_role=authorizer_role, dry_run=dry_run
-            )
+            outputs, _, failure = run_inner_steps(
+                session, group_id, steps, context, outer, key_prefix=f"{outer.get('index')}.{_item_key(item, i)}", inside="a repeat",
+                user_id=user_id, authorizer_role=authorizer_role, dry_run=dry_run,
+            )  # fmt: skip
             results.append(outputs)
             if failure is None:
                 continue
@@ -72,12 +73,6 @@ def run_repeat_action(session, group_id, action: dict, context: dict, *, user_id
             if stop:
                 done = f" ({i} done before it)" if i else ""
                 raise AutomationActionError(f"item {i + 1} of {len(items)}, step {step}: {error}{done}", code=getattr(error, "code", None))
-    finally:
-        for key, value in saved.items():
-            if value is _MISSING:
-                context.pop(key, None)
-            else:
-                context[key] = value
     if items and len(errors) == len(items):
         raise AutomationActionError(f"every item failed — the first: step {errors[0]['step']}: {errors[0]['error']}")
     out = {"count": len(items), "done": len(items) - len(errors), "failed": len(errors), "results": results, "errors": errors}
@@ -91,26 +86,3 @@ def _item_key(item, i: int) -> str:
     whatever order the list comes in; else its place."""
     ident = item.get("id") if isinstance(item, dict) else None
     return str(ident) if ident else str(i)
-
-
-def _one_item(session, group_id, steps: list[dict], context: dict, outer: dict, i: int, item, **run) -> tuple[dict, tuple | None]:
-    """Run the inner steps for one item: their outputs by id (or position), and the first failure, if any."""
-    outputs: dict[str, Any] = {}
-    for j, step in enumerate(steps):
-        key = str(step.get("id") or j)
-        when = step.get("when")
-        if when and not matches(when, context):
-            outputs[key] = {"skipped": True}
-            continue
-        context["_step"] = {**outer, "index": f"{outer.get('index')}.{_item_key(item, i)}.{j}", "step_id": step.get("id")}
-        try:
-            out = run_action(session, group_id, step, context, **run)
-        except AutomationActionError as e:
-            return outputs, (key, e)
-        if PARK in out:  # an executor that parks (none allowed here; a guard, not a path)
-            return outputs, (key, AutomationActionError("a step inside a repeat can't wait"))
-        outputs[key] = out
-        context["previous"] = out
-        if step.get("id"):
-            context["steps"][str(step["id"])] = {"output": out}
-    return outputs, None

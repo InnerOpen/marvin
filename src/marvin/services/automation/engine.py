@@ -19,6 +19,7 @@ from time import monotonic, sleep
 from typing import Any
 from uuid import uuid4
 
+from marvin.core.root_logger import get_logger
 from marvin.services.event_bus_service.correlation import correlation_scope, current_correlation_id, workflows_running
 
 from .actions import AutomationActionError, IntegrationStepError
@@ -28,6 +29,8 @@ from .authz import resolve_authorizer_role
 from .matcher import explain, matches
 from .recorder import CollectingRecorder, NullRecorder
 from .summary import collapse, failed_step, handlings, run_handled, run_message, step_summary, trigger_ref
+
+_log = get_logger(__name__)
 
 MAX_ACTIONS = 10  # per-automation guardrail against a runaway pipeline
 MAX_ACTIONS_CAP = 25  # the most a workspace may raise it to (Settings → General → Workflows)
@@ -73,6 +76,16 @@ _running = workflows_running
 
 def _run_key(automation) -> str:
     return str(getattr(automation, "id", None) or getattr(automation, "slug", ""))
+
+
+def _step_integration_slug(action: dict, context: dict) -> str | None:
+    """The slug an integration step acted on: its own `integration`, or what a templated one (`${event.integration}`) came out as."""
+    slug = action.get("integration")
+    if isinstance(slug, str) and "${" in slug:
+        from .matcher import interpolate
+
+        return str(interpolate(slug, context) or "") or None
+    return slug
 
 
 def _own_chain_workflows(event_ctx) -> set[str]:
@@ -249,10 +262,21 @@ def target_row_context(session, group_id, kind: str, row) -> dict:
     return _item_context(session, group_id, kind, row.id) or item_ref(kind, row)
 
 
+def _item_collections(session, kind: str, item_id) -> list[str]:
+    """The slugs of the collections an asset or resource is in now."""
+    from marvin.db.models.platform.collections import Collections
+    from marvin.services.collections.smart_collections import _membership
+
+    _model, junction, fk = _membership(kind)
+    rows = session.query(Collections.slug).join(junction, junction.collection_id == Collections.id).filter(getattr(junction, fk) == item_id)
+    return sorted(slug for (slug,) in rows)
+
+
 def _item_context(session, group_id, kind: str, item_id) -> dict | None:
     """The asset or resource facts conditions and actions reference (`asset.*` / `resource.*`): name, slug,
-    its type, `tags`, `metadata`, `url` (an asset's public URL, a resource's link) and whether it is in the
-    Trash — plus an asset's file facts (filename, mime_type, file_size, width, height, alt_text, checksum)."""
+    its type, `tags`, `collections` (the slugs of the collections it is in), `metadata`, `url` (an asset's public URL,
+    a resource's link) and whether it is in the Trash — plus an asset's file facts (filename, mime_type, file_size,
+    width, height, alt_text, checksum)."""
     from marvin.services import trash
 
     row = session.get(trash.model(kind), item_id)
@@ -265,6 +289,7 @@ def _item_context(session, group_id, kind: str, item_id) -> dict | None:
         f"{kind}_type": getattr(row, f"{kind}_type", None),
         "description": row.description,
         "tags": [t.slug for t in (getattr(row, "tags", None) or [])],
+        "collections": _item_collections(session, kind, row.id),
         "metadata": meta if isinstance(meta := row.metadata_json, dict) else {},
         "trashed": trash.is_trashed(row),
     }
@@ -353,6 +378,76 @@ def _site_context(session, group_id) -> dict:
     return {"url": site_base_url(session, group_id), "app_url": ui_base_url()}
 
 
+def _read_variables(session, group_id) -> dict:
+    """The workspace's Variables by slug, less any that shares its name with a Secret: a header's or an integration
+    argument's `{{SLUG}}` still resolves to the Secret (as it always has), and a Secret's name in a message stays as written."""
+    if group_id is None:
+        return {}
+    from sqlalchemy import select
+
+    from marvin.db.models.groups.variables import WorkspaceVariable
+    from marvin.services.secrets.factory import get_secret_backend
+
+    rows = session.execute(select(WorkspaceVariable.slug, WorkspaceVariable.value).where(WorkspaceVariable.group_id == group_id)).all()
+    if not rows:
+        return {}
+    secrets = set(get_secret_backend().list_slugs(group_id))
+    return {slug: value for slug, value in rows if slug not in secrets}
+
+
+class _Variables(dict):
+    """A run's `vars`: the workspace's Variables, read the first time a step asks for one — most runs never do."""
+
+    def __init__(self, session=None, group_id=None) -> None:
+        super().__init__()
+        self._source = (session, group_id) if session is not None else None
+
+    def _loaded(self) -> "_Variables":
+        if self._source is not None:
+            session, group_id = self._source
+            self._source = None
+            dict.update(self, _read_variables(session, group_id))
+        return self
+
+    def __contains__(self, key) -> bool:
+        return dict.__contains__(self._loaded(), key)
+
+    def __getitem__(self, key):
+        return dict.__getitem__(self._loaded(), key)
+
+    def get(self, key, default=None):
+        return dict.get(self._loaded(), key, default)
+
+    def __iter__(self):
+        return dict.__iter__(self._loaded())
+
+    def __len__(self) -> int:
+        return dict.__len__(self._loaded())
+
+    def keys(self):
+        return dict.keys(self._loaded())
+
+    def values(self):
+        return dict.values(self._loaded())
+
+    def items(self):
+        return dict.items(self._loaded())
+
+    def __eq__(self, other) -> bool:
+        return dict.__eq__(self._loaded(), other)
+
+    __hash__ = None  # type: ignore[assignment] — a dict: unhashable
+
+    def __repr__(self) -> str:
+        return dict.__repr__(self._loaded())
+
+
+def _variables_context(session, group_id) -> dict:
+    """The workspace's Variables, for `{{SHOP_URL}}` or `${vars.SHOP_URL}` in a step's text. Variables only: no Secret is
+    read here (see _read_variables)."""
+    return _Variables(session, group_id)
+
+
 # What a template (`${…}`) can read in a run, by namespace — the workflow authoring guide lists these
 # (services/automation/authoring.py); test_workflow_authoring checks them against the contexts built here.
 TEMPLATE_NAMESPACES: dict[str, str] = {
@@ -368,15 +463,17 @@ TEMPLATE_NAMESPACES: dict[str, str] = {
     "data.<field>, metadata.<key>, image (featured image URL), url (its page on the site), and the dates every entry has: "
     "published_at, publish_at (scheduled), expire_at, created_at, updated_at",
     "asset": "the asset the run acts on (an asset event's, or each asset-target match): id, name, slug, asset_type, mime_type, "
-    "filename, file_size, width, height, alt_text, checksum (sha256), description, tags, metadata.<key>, url (its public URL), trashed, "
+    "filename, file_size, width, height, alt_text, checksum (sha256), description, tags, collections (the slugs of the collections it is "
+    "in), metadata.<key>, url (its public URL), trashed, "
     "derived_from (the id of the asset it was made from; None for an original), origin (upload | derived | generated)",
     "resource": "the resource the run acts on (a resource event's, or each resource-target match): id, name, slug, resource_type, "
-    "description, url, external_id, tags, metadata.<key>, trashed",
+    "description, url, external_id, tags, collections (slugs), metadata.<key>, trashed",
     "form_submission": "a form submission event's (or a submittable entry's) submission: id, form (its name), form_slug, "
     "data.<field>, status, submitted_at, flagged (held for review by submission protection), review_reasons",
     "previous": "the previous step's output",
     "steps": "steps.<id>.output.<key>: an earlier step's output, by its `id` (or its position, from 0)",
     "site": "site.url: the workspace's Canonical URL; site.app_url: where the admin app is (for a link in an email)",
+    "vars": "vars.<SLUG>: a workspace Variable (Settings → Variables), also written {{SLUG}} in any step's text; never a Secret",
     "error": "on_failure steps only: error.message, error.code, error.step, error.kind, error.at",
 }
 
@@ -388,6 +485,7 @@ def match_context(session, group_id, event_ctx: dict) -> dict:
         "previous": {},
         "depth": int(event_ctx.get("reaction_depth", 0)),
         "site": _site_context(session, group_id),
+        "vars": _variables_context(session, group_id),
     }
     if event_ctx.get("entry_id"):
         entry_ctx = _entry_context(session, group_id, event_ctx["entry_id"])
@@ -487,7 +585,7 @@ def run_automations_for_event(
                     dry_run=dry_run,
                     trigger_kind=trig.get("type", "event"),
                 )
-                if ran_this and not dry_run:
+                if (ran_this or not ok) and not dry_run:  # not ok with nothing run: the target query failed
                     _announce(session, group_id, automation, ok, depth, user_id, context, run_id=run_id)
             if ran_this:
                 ran += 1
@@ -533,6 +631,7 @@ def _run_targets(
     target = defn.get("target")
     trigger_type = automation.trigger_type or "event"
 
+    base_context.pop("_error", None)  # an earlier workflow matched by the same event is not this run's failure
     if target:
         from .selector import entity_ref, resolve_target_entities, target_entity
 
@@ -542,7 +641,14 @@ def _run_targets(
         except Exception as e:
             if logger:
                 logger.warning("automation '%s' target query failed: %s", automation.slug, e)
-            return 0, True, None
+            # A run that could not choose its targets failed: recorded and announced, never "ran, no steps".
+            base_context["_error"] = f"target query failed: {e}"
+            base_context["_step_log"] = []
+            exec_id = recorder.start(
+                automation, trigger_type, targets_matched=0, capped=False, user_id=user_id, correlation_id=current_correlation_id.get()
+            )
+            recorder.finish(exec_id, status="failed", error=base_context["_error"], targets_run=0, steps_ok=0, steps_failed=0)
+            return 0, False, exec_id or uuid4()
         capped = total > len(entities)
         if logger and capped:
             logger.warning(
@@ -619,6 +725,8 @@ def _run_targets(
                 gated=gate,
                 trigger_kind=trigger_kind or trigger_type,
             )
+        if not ok and ctx is not base_context:
+            base_context.setdefault("_error", ctx.get("_error"))  # the run reports its first failing target's error
         ok_all = ok_all and ok
         steps_ok += s_ok
         steps_failed += s_failed
@@ -713,7 +821,7 @@ def _announce(session, group_id, automation, ok: bool, depth: int, user_id, cont
             reaction_depth=depth + 1,
         )
     except Exception:
-        pass
+        _log.warning("could not announce the workflow's run; chained and on-error workflows will not see it", exc_info=True)
 
 
 def _announce_start(group_id, automation, run_id, trigger: str, *, target_count: int | None, depth: int, user_id, context: dict) -> None:
@@ -747,7 +855,7 @@ def _announce_start(group_id, automation, run_id, trigger: str, *, target_count:
             reaction_depth=depth + 1,
         )
     except Exception:
-        pass
+        _log.warning("could not announce the workflow's start", exc_info=True)
 
 
 @dataclass
@@ -837,7 +945,7 @@ class _StepRunner:
                 automation=self.automation,
                 context=self.context,
                 step_index=action_index,
-                integration_slug=action.get("integration"),
+                integration_slug=_step_integration_slug(action, self.context),
             )
         return self._succeeded(action, action_index, record, out, started, on_failure)
 
@@ -1034,6 +1142,28 @@ def _run_on_failure(step: _StepRunner, handlers: list, error: AutomationActionEr
             return
 
 
+def manual_context(session, group_id, automation, inputs: dict | None, *, user_id=None, dry_run: bool = False) -> dict:
+    """What a manual run's steps read: its inputs checked against the trigger's (``${input.<name>}``; RunInputError says
+    what is wrong) and the entry an entry input names, bound as ``entry`` like an event's. A run and a look at what it
+    would gather (services/automation/selection.py) start from the same one."""
+    from .inputs import resolve as resolve_inputs
+
+    values, entry_id = resolve_inputs(session, group_id, automation, inputs, dry_run=dry_run)
+    context: dict = {
+        "event": {"event_type": "manual", "user_id": str(user_id) if user_id else None, **({"entry_id": entry_id} if entry_id else {})},
+        "previous": {},
+        "depth": 0,
+        "site": _site_context(session, group_id),
+        "vars": _variables_context(session, group_id),
+        "input": values,
+    }
+    if entry_id and (entry_ctx := _entry_context(session, group_id, entry_id)):
+        context["entry"] = entry_ctx
+        if submission := _form_submission_context(session, group_id, context["event"]):
+            context["form_submission"] = submission
+    return context
+
+
 def run_automation_now(
     session,
     group_id,
@@ -1059,20 +1189,7 @@ def run_automation_now(
     nothing (no AI call, no mutation, no webhook POST). It records nothing to the execution history and
     fires no ``automation_ran`` event; instead it returns ``plan`` — the resolved per-step preview.
     """
-    from .inputs import resolve as resolve_inputs
-
-    values, entry_id = resolve_inputs(session, group_id, automation, inputs, dry_run=dry_run)
-    context: dict = {
-        "event": {"event_type": "manual", "user_id": str(user_id) if user_id else None, **({"entry_id": entry_id} if entry_id else {})},
-        "previous": {},
-        "depth": 0,
-        "site": _site_context(session, group_id),
-        "input": values,
-    }
-    if entry_id and (entry_ctx := _entry_context(session, group_id, entry_id)):
-        context["entry"] = entry_ctx
-        if submission := _form_submission_context(session, group_id, context["event"]):
-            context["form_submission"] = submission
+    context = manual_context(session, group_id, automation, inputs, user_id=user_id, dry_run=dry_run)
     # A dry run captures the resolved plan in memory and persists nothing; a real run uses the caller's
     # recorder (or none).
     dry_recorder = CollectingRecorder() if dry_run else None
@@ -1160,6 +1277,43 @@ def dry_run_for_event(
     }
 
 
+def run_step_once(
+    session,
+    group_id,
+    automation,
+    step_index: int,
+    context: dict,
+    *,
+    user_id=None,
+    logger=None,
+    run_action: Callable = _registry_run_action,
+) -> AutomationActionError | None:
+    """Run one step of an automation on its own, in the context the caller built, under the workflow author's authority; returns
+    the step's error, or None when it ran. Nothing is recorded in the workflow's run history and the provider's error policy doesn't
+    schedule retries or reviews (only the connection-level notify applies): the caller owns what the step leaves behind. This is
+    how Settings › Automation › Results repeats a hand-off (services/automation_results.py: retry)."""
+    actions = (automation.definition or {}).get("actions") or []
+    context["previous"], context["steps"] = {}, {}
+    step = _StepRunner(
+        session=session,
+        group_id=group_id,
+        automation=automation,
+        context=context,
+        user_id=user_id,
+        authorizer_role=resolve_authorizer_role(session, group_id, getattr(automation, "created_by", None)),
+        logger=logger,
+        run_action=run_action,
+        recorder=NullRecorder(),
+        exec_id=None,
+        target_index=0,
+        target_ref=None,
+        dry_run=False,
+        step_log=None,
+        error_mode="connection",
+    )
+    return step.run(actions[step_index], step_index)
+
+
 def run_retry(
     session,
     group_id,
@@ -1194,7 +1348,10 @@ def run_retry(
     failed = actions[row.step_index] if row.step_index < len(actions) else {}
     # A step naming a capability (notify) has no action key of its own: the one it ran is the retry's.
     named = failed.get("action") or (row.action if failed.get("capability") else None)
-    if failed.get("kind") != "integration" or failed.get("integration") != row.integration_slug or named != row.action:
+    slug = failed.get("integration")
+    if isinstance(slug, str) and "${" in slug:  # a templated slug is resolved from the run's event: the retry re-resolves it
+        slug = row.integration_slug
+    if failed.get("kind") != "integration" or slug != row.integration_slug or named != row.action:
         errors.finish_retry(session, row, "superseded", "the workflow's steps changed since the failure")
         return "superseded"
 
@@ -1210,7 +1367,13 @@ def _run_retry_turn(session, group_id, row, automation, defn, *, logger, run_act
 
     snap = row.snapshot or {}
     event = dict(snap.get("event") or {})
-    context: dict = {"event": event, "previous": {}, "depth": int(event.get("reaction_depth", 0) or 0), "site": _site_context(session, group_id)}
+    context: dict = {
+        "event": event,
+        "previous": {},
+        "depth": int(event.get("reaction_depth", 0) or 0),
+        "site": _site_context(session, group_id),
+        "vars": _variables_context(session, group_id),
+    }
     if "input" in snap:  # a manual run's inputs
         context["input"] = snap["input"]
     # The entry as it is now — it may have changed since the failure. Once it is gone (or the run was
@@ -1234,6 +1397,9 @@ def _run_retry_turn(session, group_id, row, automation, defn, *, logger, run_act
     user_id = event.get("user_id")
     step_log: list[dict] = []
     context["_step_log"] = step_log
+    context["_approved"] = bool(snap.get("approved"))  # approved before it failed: still approved on the retry
+    if snap.get("approval") and context["_approved"]:
+        context["_approval"] = snap["approval"]
     context["_retry"] = {
         "id": str(row.id),
         "step_index": row.step_index,
@@ -1325,6 +1491,9 @@ def resume_after_approval(session, row, *, logger=None, run_action: Callable = _
     if row.choices:  # an approval with choices: the one picked (None unless approved)
         output["choice"] = row.choice
         output["choice_index"] = row.choices.index(row.choice) if row.choice in row.choices else None
+    from .approvals import field_output
+
+    output.update(field_output(row))  # its boxes: `fields` as approved (else as asked), `edited`
     with _entry_turn(session, automation, row.entry_id, logger=logger):
         # An approved run may call integration actions that require approval (actions/integration.py) — only this one.
         user_id = row.decided_by or (row.snapshot or {}).get("event", {}).get("user_id")
@@ -1340,6 +1509,10 @@ def resume_after_approval(session, row, *, logger=None, run_action: Callable = _
             run_action=run_action,
             recorder=recorder,
             step_index=index,
+            # A person's answer starts the loop guard's hop count again: each round of a loop through it waits on someone (a Redo
+            # that a requeue workflow starts again is two workflows deep, and the second Redo was past the guard). An approval
+            # nobody answered (expired) goes on at the depth it was asked at.
+            fresh_chain=bool(row.decided_by) and row.status in ("approved", "denied", "stale"),
         )
 
 
@@ -1379,13 +1552,27 @@ def resume_after_wait(session, row, *, logger=None, run_action: Callable = _regi
             automation,
             step,
             output,
-            approved=False,
+            approved=bool((row.snapshot or {}).get("approved")),
             user_id=user_id,
             logger=logger,
             run_action=run_action,
             recorder=recorder,
             step_index=index,
         )
+
+
+def _approval_facts(row, output: dict) -> dict:
+    """The approval a resumed run goes on from, as what it makes records it: its id, who decided and when, and the boxes
+    they changed."""
+    facts = {
+        "approval_id": str(row.id),
+        "approved_by": output.get("decided_by"),
+        "approved_by_name": output.get("decided_by_name"),
+        "approved_at": row.decided_at.isoformat() if getattr(row, "decided_at", None) else None,
+        # changed on this approval, or carried from a Redo with changes: either way not the workflow's own text
+        "edited": list(output.get("edited") or []) + [f["name"] for f in getattr(row, "fields", None) or [] if f.get("carried")],
+    }
+    return {k: v for k, v in facts.items() if v not in (None, "")}
 
 
 def _parked_step(automation, row, kind: str) -> tuple[int, dict] | None:
@@ -1415,8 +1602,51 @@ def _announce_cancelled(session, row, automation, why: str) -> None:
     _announce(session, row.group_id, automation, False, depth, event.get("user_id"), context, run_id=row.execution_id)
 
 
+def resumed_context(session, row, index: int, output: dict) -> dict:
+    """The context the steps after a parked step (an approval or a wait) run with: its snapshot (the event, a manual run's
+    inputs, the earlier steps' outputs), the entry as it is now, the workspace's site and variables, and the parked step's
+    `output`. The earlier steps' outputs come back under `_steps` (the caller files them). Also what an approval's preview of
+    the next step is interpolated with, so it shows what the run will do."""
+    group_id = row.group_id
+    snap = row.snapshot or {}
+    event = dict(snap.get("event") or {})
+    context: dict = {
+        "event": event,
+        "previous": {},
+        "depth": int(event.get("reaction_depth", 0) or 0),
+        "site": _site_context(session, group_id),
+        "vars": _variables_context(session, group_id),
+    }
+    if "input" in snap:  # a manual run's inputs
+        context["input"] = snap["input"]
+    entry_ctx = _entry_context(session, group_id, row.entry_id) if row.entry_id else None
+    if entry_ctx is None:
+        entry_ctx = snap.get("entry")
+    if entry_ctx:
+        context["entry"] = entry_ctx
+    context.update(_item_contexts(session, group_id, event))
+    steps = dict(snap.get("steps") or {})
+    steps[str(index)] = {"output": output}
+    if row.step_id:
+        steps[str(row.step_id)] = {"output": output}
+    context["_steps"] = steps
+    return context
+
+
 def _resume_turn(
-    session, row, automation, step: dict, output: dict, *, approved: bool, user_id, logger, run_action, recorder, step_index: int | None = None
+    session,
+    row,
+    automation,
+    step: dict,
+    output: dict,
+    *,
+    approved: bool,
+    user_id,
+    logger,
+    run_action,
+    recorder,
+    step_index: int | None = None,
+    fresh_chain: bool = False,
 ) -> str:
     """Go on from the step after a parked one (an approval or a wait), once it holds the entry's turn: the step's
     `output` joins the earlier steps', and the steps after it run in a new run. `step_index`: where the parked step
@@ -1430,21 +1660,16 @@ def _resume_turn(
     group_id = row.group_id
 
     snap = row.snapshot or {}
-    event = dict(snap.get("event") or {})
-    context: dict = {"event": event, "previous": {}, "depth": int(event.get("reaction_depth", 0) or 0), "site": _site_context(session, group_id)}
-    if "input" in snap:  # a manual run's inputs
-        context["input"] = snap["input"]
-    entry_ctx = _entry_context(session, group_id, row.entry_id) if row.entry_id else None
-    if entry_ctx is None:
-        entry_ctx = snap.get("entry")
-    if entry_ctx:
-        context["entry"] = entry_ctx
-    context.update(_item_contexts(session, group_id, event))
-    steps = dict(snap.get("steps") or {})
-    steps[str(index)] = {"output": output}
-    if row.step_id:
-        steps[str(row.step_id)] = {"output": output}
+    context = resumed_context(session, row, index, output)
+    if fresh_chain:
+        context["depth"] = 0
+    event = context["event"]
+    steps = context.pop("_steps")
     context["_approved"] = approved
+    if output.get("approval_id"):  # who approved, for what the steps after it make (actions/media.run_lineage)
+        context["_approval"] = _approval_facts(row, output)
+    elif (snap.get("approval") or None) and approved:
+        context["_approval"] = snap["approval"]
     step_log: list[dict] = []
     context["_step_log"] = step_log
     with correlation_scope(event.get("correlation_id")), _running_scope(automation):

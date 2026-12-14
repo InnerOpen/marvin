@@ -21,7 +21,7 @@ let saveError: SaveError | null = null;
 // If the role lookup fails, try the load anyway: the API still refuses non-admins.
 let canManage = true;
 try {
-  canManage = await canManageCurrentWorkspace(authToken);
+  canManage = await canManageCurrentWorkspace(authToken, Astro.locals);
 } catch (e) {
   console.error("[clients/edit] Error checking role:", e);
 }
@@ -113,17 +113,7 @@ if (client && Astro.request.method === "POST") {
     border-bottom: 1px solid var(--line);
   }
 
-  .toolbar h2 {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-  }
 
-  .toolbar p {
-    margin: 8px 0 0;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .alert {
     padding: 16px;

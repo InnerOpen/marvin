@@ -31,7 +31,6 @@ from .submission_rate_limits import SubmissionRateLimits
 from .tags import Tags
 
 # isort: split
-# CODE_GEN_ID: PLATFORM_MODEL_IMPORTS
 # END: PLATFORM_MODEL_IMPORTS
 
 __all__ = [
@@ -70,6 +69,5 @@ __all__ = [
     "SubmissionRateLimits",
     "AuthThrottleModel",
     "Tags",
-    # CODE_GEN_ID: PLATFORM_MODEL_ALL
     # END: PLATFORM_MODEL_ALL
 ]

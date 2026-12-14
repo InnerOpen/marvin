@@ -18,8 +18,9 @@ since each matched entry is bound to `$event.entry_id` for its fan-out row. Coll
 `collection_slug` (or `collection_id`), which may itself be a `$event.*` template.
 
 `entry.delete` is deliberately NOT offered here, and neither is emptying the Trash: `trash` is reversible,
-permanent deletion stays a person's action. "Move every X to the Trash" is a `target` + a `trash` action;
-entries already in the Trash are skipped (a no-op, nothing emitted).
+permanent deletion stays a person's action. (The `delete_entries` step's permanent mode, actions/delete_entries.py,
+is that person's action in a workflow: an ADMIN author, and an approval for admins before it, which validation asks for.)
+"Move every X to the Trash" is a `target` + a `trash` action; entries already in the Trash are skipped (a no-op, nothing emitted).
 
 `trash` and `restore` also act on an asset or a resource, with `entity_type: asset | resource` (services/trash.py:
 `asset_trashed` / `asset_restored`, `resource_trashed` / `resource_restored`). The target is `entity_slug` or
@@ -33,7 +34,7 @@ import re
 import uuid
 
 from ..matcher import interpolate
-from .base import AutomationActionError, register_action
+from .base import AutomationActionError, acting_role, register_action
 
 _STEP_REF = re.compile(r"\$\{steps\.[^}]+\}")
 
@@ -233,13 +234,13 @@ def _resolve_collection_ref(action: dict, context: dict):
 def run_entry_action(session, group_id, action: dict, context: dict, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
     from marvin.services.entries import EntryService
 
-    from ..authz import ENTRY_ACTION_MIN_ROLE, ROLE_OWNER, require_role
+    from ..authz import ENTRY_ACTION_MIN_ROLE, require_role
 
     op = action.get("op")
     if op not in ALL_OPS:
         raise AutomationActionError(f"unknown entry action op '{op}' (expected: {', '.join(ALL_OPS)})")
 
-    require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, ENTRY_ACTION_MIN_ROLE, f"entry action '{op}'")
+    require_role(acting_role(authorizer_role), ENTRY_ACTION_MIN_ROLE, f"entry action '{op}'")
 
     if op in CREATE_OPS:
         return _create_entry(session, group_id, action, context, user_id=user_id, dry_run=dry_run)
@@ -253,6 +254,8 @@ def run_entry_action(session, group_id, action: dict, context: dict, *, user_id=
     if entity_id is None:
         # A successful no-op: the run is green and the step's output says why nothing happened.
         return {"op": op, "skipped": True, "reason": "no matching entry", "query": interpolate(action["entity_query"], context)}
+    if op in ENTRY_OPS or op in DATA_OPS:
+        _require_admin_for_playbook(session, entity_id, op, authorizer_role)
     # Emitted events chain at depth+1 so the loop-guard bounds any cascade.
     depth = int(context.get("depth", 0)) + 1
 
@@ -287,6 +290,20 @@ def run_entry_action(session, group_id, action: dict, context: dict, *, user_id=
             "would_set_status": _would_set_status(session, op, entity_id),
         }
     return _set_status(session, group_id, entity_id, op, user_id=user_id, depth=depth)
+
+
+def _require_admin_for_playbook(session, entity_id, op: str, authorizer_role) -> None:
+    """A Playbook steers every agent run, so publishing or changing one is an Admin's call (routes/_base/checks.py
+    `require_playbook_rules`). A workflow acts as its author's *live* role: an author since demoted to Editor must not
+    publish or edit a Playbook through one, so a status or field op on a Playbook needs ADMIN, whatever the entry's status."""
+    from marvin.db.models.platform.entries import Entries
+    from marvin.services.playbooks import is_playbook
+
+    from ..authz import ROLE_ADMIN, require_role
+
+    entry = session.get(Entries, entity_id)
+    if entry is not None and is_playbook(session, entry):
+        require_role(acting_role(authorizer_role), ROLE_ADMIN, f"entry action '{op}' on a Playbook")
 
 
 def _create_key(context: dict) -> str | None:
@@ -533,9 +550,21 @@ def _attach_asset(session, group_id, entity_id, action: dict, context: dict, *, 
 
     raw = action.get("asset")
     ref = str(interpolate(raw, context) or "").strip() if raw not in (None, "") else ""
+    role = str(interpolate(action.get("role"), context) or "").strip() or None if action.get("role") else None
+    if not ref and dry_run and raw not in (None, ""):
+        # The asset is an earlier step's output (a picture or recording it makes), and a dry run runs none of them: say what would
+        # happen instead of failing on a value that does not exist yet.
+        return {
+            "dry_run": True,
+            "kind": "entry",
+            "op": "attach_asset",
+            "entity_id": str(entity_id),
+            "asset": None,
+            "role": role,
+            "note": "the asset comes from an earlier step",
+        }
     if not ref:
         raise AutomationActionError("attach_asset needs `asset`: the asset's id or slug (a template such as ${steps.cover.output.images.0.asset.id})")
-    role = str(interpolate(action.get("role"), context) or "").strip() or None if action.get("role") else None
     if dry_run:
         return {"dry_run": True, "kind": "entry", "op": "attach_asset", "entity_id": str(entity_id), "asset": ref, "role": role}
     svc = EntryService(session, group_id, actor_id=user_id, integration_id="automation")

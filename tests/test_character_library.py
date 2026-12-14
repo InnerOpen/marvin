@@ -154,7 +154,17 @@ def agents(db_session, workspace, storage):
     db_session.commit()
     c = SimpleNamespace(session=db_session, group_id=gid, user=SimpleNamespace(id=uid, admin=True), repos=get_repositories(db_session, group_id=gid))
     c._require_role = lambda *a: None
-    _bind(C, c, "_agent_row_or_404", "_agent_or_404", "_character_store", "_agent_character", "_character_admin_row", "_save_agent_character")
+    _bind(
+        C,
+        c,
+        "_agent_row_or_404",
+        "_agent_or_404",
+        "_matrix_agent_or_404",
+        "_character_store",
+        "_agent_character",
+        "_character_admin_row",
+        "_save_agent_character",
+    )
     c._agent_read = C._agent_read
     c._record_agent_change = lambda *a: None  # the Event Log line an agent edit adds: see test_agent_edit_events
     c.upload = lambda slug, *names: C.upload_agent_character(c, slug, _files(*names))
@@ -798,7 +808,7 @@ def provider(monkeypatch):
 
     fake = FakeProvider()
     monkeypatch.setattr("marvin.services.ai.factory.get_workspace_ai_provider", lambda session, gid: fake)
-    monkeypatch.setattr("marvin.services.ai.authoring.default_authoring_model", lambda session, gid, provider=None: "m")
+    monkeypatch.setattr("marvin.services.ai.factory.default_model", lambda session, gid: "m")
     return fake
 
 
@@ -857,7 +867,7 @@ def _mcp_system_prompt(db_session, workspace, monkeypatch, **args) -> str:
         return SimpleNamespace(content="ok", prompt_tokens=0, completion_tokens=0, total_tokens=0)
 
     monkeypatch.setattr(loop_mod, "run_agent_loop", loop)
-    monkeypatch.setattr(ba, "_default_model", lambda ctx: "m")
+    monkeypatch.setattr("marvin.services.ai.factory.default_model", lambda session, gid: "m")
     gid, uid = workspace
     user = SimpleNamespace(id=uid, admin=False, workspace_memberships=[SimpleNamespace(group_id=gid, workspace_role=WorkspaceRole.ADMIN)])
     ctx = ToolContext(session=db_session, group_id=gid, user=user, provider=SimpleNamespace(provider_type="fake", complete=complete), logger=None)

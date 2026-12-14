@@ -1,4 +1,5 @@
 ---
+import "@/styles/fields.css";
 /**
  * NumberField Component
  * Renders a numeric input field
@@ -16,89 +17,158 @@ export interface Props {
     min?: number;
     max?: number;
     step?: number;
+    /** A drag slider beside the box: by default any field with both min and max has one; false opts out, true asks for one on a read-only field.
+     *  The box and its up and down arrows stay, and empty still means not set. */
+    slider?: boolean | null;
+    /** Also a meter bar for a measured value (needs min and max): how far it is between the ends; a level in dB, say. */
+    meter?: boolean;
   };
   value?: number;
   error?: string;
+  /** The form control's name and id, when it is not an entry's own field (a row of a guided step's list: `row.<id>.<key>`). */
+  name?: string;
+  id?: string;
+  /** Just the control (box, arrows, slider): the caller draws the label, the help and the error. */
+  bare?: boolean;
 }
 
-const { field, value, error } = Astro.props;
-const inputId = `field-${field.key}`;
+import { numberStep } from "@/lib/numberStep";
+import { meterState, sliderState, sliderStep, sliderWanted } from "@/lib/numberSlider";
+
+const { field, value, error, name, id, bare = false } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
+const shown = value !== undefined ? value : field.defaultValue;
+// A field with both ends gets a slider by itself (slider: false opts out); without them it is the plain box it always was.
+const slider = sliderWanted(field);
+const rest = typeof field.defaultValue === "number" ? field.defaultValue : (field.min ?? 0);
+const meter = field.meter === true && typeof field.min === "number" && typeof field.max === "number" && field.max > field.min ? meterState(shown, field.min, field.max) : null;
+const thumb = slider ? sliderState(shown === undefined || shown === null ? "" : String(shown), field.min!, field.max!, rest) : null;
 ---
 
-<div class="field-group">
-  <label for={inputId}>
-    {field.label}
-    {field.required && <span class="required">*</span>}
-  </label>
+<div class="field-group schema-field">
+  {!bare && (
+    <label for={inputId}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </label>
+  )}
 
-  <input
-    type="number"
-    id={inputId}
-    name={`dataJson.${field.key}`}
-    value={value !== undefined ? value : field.defaultValue}
-    placeholder={field.placeholder}
-    required={field.required}
-    readonly={field.readOnly}
-    min={field.min}
-    max={field.max}
-    step={field.step || 1}
-    class:list={['field-input', { error }]}
-  />
+  {meter && (
+    <div class:list={["number-meter", `zone-${meter.zone}`, { "is-empty": !meter.has }]} role="meter" aria-label={`${field.label}: ${meter.has ? shown : "not measured"}`} aria-valuemin={field.min} aria-valuemax={field.max} aria-valuenow={meter.has ? Number(shown) : undefined}>
+      <span class="number-meter-fill" style={`width:${Math.round(meter.position * 1000) / 10}%`}></span>
+    </div>
+  )}
 
-  {field.helpText && <p class="field-help">{field.helpText}</p>}
-  {error && <p class="field-error">{error}</p>}
+  {slider ? (
+    <div class:list={["number-slider", { "is-set": thumb!.set }]} data-number-slider>
+      <input
+        type="range"
+        class="slider-range"
+        min={field.min}
+        max={field.max}
+        step={sliderStep(field.step, field.min!, field.max!)}
+        value={thumb!.position}
+        disabled={field.readOnly}
+        aria-label={`${field.label}: drag`}
+        data-slider-range
+      />
+      <input
+        type="number"
+        id={inputId}
+        name={inputName}
+        value={shown}
+        placeholder={field.placeholder ?? "not set"}
+        required={field.required}
+        readonly={field.readOnly}
+        min={field.min}
+        max={field.max}
+        step={numberStep(field.step)}
+        class:list={["field-input", "slider-number", { error }]}
+        data-slider-number
+      />
+      <button type="button" class="slider-clear" data-slider-clear aria-label="Clear: not set" title="Clear: not set" hidden={!thumb!.set || field.readOnly}>×</button>
+    </div>
+  ) : (
+    <input
+      type="number"
+      id={inputId}
+      name={inputName}
+      value={shown}
+      placeholder={field.placeholder}
+      required={field.required}
+      readonly={field.readOnly}
+      min={field.min}
+      max={field.max}
+      step={numberStep(field.step)}
+      class:list={['field-input', { error }]}
+    />
+  )}
+
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
 </div>
 
 <style>
-  .field-group {
-    display: grid;
-    gap: 0.5rem;
-  }
 
-  label {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: var(--ink);
-  }
+  /* A measured value drawn as a bar between the field's ends: quiet green, amber near the top, red at it; nothing measured is an empty track. */
+  .number-meter { height: 10px; border-radius: 5px; background: var(--muted-bg); border: 1px solid var(--line); overflow: hidden; max-width: 32rem; }
+  .number-meter-fill { display: block; height: 100%; border-radius: 4px 0 0 4px; background: var(--color-success, #3a9d5d); }
+  .number-meter.zone-warn .number-meter-fill { background: var(--color-warning, #d99a1e); }
+  .number-meter.zone-hot .number-meter-fill { background: var(--color-error, #d1453b); }
+  .number-meter.is-empty .number-meter-fill { width: 0 !important; }
 
-  .required {
-    color: var(--color-error);
-    margin-left: 2px;
-  }
-
-  .field-input {
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--bg);
-    font-size: 0.875rem;
-    transition: border-color 0.2s;
-  }
-
-  .field-input:focus {
-    outline: none;
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px var(--color-primary-alpha);
-  }
-
-  .field-input:read-only {
-    background: var(--muted-bg);
-    cursor: not-allowed;
-  }
-
-  .field-input.error {
-    border-color: var(--color-error);
-  }
-
-  .field-help {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-
-  .field-error {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--color-error);
-  }
 </style>
+
+<script>
+  import { boxText, sliderState, sliderStep } from "@/lib/numberSlider";
+
+  // Each slider and its number box are one value: dragging writes the box (and tells the form it changed), typing moves the thumb, and × empties the box
+  // (not set: the field inherits). The box is the field that is saved; the slider has no name.
+  function wire(root: HTMLElement) {
+    if (root.dataset.wired) return;
+    root.dataset.wired = "1";
+    const range = root.querySelector<HTMLInputElement>("[data-slider-range]")!;
+    const box = root.querySelector<HTMLInputElement>("[data-slider-number]")!;
+    const clear = root.querySelector<HTMLButtonElement>("[data-slider-clear]")!;
+    const min = Number(range.min);
+    const max = Number(range.max);
+    const step = sliderStep(Number(range.step), min, max);
+    const rest = Number(range.value);
+    const show = () => {
+      const state = sliderState(box.value, min, max, rest);
+      range.value = String(state.position);
+      root.classList.toggle("is-set", state.set);
+      clear.hidden = !state.set || box.readOnly;
+    };
+    const told = () => box.dispatchEvent(new Event("input", { bubbles: true }));
+    range.addEventListener("input", () => {
+      box.value = boxText(Number(range.value), step);
+      show();
+      told();
+    });
+    box.addEventListener("input", show);
+    clear.addEventListener("click", () => {
+      box.value = "";
+      show();
+      told();
+      box.focus();
+    });
+  }
+  const wireAll = () => document.querySelectorAll<HTMLElement>("[data-number-slider]").forEach(wire);
+  wireAll();
+  document.addEventListener("astro:page-load", wireAll);
+</script>
+
+<style>
+  /* The slider and the box are one control: on a wide screen they stay together, the box right beside the slider, not at the far edge of the form. */
+  .number-slider { display: flex; align-items: center; gap: 0.75rem; max-width: 32rem; }
+  .slider-range { flex: 1 1 auto; min-width: 0; accent-color: var(--color-primary); opacity: 0.45; cursor: pointer; }
+  .number-slider.is-set .slider-range { opacity: 1; }
+  .slider-range:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }
+  .slider-number { flex: 0 0 6.5rem; width: 6.5rem; }
+  .slider-clear { flex: none; border: 0; background: transparent; color: var(--muted); font-size: 1.25rem; line-height: 1; padding: 0 0.25rem; cursor: pointer; }
+  .slider-clear:hover { color: var(--ink); }
+  @media (max-width: 480px) { .number-slider { flex-wrap: wrap; } .slider-range { flex-basis: 100%; } }
+</style>
+

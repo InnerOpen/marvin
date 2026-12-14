@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { buildUpdate, channelKinds, draftFrom, kindsSummary, reminderHours, takes } from "./notifications.ts";
+import { buildUpdate, channelKinds, draftFrom, reminderHours, takes } from "./notifications.ts";
 
 const ALL = ["workflow_failed", "scheduled_task_failed", "integration_attention"];
 
@@ -22,15 +22,6 @@ describe("a channel's kinds", () => {
     assert.equal(takes(null, "anything"), true);
     assert.equal(takes(["workflow_failed"], "workflow_failed"), true);
     assert.equal(takes(["workflow_failed"], "integration_attention"), false);
-  });
-  test("in words", () => {
-    const labels = { workflow_failed: "Workflow failed", integration_attention: "Integration needs attention" };
-    assert.equal(kindsSummary(null, labels), "Every kind");
-    assert.equal(kindsSummary([], labels), "None");
-    assert.equal(
-      kindsSummary(["workflow_failed", "integration_attention"], labels),
-      "Workflow failed, Integration needs attention",
-    );
   });
 });
 

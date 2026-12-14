@@ -1,4 +1,5 @@
 ---
+import { jsonScript } from "@/lib/jsonScript";
 /**
  * The Assets and Resources search bar, styled like the Entries one: a name box, the types in use as buttons, and
  * "Show search options" with rows of field | is | value (Beaker-style). Each field takes one value (the page reads
@@ -57,7 +58,7 @@ const { path, q, placeholder, pills, fields, rows, open, filtered } = Astro.prop
     <button type="submit" class="button">Search</button>
   </div>
 </form>
-<script type="application/json" id="filter-search-data" set:html={JSON.stringify({ fields, rows })} />
+<script type="application/json" id="filter-search-data" set:html={jsonScript({ fields, rows })} />
 
 <script>
   type Opt = { value: string; label: string };
@@ -120,6 +121,7 @@ const { path, q, placeholder, pills, fields, rows, open, filtered } = Astro.prop
       const on = el instanceof HTMLInputElement && el.type === 'checkbox' ? el.checked : el.value !== el.dataset.default;
       if (on && el.value) params.set(el.name, el.value);
     }
+    params.delete('page'); // a new search starts at its first page (the page size stays)
     const qs = params.toString();
     return `${optionsForm?.dataset.path ?? location.pathname}${qs ? `?${qs}` : ''}`;
   }
@@ -163,7 +165,7 @@ const { path, q, placeholder, pills, fields, rows, open, filtered } = Astro.prop
   .search-options[hidden] { display: none; }
   /* Rows are built in the browser: :global, or Astro's scoped styles never reach them. */
   .search-options :global(.search-row) { display: grid; grid-template-columns: minmax(150px, 2fr) minmax(120px, 1.2fr) minmax(160px, 3fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
-  .search-head { margin-bottom: 4px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .search-head { margin-bottom: 4px; color: var(--muted); font-size: 12px; }
   .search-options :global(.row-value-cell) { display: flex; }
   .search-options :global(.row-value-cell > *) { flex: 1; }
   .search-options :global(.row-remove) { height: 38px; padding: 0 14px; border: 1px solid var(--color-error, #dc2626); border-radius: 6px; background: var(--color-error, #dc2626); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }

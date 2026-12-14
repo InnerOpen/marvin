@@ -2,7 +2,7 @@
 
 Every tool call goes through the shared gateway (`services/ai/tool_gateway.py`), so a connection gets exactly what
 the local MarvinMCP gets with a personal token: the tool's role floor, the workspace's "External MCP hosts" switch,
-Marvin's permission matrix, the AI budget and the bulk-write gate. The connection's scope narrows it further: a
+the External assistants permission matrix, the AI budget and the bulk-write gate. The connection's scope narrows it further: a
 read-only connection sees and runs read tools only (`is_read_tool`), checked in `tools/list` and again in
 `tools/call`. Role and membership are read again on every call, so a demotion counts at once.
 
@@ -39,7 +39,9 @@ INSTRUCTIONS = (
     "with create_draft / update_draft (get_entry_type first, for the fields); compose_entry and revise_entry "
     "have Marvin's own AI do the writing instead. A photo in the chat can't be passed to a tool: call upload_link, "
     "give the user the link to open, then call check_upload with its linkId to get the new asset. Write tools make "
-    "drafts and links; they never publish, and trashing or archiving a published entry is refused."
+    "drafts and links; they never publish, and trashing or archiving a published entry is refused. This workspace "
+    "keeps Playbooks, its own written procedures (voice, structure, review rules): before you draft, revise or review "
+    "something, call list_playbooks and, when one matches the task, load_playbook it and follow it with the tools you have."
 )
 
 # Registry tools the remote server offers although they withhold the `mcp` source: compose_entry stays off the
@@ -143,7 +145,7 @@ def list_tools_for(conn: Connection) -> list[types.Tool]:
         listed = visible_tools(session, conn.group_id, user, allow_writes=conn.can_write, extra=EXTRA_TOOLS)
         if not _has_semantic_search(session, conn.group_id):  # it would only answer "unavailable"; `search` falls back
             listed = [t for t in listed if t.name != "search_content"]
-        # An upload link follows import_asset's rules (write scope, Editor, Marvin's matrix): shown when that tool is.
+        # An upload link follows import_asset's rules (write scope, Editor, the External assistants matrix): shown when that tool is.
         uploading = [UPLOAD_LINK, CHECK_UPLOAD] if any(t.name == uploads.TOOL for t in listed) else []
         return [*(project_tool(t) for t in listed), *uploading, SHOW_IMAGE, SEARCH, FETCH]
 
@@ -199,12 +201,13 @@ def show_image_for(conn: Connection, args: dict | None) -> tuple[dict, str | Non
         from marvin.services.ai.entity_resolve import resolve_entity_id
         from marvin.services.ai.media.transforms import _load
         from marvin.services.ai.tools.builtins import _asset_public_url
+        from marvin.services.assets.scope import is_playbook_file
         from marvin.services.storage.provider_factory import provider_for
 
         ref = str((args or {}).get("asset") or "").strip()
         asset_id = resolve_entity_id(session, conn.group_id, "asset", ref) if ref else None
         asset = session.get(Assets, asset_id) if isinstance(asset_id, uuid.UUID) else None
-        if asset is None or str(asset.group_id) != str(conn.group_id) or asset.trashed_at is not None:
+        if asset is None or str(asset.group_id) != str(conn.group_id) or asset.trashed_at is not None or is_playbook_file(asset):
             return {"error": f"no asset '{ref}' in this workspace (try list_assets)"}, None, None
         info = {
             "id": str(asset.id),
@@ -341,9 +344,13 @@ FETCH = types.Tool(
 )
 
 
-def _admin_url(kind: str, entity_id: str) -> str:
+def _admin_url(kind: str, entity_id: str, start_seconds: int | None = None) -> str:
+    """The entity's admin page; an asset hit that says where in its recording it starts opens its view page there."""
+    from marvin.services.media_time import asset_page_path
     from marvin.services.ui_links import ui_link
 
+    if kind == "asset" and isinstance(start_seconds, int):
+        return ui_link(asset_page_path(entity_id, start_seconds))
     return ui_link(ADMIN_PATHS[kind].format(id=entity_id))
 
 
@@ -355,11 +362,14 @@ def search_for(conn: Connection, args: dict | None) -> dict:
     out = call_tool_for(conn, "search_content", {"query": query})
     results, seen = [], set()
     for r in [] if "error" in out else out.get("results", []):
-        kind, entity_id = r.get("entityType"), r.get("entityId")
+        kind, entity_id, title = r.get("entityType"), r.get("entityId"), r.get("title")
+        if kind == "asset" and r.get("recordingAssetId"):  # a transcript file's hit: link the recording it names
+            entity_id, title = r["recordingAssetId"], r.get("recordingTitle") or title
         key = f"{kind}:{entity_id}"
         if kind in KINDS and entity_id and key not in seen:
             seen.add(key)
-            results.append({"id": key, "title": r.get("title") or key, "url": r.get("url") or _admin_url(kind, entity_id)})
+            url = r.get("url") or _admin_url(kind, entity_id, r.get("startSeconds"))
+            results.append({"id": key, "title": title or key, "url": url})
     if not results:  # no semantic index here (or nothing in it): fall back to titles and slugs
         found = call_tool_for(conn, "find_entries", {"query": query, "limit": SEARCH_RESULTS})
         for e in found.get("entries", []):

@@ -181,12 +181,14 @@ def list_events(ctx: ToolContext, args: dict) -> str:
     )
     out = [
         {
+            "id": str(e.event_id),  # get_event reads its data
             "eventType": e.event_type,
             "occurredAt": e.occurred_at,
             "entityType": e.entity_type,
             "entityId": str(e.entity_id) if e.entity_id else None,
             "correlationId": e.correlation_id,
             "title": e.message_title,
+            "message": (e.message_body or "")[:200] or None,
         }
         for e in events
     ]
@@ -208,13 +210,13 @@ def list_events(ctx: ToolContext, args: dict) -> str:
     min_role=ROLE_VIEWER,
 )
 def get_entity_history(ctx: ToolContext, args: dict) -> str:
-    events = _repos(ctx).event_log.get_by_entity(
+    events = _repos(ctx).event_log.get_by_workspace(
+        workspace_id=ctx.group_id,
         entity_id=args.get("entity_id"),
         entity_type=args.get("entity_type"),
         limit=min(int(args.get("limit", 50) or 50), 100),
         visible=_visible_events(ctx),
     )
-    events = [e for e in events if str(e.workspace_id) == str(ctx.group_id)]
     out = [
         {
             "eventType": e.event_type,
@@ -301,10 +303,18 @@ def describe_event(ctx: ToolContext, args: dict) -> str:
     workspaces, as on the admin Events page)."""
     from marvin.db.models.users.roles import PlatformRole
     from marvin.services.events import connections, custom_events
-    from marvin.services.events.event_catalog import CATALOG, canonical_event_type, diff_fields, get_catalog_entry, operational_fields, workflow_reads
+    from marvin.services.events.event_catalog import (
+        CATALOG,
+        canonical_event_type,
+        diff_fields,
+        get_catalog_entry,
+        operational_fields,
+        social_fields,
+        workflow_reads,
+    )
 
     user = ctx.user
-    super_admin = getattr(user, "platform_role", None) == PlatformRole.SUPER_ADMIN or bool(getattr(user, "is_superuser", False))
+    super_admin = getattr(user, "platform_role", None) == PlatformRole.SUPER_ADMIN
     # The workspace's own `custom.*` events come after Marvin's, with their fields.
     allowed = [e for e in CATALOG if not e.hidden and (e.scope == "workspace" or super_admin)]
     allowed += custom_events.catalog_entries(ctx.session, ctx.group_id)
@@ -332,6 +342,15 @@ def describe_event(ctx: ToolContext, args: dict) -> str:
             "triggerable": True,
             "fields": fields,
             "note": "A workflow starting on this reads these as ${event.<field>}. It never runs for a failure its own run caused.",
+        }
+    elif fields := social_fields(entry.event_type):  # a comment, reply or mention from a connected network: `${event.<field>}`
+        out["workflowTrigger"] = {
+            "triggerable": True,
+            "fields": fields,
+            "note": "A workflow starting on this reads these as ${event.<field>} (event.author.handle, event.text contains …). Reply with an "
+            'integration step {"integration": "${event.integration}", "capability": "social.reply", "args": {"comment_id": "${event.id}", '
+            '"text": "…"}} after an Approval step; social.hide and social.like need none. It is sent only while the Social engagement '
+            "scheduled task is enabled, and never for the account's own comments.",
         }
     elif fields := diff_fields(entry.event_type):  # an entry update's diff: `changed data.price` / ${event.before.data.price}
         out["updateDiff"] = {
@@ -392,9 +411,16 @@ def list_scheduled_tasks(ctx: ToolContext, _args: dict) -> str:
     return _dump({"tasks": out, "count": len(out)})
 
 
+QUIET_RUNS_NOTE = (
+    "Only runs worth reporting are recorded: a routine success with nothing to report (a frequent task's usual case) leaves no row. "
+    "lastRunAt is the task's real last run; a recorded run older than it does not mean the task stopped."
+)
+"""The scheduler skips a nothing-happened success (event_bus_listener: worth_recording); without this, a quiet history reads as a dead task."""
+
+
 @register_tool(
     name="get_scheduled_task_history",
-    description="Get recent execution history for one scheduled task by id or slug (each run's status, duration, error). Use to see whether a task is succeeding.",  # noqa: E501
+    description="Get recent execution history for one scheduled task by id or slug (each run's status, duration, error), with the task's real last and next run: routine runs with nothing to report aren't recorded. Use to see whether a task is succeeding.",  # noqa: E501
     input_schema={
         "type": "object",
         "properties": {
@@ -426,8 +452,19 @@ def get_scheduled_task_history(ctx: ToolContext, args: dict) -> str:
             "status": r.status,
             "durationMs": r.duration_ms,
             "error": r.error_message,
+            "output": (r.output or "")[:600] or None,  # what the run reported (the Social engine: matched, replied, skipped, failures)
             "retryAttempt": r.retry_attempt,
         }
         for r in runs
     ]
-    return _dump({"task": task.slug, "runs": out, "count": len(out)})
+    return _dump(
+        {
+            "task": task.slug,
+            "lastRunAt": task.last_run_at,
+            "lastStatus": task.last_status,
+            "nextRunAt": task.next_run_at,
+            "runs": out,
+            "count": len(out),
+            "note": QUIET_RUNS_NOTE,
+        }
+    )

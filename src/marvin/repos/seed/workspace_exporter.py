@@ -7,6 +7,7 @@ from typing import Any
 
 from marvin.core.root_logger import get_logger
 from marvin.repos.repository_factory import AllRepositories
+from marvin.repos.seed.bundle_columns import export_columns
 
 
 class WorkspaceExporter:
@@ -70,6 +71,7 @@ class WorkspaceExporter:
             "email_subscriptions": self._export_email_subscriptions(),
             "integration_subscriptions": self._export_integration_subscriptions(),
             "notifications": self._export_notifications(),
+            "packages": self._export_packages(),
         }
 
         self.logger.info(
@@ -94,7 +96,8 @@ class WorkspaceExporter:
             f"{len(export_data['forms'])} forms, "
             f"{len(export_data['email_templates'])} email templates, "
             f"{len(export_data['email_subscriptions'])} email subscriptions, "
-            f"{len(export_data['integration_subscriptions'])} integration subscriptions"
+            f"{len(export_data['integration_subscriptions'])} integration subscriptions, "
+            f"{len(export_data['packages'])} packages"
         )
 
         return export_data
@@ -217,8 +220,12 @@ class WorkspaceExporter:
             return {}
 
         prefs = prefs_list[0]
+        from marvin.db.models.groups.preferences import GroupPreferencesModel
+
+        row = self.repos.session.query(GroupPreferencesModel).filter_by(group_id=self.repos.group_id).first()
 
         return {
+            **export_columns(row, "site"),
             "title": prefs.site_title,
             "tagline": prefs.site_tagline,
             "description": prefs.site_description,
@@ -245,21 +252,9 @@ class WorkspaceExporter:
             order_by="sort_order",
         )
 
-        exported = []
-        for coll in collections:
-            exported.append(
-                {
-                    "name": coll.name,
-                    "slug": coll.slug,
-                    "description": coll.description,
-                    "sortOrder": coll.sort_order,
-                    "icon": coll.icon,
-                    "color": coll.color,
-                    "metadataJson": coll.metadata_json,
-                }
-            )
+        from marvin.db.models.platform import Collections
 
-        return exported
+        return [{"slug": coll.slug, **export_columns(self.repos.session.get(Collections, coll.id), "collections")} for coll in collections]
 
     def _export_tags(self) -> list[dict[str, Any]]:
         """Export the workspace tag vocabulary (slug is the identity; name + color for display).
@@ -285,29 +280,13 @@ class WorkspaceExporter:
             order_by="sort_order",
         )
 
-        exported = []
-        for et in entry_types:
-            # Skip system types unless requested
-            if not include_system and et.group_id is None:
-                continue
+        from marvin.db.models.platform import EntryTypes
 
-            exported.append(
-                {
-                    "name": et.name,
-                    "slug": et.slug,
-                    "icon": et.icon,
-                    "color": et.color,
-                    "description": et.description,
-                    "sortOrder": et.sort_order,
-                    "schemaJson": et.content_schema,
-                    "renderingJson": et.rendering,
-                    "capabilitiesJson": et.capabilities,
-                    "recipeJson": et.recipe,
-                    "pageUrlPattern": et.page_url_pattern,
-                }
-            )
-
-        return exported
+        return [
+            {"slug": et.slug, **export_columns(self.repos.session.get(EntryTypes, et.id), "entry_types")}
+            for et in entry_types
+            if include_system or et.group_id is not None  # system types only when asked for
+        ]
 
     def _export_entries(self) -> list[dict[str, Any]]:
         """Export all entries with their collection assignments.
@@ -340,6 +319,7 @@ class WorkspaceExporter:
                 "description": entry.description,
                 "data": entry.data_json,
                 "metadataJson": entry.metadata_json,
+                "publishedAt": entry.published_at.isoformat() if entry.published_at else None,
                 "publishAt": entry.publish_at.isoformat() if entry.publish_at else None,
                 "expireAt": entry.expire_at.isoformat() if entry.expire_at else None,
             }
@@ -377,7 +357,7 @@ class WorkspaceExporter:
             entry_id: UUID of the entry
 
         Returns:
-            List of {slug: str, order: int} dicts
+            List of {slug: str, order: int, role?: str, metadataJson?: dict} dicts
         """
         from marvin.db.models.platform import EntryCollections
 
@@ -389,12 +369,12 @@ class WorkspaceExporter:
             # Get collection to get its slug
             collection = self.repos.collections.get_one(assignment.collection_id)
             if collection:
-                collections_data.append(
-                    {
-                        "slug": collection.slug,
-                        "order": assignment.sort_order,
-                    }
-                )
+                entry_collection = {"slug": collection.slug, "order": assignment.sort_order}
+                if assignment.role:
+                    entry_collection["role"] = assignment.role
+                if assignment.metadata_json:
+                    entry_collection["metadataJson"] = assignment.metadata_json
+                collections_data.append(entry_collection)
 
         return collections_data
 
@@ -461,9 +441,14 @@ class WorkspaceExporter:
             order_by="slug",
         )
 
+        from marvin.db.models.platform import Assets
+
+        slugs = {str(a.id): a.slug for a in assets}
         exported = []
         for asset in assets:
+            row = self.repos.session.get(Assets, asset.id)
             asset_dict = {
+                **export_columns(row, "assets"),
                 "name": asset.name,
                 "slug": asset.slug,
                 "originalFilename": asset.original_filename,
@@ -494,6 +479,8 @@ class WorkspaceExporter:
             tag_slugs = list(getattr(asset, "tags", None) or [])
             if tag_slugs:
                 asset_dict["tags"] = tag_slugs
+            if source_slug := slugs.get(str(row.source_asset_id)):
+                asset_dict["sourceAssetSlug"] = source_slug
 
             exported.append(asset_dict)
 
@@ -510,9 +497,12 @@ class WorkspaceExporter:
             order_by="slug",
         )
 
+        from marvin.db.models.platform import Resources
+
         exported = []
         for resource in resources:
             resource_dict = {
+                **export_columns(self.repos.session.get(Resources, resource.id), "resources"),
                 "name": resource.name,
                 "slug": resource.slug,
                 "resourceType": resource.resource_type,
@@ -570,6 +560,8 @@ class WorkspaceExporter:
             "externalMcpEnabled": row.external_mcp_enabled,
             "assistantName": row.assistant_name,
             "assistantIcon": row.assistant_icon,
+            "assistantCharacter": self._portable_character(row.assistant_character),
+            "moodEnabled": row.mood_enabled,
             "personaPrompt": row.persona_prompt,
             "bubbleLines": row.bubble_lines,
             "bubbleLinesSource": row.bubble_lines_source,
@@ -578,6 +570,7 @@ class WorkspaceExporter:
             "tones": row.tones,
             "hiddenTones": row.hidden_tones,
             "agentToolPolicies": row.agent_tool_policies,
+            "systemPlaybooksOff": row.system_playbooks_off,  # only the switches: the system Playbooks themselves live in the packages
         }
 
     def _export_secrets(self) -> list[dict[str, Any]]:
@@ -588,7 +581,7 @@ class WorkspaceExporter:
         be resolved (e.g. an external backend miss) is exported metadata-only.
         """
         from marvin.db.models.groups.secrets import WorkspaceSecret
-        from marvin.services.backup.keys import encrypt_secret_value, get_or_create_backup_key
+        from marvin.repos.seed.bundle_keys import encrypt_secret_value, get_or_create_backup_key
         from marvin.services.secrets import get_secret_backend
 
         rows = self.repos.session.query(WorkspaceSecret).filter(WorkspaceSecret.group_id == self.repos.group_id).order_by(WorkspaceSecret.slug).all()
@@ -634,6 +627,7 @@ class WorkspaceExporter:
                 "enabled": r.enabled,
                 "config": r.config,
                 "secretRef": r.secret_ref,
+                **export_columns(r, "integrations"),
             }
             for r in self._group_rows(IntegrationModel)
         ]
@@ -724,6 +718,7 @@ class WorkspaceExporter:
                 "headersJson": r.headers_json,
                 "customPayload": r.custom_payload,
                 "scheduledTime": r.scheduled_time.isoformat() if r.scheduled_time else None,
+                **export_columns(r, "webhooks"),
             }
             for r in self._group_rows(GroupWebhooksModel, order_col="name")
         ]
@@ -754,6 +749,8 @@ class WorkspaceExporter:
                 "bubbleLines": r.bubble_lines,
                 "bubbleLinesSource": r.bubble_lines_source,
                 "mood": r.mood,
+                "character": self._portable_character(r.character),
+                **export_columns(r, "agents"),
             }
             for r in self._group_rows(WorkspaceAgentModel)
         ]
@@ -769,6 +766,7 @@ class WorkspaceExporter:
                 "description": r.description,
                 "enabled": r.enabled,
                 "token": r.token,
+                **export_columns(r, "incoming_webhooks"),
             }
             for r in self._group_rows(WorkspaceIncomingWebhookModel)
         ]
@@ -778,7 +776,8 @@ class WorkspaceExporter:
         from marvin.db.models.groups.automations import WorkspaceAutomationModel
 
         return [
-            {"name": r.name, "slug": r.slug, "enabled": r.enabled, "definition": r.definition} for r in self._group_rows(WorkspaceAutomationModel)
+            {"name": r.name, "slug": r.slug, "enabled": r.enabled, "definition": r.definition, **export_columns(r, "automations")}
+            for r in self._group_rows(WorkspaceAutomationModel)
         ]
 
     def _export_scheduled_tasks(self) -> list[dict[str, Any]]:
@@ -796,6 +795,7 @@ class WorkspaceExporter:
                 "taskType": r.task_type,
                 "taskConfig": r.task_config,
                 "retryPolicy": r.retry_policy,
+                **export_columns(r, "scheduled_tasks"),
             }
             for r in self._group_rows(ScheduledTaskModel)
         ]
@@ -899,6 +899,33 @@ class WorkspaceExporter:
                     "action": r.action,
                     "args": r.args,
                     "enabled": r.enabled,
+                    **export_columns(r, "integration_subscriptions"),
                 }
             )
         return out
+
+    def _export_packages(self) -> list[dict[str, Any]]:
+        """Installed packages: their manifests are where the workspace's wizards and views are defined."""
+        from marvin.db.models.groups.packages import WorkspacePackageModel
+
+        return [
+            {
+                "slug": r.slug,
+                "name": r.name,
+                "description": r.description,
+                "version": r.version,
+                "manifest": r.manifest,
+                "sidebar": r.sidebar,
+            }
+            for r in self._group_rows(WorkspacePackageModel)
+        ]
+
+    def _portable_character(self, character: dict | None) -> dict | None:
+        """A character of the workspace's own files names each by asset id, which a restore changes: add the slug."""
+        if not (character or {}).get("files"):
+            return character  # none, or a library pack
+        from marvin.db.models.platform import Assets
+
+        rows = self.repos.session.query(Assets.id, Assets.slug).filter(Assets.group_id == self.repos.group_id).all()
+        slugs = {str(row.id): row.slug for row in rows}
+        return {**character, "files": [{**f, "assetSlug": slugs.get(str(f.get("assetId")))} for f in character["files"]]}

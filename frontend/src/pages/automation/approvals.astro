@@ -1,19 +1,28 @@
 ---
+import MessageText from "@/components/MessageText.astro";
 // Automation → Approvals: workflow runs waiting at an Approval step that you may decide. Approve or Deny (with an
 // optional note) and the run goes on from the next step with ${steps.<id>.output.decision}. Editors and above; a step
 // may ask for admins. Backend: routes/automations/automations_controller.py, services/automation/approvals.py.
+import ApprovalBatch from "@/components/ApprovalBatch.astro";
+import ApprovalBoxes from "@/components/ApprovalBoxes.astro";
+import ApprovalCost from "@/components/ApprovalCost.astro";
+import ApprovalPick from "@/components/ApprovalPick.astro";
 import LocalTime from "@/components/LocalTime.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { listApprovals, type WorkflowApproval } from "@/lib/api/workflowApprovals";
+import { deciderLabel, decisionLabel, firstLine, isAudioUrl, isVideoUrl } from "@/lib/workflowApprovals";
+import { captionResultsHtml } from "@/lib/captionCheck";
 import { isForbidden } from "@/lib/workspaceRole";
 
 const authToken = getAuthToken(Astro.cookies);
 let approvals: WorkflowApproval[] = [];
+let decided: WorkflowApproval[] = [];
 let error: string | null = null;
 let restricted = false;
 try {
   approvals = await listApprovals(authToken);
+  decided = await listApprovals(authToken, "decided").catch(() => []); // history is a nicety: never hide the waiting ones for it
 } catch (e) {
   if (isForbidden(e)) restricted = true;
   else error = e instanceof Error ? e.message : String(e);
@@ -28,12 +37,27 @@ try {
     </div>
   </div>
   {error && <div class="alert error">Could not load approvals: {error}</div>}
-  {!error && approvals.length === 0 && <p class="muted empty">Nothing is waiting for you.</p>}
+  {!error && approvals.length === 0 && <p class="empty-state">Nothing is waiting for you.</p>}
+  <ApprovalBatch cards={approvals} />
   <div class="approvals">
     {approvals.map((a) => (
-      <article class="approval" data-id={a.id}>
-        <p class="ask">{a.message}</p>
-        {a.imageUrl && <a href={a.imageUrl} target="_blank" rel="noopener"><img class="preview" src={a.imageUrl} alt="" loading="lazy" /></a>}
+      <article class="approval" data-id={a.id} data-approval-card={a.id}>
+        <p class="ask"><MessageText message={a.message} /></p>
+        {a.detail && <details class="ask-detail"><summary>Show the details</summary><p><MessageText message={a.detail} /></p></details>}
+        {a.imageUrl && (isAudioUrl(a.imageUrl)
+          ? <audio class="preview-audio" src={a.imageUrl} controls preload="metadata" />
+          : isVideoUrl(a.imageUrl)
+          ? <video class="preview" src={a.imageUrl} controls playsinline preload="metadata" />
+          : <a href={a.imageUrl} target="_blank" rel="noopener"><img class="preview" src={a.imageUrl} alt="" loading="lazy" /></a>)}
+        <ApprovalCost estimate={a.estimate} limit={a.spendLimit} />
+        <ApprovalBoxes fields={a.fields} />
+        {a.postPreview && (
+          <details class="post-preview" open>
+            <summary>What it will post, network by network</summary>
+            <p class="post-text">{a.postPreview.text}</p>
+            <div class="post-checks" set:html={captionResultsHtml(a.postPreview.results, a.postPreview.text)} />
+          </details>
+        )}
         <p class="meta">
           {a.automationName ?? "A workflow"}
           {a.entryId && (<> · <a href={`/workspace/entries/${a.entryId}`}>{a.entryTitle ?? "the entry"}</a></>)}
@@ -41,11 +65,12 @@ try {
           {a.approvers === "admin" && <span class="badge">admins</span>}
         </p>
         <div class="decide">
+          <ApprovalPick card={a} cards={approvals} />
           <input class="input note" placeholder="Note (optional)" maxlength="500" />
           {a.choices?.length ? (
             <>
               {a.choices.map((label) => (
-                <button type="button" class="button js-decide" data-decision="approve" data-choice={label}>{label}</button>
+                <button type="button" class="button js-decide" data-decision="approve" data-choice={label} data-redo={a.redo === label ? label : undefined}>{label}</button>
               ))}
               <button type="button" class="button secondary js-decide" data-decision="deny">None of these</button>
             </>
@@ -60,6 +85,53 @@ try {
       </article>
     ))}
   </div>
+  {decided.length > 0 && (
+    <section class="history" aria-labelledby="history-title">
+      <h3 id="history-title">Recently decided</h3>
+      <p class="muted">The latest 50, newest first. Open one to read the whole question and note, and to play or see what was approved.</p>
+      <div class="chips">
+        {decided.map((a) => (
+          <details class={`decided-chip s-${a.status}`}>
+            <summary class="chip-row">
+              <span class="chip-chevron" aria-hidden="true"></span>
+              <div class="chip-left">
+                <div class="chip-title">
+                  <span class="verdict-pill">{decisionLabel(a.status, a.choice)}</span>
+                  <span class="chip-msg">{firstLine(a.message)}</span>
+                </div>
+                {a.note && <p class="chip-note">“{a.note}”</p>}
+              </div>
+              <div class="chip-right">
+                <span class="chip-meta">{deciderLabel(a.decidedByName)} · <LocalTime iso={a.decidedAt} fallback="" /></span>
+                <span class="chip-meta chip-from">{a.automationName ?? "A workflow"}</span>
+              </div>
+            </summary>
+            <div class="chip-detail">
+              <p class="ask"><MessageText message={a.message} /></p>
+              {a.detail && <details class="ask-detail"><summary>Show the details</summary><p><MessageText message={a.detail} /></p></details>}
+              {a.imageUrl && (isAudioUrl(a.imageUrl)
+                ? <audio class="preview-audio" src={a.imageUrl} controls preload="none" />
+                : isVideoUrl(a.imageUrl)
+                ? <video class="preview" src={a.imageUrl} controls playsinline preload="none" />
+                : <a href={a.imageUrl} target="_blank" rel="noopener"><img class="preview" src={a.imageUrl} alt="" loading="lazy" /></a>)}
+              {a.note && <p class="note-text">{a.note}</p>}
+              <dl class="facts">
+                <dt>Decision</dt><dd>{decisionLabel(a.status, a.choice)}</dd>
+                {(a.fields ?? []).map((f) => (a.editedFields ?? []).includes(f.name) ? (
+                  <><dt>{f.label} (changed)</dt><dd><p class="box-text">{a.fieldValues?.[f.name]}</p><details class="ask-detail"><summary>As it was asked</summary><p class="box-text">{f.value}</p></details></dd></>
+                ) : null)}
+                <dt>Decided</dt><dd>{deciderLabel(a.decidedByName)} · <LocalTime iso={a.decidedAt} fallback="" /></dd>
+                <dt>Asked</dt><dd><LocalTime iso={a.createdAt} fallback="" /></dd>
+                <dt>Workflow</dt><dd>{a.automationName ?? "A workflow"}</dd>
+                {a.entryId && (<><dt>Entry</dt><dd><a href={`/workspace/entries/${a.entryId}`}>{a.entryTitle ?? "the entry"}</a></dd></>)}
+                <dt>Approval</dt><dd><code>{a.id}</code></dd>
+              </dl>
+            </div>
+          </details>
+        ))}
+      </div>
+    </section>
+  )}
 </AppLayout>
 
 <script>
@@ -70,18 +142,31 @@ try {
       const card = btn.closest<HTMLElement>(".approval")!;
       const result = card.querySelector<HTMLElement>(".result")!;
       card.querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.disabled = true));
+      // Deciding waits while the workflow goes on (an image step takes up to a minute), so say so at once.
+      const label = btn.textContent;
+      const approving = btn.dataset.decision === "approve";
+      btn.textContent = approving ? "Approving…" : "Denying…";
+      result.textContent = approving
+        ? "Approved. The workflow is going on. This can take a minute (longer when it makes an image)."
+        : "Denied. Finishing the run…";
+      result.hidden = false;
       try {
         const note = card.querySelector<HTMLInputElement>(".note")!.value.trim();
-        const out = await decideApproval(card.dataset.id!, btn.dataset.decision as "approve" | "deny", note, btn.dataset.choice ?? null);
+        // Only the boxes changed: one left alone goes on as it was asked.
+        const boxes = Array.from(card.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>("[data-approval-field]"));
+        const fields = Object.fromEntries(boxes.filter((b) => b.value !== b.defaultValue).map((b) => [b.dataset.approvalField!, b.value]));
+        const out = await decideApproval(card.dataset.id!, btn.dataset.decision as "approve" | "deny", note, btn.dataset.choice ?? null, fields);
         result.textContent =
           out.status === "stale"
-            ? "The entry changed after this was asked, so it went on as stale — nothing approved was applied."
+            ? "The entry changed after this was asked, so it went on as stale. Nothing approved was applied."
             : out.choice
-              ? `Approved: ${out.choice} — the workflow went on.`
-              : `${out.status === "approved" ? "Approved" : "Denied"} — the workflow went on.`;
+              ? `Approved: ${out.choice}. The workflow went on.`
+              : `${out.status === "approved" ? "Approved" : "Denied"}. The workflow went on.`;
+        if (out.editedFields?.length) result.textContent += " It used your changed text.";
         card.querySelector(".decide")!.remove();
       } catch (e: any) {
         result.textContent = e?.message ?? String(e);
+        btn.textContent = label;
         card.querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.disabled = false));
       }
       result.hidden = false;
@@ -90,14 +175,64 @@ try {
 </script>
 
 <style>
+  .post-preview { margin: 0 0 10px; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; }
+  .post-preview summary { cursor: pointer; font-weight: 600; }
+  .post-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0; }
+  .post-checks { display: grid; gap: 8px; }
+  .post-checks :global(.cc-card) { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; }
+  .post-checks :global(.cc-head) { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .post-checks :global(.cc-count) { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
+  .post-checks :global(.cc-count.over) { color: var(--color-error); font-weight: 600; }
+  .post-checks :global(.cc-visible) { font-size: 13px; padding: 6px 8px; background: color-mix(in srgb, var(--line) 35%, transparent); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .post-checks :global(.cc-more) { color: var(--muted); margin-left: 4px; }
+  .post-checks :global(.cc-issues) { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: 13px; }
+  .post-checks :global(.cc-error) { color: var(--color-error); }
   .approvals { display: grid; gap: 12px; max-width: 760px; }
   .approval { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; background: var(--panel); }
   .ask { margin: 0 0 6px; font-weight: 600; }
+  /* The long part of a question (a whole prompt), closed until asked for: the message above stays short enough to read at a glance. */
+  .ask-detail { margin: 0 0 8px; font-size: 14px; }
+  .ask-detail > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .ask-detail > p { margin: 8px 0 0; white-space: pre-wrap; max-height: 320px; overflow: auto; }
+  .preview-audio { display: block; width: 100%; max-width: 360px; margin: 0 0 10px; }
   .preview { display: block; max-width: 360px; max-height: 270px; border-radius: var(--radius); border: 1px solid var(--line); margin: 0 0 10px; }
   .meta { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
   .badge { margin-left: 6px; font-size: 11px; padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; }
   .decide { display: flex; flex-wrap: wrap; gap: 8px; }
+  .box-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-height: 240px; overflow: auto; }
   .decide .note { flex: 1 1 220px; }
   .result { margin: 8px 0 0; font-size: 13px; }
-  .empty { margin-top: 12px; }
+  /* Recently decided: slim full-width rows, the same shape as the Events page's chips. */
+  .history { margin-top: 32px; }
+  .history h3 { margin: 0 0 4px; }
+  .chips { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
+  .decided-chip { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); transition: border-color 0.15s; }
+  .decided-chip:hover, .decided-chip[open] { border-color: var(--accent); }
+  .chip-row { padding: 10px 14px; display: flex; align-items: center; gap: 12px; cursor: pointer; list-style: none; user-select: none; }
+  .chip-row::-webkit-details-marker { display: none; }
+  .chip-chevron { flex-shrink: 0; display: inline-block; width: 14px; height: 14px; transition: transform 0.15s; }
+  .chip-chevron::before { content: ""; display: block; width: 5px; height: 5px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg) translate(1px, -1px); margin: 4px auto; }
+  .decided-chip[open] .chip-chevron { transform: rotate(90deg); }
+  .chip-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .chip-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .chip-msg { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip-note { margin: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip-right { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+  .chip-meta { font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .chip-from { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+  .verdict-pill { flex-shrink: 0; font-size: 10px; font-weight: 600; text-transform: capitalize; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .s-approved .verdict-pill { color: var(--good, #16a34a); }
+  .s-denied .verdict-pill { color: var(--color-error, #dc2626); }
+  .chip-detail { padding: 4px 14px 14px 40px; border-top: 1px solid var(--line); }
+  .chip-detail .ask { margin: 12px 0 8px; font-weight: 600; font-size: 14px; }
+  .note-text { margin: 0 0 10px; padding: 8px 10px; border-left: 3px solid var(--line); background: var(--panel-2, transparent); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 0; font-size: 12px; }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; overflow-wrap: anywhere; }
+  @media (max-width: 640px) {
+    .chip-row { flex-wrap: wrap; }
+    .chip-right { flex-basis: 100%; flex-wrap: wrap; gap: 4px 12px; padding-left: 26px; }
+    .chip-from { max-width: 100%; white-space: normal; }
+    .chip-detail { padding-left: 14px; }
+    }
 </style>

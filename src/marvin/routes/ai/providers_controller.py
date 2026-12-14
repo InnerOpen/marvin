@@ -50,13 +50,13 @@ def _check_structured(session, group_id, row, provider, message: str) -> tuple[b
     operation; this says so when the model is set up, not on first use. A few tokens.
     """
     from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-    from marvin.services.ai.authoring import default_authoring_model
     from marvin.services.ai.base import Message
+    from marvin.services.ai.factory import default_model
 
     settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
     if not (row.is_default or (settings and settings.provider == row.provider_type)) or not getattr(provider, "supports_structured_output", True):
         return True, message
-    model = default_authoring_model(session, group_id, provider)
+    model = default_model(session, group_id)
     if not model:
         return True, message
     try:

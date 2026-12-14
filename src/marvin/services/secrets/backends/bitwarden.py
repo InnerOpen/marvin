@@ -16,11 +16,8 @@ from pydantic import UUID4
 from sqlalchemy.orm import Session
 
 from marvin.core.config import get_app_settings
-from marvin.core.root_logger import get_logger
 
 from ..base import SecretBackend
-
-logger = get_logger(__name__)
 
 
 def _get_client():
@@ -57,15 +54,12 @@ class BitwardenSecretBackend(SecretBackend):
     def get(self, slug: str, group_id: UUID4 | None = None) -> str | None:
         settings = get_app_settings()
         key = _key(slug, group_id)
-        try:
-            client = _get_client()
-            secrets = client.secrets().list(settings.BITWARDEN_PROJECT_ID)
-            for secret in secrets.data.data if secrets.data else []:
-                if secret.key == key:
-                    detail = client.secrets().get(secret.id)
-                    return detail.data.value if detail.data else None
-        except Exception as e:
-            logger.debug(f"Bitwarden get '{slug}': {e}")
+        client = _get_client()
+        secrets = client.secrets().list(settings.BITWARDEN_PROJECT_ID)
+        for secret in secrets.data.data if secrets.data else []:
+            if secret.key == key:
+                detail = client.secrets().get(secret.id)
+                return detail.data.value if detail.data else None
         return None
 
     def set(self, slug: str, value: str, group_id: UUID4 | None = None, session: Session | None = None) -> None:
@@ -108,9 +102,6 @@ class BitwardenSecretBackend(SecretBackend):
     def list_slugs(self, group_id: UUID4 | None = None) -> list[str]:
         settings = get_app_settings()
         prefix = _key("", group_id)  # e.g. "abc-123/"
-        try:
-            client = _get_client()
-            secrets = client.secrets().list(settings.BITWARDEN_PROJECT_ID)
-            return [s.key[len(prefix) :] for s in (secrets.data.data if secrets.data else []) if s.key.startswith(prefix)]
-        except Exception:
-            return []
+        client = _get_client()
+        secrets = client.secrets().list(settings.BITWARDEN_PROJECT_ID)
+        return [s.key[len(prefix) :] for s in (secrets.data.data if secrets.data else []) if s.key.startswith(prefix)]

@@ -18,13 +18,13 @@ The module includes:
 import contextlib  # For contextmanager decorator
 from abc import ABC, abstractmethod  # For abstract base classes
 from collections.abc import Generator  # For generator type hints
-from datetime import UTC, datetime  # For datetime operations
+from datetime import UTC, datetime, timedelta  # For datetime operations
 from logging import Logger
 from typing import Any, ClassVar, cast  # For type casting
 
 from fastapi.encoders import jsonable_encoder  # For encoding Pydantic models to JSON-compatible dicts
 from pydantic import UUID4  # For UUID type hinting
-from sqlalchemy import select  # For SQLAlchemy select statements
+from sqlalchemy import or_, select  # For SQLAlchemy select statements
 
 # from sqlalchemy import func # `func` was imported but not used
 from sqlalchemy.orm.session import Session  # SQLAlchemy session type
@@ -58,6 +58,10 @@ def _platform_event(event: Event) -> bool:
     from marvin.services.events.event_catalog import is_platform_event
 
     return is_platform_event(event.event_type.name)
+
+
+# A scheduled task that fails again within this long of its last run is logged once, not every run.
+REPEATED_FAILURE_WINDOW = timedelta(hours=23)
 
 
 class EventListenerBase(ABC):
@@ -227,6 +231,13 @@ def _resolve_webhook_headers(webhook_config: "WebhookRead", group_id) -> dict[st
     return resolve_dict(raw, group_id)
 
 
+def _daily_run_in(first: datetime, start: datetime, end: datetime) -> bool:
+    """Whether a run that repeats daily from `first` falls in [start, end)."""
+    first = first if first.tzinfo else first.replace(tzinfo=UTC)
+    days = max(0, -((first - start) // timedelta(days=1)))  # whole days from `first` to the first run not before `start`
+    return first + timedelta(days=days) < end
+
+
 class WebhookEventListener(EventListenerBase):
     """
     Event listener that handles events by triggering configured group webhooks.
@@ -326,8 +337,6 @@ class WebhookEventListener(EventListenerBase):
                         "workspace_slug": ws_slug,
                     }
                     base = jsonable_encoder(event, exclude_none=True)
-                    if "eventType" in base and hasattr(event.event_type, "name"):
-                        base["eventType"] = event.event_type.name
                     base["meta"] = apply_substitutions(webhook_config.custom_payload, self.group_id, ctx)
                     payload_override = base
                 self.publisher.publish(
@@ -420,11 +429,11 @@ class WebhookEventListener(EventListenerBase):
 
     def get_scheduled_webhooks(self, start_datetime: datetime, end_datetime: datetime) -> list[WebhookRead]:  # Renamed params
         """
-        Fetches all enabled webhooks for the listener's group that are scheduled
-        to run within the specified datetime window (inclusive of start, exclusive of end).
+        The enabled scheduled webhooks of the listener's group with a daily run in the window
+        (inclusive of start, exclusive of end).
 
-        The comparison is done on the `scheduled_time` field of the webhooks,
-        compared against the full datetime values (converted to UTC).
+        `scheduled_time` is the first run: the webhook fires then and at the same time of day (UTC) on every
+        day after. Event-driven and workflow webhooks have no schedule, whatever time their row still holds.
 
         Args:
             start_datetime (datetime): The start of the datetime window (inclusive).
@@ -433,19 +442,20 @@ class WebhookEventListener(EventListenerBase):
         Returns:
             list[WebhookRead]: A list of `WebhookRead` schemas for matching scheduled webhooks.
         """
+        start, end = start_datetime.astimezone(UTC), end_datetime.astimezone(UTC)
         with self.ensure_session() as session:
-            # Convert start/end datetimes to UTC for comparison with stored datetime values
-            # Build the query for fetching scheduled webhooks
-
             stmt = select(GroupWebhooksModel).where(
                 GroupWebhooksModel.enabled == True,  # noqa: E712 - SQLAlchemy specific comparison
-                GroupWebhooksModel.scheduled_time >= start_datetime.astimezone(UTC),  # Compare full datetime (inclusive)
-                GroupWebhooksModel.scheduled_time < end_datetime.astimezone(UTC),  # Compare full datetime (exclusive end)
+                or_(
+                    GroupWebhooksModel.webhook_type.is_(None),
+                    GroupWebhooksModel.webhook_type.notin_((WebhookMode.event_driven, WebhookMode.workflow)),
+                ),
+                GroupWebhooksModel.scheduled_time < end,  # its first run has come
                 GroupWebhooksModel.group_id == self.group_id,  # Scope to listener's group
             )
-            # Execute query and convert SQLAlchemy models to Pydantic schemas
             db_webhooks = session.execute(stmt).scalars().all()
-            return [WebhookRead.model_validate(db_webhook) for db_webhook in db_webhooks]
+            # Today's occurrence is worked out here: date arithmetic in SQL differs between SQLite and Postgres.
+            return [WebhookRead.model_validate(w) for w in db_webhooks if _daily_run_in(w.scheduled_time, start, end)]
 
 
 class BuiltinReaction(EventListenerBase):
@@ -508,6 +518,7 @@ class ScheduledTaskListener(BuiltinReaction):
         import traceback
 
         from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
+        from marvin.repos.platform.scheduled_tasks import ScheduledTasksRepository
         from marvin.services.scheduled_tasks import TaskHandlerRegistry
 
         # Extract task data from event
@@ -585,12 +596,9 @@ class ScheduledTaskListener(BuiltinReaction):
                 )
 
                 # Recalculate next_run_at for recurring tasks
-                next_run = repos.scheduled_tasks._compute_next_run(task.schedule_type, task.schedule_config)
-                if next_run:
+                next_run = ScheduledTasksRepository.upcoming_run(task.schedule_type, task.schedule_config)
+                if next_run or task.schedule_type == "once":  # a one-off that has run: nothing left, so it isn't due again
                     repos.scheduled_tasks.update_next_run(task.id, next_run)
-                elif task.schedule_type == "once":
-                    # One-time task — clear next_run_at so scheduler won't re-fire it
-                    repos.scheduled_tasks.update_next_run(task.id, None)
 
                 if worth_recording:
                     event_bus.dispatch(
@@ -631,10 +639,15 @@ class ScheduledTaskListener(BuiltinReaction):
         exc: BaseException | None = None,
     ) -> None:
         """Helper to handle task execution failures."""
+        from marvin.repos.platform.scheduled_tasks import ScheduledTasksRepository
         from marvin.services.integrations.http_client import is_transient_network_error
         from marvin.services.scheduled_tasks.blips import defer_alert
 
         in_a_row = task.failure_count + 1  # read before the update below, which may change `task` in place
+        # A failure that repeats one from the last day is not news to the Event Log; the task's own runs keep every one.
+        by_hand = event.integration_id != "scheduled_tasks"
+        previous = task.last_run_at.replace(tzinfo=task.last_run_at.tzinfo or UTC) if task.last_run_at else None
+        is_repeat = not by_hand and in_a_row > 1 and previous is not None and start_time - previous < REPEATED_FAILURE_WINDOW
         # Decided before this failure is logged: the streak so far is the runs that failed before it.
         deferred = defer_alert(repos.session, task, exc)
 
@@ -661,9 +674,9 @@ class ScheduledTaskListener(BuiltinReaction):
             failure_count=in_a_row,
         )
 
-        # Still recalculate next_run_at so the task keeps retrying on schedule
-        next_run = repos.scheduled_tasks._compute_next_run(task.schedule_type, task.schedule_config)
-        if next_run:
+        # Still recalculate next_run_at so the task keeps retrying on schedule (a one-off has no other time to try)
+        next_run = ScheduledTasksRepository.upcoming_run(task.schedule_type, task.schedule_config)
+        if next_run or task.schedule_type == "once":
             repos.scheduled_tasks.update_next_run(task.id, next_run)
 
         # Emit failed event — saying how many runs in a row have failed and whether this was a network blip, so
@@ -685,6 +698,7 @@ class ScheduledTaskListener(BuiltinReaction):
             event_type=EventTypes.scheduled_task_failed,
             document_data=document_data,
             message=f"Scheduled task '{task.name}' failed: {error_message}",
+            covered_by=(EventTypes.scheduled_task_failed.name,) if is_repeat else (),
             entity_id=task.id,
             entity_type="scheduled_task",
         )
@@ -764,6 +778,9 @@ class IndexingReactionListener(BuiltinReaction):
             if not obj or obj.group_id != self.group_id:
                 self.logger.warning(f"IndexingReactionListener: {idx_desc.entity_type} {entity_id} not found for this workspace")
                 return
+            # Read now: index_entity commits, which expires `obj`, and the session is closed by the time the
+            # reindexed event is emitted — a detached, expired row can't be read there.
+            obj_id = obj.id
             has_index = self._has_index(session, idx_desc.entity_type, entity_id, model)
             if not idx_desc.should_index(obj, event.event_type, has_index):
                 return
@@ -782,17 +799,17 @@ class IndexingReactionListener(BuiltinReaction):
             text = idx_desc.text(obj)
             # Most saves of a published item don't change what's indexed (a workflow writing metadata,
             # a status flag): skip the embedding call — and the event — when the chunks are identical.
-            if chunks_unchanged(session, self.group_id, idx_desc.entity_type, obj.id, model, entity_chunks(text)):
+            if chunks_unchanged(session, self.group_id, idx_desc.entity_type, obj_id, model, entity_chunks(text)):
                 return
             try:
-                chunks = index_entity(session, self.group_id, idx_desc.entity_type, obj.id, text, embedder, model)
+                chunks = index_entity(session, self.group_id, idx_desc.entity_type, obj_id, text, embedder, model)
             except Exception as e:
                 self.logger.warning(f"IndexingReactionListener: embed failed for {idx_desc.entity_type} {entity_id}: {e}")
                 return
 
         verb = "on " + event.event_type.name.split("_", 1)[-1]  # e.g. "on published", "on updated"
         self.logger.info(f"Auto-indexed {idx_desc.entity_type} {entity_id} ({chunks} chunk(s)) {verb}")
-        self._emit_reindexed(model, chunks, idx_desc.entity_type, verb, entity_id=obj.id)
+        self._emit_reindexed(model, chunks, idx_desc.entity_type, verb, entity_id=obj_id)
 
     def _has_index(self, session: Session, entity_type: str, entity_id: UUID4, model: str) -> bool:
         """True if this entity already has embedding chunks for the given model."""
@@ -1040,6 +1057,7 @@ class SiteRebuildReactionListener(BuiltinReaction):
             "integration_alert_reminder_hours",
             "workflow_max_steps",
             "approval_expires_hours",
+            "paid_approvals_per_day",
             "submission_protection_json",
         }
     )
@@ -1059,10 +1077,11 @@ class SiteRebuildReactionListener(BuiltinReaction):
                     return
                 from marvin.services.site_rebuild import request_rebuild
 
+                body = event.message.body if event.message else None
                 request_rebuild(
                     session,
                     self.group_id,
-                    f"content change: {event.message.body if event.message else event.event_type.name}"[:200],
+                    f"content change: {body if body and body != self.EMPTY_BODY else event.event_type.name}"[:200],
                     change=self._change(event),
                 )
         except Exception as e:
@@ -1443,6 +1462,8 @@ class AuditLogListener(EventListenerBase):
 
         if not is_audited(self.group_id, event.event_type.name):
             return []
+        if any(is_audited(self.group_id, name) for name in event.covered_by):
+            return []  # already in the log under that type
         return ["database"]
 
     def publish_to_subscribers(self, event: Event, subscribers: list[str]) -> None:
@@ -1525,6 +1546,7 @@ class IntegrationEventListener(EventListenerBase):
         except ImportError:
             return
         from marvin.services.integrations import errors
+        from marvin.services.integrations.alert_routing import needs_approval
         from marvin.services.secrets.resolver import resolve_secret
 
         ctx_data = self._event_context(event)
@@ -1537,39 +1559,65 @@ class IntegrationEventListener(EventListenerBase):
             except KeyError:
                 self.logger.warning(f"integration provider '{sub['provider']}' not installed; skipping")
                 continue
+            if needs_approval(provider.get_action(sub["action"])):
+                # Nobody is there to approve a run an event starts (a row stored before this was refused, or by a preset).
+                self.logger.warning(f"integration '{sub['name']}' action '{sub['action']}' needs a person's approval; not run on an event")
+                continue
             secret = resolve_secret(sub["secret_ref"], self.group_id) if sub["secret_ref"] else None
             ctx = IntegrationContext(config=sub["config"], secret=secret, logger=self.logger, http=build_http())
             args = self._template(sub["args"], ctx_data)
             try:
-                provider.run_action(sub["action"], args, ctx)
+                out = provider.run_action(sub["action"], args, ctx)
                 self.logger.info(f"integration '{sub['name']}' ran '{sub['action']}' on {event.event_type.name}")
             except Exception as e:  # noqa: BLE001 — one action failing must not affect the others
                 self.logger.warning(f"integration '{sub['name']}' action '{sub['action']}' failed: {e}")
-                if track:  # connection scope: the provider's notify only — no entry to review, nothing to retry
+                if track:
+                    # An action that hands work off (a site rebuild's deploy): the hand-off failed, which is what Results shows.
+                    self._record_hand_off(sub, provider, args, ctx_data, error=errors.redact(str(e), errors.secret_values(secret)))
+                    # Connection scope: the provider's notify only — no entry to review, nothing to retry.
                     errors.connection_failed(
                         self.group_id, sub.get("integration_id"), provider, sub["action"], e, source="subscription", secrets=(secret,)
                     )
                 continue
-            if track:
+            if track:  # an action that hands work off: it is in flight now, until the other side reports back
+                self._record_hand_off(sub, provider, args, ctx_data, out=out if isinstance(out, dict) else {})
                 errors.connection_succeeded(self.group_id, sub.get("integration_id"))
 
+    def _record_hand_off(self, sub: dict, provider, args: dict, ctx_data: dict, *, out: dict | None = None, error: str | None = None) -> None:
+        """Keep the hand-off an event subscription just made (Settings › Automation › Results), as a workflow's integration step does:
+        no workflow, and an entry only when the event is about one. Never raises."""
+        from marvin.services import automation_results
+
+        entry_id = ctx_data.get("entry_id") or (ctx_data.get("entity_id") if ctx_data.get("entity_type") == "entry" else None)
+        automation_results.track_direct(
+            self.group_id, sub.get("integration_id"), provider, sub["action"], args, out=out, error=error, event={"entry_id": entry_id}
+        )
+
     def _event_context(self, event: Event) -> dict:
-        """Flatten the event into a dict of {{placeholder}} values for action args."""
+        """{{placeholder}} values for action args: the names email templates use (build_event_variables), an unset field
+        as empty, the camelCase spellings of the fields, `message`, and `title` for an entry."""
+        from marvin.services.events.event_variables import build_event_variables
+
         data: dict = {}
         try:
+            data = build_event_variables(event)
             if event.document_data is not None:
-                encoded = jsonable_encoder(event.document_data)
-                if isinstance(encoded, dict):
-                    data.update(encoded)
-        except Exception:  # noqa: BLE001 — templating context is best-effort
-            pass
+                for by_alias in (False, True):
+                    for key, value in jsonable_encoder(event.document_data, by_alias=by_alias).items():
+                        data.setdefault(key, "" if value is None else value)
+        except Exception as e:  # noqa: BLE001 — templating context is best-effort
+            self.logger.warning(f"integration placeholders for {event.event_type.name} could not all be built: {e}")
         data.setdefault("event_type", event.event_type.name)
-        if getattr(event, "entity_id", None) is not None:
+        if event.entity_id is not None:
             data.setdefault("entity_id", str(event.entity_id))
-        if getattr(event, "entity_type", None) is not None:
+        if event.entity_type is not None:
             data.setdefault("entity_type", event.entity_type)
-        if getattr(event, "message", None):
-            data.setdefault("message", event.message)
+        if event.message:
+            body = "" if event.message.body == "generic" else event.message.body  # "generic" stands for no body
+            data["message_body"] = body
+            data.setdefault("message", body or event.message.title)  # never blank: a chat post refuses an empty message
+        if "entry_title" in data:
+            data.setdefault("title", data["entry_title"])
         return data
 
     @staticmethod

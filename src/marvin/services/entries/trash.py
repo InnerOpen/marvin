@@ -6,7 +6,8 @@ from in ``metadata_json.trash`` so a restore can put it back (a published entry 
 Nothing is lost until the Trash is emptied — by a workspace ADMIN/OWNER (``empty_trash``), by "Delete
 forever" on one trashed entry, or by the auto-empty purge (``purge_expired``) once an entry has been in
 the Trash longer than the workspace allows. All three delete through EntryService.delete, so
-``entry_deleted`` fires and the junction rows go with the entry, as for any delete.
+``entry_deleted`` fires and the junction rows go with the entry, as for any delete — except entries a bulk delete
+put there (``metadata_json.trash.bulk``), which go set-based (bulk_delete.purge) with no event each, as they came.
 
 How long the Trash keeps entries is a platform default (platform_settings key ``trash``, a super admin
 sets it; 30 days out of the box) that a workspace may override (group_preferences.trash_auto_empty_days;
@@ -16,10 +17,10 @@ null inherits). 0 means never: entries stay until someone empties the Trash.
 from datetime import UTC, datetime, timedelta
 
 from marvin.core.root_logger import get_logger
+from marvin.schemas.platform.entries import TRASH_KEY, TRASHED
 
 logger = get_logger(__name__)
 
-TRASHED = "trashed"
 PLATFORM_KEY = "trash"
 AUTO_EMPTY_CHOICES = (0, 7, 30, 90)
 """Days an entry may stay in the Trash; 0 = never emptied automatically."""
@@ -92,9 +93,15 @@ def auto_empty_status(session, group_id) -> dict:
     }
 
 
+def effective_days(session, group_id, platform_days: int) -> int:
+    """The auto-empty days in force for a workspace: its own setting, else the platform default (0 = never)."""
+    override = workspace_auto_empty_override(session, group_id)
+    return platform_days if override is None else override
+
+
 def trashed_at(entry) -> datetime | None:
     """When the entry went into the Trash (metadata_json.trash.trashed_at), or None if not recorded."""
-    record = (getattr(entry, "metadata_json", None) or {}).get("trash")
+    record = (getattr(entry, "metadata_json", None) or {}).get(TRASH_KEY)
     raw = record.get("trashed_at") if isinstance(record, dict) else None
     if not raw:
         return None
@@ -106,21 +113,33 @@ def trashed_at(entry) -> datetime | None:
 
 
 def trashed_ids(session, group_id) -> list:
+    """The ids of the workspace's trashed entries, those of an internal entry type included: the Trash lists, counts,
+    restores and empties them all (a trashed Social rule can be restored from there)."""
     from marvin.db.models.platform.entries import Entries
 
-    return [row[0] for row in session.query(Entries.id).filter(Entries.group_id == group_id, Entries.status == TRASHED).all()]
+    q = session.query(Entries.id).filter(Entries.group_id == group_id, Entries.status == TRASHED)
+    return [row[0] for row in q.all()]
 
 
 def delete_forever(session, group_id, entry_ids, *, actor_id=None, event_bus=None, integration_id: str = "entry_management") -> int:
     """Permanently delete these entries — only those still in the Trash — through EntryService.delete
-    (one `entry_deleted` each). An id already gone or restored meanwhile is skipped, so a second run
-    (another replica, a double click) deletes nothing twice. Returns how many were deleted."""
+    (one `entry_deleted` each); those a bulk delete put there set-based, with no event each (bulk_delete.purge). An id
+    already gone or restored meanwhile is skipped, so a second run (another replica, a double click) deletes nothing
+    twice. Returns how many were deleted."""
     from marvin.db.models.platform.entries import Entries
     from marvin.services.entries import EntryService
 
+    from .bulk_delete import purge
+
+    # What a bulk delete put in the Trash goes the way it came: set-based, no entry_deleted each (it sent no entry_trashed).
+    records = session.query(Entries.id, Entries.metadata_json).filter(
+        Entries.group_id == group_id, Entries.id.in_(list(entry_ids)), Entries.status == TRASHED
+    )
+    bulk = [r[0] for r in records if ((r[1] or {}).get(TRASH_KEY) or {}).get("bulk")] if entry_ids else []
+    deleted = purge(session, group_id, bulk) if bulk else 0
     svc = EntryService(session, group_id, event_bus=event_bus, actor_id=actor_id, integration_id=integration_id)
-    deleted = 0
-    for entry_id in entry_ids:
+    went_bulk = {str(i) for i in bulk}
+    for entry_id in [i for i in entry_ids if str(i) not in went_bulk]:
         row = session.get(Entries, entry_id)
         if row is None or row.group_id != group_id or row.status != TRASHED:
             continue
@@ -165,8 +184,7 @@ def purge_expired(session, *, event_bus=None, now: datetime | None = None) -> di
     platform = platform_auto_empty_days(session)
     purged: dict = {}
     for group_id in group_ids:
-        override = workspace_auto_empty_override(session, group_id)
-        days = platform if override is None else override
+        days = effective_days(session, group_id, platform)
         ids = expired_ids(session, group_id, days, now=now)
         if not ids:
             continue

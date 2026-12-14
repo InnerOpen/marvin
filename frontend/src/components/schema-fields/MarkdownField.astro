@@ -1,4 +1,7 @@
 ---
+import "@/styles/fields.css";
+import FountainToolbar from "./FountainToolbar.astro";
+import "../../styles/fountain.css";
 /**
  * MarkdownField Component
  * Renders a markdown editor field
@@ -15,22 +18,32 @@ export interface Props {
     readOnly?: boolean;
     /** Bare provider URLs on their own line become players (default). `false` keeps them plain links. */
     autoEmbed?: boolean;
+    /** What the text is: `fountain` (a screenplay) makes the Preview draw it as one, and leaves out the embed button. */
+    format?: "fountain";
   };
   value?: string;
   error?: string;
+  /** The control\'s name and id when it is not an entry\'s own field (a row of a guided step\'s list), and just the control without its label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
 }
 
-const { field, value, error } = Astro.props;
-const inputId = `field-${field.key}`;
+const { field, value, error, name, id, bare = false } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
 const autoEmbed = field.autoEmbed !== false;
-const canEmbed = autoEmbed && !field.readOnly;
+const fountain = field.format === "fountain";
+const canEmbed = autoEmbed && !field.readOnly && !fountain;
 ---
 
-<div class="field-group markdown-field" data-auto-embed={autoEmbed ? "true" : "false"}>
-  <label for={inputId}>
-    {field.label}
-    {field.required && <span class="required">*</span>}
-  </label>
+<div class="field-group schema-field markdown-field" data-auto-embed={autoEmbed ? "true" : "false"} data-format={fountain ? "fountain" : undefined}>
+  {!bare && (
+    <label for={inputId}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </label>
+  )}
 
   <div class="markdown-editor-container">
     <div class="markdown-tabs">
@@ -42,11 +55,12 @@ const canEmbed = autoEmbed && !field.readOnly;
         </button>
       )}
     </div>
+    {fountain && !field.readOnly && <FountainToolbar />}
 
     <div class="markdown-content">
       <textarea
         id={inputId}
-        name={`dataJson.${field.key}`}
+        name={inputName}
         placeholder={field.placeholder}
         required={field.required}
         readonly={field.readOnly}
@@ -61,15 +75,15 @@ const canEmbed = autoEmbed && !field.readOnly;
     </div>
   </div>
 
-  {field.helpText && <p class="field-help">{field.helpText}</p>}
-  {error && <p class="field-error">{error}</p>}
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
 
   {canEmbed && (
     <dialog class="modal embed-dialog" data-embed-dialog aria-label="Embed media">
       <div class="modal-content">
         <h3>Embed media</h3>
         <p class="embed-dialog-help">
-          Paste a link to a video, song, playlist or podcast — or the provider's embed code. It's added as a
+          Paste a link to a video, song, playlist or podcast, or the provider's embed code. It's added as a
           link on its own line, which your site shows as a player.
         </p>
         <textarea class="input embed-dialog-input" rows="3" data-embed-input placeholder="https://www.youtube.com/watch?v=…"></textarea>
@@ -86,59 +100,11 @@ const canEmbed = autoEmbed && !field.readOnly;
 </div>
 
 <style>
-  .field-group {
-    display: grid;
-    gap: 0.5rem;
-  }
-
-  label {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: var(--ink);
-  }
-
-  .required {
-    color: var(--color-error);
-    margin-left: 2px;
-  }
 
   .field-textarea {
-    padding: 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--bg);
     font-size: 0.875rem;
     font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, monospace;
     line-height: 1.6;
-    resize: vertical;
-    transition: border-color 0.2s;
-  }
-
-  .field-textarea:focus {
-    outline: none;
-    border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px var(--color-primary-alpha);
-  }
-
-  .field-textarea:read-only {
-    background: var(--muted-bg);
-    cursor: not-allowed;
-  }
-
-  .field-textarea.error {
-    border-color: var(--color-error);
-  }
-
-  .field-help {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-
-  .field-error {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--color-error);
   }
 
   .markdown-hint {
@@ -381,6 +347,7 @@ const canEmbed = autoEmbed && !field.readOnly;
 </style>
 
 <script>
+  import { fountainToHtml } from '@/lib/fountain';
   import { insertEmbedParagraph } from '@/lib/mediaEmbeds';
   import {
     buildEmbedElement,
@@ -474,7 +441,13 @@ const canEmbed = autoEmbed && !field.readOnly;
 
       if (!writeBtn || !previewBtn || !textarea || !preview) return;
       const autoEmbed = field.dataset.autoEmbed !== 'false';
-      const renderPreview = () => renderPreviewInto(preview, textarea.value, autoEmbed);
+      const isFountain = field.dataset.format === 'fountain';
+      const renderPreview = () => {
+        if (!isFountain) return renderPreviewInto(preview, textarea.value, autoEmbed);
+        const html = fountainToHtml(textarea.value);
+        if (html) preview.innerHTML = html;
+        else preview.textContent = 'Nothing to preview';
+      };
 
       // Tab switching
       writeBtn.addEventListener('click', () => {

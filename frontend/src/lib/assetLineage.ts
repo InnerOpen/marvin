@@ -3,6 +3,8 @@
 // ("Made from … · resize 800 wide, webp · for the entry … · by the workflow …"). Pure, so `npm test` covers it
 // (assetLineage.test.mjs).
 
+import { isUuid } from "./text.ts";
+
 export interface Lineage {
   sourceId: string | null;
   made: string;
@@ -12,7 +14,11 @@ export interface Lineage {
   workflowId: string | null;
   /** The entry the picture was made for (`made_for_entry`). */
   entryId: string | null;
+  /** What it was made from: an image's `prompt`, a sound's or a voice line's `text`. */
   prompt: string | null;
+  /** Who approved the run that made it (an approval step before the paid step), and whether they changed the prompt. */
+  approvedBy: string | null;
+  promptEdited: boolean;
 }
 
 const ARG_WORDS: Record<string, (v: string) => string> = {
@@ -20,13 +26,15 @@ const ARG_WORDS: Record<string, (v: string) => string> = {
   height: (v) => `${v} high`,
   fit: (v) => (v === "cover" ? "filling the box" : ""),
   aspect: (v) => v,
-  focus: (v) => (v === "subject" ? "on the subject" : ""),
+  focus: (v) => (v === "subject" ? "on the subject" : v && v !== "center" ? `at ${v}` : ""), // a fixed point: "x,y"
   format: (v) => v,
   quality: (v) => `quality ${v}`,
   preset: (v) => v,
 };
 
 /** "media:resize:fit=inside,format=webp,width=800" → "resize 800 wide, webp"; "grade:warm" → "grade warm". */
+const pieces = (piece: string) => piece.includes("=");
+
 export function describeDerivation(derivation: string): string {
   const cut = (text: string): [string, string] => {
     const at = text.indexOf(":");
@@ -37,8 +45,13 @@ export function describeDerivation(derivation: string): string {
   if (kind === "edited") return `edited by ${rest}`; // an image.edit action given the picture (a workflow's source)
   if (kind !== "media") return derivation.replace(":", " "); // an entry type's recipe token (grade:warm, crop:4x5)
   const [op, args] = cut(rest); // the args may hold colons themselves (aspect=1:1)
-  const words = args
-    .split(",")
+  // A value may hold a comma itself (a crop's focus point "0.5,0.3"): a piece with no "=" belongs to the one before.
+  const pairs: string[] = [];
+  for (const piece of args.split(",")) {
+    if (pieces(piece) || !pairs.length) pairs.push(piece);
+    else pairs[pairs.length - 1] += `,${piece}`;
+  }
+  const words = pairs
     .filter(Boolean)
     .map((pair) => {
       const [k, v = ""] = pair.split("=");
@@ -48,14 +61,13 @@ export function describeDerivation(derivation: string): string {
   return words.length ? `${op} ${words.join(", ")}` : op;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The asset's lineage, or null for an original (nothing made it). */
 export function lineageOf(metadata: unknown): Lineage | null {
   if (!metadata || typeof metadata !== "object") return null;
   const m = metadata as Record<string, unknown>;
   const text = (k: string) => (typeof m[k] === "string" && (m[k] as string).trim() ? (m[k] as string) : null);
-  const id = (k: string) => (UUID.test(text(k) ?? "") ? text(k) : null);
+  const id = (k: string) => (isUuid(text(k) ?? "") ? text(k) : null);
   const sourceId = text("derived_from");
   const derivation = text("derivation") ?? (text("generated_by") ? `generated:${text("generated_by")}` : null);
   if (!sourceId && !derivation) return null;
@@ -66,7 +78,9 @@ export function lineageOf(metadata: unknown): Lineage | null {
     workflow: text("workflow_slug"),
     workflowId: id("workflow_id"),
     entryId: id("made_for_entry"),
-    prompt: text("prompt"),
+    prompt: text("prompt") ?? text("text"),
+    approvedBy: text("approved_by_name"),
+    promptEdited: m.prompt_edited === true,
   };
 }
 
@@ -84,16 +98,16 @@ export function entryHref(id: string): string {
  *  made from) and `rendered_from` (a render's pictures: {name: id | [ids]}). Anything else, or a value that isn't an
  *  asset id, gives none. */
 export function assetRefs(key: string, value: unknown): string[] {
-  if (key === "derived_from") return typeof value === "string" && UUID.test(value) ? [value] : [];
+  if (key === "derived_from") return typeof value === "string" && isUuid(value) ? [value] : [];
   if (key !== "rendered_from" || !value || typeof value !== "object") return [];
   const ids = Object.values(value as Record<string, unknown>).flat();
-  return [...new Set(ids.filter((id): id is string => typeof id === "string" && UUID.test(id)))];
+  return [...new Set(ids.filter((id): id is string => typeof id === "string" && isUuid(id)))];
 }
 
 /** A metadata entry that names something other than an asset, as a link: the entry a picture was made for
  *  (`made_for_entry`) and the workflow that made it (`workflow_id`). Null for anything else, or a value that isn't an id. */
 export function metaLink(key: string, value: unknown): { kind: "entry" | "workflow"; href: string } | null {
-  if (typeof value !== "string" || !UUID.test(value)) return null;
+  if (typeof value !== "string" || !isUuid(value)) return null;
   if (key === "made_for_entry") return { kind: "entry", href: entryHref(value) };
   if (key === "workflow_id") return { kind: "workflow", href: workflowHref(value) };
   return null;

@@ -2,8 +2,9 @@
 import ItemTrashBanner from "@/components/ItemTrashBanner.astro";
 import SuggestionBanner from "@/components/SuggestionBanner.astro";
 import TagChips from "@/components/TagChips.astro";
+import UsedIn from "@/components/UsedIn.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
-import { getAuthToken } from "@/lib/api/client";
+import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { listCollections } from "@/lib/api/collections";
 import { getResource } from "@/lib/api/resources";
 import { listTags, type TagRead } from "@/lib/api/tags";
@@ -13,7 +14,7 @@ import { EDITORS_ONLY } from "@/lib/workspaceRole";
 const authToken = getAuthToken(Astro.cookies);
 const { id } = Astro.params;
 // Everyone reads; changing, deleting or applying a suggestion to a resource is EDITOR+.
-const access = authToken ? await getContentAccess(authToken) : FULL_CONTENT_ACCESS;
+const access = authToken ? await getContentAccess(authToken, Astro.locals) : FULL_CONTENT_ACCESS;
 
 let resource = null;
 let allTags: TagRead[] = [];
@@ -30,12 +31,16 @@ if (!id) {
   }
 }
 
+// Where it is used: the entries it is attached to and the role of each attachment.
+let usedIn: { entryId: string; slug: string; title: string; entryType: string; entryTypeName: string; role?: string | null }[] = [];
+if (resource && authToken) usedIn = await fetchApi<typeof usedIn>(`/api/platform/resources/${id}/usage`, {}, authToken).catch(() => []);
+
 // A resource in the Trash is read-only: whoever may change it can Restore it or delete it forever, nothing else.
 const inTrash = Boolean((resource as any)?.trashedAt);
 const canEdit = access.canEdit && !inTrash;
 const trashCollectionId =
   inTrash && authToken
-    ? ((await listCollections(authToken).catch(() => [])).find((c: any) => c.isSystem && c.slug === "trash")?.id ?? null)
+    ? ((await listCollections(authToken, Astro.locals).catch(() => [])).find((c: any) => c.isSystem && c.slug === "trash")?.id ?? null)
     : null;
 
 // resource.tags is a slug list; resolve to {id, name} via the workspace vocabulary for the chips.
@@ -61,7 +66,7 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
     <>
       <div class="toolbar">
         <div>
-          <h2 style="margin:0;font-size:20px;">Edit Resource</h2>
+          <h2>Edit Resource</h2>
           <p style="margin:4px 0 0;color:var(--muted);">Update resource details</p>
         </div>
         <div style="display:flex;gap:0.75rem;">
@@ -76,11 +81,12 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
 
       {inTrash && <ItemTrashBanner kind="resource" id={id!} canChange={access.canEdit} trashCollectionId={trashCollectionId} />}
       {inTrash ? null : canEdit ? (
-        <SuggestionBanner suggestion={(resource as any)?.suggestionJson} entity={resource} apiBase="/api/resources" entityId={id!} />
+        <SuggestionBanner suggestion={(resource as any)?.suggestionJson} entity={resource} apiBase="/api/platform/resources" entityId={id!} />
       ) : (
         <div class="alert alert-info" role="status">{EDITORS_ONLY}</div>
       )}
 
+      <div class="editor-layout">
       <section class="form-section">
         <form id="resource-form" class="form">
           <fieldset disabled={!canEdit} style="border:0;margin:0;padding:0;min-width:0;">
@@ -195,25 +201,26 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
           )}
         </form>
       </section>
+      <aside class="side-col">
+        <UsedIn items={usedIn} />
+      </aside>
+      </div>
     </>
   ) : null}
 </AppLayout>
 
 <script>
+  import { outlineInvalidJson } from '@/lib/jsonField';
   import { createSdkClient } from '@/lib/sdk';
   import { resolveTagIds } from '@/lib/api/tagChips';
   import { bindMetadataPreview } from '@/lib/metadataPreview';
   import { isForbidden } from '@/lib/workspaceRole';
-
-  console.log('[Resources] Script loading...');
 
   const sdk = createSdkClient();
   const form = document.getElementById('resource-form') as HTMLFormElement;
   const metadataField = document.getElementById('metadata_') as HTMLTextAreaElement;
   const submitButton = form?.querySelector('button[type="submit"]') as HTMLButtonElement;
   const deleteButton = document.getElementById('delete-button') as HTMLButtonElement;
-
-  console.log('[Resources] Elements:', { form, deleteButton, submitButton });
 
   // Move to Trash (reversible: restore it from the Trash until the Trash is emptied).
   if (deleteButton) {
@@ -236,17 +243,7 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
 
   // Validate metadata JSON
   if (metadataField) {
-    metadataField.addEventListener('blur', () => {
-      const value = metadataField.value.trim();
-      if (!value) return;
-
-      try {
-        JSON.parse(value);
-        metadataField.style.borderColor = 'var(--line)';
-      } catch (error) {
-        metadataField.style.borderColor = '#ef5350';
-      }
-    });
+    outlineInvalidJson(metadataField);
   }
 
   // Handle form submission via SDK
@@ -279,14 +276,15 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
 
       try {
         const resourceId = window.location.pathname.split('/').pop()!;
-        const tagIds = await resolveTagIds(document.getElementById('tags-payload') as HTMLInputElement | null);
+        const tagIds = await resolveTagIds((document.getElementById('tags-payload') as HTMLInputElement | null)?.value);
         await sdk.resources.update(resourceId, {
           name,
           resourceType,
           url: url?.trim() || null,
           externalId: externalId?.trim() || null,
           description: description?.trim() || null,
-          metadataJson: metadata,
+          // Only when the box was edited, so what was added since the page loaded survives. An emptied box clears it.
+          ...(metadataField.value !== metadataField.defaultValue && { metadataJson: metadata }),
           tag_ids: tagIds,
         });
 
@@ -323,6 +321,23 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
   .error-banner p {
     margin: 0;
     color: var(--color-error);
+  }
+
+  .editor-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 42rem) minmax(16rem, 22rem);
+    gap: 1.5rem;
+    align-items: start;
+  }
+
+  .side-col { /* not .sidebar: global.css gives that the nav column's full-height strip */
+    display: grid;
+    gap: 1.5rem;
+    align-content: start;
+  }
+
+  @media (max-width: 1024px) {
+    .editor-layout { grid-template-columns: 1fr; }
   }
 
   .form-section {
@@ -392,50 +407,5 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
     font-size: 12px;
     line-height: 1.5;
     background: var(--panel-2);
-  }
-
-  .metadata-preview {
-    margin-top: 1rem;
-    padding: 1rem;
-    background: var(--panel-2);
-    border-radius: 6px;
-  }
-
-  .metadata-preview-title {
-    margin: 0 0 0.75rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-  }
-
-  .metadata-preview-list {
-    display: grid;
-    gap: 0.75rem;
-    margin: 0;
-  }
-
-  .metadata-preview-item {
-    padding: 0.5rem;
-    background: var(--bg);
-    border-radius: 4px;
-  }
-
-  .metadata-preview-item dt {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-bottom: 0.25rem;
-  }
-
-  .metadata-preview-item dd {
-    margin: 0;
-    font-size: 0.875rem;
-    word-break: break-word;
-    white-space: pre-wrap;
-    font-family: monospace;
   }
 </style>

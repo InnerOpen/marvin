@@ -1,18 +1,25 @@
 ---
 import type { PlatformAsset } from "@inneropen/marvin-sdk/platform";
 import AssetLineage from "@/components/AssetLineage.astro";
+import AssetTextPreview from "@/components/AssetTextPreview.astro";
+import AssetMediaFacts from "@/components/AssetMediaFacts.astro";
 import AssetMetaValue from "@/components/AssetMetaValue.astro";
+import AssetTranscript from "@/components/AssetTranscript.astro";
 import AssetVersions from "@/components/AssetVersions.astro";
 import TagList from "@/components/TagList.astro";
+import TimedText from "@/components/TimedText.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
+import { isTextMime } from "@/lib/assetText";
+import { hasTimeMarkers } from "@/lib/mediaTime";
 import { FULL_CONTENT_ACCESS, getContentAccess } from "@/lib/api/workspaces";
 import { createSdkClient } from "@/lib/sdk";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const { id } = Astro.params;
 // Everyone views; editing an asset is EDITOR+.
-const { canEdit } = authToken ? await getContentAccess(authToken) : FULL_CONTENT_ACCESS;
+const { canEdit } = authToken ? await getContentAccess(authToken, Astro.locals) : FULL_CONTENT_ACCESS;
 
 let asset: PlatformAsset | null = null;
 let error: string | null = null;
@@ -35,6 +42,8 @@ const isImage = asset?.mimeType?.startsWith("image/");
 const isVideo = asset?.mimeType?.startsWith("video/");
 const isAudio = asset?.mimeType?.startsWith("audio/");
 const isPdf = asset?.mimeType?.includes("pdf");
+const isHtml = asset?.mimeType === "text/html";
+const isText = isTextMime(asset?.mimeType);
 ---
 
 <AppLayout
@@ -52,7 +61,7 @@ const isPdf = asset?.mimeType?.includes("pdf");
     <>
       <div class="toolbar">
         <div>
-          <h2 style="margin:0;font-size:20px;">{asset.name}</h2>
+          <h2>{asset.name}</h2>
           <p style="margin:4px 0 0;color:var(--muted);">{asset.mimeType}</p>
           <AssetLineage metadata={asset.metadataJson} authToken={authToken} />
           <AssetVersions assetId={asset.id} authToken={authToken} />
@@ -97,7 +106,7 @@ const isPdf = asset?.mimeType?.includes("pdf");
 
         {isVideo && (
           <div class="video-viewer">
-            <video controls>
+            <video controls preload="metadata" data-seek-player>
               <source src={asset.publicUrl} type={asset.mimeType} />
               Your browser does not support video playback.
             </video>
@@ -106,7 +115,7 @@ const isPdf = asset?.mimeType?.includes("pdf");
 
         {isAudio && (
           <div class="audio-viewer">
-            <audio controls>
+            <audio controls preload="metadata" data-seek-player>
               <source src={asset.publicUrl} type={asset.mimeType} />
               Your browser does not support audio playback.
             </audio>
@@ -122,9 +131,26 @@ const isPdf = asset?.mimeType?.includes("pdf");
           </div>
         )}
 
-        {!isImage && !isVideo && !isAudio && !isPdf && (
+        {isHtml && (
+          <div class="pdf-viewer html-viewer">
+            {/* An uploaded page is untrusted, so it runs in a sandbox: `allow-scripts` lets its own buttons and players work, and with no `allow-same-origin` it is a separate origin with no access to this app, your session or this page. It cannot open windows or navigate this page either. */}
+            <iframe
+              src={asset.publicUrl}
+              title={asset.name}
+              sandbox="allow-scripts"
+              referrerpolicy="no-referrer"
+            ></iframe>
+          </div>
+        )}
+
+        {isText && <AssetTextPreview url={asset.publicUrl} />}
+
+        <AssetMediaFacts metadata={asset.metadataJson} />
+        {(isAudio || isVideo) && <AssetTranscript asset={asset} authToken={authToken} />}
+
+        {!isImage && !isVideo && !isAudio && !isPdf && !isHtml && !isText && (
           <div class="file-info">
-            <div class="file-icon">📄</div>
+            <div class="file-icon"><Icon name="file" /></div>
             <h3>{asset.originalFilename}</h3>
             <p class="file-meta">{asset.mimeType} • {(asset.fileSize / 1024).toFixed(1)} KB</p>
             <p style="color:var(--muted);margin-top:1rem;">
@@ -136,7 +162,8 @@ const isPdf = asset?.mimeType?.includes("pdf");
         {asset.description && (
           <div class="description-panel">
             <h4>Description</h4>
-            <p>{asset.description}</p>
+            {/* A timestamped transcript (Marvin Media writes one here) keeps its lines, and its times play the player from there. */}
+            {(isAudio || isVideo) && hasTimeMarkers(asset.description) ? <TimedText text={asset.description} /> : <p>{asset.description}</p>}
           </div>
         )}
 
@@ -192,7 +219,11 @@ const isPdf = asset?.mimeType?.includes("pdf");
 
 <script>
   import { createSdkClient } from '@/lib/sdk';
+  import { wireMediaSeek } from '@/lib/mediaSeek';
   import { isForbidden } from '@/lib/workspaceRole';
+
+  // `?t=65` opens the player there (paused); a transcript's [0:01:05] plays from there.
+  wireMediaSeek();
 
   // Move to Trash, as on the edit page: reversible (the file stays until the Trash is emptied), so it doesn't ask.
   const trashButton = document.getElementById('trash-button') as HTMLButtonElement | null;
@@ -286,6 +317,21 @@ const isPdf = asset?.mimeType?.includes("pdf");
     border: none;
   }
 
+  /* A page is made for a white sheet, so it is shown as one: a letter-width sheet (8.5in, narrower on a phone) centred on the panel, not stretched to the screen. */
+  .html-viewer {
+    padding: 1.5rem 1rem;
+  }
+
+  .html-viewer iframe {
+    display: block;
+    width: min(100%, 8.5in);
+    height: 85vh;
+    margin: 0 auto;
+    background: #fff;
+    border: 1px solid var(--line);
+    box-shadow: 0 2px 12px rgb(0 0 0 / 0.18);
+  }
+
   .file-info {
     background: var(--panel);
     border: 1px solid var(--line);
@@ -347,8 +393,7 @@ const isPdf = asset?.mimeType?.includes("pdf");
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    text-transform: capitalize;
     margin-bottom: 0.25rem;
   }
 
@@ -370,8 +415,7 @@ const isPdf = asset?.mimeType?.includes("pdf");
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    text-transform: capitalize;
   }
 
   .info-list dd {

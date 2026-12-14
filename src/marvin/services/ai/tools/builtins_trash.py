@@ -36,6 +36,8 @@ from dataclasses import dataclass, field
 from fastapi import HTTPException
 from sqlalchemy import func
 
+from marvin.schemas.platform.entries import TRASHED
+
 from ..entity_resolve import resolve_entity_id
 from ..operations.base import ROLE_EDITOR
 from .base import ToolContext, register_tool
@@ -46,7 +48,6 @@ MAX_TRASH_BATCH = 50
 # Most items one `match` selects in one call; the rest are reported (`remaining`) for the next call, which
 # finds them because what this one moved no longer matches.
 MAX_MATCH = 500
-TRASHED = "trashed"
 UNDO_HINT = (
     "Nothing is deleted forever. Trashed entries are off the site and the publishing API and are listed in the "
     "Trash collection. To undo, open the Trash and choose Restore: each entry goes back to the status it had "
@@ -278,6 +279,7 @@ def _plan_entries(ctx: ToolContext, args: dict, plan: _Plan, *, restore: bool) -
     from marvin.db.models.platform.entries import Entries
     from marvin.routes._base.checks import require_can_edit_entry
     from marvin.services.entries.entry_service import restore_status
+    from marvin.services.playbooks import agent_change_refusal
 
     candidates = []
     for ref in _refs(args):
@@ -297,6 +299,9 @@ def _plan_entries(ctx: ToolContext, args: dict, plan: _Plan, *, restore: bool) -
         seen.add(entry.id)
         if (entry.status == TRASHED) != restore:
             plan.already.append({**_row(entry), "status": entry.status} if restore else _row(entry))
+            continue
+        if refusal := agent_change_refusal(ctx.session, entry):
+            plan.skipped.append({**_row(entry), "entry": ref, "reason": refusal})
             continue
         try:  # the entry page's rule for the status it gets (e.g. an AUTHOR restoring to Approved)
             require_can_edit_entry(ctx.user, ctx.group_id, entry, restore_status(entry) if restore else TRASHED)

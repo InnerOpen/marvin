@@ -6,7 +6,6 @@ import { describe, test } from "node:test";
 
 import {
   buildIframeSpec,
-  findEmbedCandidates,
   findProvider,
   hostMatches,
   insertEmbedParagraph,
@@ -84,6 +83,8 @@ describe("host matching", () => {
     assert.equal(findProvider("not a url", providers), null);
   });
 });
+
+const findEmbedCandidates = (markdown) => renderMarkdownPreview(markdown).slots.map((s) => s.url);
 
 describe("bare-URL embed candidates", () => {
   test("a URL alone in its paragraph is a candidate, keyed as written", () => {

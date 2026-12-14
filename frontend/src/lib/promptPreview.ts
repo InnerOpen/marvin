@@ -9,6 +9,7 @@
  */
 
 import { previewSections, type TonePreview } from "./tones.ts";
+import { escapeHtml as esc } from "./html.ts";
 
 /** One labelled piece of the prompt, in prompt order. */
 interface PromptPart {
@@ -52,6 +53,8 @@ export interface AgentPromptPreview {
   toneSource: "agent" | "workspace";
   /** The agents it may hand off or refer to ("" when it can do neither). */
   roster: string;
+  /** The "always load" Playbooks are long: they ride along with every run of this agent. */
+  playbooksWarning?: string | null;
   toolCount: number;
   askFirstCount: number;
   toolCategories: { id: string; label: string; count: number }[];
@@ -59,11 +62,6 @@ export interface AgentPromptPreview {
 
 const PERSONA_HREF = "/workspace/settings/ai-workflow#persona-section";
 
-const esc = (s: unknown) =>
-  String(s ?? "").replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
-  );
 
 /**
  * The Character, tone and "which wins" parts of a tone preview. `toneLabel` says which tone this is where it is
@@ -110,7 +108,7 @@ export function tonePreviewView(p: TonePreview): PromptPreviewView {
 export function characterPreviewView(p: TonePreview): PromptPreviewView {
   const tone = p.toneName || p.toneSlug || "the default tone";
   return {
-    summary: `With the workspace default tone, ${tone} — ${p.personaSummary}`,
+    summary: `With the workspace default tone, ${tone}: ${p.personaSummary}`,
     parts: toneParts(p, { toneLabel: `From the default tone (${tone})`, characterHere: true }),
     full: p.clause.trim(),
     tokensNote: `About ${p.tokens} tokens on every agent step that uses the default tone. Unsaved changes above are included.`,
@@ -144,14 +142,14 @@ export function agentPreviewView(p: AgentPromptPreview): PromptPreviewView {
       ? { label: "Default instructions", hint: "this agent has none of its own", text: p.instructions }
       : { label: "From this agent", hint: "its instructions", text: p.instructions },
   );
-  parts.push(...toneParts(p.tone, { toneLabel: `From the tone ${tone}`, toneHint: `how it delivers — ${where}` }));
+  parts.push(...toneParts(p.tone, { toneLabel: `From the tone ${tone}`, toneHint: `how it delivers, ${where}` }));
   if (p.roster) {
     parts.push({ label: "Other agents", hint: "who it can hand off to or suggest", text: p.roster, folded: true });
   }
   return {
     summary: `Tone: ${tone} (${where}). ${p.tone.personaSummary}`,
     parts,
-    notes: [toolsNote(p)],
+    notes: [toolsNote(p), ...(p.playbooksWarning ? [p.playbooksWarning] : [])],
     full: p.system,
     tokensNote: `About ${p.tokens} tokens of system prompt on every step, before the conversation and what the user is looking at.`,
   };
@@ -160,7 +158,7 @@ export function agentPreviewView(p: AgentPromptPreview): PromptPreviewView {
 function partHtml(part: PromptPart): string {
   if (part.isRule) return `<p class="prompt-preview-rule"><strong>${esc(part.label)}:</strong> ${esc(part.text)}</p>`;
   const link = part.labelLink ? ` <a href="${esc(part.labelLink.href)}">${esc(part.labelLink.text)}</a>` : "";
-  const hint = part.hint ? ` <small class="prompt-part-hint">— ${esc(part.hint)}</small>` : "";
+  const hint = part.hint ? ` <small class="prompt-part-hint">(${esc(part.hint)})</small>` : "";
   const label = `${esc(part.label)}${link}${hint}`;
   const body = part.text
     ? `<pre>${esc(part.text)}</pre>`

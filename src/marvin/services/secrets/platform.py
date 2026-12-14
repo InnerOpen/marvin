@@ -12,7 +12,11 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from marvin.core.root_logger import get_logger
+
 from .factory import get_secret_backend
+
+logger = get_logger(__name__)
 
 
 class PlatformSecretReadOnly(RuntimeError):
@@ -21,7 +25,11 @@ class PlatformSecretReadOnly(RuntimeError):
 
 def get_platform_secret(slug: str) -> str | None:
     """The value, or None when unset or the backend can't produce it."""
-    return get_secret_backend().get(slug, None)
+    try:
+        return get_secret_backend().get(slug, None)
+    except Exception:  # noqa: BLE001 — unreachable or unreadable store: callers carry on without it
+        logger.warning(f"Couldn't read the platform secret {slug}", exc_info=True)
+        return None
 
 
 def set_platform_secret(slug: str, value: str, session: Session | None = None) -> None:
@@ -38,7 +46,3 @@ def delete_platform_secret(slug: str, session: Session | None = None) -> None:
         get_secret_backend().delete(slug, None, session)
     except NotImplementedError:
         return
-
-
-def platform_secret_set(slug: str) -> bool:
-    return get_platform_secret(slug) is not None

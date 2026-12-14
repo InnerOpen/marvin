@@ -9,7 +9,9 @@
  * The schema is stored in a hidden input field as JSON and can be submitted with the form.
  */
 
+import { ACCEPT_PRESETS as acceptPresets } from "@/lib/assetAccept";
 import { getAuthToken } from "@/lib/api/client";
+import { listEntryTypes } from "@/lib/api/entryTypes";
 import { getEmbedProviders } from "@/lib/api/mediaEmbeds";
 
 export interface Props {
@@ -39,6 +41,12 @@ const fieldTypes = [
   { value: "datetime", label: "DateTime", description: "Date and time picker" },
   { value: "json", label: "JSON", description: "Free-form JSON data" },
   { value: "embed", label: "Media embed", description: "A video, audio or podcast link shown as a player" },
+  // The linked types: the entry form offers a picker over the workspace's assets or resources, and saving attaches
+  // the chosen ones to the entry with the field's role (services/entries/linked_fields.py).
+  { value: "asset", label: "Image / file", description: "Pick one asset from the library; attached to the entry with a role" },
+  { value: "asset-list", label: "Images / files", description: "Pick several assets, in order" },
+  { value: "resource", label: "Resource", description: "Pick one resource (a supplier, a tool, a source)" },
+  { value: "resource-list", label: "Resources", description: "Pick several resources" },
 ];
 
 // Provider keys for the embed field's "Providers" hint. Best-effort: the editor works without them.
@@ -48,6 +56,17 @@ try {
   embedProviders = providers.map((p) => ({ key: p.key, name: p.name }));
 } catch (e) {
   console.warn("[SchemaEditor] Could not load media embed providers:", e);
+}
+
+// The workspace's entry types, for a text field's "Refers to": the field then holds an entry's slug, picked from that type's entries.
+// Best-effort too: without them the select offers only the field's current ref.
+let refTypes: Array<{ slug: string; name: string }> = [];
+try {
+  refTypes = (await listEntryTypes(getAuthToken(Astro.cookies) ?? "", Astro.locals))
+    .map((t) => ({ slug: t.slug, name: t.name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+} catch (e) {
+  console.warn("[SchemaEditor] Could not load entry types:", e);
 }
 ---
 
@@ -181,6 +200,60 @@ try {
     border-radius: 6px;
   }
 
+  /* A long label, key or help text wraps inside its card instead of widening it (the card clips what overflows, so
+     whatever ran past its edge, the Remove button first, was unreachable). */
+  .schema-editor .field-editor-title,
+  .schema-editor .field-editor-body > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .schema-editor .field-editor-body input,
+  .schema-editor .field-editor-body select,
+  .schema-editor .field-editor-body textarea {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .schema-editor .field-editor-header {
+    gap: 0.75rem;
+  }
+
+  /* Phones: the header puts the title above its Move up / Move down / Remove buttons, and the body is one column
+     (two 130px inputs cannot hold a label or a key). Inputs are 16px so iOS does not zoom the page on focus, and
+     the buttons are tap-sized. */
+  @media (max-width: 640px) {
+    .schema-editor .field-editor-header {
+      flex-direction: column;
+      align-items: stretch;
+      padding: 0.875rem 1rem;
+    }
+    .schema-editor .field-editor-actions {
+      flex-wrap: wrap;
+    }
+    .schema-editor .field-editor-actions button {
+      min-height: 44px;
+      min-width: 44px;
+      font-size: 0.875rem;
+    }
+    .schema-editor .field-editor-actions .btn-remove {
+      margin-left: auto;
+    }
+    .schema-editor .field-editor-body {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 1rem;
+    }
+    .schema-editor .field-editor-body input:not([type="checkbox"]),
+    .schema-editor .field-editor-body select,
+    .schema-editor .field-editor-body textarea,
+    .schema-editor .json-preview {
+      font-size: 16px;
+    }
+    #add-field-btn,
+    #apply-json-btn {
+      min-height: 44px;
+    }
+  }
+
   .schema-editor .field-editor-body {
     display: grid;
     gap: 1rem;
@@ -293,7 +366,7 @@ try {
   }
 </style>
 
-<script define:vars={{ initialSchema, fieldTypes, embedProviders }}>
+<script define:vars={{ initialSchema, fieldTypes, embedProviders, refTypes, acceptPresets }}>
   // Schema state
   let schema = JSON.parse(JSON.stringify(initialSchema));
 
@@ -307,7 +380,7 @@ try {
 
     // Update hidden input and preview
     input.value = JSON.stringify(schema);
-    preview.textContent = JSON.stringify(schema, null, 2);
+    preview.value = JSON.stringify(schema, null, 2);
 
     // Clear container
     container.replaceChildren();
@@ -359,6 +432,7 @@ try {
   }
 
   const formHelp = (text) => el('p', { className: 'form-help' }, text);
+  const LINKED_TYPES = ['asset', 'asset-list', 'resource', 'resource-list'];
   const labelHint = (text) => el('span', { className: 'field-label-hint' }, text);
 
   // The header's "Placeholder: … / Help: … / AI: …" summary items for a field.
@@ -425,6 +499,9 @@ try {
           'select',
           { className: 'field-type', required: true },
           ...fieldTypes.map(t => new Option(t.label, t.value, t.value === field.type, t.value === field.type)),
+          // A type the picker does not offer (an asset-list or resource field a schema already has) stays selected
+          // as itself; without this option the select fell back to Text and the next edit saved the field as text.
+          ...(typeInfo.value ? [] : [new Option(field.type, field.type, true, true)]),
         ),
       ),
       checkboxGroup('', checkbox('field-required', !!field.required), 'Required field'),
@@ -436,7 +513,7 @@ try {
       ),
       formGroup(
         'full-width',
-        ['AI Guidance ', labelHint('— shown only to AI when authoring this field')],
+        ['AI Guidance ', labelHint('(shown only to AI when authoring this field)')],
         textarea(
           'field-ai-hint',
           field.aiHint || '',
@@ -454,13 +531,44 @@ try {
         ),
       );
     }
+    if (field.type === 'text') {
+      const known = refTypes.some(t => t.slug === field.ref);
+      body.append(
+        formGroup(
+          'full-width',
+          ['Refers to (entry type) ', labelHint('(the field holds the slug of an entry of this type, picked from a list)')],
+          el(
+            'select',
+            { className: 'field-ref' },
+            new Option('Nothing (plain text)', '', !field.ref, !field.ref),
+            ...refTypes.map(t => new Option(`${t.name} (${t.slug})`, t.slug, t.slug === field.ref, t.slug === field.ref)),
+            // A ref to a type this workspace does not have (yet) stays as it is rather than being cleared by the next edit.
+            ...(field.ref && !known ? [new Option(`${field.ref} (not found)`, field.ref, true, true)] : []),
+          ),
+        ),
+      );
+    }
     if (field.type === 'markdown') {
       body.append(
         checkboxGroup(
           'full-width',
           checkbox('field-auto-embed', field.autoEmbed !== false),
           'Auto-embed media links ',
-          labelHint('— a YouTube, Vimeo, Spotify… link on its own line shows as a player'),
+          labelHint('(a YouTube, Vimeo, Spotify… link on its own line shows as a player)'),
+        ),
+      );
+    }
+    if (field.type === 'textarea' || field.type === 'markdown') {
+      body.append(
+        formGroup(
+          'full-width',
+          ['Format ', labelHint('(what the text is, so the field can show it)')],
+          el(
+            'select',
+            { className: 'field-format' },
+            new Option(field.type === 'markdown' ? 'Markdown' : 'Plain text', '', !field.format, !field.format),
+            new Option('Fountain (a screenplay): the Preview draws it as one', 'fountain', field.format === 'fountain', field.format === 'fountain'),
+          ),
         ),
       );
     }
@@ -479,9 +587,70 @@ try {
       );
     }
     if (field.type === 'number') {
+      const slider = field.slider === true ? 'on' : field.slider === false ? 'off' : '';
       body.append(
-        formGroup('', 'Min Value', inputEl('field-min', field.min ?? '', 'Optional', { type: 'number' })),
-        formGroup('', 'Max Value', inputEl('field-max', field.max ?? '', 'Optional', { type: 'number' })),
+        formGroup('', 'Min Value', inputEl('field-min', field.min ?? '', 'Optional', { type: 'number', step: 'any' })),
+        formGroup('', 'Max Value', inputEl('field-max', field.max ?? '', 'Optional', { type: 'number', step: 'any' })),
+        formGroup(
+          '',
+          ['Step ', labelHint('(how much the arrows and the slider move it by, e.g. 0.1)')],
+          inputEl('field-step', field.step ?? '', 'Optional', { type: 'number', step: 'any', min: 0 }),
+        ),
+        formGroup(
+          '',
+          ['Slider ', labelHint('(a drag slider beside the number box and its arrows)')],
+          el(
+            'select',
+            { className: 'field-slider' },
+            new Option('Automatic: when both Min and Max are set', '', !slider, !slider),
+            new Option('Always (even when it cannot be edited)', 'on', slider === 'on', slider === 'on'),
+            new Option('Never', 'off', slider === 'off', slider === 'off'),
+          ),
+        ),
+      );
+    }
+    body.append(
+      formGroup(
+        'full-width',
+        ['Group ', labelHint('(optional: fields with the same group name sit together in one collapsible section of the form)')],
+        inputEl('field-group-name', field.group || '', 'e.g. Made by Marvin'),
+      ),
+      formGroup(
+        'full-width',
+        ['Use one or the other with ', labelHint('(optional: keys of fields this one takes turns with, such as a script written here or the same script as a file; while one holds something the form shows the other closed, and a save that fills both is refused)')],
+        inputEl('field-exclusive', (field.exclusive_with || []).join(', '), 'e.g. fountain_file'),
+      ),
+    );
+    if (field.type === 'asset') {
+      body.append(
+        checkboxGroup(
+          'full-width',
+          checkbox('field-preview', field.preview === 'text'),
+          'The file is text: show it under the field ',
+          labelHint('(read-only, with line numbers (a script), whatever its file type says)'),
+        ),
+      );
+    }
+    if (field.type.startsWith('asset')) {
+      // Which kinds of file the field takes: the picker then lists only those (with a way to show the rest), and the upload dialog filters.
+      body.append(
+        formGroup(
+          'full-width',
+          ['Accepts (file types) ', labelHint('(the picker lists only these; empty takes any file)')],
+          inputEl('field-accept', field.accept || '', 'e.g. application/pdf, audio/*, .html'),
+          formHelp('Like a file input: a type (application/pdf), a family (image/*, audio/*) or an ending (.html). Separate several with commas. Presets: ' + acceptPresets.filter(p => p.accept).map(p => `${p.label} = ${p.accept}`).join('; ') + '.'),
+        ),
+      );
+    }
+    if (LINKED_TYPES.includes(field.type)) {
+      const noun = field.type.startsWith('asset') ? 'asset' : 'resource';
+      body.append(
+        formGroup(
+          'full-width',
+          ['Attach as role ', labelHint(`(the ${noun} chosen here is attached to the entry with this role)`)],
+          inputEl('field-role', field.role || '', `Defaults to the key (${field.key || 'e.g. hero'})`),
+          formHelp(noun === 'asset' ? 'The site reads images by role: "hero" for the main image, "gallery", "thumbnail"…' : 'A role lets a template pick these resources apart from others attached by hand.'),
+        ),
       );
     }
 
@@ -504,7 +673,10 @@ try {
     // Auto-generate key from label (like slug)
     labelInput.addEventListener('input', () => {
       if (!keyManuallyEdited) {
+        // An inline script cannot import lib/slug.ts; the same accent folding as its foldAccents.
         const generatedKey = labelInput.value
+          .normalize('NFKD')
+          .replace(/\p{M}/gu, '')
           .toLowerCase()
           .trim()
           .replace(/[^\w\s-]/g, '')
@@ -522,7 +694,7 @@ try {
     });
 
     // Update field on other input changes (placeholder, help text, type, required, etc.)
-    div.querySelectorAll('.field-placeholder, .field-help-text, .field-ai-hint, .field-type, .field-required, .field-options, .field-min, .field-max, .field-providers, .field-auto-embed').forEach(input => {
+    div.querySelectorAll('.field-placeholder, .field-help-text, .field-ai-hint, .field-type, .field-required, .field-options, .field-min, .field-max, .field-step, .field-slider, .field-role, .field-accept, .field-group-name, .field-exclusive, .field-preview, .field-providers, .field-auto-embed, .field-format, .field-ref').forEach(input => {
       input.addEventListener('input', () => updateField(index, div));
     });
 
@@ -552,6 +724,17 @@ try {
       }
     }
 
+    // A text field may refer to an entry type (`ref`): its value is then an entry's slug. Only text fields carry the key.
+    if (field.type === 'text') {
+      const refInput = fieldEl.querySelector('.field-ref');
+      if (refInput) {
+        if (refInput.value) field.ref = refInput.value;
+        else delete field.ref;
+      }
+    } else {
+      delete field.ref;
+    }
+
     // Embed fields may limit providers (registry keys; empty = all). Only embed fields carry the key.
     if (field.type === 'embed') {
       const providersInput = fieldEl.querySelector('.field-providers');
@@ -564,6 +747,11 @@ try {
       delete field.providers;
     }
 
+    // What the text is (a screenplay): kept only when it is not plain.
+    const formatChoice = fieldEl.querySelector('.field-format');
+    if ((field.type === 'textarea' || field.type === 'markdown') && formatChoice?.value) field.format = formatChoice.value;
+    else delete field.format;
+
     // Markdown auto-embed is on unless explicitly off — store only `autoEmbed: false`.
     if (field.type === 'markdown') {
       const autoEmbedInput = fieldEl.querySelector('.field-auto-embed');
@@ -575,11 +763,70 @@ try {
       delete field.autoEmbed;
     }
 
+    // Any field may name a group for the form to fold it into.
+    const groupInput = fieldEl.querySelector('.field-group-name');
+    if (groupInput) {
+      const group = groupInput.value.trim();
+      if (group) field.group = group;
+      else delete field.group;
+    }
+
+    // Any field may take turns with others (`exclusive_with`: their keys); an empty box drops the setting.
+    const exclusiveInput = fieldEl.querySelector('.field-exclusive');
+    if (exclusiveInput) {
+      const keys = exclusiveInput.value.split(',').map(k => k.trim()).filter(Boolean);
+      if (keys.length) field.exclusive_with = keys;
+      else delete field.exclusive_with;
+    }
+
+    // A one-file asset field may show its file as text (`preview: "text"`); only those carry the key.
+    const previewInput = fieldEl.querySelector('.field-preview');
+    if (field.type === 'asset' && previewInput) {
+      if (previewInput.checked) field.preview = 'text';
+      else delete field.preview;
+    } else if (field.type !== 'asset') {
+      delete field.preview;
+    }
+
+    // An asset field may limit the kinds of file it takes (`accept`); only asset fields carry the key.
+    if (field.type.startsWith('asset')) {
+      const acceptInput = fieldEl.querySelector('.field-accept');
+      if (acceptInput) {
+        const accept = acceptInput.value.split(',').map(t => t.trim()).filter(Boolean).join(',');
+        if (accept) field.accept = accept;
+        else delete field.accept;
+      }
+    } else {
+      delete field.accept;
+    }
+
+    // Asset / resource fields attach what they name; `role` is the attachment's role (default: the key).
+    if (LINKED_TYPES.includes(field.type)) {
+      const roleInput = fieldEl.querySelector('.field-role');
+      if (roleInput) {
+        const role = roleInput.value.trim();
+        if (role) field.role = role;
+        else delete field.role;
+      }
+    } else {
+      delete field.role;
+    }
+
     if (field.type === 'number') {
-      const minInput = fieldEl.querySelector('.field-min');
-      const maxInput = fieldEl.querySelector('.field-max');
-      if (minInput && minInput.value) field.min = parseFloat(minInput.value);
-      if (maxInput && maxInput.value) field.max = parseFloat(maxInput.value);
+      // Each setting is written when the box has a number and dropped when it is emptied (a limit can be taken away again).
+      for (const [key, selector] of [['min', '.field-min'], ['max', '.field-max'], ['step', '.field-step']]) {
+        const input = fieldEl.querySelector(selector);
+        if (!input) continue;
+        const value = parseFloat(input.value);
+        if (Number.isFinite(value)) field[key] = value;
+        else delete field[key];
+      }
+      const sliderChoice = fieldEl.querySelector('.field-slider');
+      if (sliderChoice) {
+        if (sliderChoice.value === 'on') field.slider = true;
+        else if (sliderChoice.value === 'off') field.slider = false;
+        else delete field.slider;
+      }
     }
 
     // Update the card header title live
@@ -612,7 +859,7 @@ try {
 
     // Update hidden input and preview
     document.getElementById('schema-json-input').value = JSON.stringify(schema);
-    document.getElementById('schema-preview-json').textContent = JSON.stringify(schema, null, 2);
+    document.getElementById('schema-preview-json').value = JSON.stringify(schema, null, 2);
   }
 
   // Add new field

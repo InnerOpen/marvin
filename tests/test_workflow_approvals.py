@@ -119,6 +119,59 @@ def test_approved_goes_on_from_the_next_step_in_a_new_run(ws):  # noqa: F811
     assert (waiting.status, waiting.decided_by, waiting.resumed_execution_id) == ("approved", ws.uid, resumed.id)
 
 
+class _Threads:
+    """Stands in for threading.Thread: remembers what was started instead of running it, so a test decides when it runs."""
+
+    started: list = []
+
+    def __init__(self, target, args=(), **_):
+        self.target, self.args = target, args
+
+    def start(self):
+        _Threads.started.append(self)
+
+
+def test_a_background_decision_is_recorded_at_once_and_the_run_goes_on_behind_it(ws, monkeypatch):  # noqa: F811
+    import contextlib
+
+    workflow = _install(ws)
+    article = _published(ws)
+    _fire(ws, "entry_published", _entry_doc(article), entity=article.id, entity_type="entry")
+    waiting = _waiting(ws)
+    _Threads.started = []
+    monkeypatch.setattr(approvals.threading, "Thread", _Threads)
+
+    row = approvals.decide(ws.session, ws.gid, waiting.id, "approve", user_id=ws.uid, role=ROLE_EDITOR, background=True)
+
+    assert row.status == "approved"  # the person's answer is recorded and returned...
+    assert "featured" not in (_reload(ws, article).metadata_json or {})  # ...but the steps after it have not run yet
+    assert len(_runs(ws, workflow)) == 1
+    (thread,) = _Threads.started
+    assert thread.target is approvals._resume_job and thread.args == (waiting.id, ws.uid)
+
+    monkeypatch.setattr("marvin.db.db_setup.session_context", lambda: contextlib.nullcontext(ws.session))
+    thread.target(*thread.args)  # what the thread does
+
+    assert _reload(ws, article).metadata_json["featured"] is True
+    parked, resumed = _runs(ws, workflow)
+    assert (parked.status, resumed.status, resumed.retry_of_id) == ("resumed", "success", parked.id)
+
+
+def test_a_background_decision_is_still_decided_only_once(ws, monkeypatch):  # noqa: F811
+    _install(ws)
+    article = _published(ws)
+    _fire(ws, "entry_published", _entry_doc(article), entity=article.id, entity_type="entry")
+    waiting = _waiting(ws)
+    _Threads.started = []
+    monkeypatch.setattr(approvals.threading, "Thread", _Threads)
+
+    approvals.decide(ws.session, ws.gid, waiting.id, "approve", user_id=ws.uid, role=ROLE_EDITOR, background=True)
+    with pytest.raises(approvals.ApprovalError):
+        approvals.decide(ws.session, ws.gid, waiting.id, "deny", user_id=ws.uid, role=ROLE_EDITOR, background=True)
+
+    assert len(_Threads.started) == 1  # one decider, one resume
+
+
 def test_denied_takes_the_other_branch(ws):  # noqa: F811
     _install(ws)
     article = _published(ws)
@@ -176,6 +229,51 @@ def test_nobody_deciding_in_time_goes_on_as_expired(ws):  # noqa: F811
     assert _reload(ws, article).metadata_json["not_featured"] == "expired"
 
 
+MARK = {
+    "trigger": {"type": "event", "event": "entry_published"},
+    "actions": [
+        {"kind": "approval", "id": "ok", "message": "Keep “${entry.title}”?", "choices": ["Keep", "Redo"]},
+        {"kind": "entry", "op": "set_data", "data": {"answer": "${steps.ok.output.decision} ${steps.ok.output.choice}"}},
+    ],
+}
+
+
+def _depths_after(ws, monkeypatch, settle) -> list[int]:  # noqa: F811
+    """The reaction depth of what the run sends after its approval is settled by `settle`, the run started at depth 2 (two
+    workflows deep already, as a Redo that a requeue workflow started again is)."""
+    from marvin.services.automation.context import event_context
+    from marvin.services.automation.engine import run_automations_for_event
+    from marvin.services.automation.recorder import ExecutionRecorder
+    from marvin.services.event_bus_service.event_bus_service import EventBusService
+
+    _install(ws, MARK)
+    article = _published(ws)
+    ctx = event_context("entry_published", _entry_doc(article), entity_id=article.id, entity_type="entry", reaction_depth=2, correlation_id="c")
+    run_automations_for_event(ws.session, ws.gid, ctx, recorder=ExecutionRecorder(ws.session, ws.gid))
+    sent: list[tuple[str, int]] = []
+    monkeypatch.setattr(EventBusService, "dispatch", lambda self, **kw: sent.append((kw["event_type"].name, kw.get("reaction_depth", 0))))
+    settle(_waiting(ws))
+    return [depth for name, depth in sent if name == "entry_updated"]
+
+
+def test_a_persons_answer_starts_the_hop_count_again(ws, monkeypatch):  # noqa: F811
+    # The loop guard stops a chain three workflows deep. A Redo goes Keep/Redo question → redo → requeue → queued → a new run: a
+    # second Redo of the same sound was past the guard and nothing happened. Each round waits on a person, so it is no runaway loop.
+    def redo(waiting):
+        approvals.decide(ws.session, ws.gid, waiting.id, "approve", user_id=ws.uid, role=ROLE_EDITOR, choice="Redo")
+
+    assert set(_depths_after(ws, monkeypatch, redo)) == {1}
+
+
+def test_an_approval_nobody_answered_keeps_the_hop_count(ws, monkeypatch):  # noqa: F811
+    def expire(waiting):
+        waiting.expires_at = datetime.now(UTC) - timedelta(minutes=1)
+        ws.session.commit()
+        approvals.expire_due(ws.session)
+
+    assert set(_depths_after(ws, monkeypatch, expire)) == {3}
+
+
 def test_an_on_failure_step_cant_wait():
     from pydantic import ValidationError
 
@@ -216,6 +314,27 @@ def test_an_action_that_needs_approval_runs_only_after_one_approves(ws, signoff)
     assert signoff.calls == [("send_contract", {"to": "Contract approve"})]  # only the approved run sent it
 
 
+def test_one_approval_lets_a_repeat_run_an_action_that_needs_approval_for_every_item(ws, signoff):  # noqa: F811
+    """A batch (record 25 lines) is asked once: the approval before the repeat covers the gated action inside it."""
+    send = {"kind": "integration", "integration": "signoff", "action": "send_contract", "args": {"to": "${item}"}}
+    definition = {
+        "trigger": {"type": "event", "event": "entry_published"},
+        "actions": [
+            DEFINITION["actions"][0],
+            {"kind": "repeat", "id": "each", "for_each": ["Anna", "Ben", "Cleo"], "steps": [send], "when": APPROVED},
+        ],
+    }
+    assert draft_issues(ws.session, ws.gid, definition) == []
+    _install(ws, definition)
+    article = _published(ws, "Batch")
+
+    _fire(ws, "entry_published", _entry_doc(article), entity=article.id, entity_type="entry")
+    assert signoff.calls == []  # nothing sent while it waits
+    approvals.decide(ws.session, ws.gid, _waiting(ws).id, "approve", user_id=ws.uid, role=ROLE_EDITOR)
+
+    assert [c[1]["to"] for c in signoff.calls] == ["Anna", "Ben", "Cleo"]
+
+
 def test_a_dry_run_previews_the_question_and_the_steps_after_it(ws, signoff):  # noqa: F811
     from marvin.services.automation.engine import dry_run_for_event
 
@@ -229,6 +348,81 @@ def test_a_dry_run_previews_the_question_and_the_steps_after_it(ws, signoff):  #
     assert ask["resolved"]["message"] == "Feature “Engraving brass” on the home page?" and ask["status"] == "success"
     assert call["status"] == "success" and call["resolved"]["action"] == "send_contract"
     assert approvals.pending(ws.session, ws.gid, ROLE_EDITOR) == [] and signoff.calls == []
+
+
+# ── a long question: a short message, the whole of it in detail ──────────────
+
+
+def _asking(message: str, **step) -> dict:
+    return {"trigger": {"type": "event", "event": "entry_published"}, "actions": [{"kind": "approval", "id": "ok", "message": message, **step}]}
+
+
+def test_a_detail_is_kept_beside_the_message(ws):  # noqa: F811
+    _install(ws, _asking("Keep this cover for “${entry.title}”?", detail="Prompt: ${entry.title}, at dusk, in oils."))
+    article = _published(ws)
+
+    _fire(ws, "entry_published", _entry_doc(article), entity=article.id, entity_type="entry")
+
+    waiting = _waiting(ws)
+    assert (waiting.message, waiting.detail) == ("Keep this cover for “Engraving brass”?", "Prompt: Engraving brass, at dusk, in oils.")
+
+
+def test_a_question_without_a_detail_has_none(ws):  # noqa: F811
+    _install(ws)
+    article = _published(ws)
+
+    _fire(ws, "entry_published", _entry_doc(article), entity=article.id, entity_type="entry")
+
+    assert _waiting(ws).detail is None
+
+
+def test_a_long_message_keeps_its_first_600_and_the_whole_text_lands_in_detail(ws, monkeypatch):  # noqa: F811
+    from marvin.services.event_bus_service.event_bus_service import EventBusService
+
+    sent = []
+    monkeypatch.setattr(EventBusService, "dispatch", lambda self, **kw: sent.append((kw["event_type"].name, kw)))
+    long = "Paint " + "a very long prompt " * 263  # 5,003 characters
+    _install(ws, _asking(long))
+    article = _published(ws)
+
+    _fire(ws, "entry_published", _entry_doc(article), entity=article.id, entity_type="entry")
+
+    waiting = _waiting(ws)
+    assert len(waiting.message) == approvals.MAX_MESSAGE == 600 and waiting.message.startswith(long[:590]) and waiting.message.endswith("…")
+    assert waiting.detail == long.strip()
+    (asked,) = [kw for name, kw in sent if name == "workflow_approval_requested"]
+    assert asked["document_data"].message == waiting.message  # the push line is the short one
+
+
+def test_a_long_message_with_a_detail_keeps_both_in_the_detail(ws):  # noqa: F811
+    _install(ws, _asking("Q" * 700, detail="The prompt."))
+    article = _published(ws)
+
+    _fire(ws, "entry_published", _entry_doc(article), entity=article.id, entity_type="entry")
+
+    assert _waiting(ws).detail == "Q" * 700 + "\n\n" + "The prompt."
+
+
+def test_a_detail_is_cut_at_its_cap(ws):  # noqa: F811
+    _install(ws, _asking("Keep it?", detail="d" * 25_000))
+    article = _published(ws)
+
+    _fire(ws, "entry_published", _entry_doc(article), entity=article.id, entity_type="entry")
+
+    assert len(_waiting(ws).detail) == approvals.MAX_DETAIL == 20_000
+
+
+def test_a_dry_run_shows_the_message_and_the_detail_as_they_would_be_asked(ws):  # noqa: F811
+    from marvin.services.automation.engine import dry_run_for_event
+
+    workflow = _install(ws, _asking("Q" * 700, detail="Prompt for ${entry.title}."))
+    article = _published(ws)
+
+    result = dry_run_for_event(ws.session, ws.gid, workflow, _entry_doc(article) | {"event_type": "entry_published", "entry_id": str(article.id)})
+
+    (ask,) = result["plan"]
+    assert len(ask["resolved"]["message"]) == 600 and ask["resolved"]["detail"] == "Q" * 700 + "\n\nPrompt for Engraving brass."
+    assert approvals.pending(ws.session, ws.gid, ROLE_EDITOR) == []
 
 
 # ── choices ──────────────────────────────────────────────────────────────────
@@ -378,6 +572,29 @@ def test_attach_asset_links_a_picture_in_a_role_once(ws):  # noqa: F811
     ws.session.commit()
 
 
+def test_a_dry_run_of_attach_asset_whose_asset_comes_from_an_earlier_step_says_so_instead_of_failing(ws):  # noqa: F811
+    from marvin.services.automation.engine import run_automation_now
+    from marvin.services.automation.recorder import ExecutionRecorder
+
+    article = _published(ws, "Take attached")
+    row = _install(
+        ws,
+        {
+            "trigger": {"type": "manual"},
+            "actions": [
+                {"kind": "entry", "op": "attach_asset", "entity_id": str(article.id), "asset": "${steps.say.output.asset.id}", "role": "audio"}
+            ],
+        },
+    )
+
+    preview = run_automation_now(ws.session, ws.gid, row, user_id=ws.uid, dry_run=True)
+
+    assert preview["ok"]  # the recording does not exist in a dry run, so there is nothing to refuse yet
+    assert (
+        run_automation_now(ws.session, ws.gid, row, user_id=ws.uid, recorder=ExecutionRecorder(ws.session, ws.gid))["ok"] is False
+    )  # a real run still needs it
+
+
 @pytest.mark.parametrize(("decision", "recorded"), [("deny", "denied"), ("approve", "approved")])
 def test_the_decision_is_written_onto_the_pictured_asset(ws, decision, recorded):  # noqa: F811
     """Denied pictures stay in the library, so the asset itself carries what was said: who, when, the note."""
@@ -410,3 +627,48 @@ def test_the_decision_is_written_onto_the_pictured_asset(ws, decision, recorded)
     assert ws.session.get(Assets, cover.id).metadata_json["generated_by"] == "openai_images.generate"  # the lineage stays
     ws.session.delete(ws.session.get(Assets, cover.id))  # the fixture's user must be deletable afterwards
     ws.session.commit()
+
+
+# ── the approval before a post shows what it will post ──────────────────────────────────────────────────────────
+
+
+def test_an_approval_before_a_social_post_previews_what_the_run_will_post(ws, monkeypatch):  # noqa: F811
+    from marvin.services.automation import approvals
+    from marvin.services.automation.authz import ROLE_EDITOR
+
+    seen = {}
+
+    def fake_check(session, group_id, text, *, link=None, integrations=None):
+        seen.update(text=text, link=link, integrations=integrations)
+        return [{"network": "instagram", "integration": "ig", "name": "Instagram", "issues": []}]
+
+    from marvin.services.integrations import caption_check
+
+    monkeypatch.setattr(caption_check, "check_for_networks", fake_check)
+    definition = {
+        "trigger": {"type": "event", "event": "entry_published"},
+        "actions": [
+            {"kind": "approval", "id": "ok", "message": "Post “${entry.title}”?"},
+            {"kind": "integration", "capability": "social.post", "args": {"text": "New: ${entry.title}", "link": "https://x.example/${entry.slug}"}},
+        ],
+    }
+    _install(ws, definition)
+    article = _published(ws, title="Brass lids")
+    _fire(ws, "entry_published", _entry_doc(article), entity=article.id, entity_type="entry")
+    (row,) = approvals.pending(ws.session, ws.gid, ROLE_EDITOR)
+
+    preview = approvals.post_preview(ws.session, row)
+
+    assert preview == {"text": "New: Brass lids", "results": [{"network": "instagram", "integration": "ig", "name": "Instagram", "issues": []}]}
+    assert seen["link"] == f"https://x.example/{article.slug}" and seen["integrations"] is None
+
+
+def test_an_approval_before_anything_else_has_no_post_preview(ws):  # noqa: F811
+    from marvin.services.automation import approvals
+    from marvin.services.automation.authz import ROLE_EDITOR
+
+    _install(ws)
+    article = _published(ws)
+    _fire(ws, "entry_published", _entry_doc(article), entity=article.id, entity_type="entry")
+    (row,) = approvals.pending(ws.session, ws.gid, ROLE_EDITOR)
+    assert approvals.post_preview(ws.session, row) is None

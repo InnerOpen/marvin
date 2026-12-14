@@ -14,18 +14,19 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import UUID4
 
 from marvin.core.dependencies import require_workspace_admin, require_workspace_member
-from marvin.db.models.users.roles import WorkspaceRole
 from marvin.routes._base import BaseUserController, controller
+from marvin.routes._base.member_actions import MemberActions
 from marvin.schemas.user.user import PrivateUser, WorkspaceMembershipRead
 from marvin.schemas.workspace import WorkspaceMemberCreate, WorkspaceMemberUpdate
-from marvin.services.event_bus_service.event_types import EventMemberData, EventOperation, EventTypes
 
 router = APIRouter(prefix="/workspaces/{workspace_id}/members")
 
 
 @controller(router)
-class WorkspaceMembersController(BaseUserController):
+class WorkspaceMembersController(MemberActions, BaseUserController):
     """Controller for workspace member management endpoints."""
+
+    member_events_source = "workspace_management"
 
     @router.get("", response_model=list[WorkspaceMembershipRead], summary="List Workspace Members")
     def list_workspace_members(
@@ -71,46 +72,7 @@ class WorkspaceMembersController(BaseUserController):
         Returns:
             The created workspace membership
         """
-        # Verify user exists
-        user = self.repos.users.get_one(data.user_id)
-        if not user:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User with ID {data.user_id} not found.")
-
-        # Verify workspace exists
-        workspace = self.repos.groups.get_one(workspace_id)
-        if not workspace:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Workspace with ID {workspace_id} not found.")
-
-        # Check if user is already a member
-        existing = self.repos.workspace_members.get_membership(data.user_id, workspace_id)
-        if existing:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"User {user.username} is already a member of this workspace.")
-
-        # Add the member
-        result = self.repos.workspace_members.add_member(user_id=data.user_id, workspace_id=workspace_id, role=data.workspace_role)
-        self.session.commit()
-
-        # Emit event
-        self.event_bus.dispatch(
-            integration_id="workspace_management",
-            group_id=workspace_id,
-            event_type=EventTypes.member_added,
-            user_id=current_user.id,  # who did it; the member is the subject
-            entity_id=data.user_id,
-            entity_type="member",
-            document_data=EventMemberData(
-                operation=EventOperation.create,
-                workspace_id=workspace_id,
-                workspace_name=workspace.name,
-                user_id=data.user_id,
-                username=user.username,
-                user_full_name=user.full_name if user else None,
-                role=data.workspace_role.value,
-            ),
-            message=f"User {user.username} added to workspace with role {data.workspace_role.value}",
-        )
-
-        return result
+        return self._add_member(workspace_id, data, current_user)
 
     @router.get("/{user_id}", response_model=WorkspaceMembershipRead, summary="Get Workspace Member")
     def get_workspace_member(
@@ -172,58 +134,7 @@ class WorkspaceMembersController(BaseUserController):
         Returns:
             The updated membership
         """
-        # Verify membership exists
-        membership = self.repos.workspace_members.get_membership(user_id, workspace_id)
-        if not membership:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User {user_id} is not a member of workspace {workspace_id}.")
-
-        # Prevent changing your own role (self-lockout protection)
-        if user_id == current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="You cannot change your own role. Ask another admin to update your permissions."
-            )
-
-        # If demoting an OWNER, check that there's at least one other OWNER
-        if membership.workspace_role == WorkspaceRole.OWNER and data.workspace_role != WorkspaceRole.OWNER:
-            owner_count = self.repos.workspace_members.count_workspace_owners(workspace_id)
-            if owner_count <= 1:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN, detail="Cannot demote the last OWNER. Promote another member to OWNER first."
-                )
-
-        # Update the role
-        updated = self.repos.workspace_members.update_role(user_id=user_id, workspace_id=workspace_id, new_role=data.workspace_role)
-
-        if not updated:
-            # This shouldn't happen since we checked above, but handle defensively
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Membership not found.")
-
-        self.session.commit()
-
-        workspace_obj = self.repos.groups.get_one(workspace_id)
-        updated_username = updated.user.username if updated.user else str(user_id)
-        # Emit event
-        self.event_bus.dispatch(
-            integration_id="workspace_management",
-            group_id=workspace_id,
-            event_type=EventTypes.member_role_changed,
-            user_id=current_user.id,  # who did it; the member is the subject
-            entity_id=user_id,
-            entity_type="member",
-            document_data=EventMemberData(
-                operation=EventOperation.update,
-                workspace_id=workspace_id,
-                workspace_name=workspace_obj.name if workspace_obj else None,
-                user_id=user_id,
-                username=updated_username,
-                user_full_name=updated.user.full_name if updated.user else None,
-                role=data.workspace_role.value,
-                previous_role=membership.workspace_role.value,
-            ),
-            message=f"User {updated_username} role changed from {membership.workspace_role.value} to {data.workspace_role.value}",
-        )
-
-        return updated
+        return self._change_member_role(workspace_id, user_id, data, current_user)
 
     @router.delete("/{user_id}", summary="Remove Workspace Member")
     def remove_workspace_member(
@@ -251,54 +162,4 @@ class WorkspaceMembersController(BaseUserController):
             HTTPException: 403 if trying to remove yourself
             HTTPException: 403 if trying to remove the last OWNER
         """
-        # Verify membership exists
-        membership = self.repos.workspace_members.get_membership(user_id, workspace_id)
-        if not membership:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User {user_id} is not a member of workspace {workspace_id}.")
-
-        # Prevent removing yourself (self-lockout protection)
-        if user_id == current_user.id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="You cannot remove yourself from the workspace. Use the 'leave workspace' endpoint instead.",
-            )
-
-        # If removing an OWNER, check that there's at least one other OWNER
-        if membership.workspace_role == WorkspaceRole.OWNER:
-            owner_count = self.repos.workspace_members.count_workspace_owners(workspace_id)
-            if owner_count <= 1:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN, detail="Cannot remove the last OWNER. Promote another member to OWNER first."
-                )
-
-        workspace_obj = self.repos.groups.get_one(workspace_id)
-        removed_username = membership.user.username if membership.user else str(user_id)
-        # Emit event before removal
-        self.event_bus.dispatch(
-            integration_id="workspace_management",
-            group_id=workspace_id,
-            event_type=EventTypes.member_removed,
-            user_id=current_user.id,  # who did it; the member is the subject
-            entity_id=user_id,
-            entity_type="member",
-            document_data=EventMemberData(
-                operation=EventOperation.delete,
-                workspace_id=workspace_id,
-                workspace_name=workspace_obj.name if workspace_obj else None,
-                user_id=user_id,
-                username=removed_username,
-                user_full_name=membership.user.full_name if membership.user else None,
-                role=membership.workspace_role.value,
-            ),
-            message=f"User {removed_username} removed from workspace",
-        )
-
-        # Remove the member
-        removed = self.repos.workspace_members.remove_member(user_id, workspace_id)
-
-        if not removed:
-            # This shouldn't happen since we checked above, but handle defensively
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Membership not found.")
-
-        self.session.commit()
-        return {"status": "ok", "message": "Workspace member removed successfully"}
+        return self._remove_member(workspace_id, user_id, current_user)

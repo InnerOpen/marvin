@@ -11,31 +11,16 @@ import logging
 import os
 import secrets
 from collections import OrderedDict
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, NamedTuple
 from urllib.parse import urlparse
 
-from dateutil.tz import tzlocal
 from dotenv import dotenv_values
 from pydantic import PlainSerializer, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .db_providers import SQLITE, AbstractDBProvider, db_provider_factory, engine_is_explicit, resolve_engine
 from .theme import Theme
-
-
-class ScheduleTime(NamedTuple):
-    """
-    Represents a specific time for scheduled tasks.
-
-    Attributes:
-        hour (int): The hour of the day (0-23).
-        minute (int): The minute of the hour (0-59).
-    """
-
-    hour: int
-    minute: int
 
 
 class FeatureDetails(NamedTuple):
@@ -395,9 +380,6 @@ class AppSettings(BaseSettings):
 
     _logger: logging.Logger | None = None
 
-    DAILY_SCHEDULE_TIME: str = "23:47"
-    """Local server time, in HH:MM format. See `DAILY_SCHEDULE_TIME_UTC` for the parsed UTC equivalent"""
-
     GITHUB_VERSION_URL: str = "https://api.github.com/repos/InnerOpen/marvin/tags"
 
     DOCS_BASE_URL: str = "https://inneropen.github.io/marvin/"
@@ -435,37 +417,6 @@ class AppSettings(BaseSettings):
 
         return self._logger
 
-    @property
-    def DAILY_SCHEDULE_TIME_UTC(self) -> ScheduleTime:
-        """
-        The `DAILY_SCHEDULE_TIME` converted to UTC and parsed into hours and minutes.
-
-        The `DAILY_SCHEDULE_TIME` setting is expected to be in local server time.
-        This property handles the conversion to UTC.
-
-        Returns:
-            ScheduleTime: The scheduled time in UTC.
-        """
-
-        # parse DAILY_SCHEDULE_TIME into hours and minutes
-        try:
-            hour_str, minute_str = self.DAILY_SCHEDULE_TIME.split(":")
-            local_hour = int(hour_str)
-            local_minute = int(minute_str)
-        except ValueError:
-            local_hour = 23
-            local_minute = 45
-            self.logger.exception(f"Unable to parse {self.DAILY_SCHEDULE_TIME=} as HH:MM; defaulting to {local_hour}:{local_minute}")
-
-        # DAILY_SCHEDULE_TIME is in local time, so we convert it to UTC
-        local_tz = tzlocal()
-
-        now = datetime.now(local_tz)
-        local_time = now.replace(hour=local_hour, minute=local_minute)
-        utc_time = local_time.astimezone(UTC)
-
-        self.logger.debug(f"Local time: {local_hour}:{local_minute} | UTC time: {utc_time.hour}:{utc_time.minute}")
-        return ScheduleTime(utc_time.hour, utc_time.minute)
         # ===============================================
 
     # Security Configuration
@@ -525,6 +476,13 @@ class AppSettings(BaseSettings):
 
     SECURITY_BCRYPT_ROUNDS: int = 12
     """Bcrypt cost factor (work factor). Higher = more secure but slower. Range: 4-31. Default: 12"""
+
+    SECURITY_TOKEN_VERIFY_CACHE_TTL: int = 300
+    """Seconds an API token that bcrypt has confirmed is remembered, so later requests skip the bcrypt check.
+    0 switches the cache off (every request does the bcrypt check); negative values count as 0. Default: 300"""
+
+    SECURITY_TOKEN_VERIFY_CACHE_SIZE: int = 1000
+    """Most API tokens remembered at once (least recently used goes first). Minimum 1. Default: 1000"""
 
     # ===============================================
     # Authentication Configuration
@@ -618,6 +576,16 @@ class AppSettings(BaseSettings):
     SECRET_BACKEND: str = "database"
     """Secret storage backend: 'database' | 'disk' | 'env' | 'vault' | 'bitwarden'. Default: database"""
 
+    @field_validator("SECRET_BACKEND", mode="before")
+    @classmethod
+    def known_secret_backend(cls, v: str | None) -> str:
+        """One spelling for every reader, and a mistyped name stops the start instead of storing secrets elsewhere."""
+        name = str(v or "").strip().lower() or "database"
+        known = ("database", "disk", "env", "vault", "bitwarden")
+        if name not in known:
+            raise ValueError(f"SECRET_BACKEND={v!r}: use one of {', '.join(known)}")
+        return name
+
     SECRETS_DIR: Path | None = None
     """Directory for disk backend secret files. Defaults to {DATA_DIR}/secrets/"""
 
@@ -661,6 +629,13 @@ class AppSettings(BaseSettings):
     TESTING: bool = False
 
     model_config = SettingsConfigDict(arbitrary_types_allowed=True, extra="allow")
+
+    def public_dump(self, **kwargs) -> dict:
+        """The settings that may be logged or served: no secrets, no raw connection fields (`DB_PROVIDER`'s
+        `POSTGRES_URL_OVERRIDE` is a plain string with the password), and none of the undeclared keys `extra="allow"`
+        picks up from `.env`, which nothing here knows to mask."""
+        hidden = {"theme", "SECRET", "ENV_SECRETS", "DB_PROVIDER", "_logger", *(self.model_extra or {})}
+        return self.model_dump(exclude=hidden, **kwargs)
 
     @field_validator("BASE_URL", "FRONTEND_URL", "PUBLIC_API_URL")
     @classmethod
@@ -769,8 +744,9 @@ class AppSettings(BaseSettings):
     # Email Configuration
 
     EMAIL_TEMPLATE: str = "branded.html"
-    """HTML wrapper template filename. Options bundled: branded.html, workspace.html, default.html.
-    Set via EMAIL_TEMPLATE env var. Drop a custom file in the data templates dir to override."""
+    """HTML wrapper template filename. Options bundled: branded.html, default.html. Its name, footer and colour come from
+    the email branding (services/email/branding.py). Set via EMAIL_TEMPLATE env var; a file of that name in the data
+    templates dir replaces the bundled one, for every email."""
     SMTP_HOST: str | None = None
     """SMTP server hostname or IP address."""
     SMTP_PORT: str | None = "587"
@@ -1036,8 +1012,8 @@ class AppSettings(BaseSettings):
     """Google Gemini API key for platform credential mode (masked)."""
     GOOGLE_BASE_URL: str | None = None
     """Override the Google API base URL. Leave unset for the default endpoint."""
-    GOOGLE_MODEL: str = "gemini-2.0-flash"
-    """Default Google model for platform credential mode."""
+    GOOGLE_MODEL: str | None = None
+    """Default Google model for platform credential mode. Unset: the provider plugin's own default."""
 
     AZURE_API_KEY: MaskedNoneString = None
     """Azure OpenAI API key for platform credential mode (masked)."""
@@ -1059,8 +1035,8 @@ class AppSettings(BaseSettings):
     # ── Embeddings / RAG ──
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
     """Embedding model for the OpenAI (and Azure) providers."""
-    GOOGLE_EMBEDDING_MODEL: str = "models/text-embedding-004"
-    """Embedding model for the Google provider."""
+    GOOGLE_EMBEDDING_MODEL: str | None = None
+    """Embedding model for the Google provider. Unset: the provider plugin's own default."""
     OLLAMA_EMBEDDING_MODEL: str = "nomic-embed-text"
     """Embedding model for the Ollama provider."""
     EMBEDDINGS_BUILTIN_ENABLED: bool = True

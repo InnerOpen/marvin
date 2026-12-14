@@ -2,15 +2,18 @@
 import CharacterPicker from "@/components/CharacterPicker.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { matrixState } from "@/lib/agentMatrix";
-import { type Agent, type Catalog, getCatalog, listAgents } from "@/lib/api/aiAgents";
+import { type Agent, type Catalog, getAgent, getCatalog, listAgents } from "@/lib/api/aiAgents";
 import { getTones } from "@/lib/api/aiTones";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { createSdkClient } from "@/lib/sdk";
 import { BUILTIN_TONES, type Tone, toneOptions } from "@/lib/tones";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 
 let agents: Agent[] = [];
+// The permission holder for outside assistants (MCP clients): no agent, so it is not in the list above.
+let external: Agent | null = null;
 let catalog: Catalog = { categories: [], tools: [] };
 let models: { id: string; label: string; tools: boolean }[] = [];
 // Bubble characters: the platform's library to choose from, and the file names each state picks up.
@@ -21,7 +24,7 @@ let tones: Tone[] = BUILTIN_TONES;
 let error: string | null = null;
 
 try {
-  const [a, c, providers, lib, states, t] = await Promise.all([
+  const [a, c, providers, lib, states, t, ext] = await Promise.all([
     listAgents(authToken),
     getCatalog(authToken),
     createSdkClient(authToken)
@@ -32,8 +35,10 @@ try {
     getTones(authToken)
       .then((state) => state.tones)
       .catch(() => BUILTIN_TONES),
+    getAgent("external", authToken).catch(() => null),
   ]);
   agents = a;
+  external = ext;
   tones = t;
   catalog = c;
   characterLibrary = lib;
@@ -43,7 +48,7 @@ try {
     .flatMap((p) =>
       (p.models ?? [])
         .filter((m: any) => m.enabled !== false)
-        .map((m: any) => ({ id: m.modelId, label: `${m.modelId} — ${p.name}`, tools: !!m.supportsTools })),
+        .map((m: any) => ({ id: m.modelId, label: `${m.modelId} (${p.name})`, tools: !!m.supportsTools })),
     );
 } catch (e) {
   console.error("[ai-agents] load error:", e);
@@ -60,6 +65,7 @@ const ROLES = [
 const roleName = (n: number) => ROLES.find(([v]) => v === n)?.[1] ?? String(n);
 const custom = agents.filter((a) => !a.isSystem);
 const builtins = agents.filter((a) => a.isSystem);
+const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
 ---
 
 <AppLayout crumb="settings.ai-agents">
@@ -69,27 +75,27 @@ const builtins = agents.filter((a) => a.isSystem);
       <p>Define agents: what they're for, how they speak, which model they use, and exactly which tools they may touch. An agent never does more than the person using it.</p>
     </div>
     <div class="header-actions">
-      <a href="/workspace/settings/ai-ask" class="button secondary small">Open Ask</a>
+      <a href="/workspace/settings/ai-ask" class="button secondary">Open Ask</a>
+      <button id="new-toggle" class="button" type="button" aria-expanded="false" aria-controls="new-card">New Agent</button>
     </div>
   </div>
 
   {error && <div class="alert"><strong>Couldn't load agents.</strong> {error}</div>}
 
-  <div class="agents-root" data-catalog={JSON.stringify(catalog)} data-agents={JSON.stringify(agents)} data-tones={JSON.stringify(tones)} data-library={JSON.stringify(characterLibrary.map((p) => ({ id: p.id, name: p.name, persona: p.persona ?? null })))}>
-    <!-- New agent -->
-    <div class="section-card">
+  <div class="agents-root" data-catalog={JSON.stringify(catalog)} data-agents={JSON.stringify(external ? [...agents, external] : agents)} data-tones={JSON.stringify(tones)} data-library={JSON.stringify(characterLibrary.map((p) => ({ id: p.id, name: p.name, persona: p.persona ?? null })))}>
+    <!-- New agent: opened by the header's New Agent button, like New Secret / New Variable -->
+    <div class="section-card" id="new-card" hidden>
       <div class="section-header">
         <div>
           <h3>New agent</h3>
           <p>Instructions plus a tool matrix. Start read-only; turn on writes only when it needs to author or link.</p>
         </div>
-        <button id="new-toggle" class="button small" type="button" aria-expanded="false">+ New agent</button>
       </div>
-      <form id="new-form" class="agent-form" hidden>
+      <form id="new-form" class="agent-form">
         <div class="form-row icon-name">
           <div class="form-field">
             <label class="label" for="n-icon">Icon</label>
-            <input class="input" id="n-icon" name="icon" placeholder="🧵" maxlength="4" />
+            <input class="input" id="n-icon" name="icon" placeholder="Emoji" maxlength="4" />
           </div>
           <div class="form-field">
             <label class="label" for="n-name">Name</label>
@@ -106,7 +112,7 @@ const builtins = agents.filter((a) => a.isSystem);
           <textarea class="input" id="n-desc" name="description" rows="2" placeholder="What this agent is for"></textarea>
         </div>
         <div class="form-field">
-          <label class="label" for="n-handoff">Hand off when… <span class="muted">(one line — when the main assistant should route a question here)</span></label>
+          <label class="label" for="n-handoff">Hand off when… <span class="muted">(one line: when the main assistant should route a question here)</span></label>
           <input class="input" id="n-handoff" name="handoffHint" maxlength="300" placeholder="the question is about materials, suppliers or stock" />
         </div>
         <div class="form-field">
@@ -114,7 +120,7 @@ const builtins = agents.filter((a) => a.isSystem);
           <textarea class="input" id="n-prompt" name="systemPrompt" rows="6" placeholder="How it should behave, what it should and shouldn't do. Leave empty for the main assistant's default instructions."></textarea>
         </div>
         <div class="form-field">
-          <label class="label" for="n-sugg">Suggested prompts <span class="muted">(one per line, up to 8 — shown as chips in Ask)</span></label>
+          <label class="label" for="n-sugg">Suggested prompts <span class="muted">(one per line, up to 8; shown as chips in Ask)</span></label>
           <textarea class="input" id="n-sugg" name="suggestions" rows="3" placeholder="What's on the bench right now?"></textarea>
         </div>
         <div class="form-row four">
@@ -128,8 +134,8 @@ const builtins = agents.filter((a) => a.isSystem);
           <div class="form-field">
             <label class="label" for="n-kind">Kind</label>
             <select class="input" id="n-kind" name="kind">
-              <option value="persona">Persona — instructions + tools</option>
-              <option value="model">Model — plain chat, no tools</option>
+              <option value="persona">Persona: instructions + tools</option>
+              <option value="model">Model: plain chat, no tools</option>
             </select>
           </div>
           <div class="form-field">
@@ -153,6 +159,11 @@ const builtins = agents.filter((a) => a.isSystem);
             <input type="checkbox" id="n-enabled" name="enabled" class="toggle-input" checked />
             <span class="toggle-track"><span class="toggle-thumb"></span></span>
             <span class="toggle-text">Enabled</span>
+          </label>
+          <label class="toggle-label" title="Before it answers, Marvin checks for failed tools and drafts that can't be published yet, and the agent goes through the Done when list of the Playbooks it follows.">
+            <input type="checkbox" id="n-check-work" name="checkWork" class="toggle-input" />
+            <span class="toggle-track"><span class="toggle-thumb"></span></span>
+            <span class="toggle-text">Check its work before finishing</span>
           </label>
         </div>
         <div class="form-field">
@@ -179,7 +190,7 @@ const builtins = agents.filter((a) => a.isSystem);
             <div class="agent-top">
               <div class="agent-id">
                 <div class="agent-name">
-                  <span class="agent-icon">{a.icon ?? "🤖"}</span>
+                  <span class="agent-icon">{a.icon ?? <Icon name="bot" />}</span>
                   <img class="agent-character" alt="" src={a.character?.states?.idle} hidden={!a.character?.states?.idle} />
                   <strong>{a.name}</strong> <code class="slug">{a.slug}</code>
                 </div>
@@ -217,7 +228,7 @@ const builtins = agents.filter((a) => a.isSystem);
                 character={a.character ?? null}
                 catalog={characterCatalog}
                 library={characterLibrary}
-                noneLabel="None — the workspace's character"
+                noneLabel="None (the workspace's character)"
                 removeConfirm="This agent's uploaded character files are deleted. Continue?"
               />
             </div>
@@ -229,12 +240,12 @@ const builtins = agents.filter((a) => a.isSystem);
 
     <!-- Built-ins -->
     <div class="section-card">
-      <div class="section-title"><h3>Built-in agents</h3><p>Always present, defined in code. Admins can change which tools a built-in may use in this workspace — its permissions — but not its name, instructions or model. They show the workspace's bubble character (AI settings → Persona).</p></div>
+      <div class="section-title"><h3>Built-in agents</h3><p>Always present, defined in code. Admins can change which tools a built-in may use in this workspace (its permissions), but not its name, instructions or model. They show the workspace's bubble character (AI settings → Persona).</p></div>
       {builtins.map((a) => (
         <div class="agent builtin" data-slug={a.slug}>
           <div class="agent-top">
             <div class="agent-id">
-              <div class="agent-name"><span class="agent-icon">{a.icon ?? (a.slug === "ask" ? "🔎" : a.slug === "chat" ? "💬" : "🤖")}</span><strong>{a.name}</strong> <code class="slug">{a.slug}</code> <span class="tag">built-in</span></div>
+              <div class="agent-name"><span class="agent-icon">{a.icon ?? <Icon name={a.slug === "ask" ? "search" : a.slug === "chat" ? "message-circle" : "bot"} />}</span><strong>{a.name}</strong> <code class="slug">{a.slug}</code> <span class="tag">built-in</span></div>
               <div class="agent-desc">{a.description ?? ""}</div>
             </div>
           </div>
@@ -263,13 +274,42 @@ const builtins = agents.filter((a) => a.isSystem);
         </div>
       ))}
     </div>
+
+    <!-- External assistants: the permissions of calls from outside (MCP clients) -->
+    {external && (
+      <div class="section-card">
+        <div class="section-title"><h3>External assistants</h3><p>{external.description}</p></div>
+        <div class="agent builtin external" data-slug={external.slug} data-main-name={mainName}>
+          <div class="agent-top">
+            <div class="agent-id">
+              <div class="agent-name"><span class="agent-icon"><Icon name="plug" /></span><strong>{external.name}</strong></div>
+              <div class="agent-desc">{external.toolPolicyOverridden ? "Has its own permissions." : `Inherits ${mainName}'s permissions until changed.`}</div>
+            </div>
+          </div>
+          <div class="agent-meta">
+            <div class="pills">
+              <span
+                class:list={["pill", "matrix-state", external.toolPolicyOverridden ? "changed" : ""]}
+                title={external.toolPolicyOverridden ? "This workspace changed its permissions" : `Follows ${mainName}'s permissions`}
+              >permissions: {external.toolPolicyOverridden ? "Changed" : `Same as ${mainName}`}</span>
+            </div>
+            <div class="agent-actions">
+              <button class="button secondary small perms-btn" type="button">Permissions</button>
+              <button class="button secondary small matrix-btn" type="button" aria-expanded="false">Edit permissions</button>
+              {external.toolPolicyOverridden && <button class="button secondary small reset-btn" type="button">Reset to {mainName}'s settings</button>}
+            </div>
+          </div>
+          <div class="perms" data-role="perms" hidden></div>
+          <div class="edit" data-role="matrix-edit" hidden></div>
+          <span class="save-status" data-role="status"></span>
+        </div>
+      </div>
+    )}
   </div>
 </AppLayout>
 
 <style>
   .page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1px solid var(--line); gap: 16px; }
-  .page-header h2 { margin: 0 0 6px; font-size: 22px; font-weight: 600; }
-  .page-header p { margin: 0; color: var(--muted); font-size: 14px; max-width: 70ch; }
   .header-actions { display: flex; gap: 8px; flex-shrink: 0; }
   .alert { padding: 14px 16px; margin-bottom: 20px; border-radius: var(--radius); background: var(--color-error-bg); color: var(--color-error); border: 1px solid var(--color-error); font-size: 14px; }
   .section-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; margin-bottom: 16px; }
@@ -308,13 +348,13 @@ const builtins = agents.filter((a) => a.isSystem);
   .agent-name { font-size: 14px; display: flex; align-items: center; gap: 8px; }
   .agent-icon { font-size: 18px; }
   .agent-desc { font-size: 13px; color: var(--muted); margin-top: 4px; }
-  .tag { font-family: ui-monospace, monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+  .tag { font-family: ui-monospace, monospace; font-size: 11px; text-transform: capitalize; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
   .agent-meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
   .pills { display: flex; gap: 6px; flex-wrap: wrap; }
   .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
   .pill.warn { color: #a16207; border-color: rgba(234,179,8,0.45); background: rgba(234,179,8,0.1); }
   .pill.matrix-state.changed { color: var(--accent); border-color: var(--accent); }
-  .agent-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .agent-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; } /* stays on the right when it wraps under the pills */
   .perms, .edit { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
   .agent-preview { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
   /* On the card (Character button) it's a section of its own; inside the Edit form it sits under Icon and Name. */
@@ -323,6 +363,33 @@ const builtins = agents.filter((a) => a.isSystem);
   .new-character-hint { margin: -6px 0 16px; font-size: 12px; color: var(--muted); }
   .agent-character { height: 28px; width: auto; max-width: 56px; object-fit: contain; }
   /* Injected via innerHTML → :global */
+  :global(.pb-pick .pb-pick-group) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+  /* The Playbook picker (wirePlaybookPicker): one list, Use + Always load per row; the text boxes behind it are hidden. */
+  .edit :global(.form-field.pb-store) { display: none; } /* out-ranks .edit .form-field's display */
+  :global(.pb-pick .pb-pick-head) { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+  :global(.pb-pick .pb-pick-group h5) { margin: 12px 0 4px; font-size: 12px; color: var(--muted); }
+  :global(.pb-pick .pb-pick-group ul) { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; }
+  :global(.pb-pick .pb-row) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 4px 12px; padding: 8px 12px; }
+  :global(.pb-pick .pb-row + .pb-row) { border-top: 1px solid var(--line); }
+  :global(.pb-pick .pb-row.is-off) { opacity: 0.6; }
+  :global(.pb-pick .pb-row-main) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+  :global(.pb-pick .pb-row-name) { font-size: 13px; overflow-wrap: anywhere; }
+  :global(.pb-pick .pb-row-desc) { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+  :global(.pb-pick .pb-badge) { font-size: 11px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
+  :global(.pb-pick .pb-always) { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; white-space: nowrap; color: var(--muted); }
+  :global(.pb-pick .pb-use), :global(.pb-pick .pb-always) { padding-top: 1px; }
+  /* "All published": every Playbook is used, so the Use column goes; only Always load applies */
+  :global(.pb-pick.pb-mode-all .pb-use) { display: none; }
+  :global(.pb-pick.pb-mode-all .pb-row) { grid-template-columns: minmax(0, 1fr) auto; }
+  :global(.pb-pick .pb-missing) { margin-top: 8px; font-size: 13px; color: var(--color-error, #b91c1c); }
+  :global(.pb-pick .pb-missing-name) { margin-right: 8px; white-space: nowrap; }
+  :global(.sr-only) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (max-width: 640px) {
+    :global(.pb-pick .pb-row) { grid-template-columns: auto minmax(0, 1fr); }
+    :global(.pb-pick .pb-always) { grid-column: 2; }
+    :global(.pb-pick.pb-mode-all .pb-row) { grid-template-columns: minmax(0, 1fr); }
+    :global(.pb-pick.pb-mode-all .pb-always) { grid-column: 1; }
+  }
   .matrix :global(.mx-group), .perms :global(.mx-group) { border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; overflow: hidden; }
   .matrix :global(.mx-head), .perms :global(.mx-head) { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: var(--panel-2); font-size: 13px; }
   .matrix :global(.mx-head strong), .perms :global(.mx-head strong) { font-weight: 600; }
@@ -334,13 +401,23 @@ const builtins = agents.filter((a) => a.isSystem);
   .matrix :global(select.mx-sel.block) { color: var(--color-error); border-color: var(--color-error); }
   .matrix :global(select.mx-sel.allow) { color: var(--accent); border-color: var(--accent); }
   .matrix :global(select.mx-sel.ask) { color: var(--warn); border-color: var(--warn); }
-  .perms :global(.mx-dec) { font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; flex-shrink: 0; }
+  .perms :global(.mx-dec) { font-size: 11px; text-transform: capitalize; flex-shrink: 0; }
   .perms :global(.mx-dec.allow) { color: var(--accent); }
   .perms :global(.mx-dec.ask) { color: var(--warn); }
   .perms :global(.mx-dec.block) { color: var(--color-error); }
   .perms :global(.mx-why) { color: var(--muted); font-size: 12px; margin-left: 6px; }
   .perms :global(.mx-title) { font-size: 13px; margin-bottom: 10px; color: var(--muted); }
   .edit :global(.agent-form) { margin-top: 0; padding-top: 0; border-top: 0; }
+  /* The Edit form's collapsible sections (built via innerHTML → :global) */
+  .edit :global(.e-sec) { border: 1px solid var(--line); border-radius: 10px; padding: 0 16px; margin-bottom: 12px; }
+  .edit :global(.e-sec > summary) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0 -16px; padding: 12px 16px; cursor: pointer; list-style: none; }
+  .edit :global(.e-sec > summary::-webkit-details-marker) { display: none; }
+  .edit :global(.e-sec > summary::before) { content: "▸"; color: var(--muted); transition: transform 0.15s; }
+  .edit :global(.e-sec[open] > summary::before) { transform: rotate(90deg); }
+  .edit :global(.e-sec[open] > summary) { border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+  .edit :global(.e-sec-title) { font-size: 14px; font-weight: 600; }
+  .edit :global(.e-sec-hint) { font-size: 12px; color: var(--muted); }
+  .edit :global(.e-sec .character-box) { margin: 0 0 16px; padding-top: 0; border-top: 0; }
   .edit :global(.form-row) { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
   .edit :global(.form-row.icon-name) { grid-template-columns: 90px 1fr; }
   .edit :global(.form-row.four) { grid-template-columns: repeat(4, 1fr); }
@@ -380,6 +457,8 @@ const builtins = agents.filter((a) => a.isSystem);
 </style>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
+  import { foldAccents } from "@/lib/slug";
   import {
     createAgent,
     deleteAgent,
@@ -392,12 +471,18 @@ const builtins = agents.filter((a) => a.isSystem);
     resetAgentToolPolicy,
     updateAgent,
     type Agent,
+    type AgentPlaybooks,
     type Catalog,
     type PolicyValue,
   } from "@/lib/api/aiAgents";
   import { inheritedDefaults, inheritLabel, matrixCategories, matrixTools, policyFromChoices } from "@/lib/agentMatrix";
+  import { keepCurrentOption } from "@/lib/modelPicker";
   import { agentPreviewView, promptPreviewHtml, promptPreviewMessage } from "@/lib/promptPreview";
   import { type Tone, toneOptions } from "@/lib/tones";
+  import { listPlaybooks, listSystemPlaybooks } from "@/lib/api/playbooks";
+  import { offNames, type PickerEntry, pickerGroups } from "@/lib/playbooks";
+
+  const ALWAYS_MAX = 3; // services/playbooks ALWAYS_MAX
   import { type BubbleLines, fillLines, fillMood, linesFieldsHtml, moodFieldsHtml, readLines, readMood } from "@/lib/marvin/characterSheet";
   import { voiceFor } from "@/lib/marvin/persona";
 
@@ -416,8 +501,6 @@ const builtins = agents.filter((a) => a.isSystem);
         (k) => JSON.stringify(a?.[k as keyof BubbleLines] ?? []) === JSON.stringify(b?.[k as keyof BubbleLines] ?? []),
       );
 
-    const esc = (s: unknown) =>
-      String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const status = (el: Element | null, msg: string, kind: "" | "success" | "error" = "") => {
       if (!el) return;
       (el as HTMLElement).textContent = msg;
@@ -425,7 +508,97 @@ const builtins = agents.filter((a) => a.isSystem);
       if (kind) el.classList.add(kind);
     };
     const slugify = (s: string) =>
-      s.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+      foldAccents(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64);
+
+    // The Playbook picker under the names: yours, then a "System" group per label; a system one switched off is marked "(off)".
+    async function wirePlaybookPicker(form: HTMLFormElement) {
+      const box = form.querySelector<HTMLElement>('[data-role="pb-pick"]');
+      if (!box) return;
+      const [own, system] = await Promise.all([listPlaybooks().then((l) => l.items).catch(() => []), listSystemPlaybooks().catch(() => [])]);
+      const groups = pickerGroups(own, system);
+      if (!groups.length) return; // nothing to list: the text boxes stay as they are
+      const chosen = form.querySelector<HTMLTextAreaElement>('[name="playbookNames"]')!;
+      const always = form.querySelector<HTMLTextAreaElement>('[name="playbookAlways"]')!;
+      const mode = form.querySelector<HTMLSelectElement>('[name="playbooksMode"]')!;
+      const known = new Map(groups.flatMap((g) => g.entries).map((e) => [e.name, e]));
+      const split = (v: string) => [...new Set(v.split(/[\n,]+/).map((n) => n.trim().toLowerCase()).filter(Boolean))];
+      // The list replaces typing: the text boxes stay in the form (what is saved) but out of sight.
+      form.querySelector<HTMLElement>('[data-role="playbook-names"]')!.classList.add("pb-store");
+      form.querySelector<HTMLElement>('[data-role="pb-always-field"]')!.classList.add("pb-store");
+      const row = (e: PickerEntry) => {
+        const cantAlways = e.off || e.manualOnly;
+        const why = e.off ? "Switched off" : e.manualOnly ? "Loaded only when named, so it can't be always loaded" : `Always load (up to ${ALWAYS_MAX})`;
+        return `<li class="pb-row${e.off ? " is-off" : ""}">
+          <label class="pb-use" title="Use: in this agent's chosen set"><input type="checkbox" data-pb-use="${esc(e.name)}"${e.off ? " disabled" : ""} /> <span class="sr-only">Use</span></label>
+          <span class="pb-row-main"><code class="pb-row-name">${esc(e.name)}</code>${e.manualOnly ? ' <span class="pb-badge">only when named</span>' : ""}${e.off ? ' <span class="pb-badge">off</span>' : ""}<span class="pb-row-desc">${esc(e.title)}</span></span>
+          <label class="pb-always" title="${esc(why)}"><input type="checkbox" data-pb-always="${esc(e.name)}"${cantAlways ? " disabled" : ""} /> Always load</label>
+        </li>`;
+      };
+      form.querySelector('[data-role="pb-pick-groups"]')!.innerHTML = groups
+        .map((g) => `<div class="pb-pick-group"><h5>${esc(g.label)}</h5><ul>${g.entries.map(row).join("")}</ul></div>`)
+        .join("");
+      const uses = [...form.querySelectorAll<HTMLInputElement>("[data-pb-use]")];
+      const alwayses = [...form.querySelectorAll<HTMLInputElement>("[data-pb-always]")];
+      const count = form.querySelector<HTMLElement>('[data-role="pb-always-count"]')!;
+      const missingBox = form.querySelector<HTMLElement>('[data-role="pb-missing"]')!;
+      const warn = form.querySelector<HTMLElement>('[data-role="pb-off"]')!;
+
+      // From the text boxes to the list (on open), and back on every change.
+      const fromText = () => {
+        const pickedNames = split(chosen.value);
+        const alwaysNames = split(always.value);
+        uses.forEach((u) => (u.checked = pickedNames.includes(u.dataset.pbUse!)));
+        alwayses.forEach((a) => (a.checked = alwaysNames.includes(a.dataset.pbAlways!)));
+      };
+      const unknown = () => [...new Set([...split(chosen.value), ...split(always.value)])].filter((n) => !known.has(n));
+      const refresh = () => {
+        const all = mode.value !== "chosen";
+        box.classList.toggle("pb-mode-all", all);
+        const n = alwayses.filter((a) => a.checked).length;
+        count.textContent = `Always load: ${n} of ${ALWAYS_MAX}`;
+        alwayses.forEach((a) => {
+          const entry = known.get(a.dataset.pbAlways!)!;
+          a.disabled = entry.off || entry.manualOnly || (!a.checked && n >= ALWAYS_MAX);
+        });
+        const lost = unknown();
+        missingBox.hidden = lost.length === 0;
+        missingBox.innerHTML = lost.length
+          ? `Not available (unpublished, renamed or uninstalled): ${lost.map((m) => `<span class="pb-missing-name"><code>${esc(m)}</code> <button type="button" class="link-btn" data-pb-drop="${esc(m)}">Remove</button></span>`).join(" ")}`
+          : "";
+        missingBox.querySelectorAll<HTMLButtonElement>("[data-pb-drop]").forEach((b) =>
+          b.addEventListener("click", () => {
+            const drop = b.dataset.pbDrop!;
+            chosen.value = split(chosen.value).filter((x) => x !== drop).join("\n");
+            always.value = split(always.value).filter((x) => x !== drop).join("\n");
+            refresh();
+          }),
+        );
+        const off = [...new Set([...offNames(chosen.value, system), ...offNames(always.value, system)])];
+        warn.hidden = off.length === 0;
+        warn.textContent = off.length ? `Switched off, so not available to this agent: ${off.join(", ")}.` : "";
+      };
+      const toText = () => {
+        const keep = (names: string[]) => names.filter((x) => !known.has(x)); // names the list doesn't show stay until removed
+        chosen.value = [...keep(split(chosen.value)), ...uses.filter((u) => u.checked).map((u) => u.dataset.pbUse!)].join("\n");
+        always.value = [...keep(split(always.value)), ...alwayses.filter((a) => a.checked).map((a) => a.dataset.pbAlways!)].join("\n");
+      };
+      uses.forEach((u) => u.addEventListener("change", () => { toText(); refresh(); }));
+      alwayses.forEach((a) =>
+        a.addEventListener("change", () => {
+          // Always-loaded implies used: tick Use too, so a chosen set never leaves out an always-loaded Playbook.
+          if (a.checked) {
+            const use = uses.find((u) => u.dataset.pbUse === a.dataset.pbAlways);
+            if (use) use.checked = true;
+          }
+          toText();
+          refresh();
+        }),
+      );
+      mode.addEventListener("change", refresh);
+      fromText();
+      box.hidden = false;
+      refresh();
+    }
 
     // ── Matrix editor (inherit | allow | block per group and per tool) ──
     function sel(key: string, value: PolicyValue | null | undefined, inheritLabel: string) {
@@ -516,8 +689,19 @@ const builtins = agents.filter((a) => a.isSystem);
         minRole: Number(str("minRole") || 1),
         allowWrites: fd.get("allowWrites") === "on",
         enabled: fd.get("enabled") === "on",
+        // Sent only by forms that have the switch (a custom agent's New and Edit forms).
+        ...(form.querySelector('[name="checkWork"]') ? { checkWork: fd.get("checkWork") === "on" } : {}),
         toolPolicy: collectPolicy(matrix),
+        // Only the Edit form has the Playbooks fields; the New form leaves them out (all published, none always).
+        ...(form.querySelector('[name="playbooksMode"]') ? { playbooks: readPlaybooks(form) } : {}),
       };
+    }
+    const lines = (v: FormDataEntryValue | null) => [...new Set(String(v ?? "").split(/[\n,]/).map((s) => s.trim().toLowerCase()).filter(Boolean))];
+    function readPlaybooks(form: HTMLFormElement): AgentPlaybooks | null {
+      const fd = new FormData(form);
+      const names = fd.get("playbooksMode") === "chosen" ? lines(fd.get("playbookNames")) : null;
+      const always = lines(fd.get("playbookAlways"));
+      return names === null && !always.length ? null : { names, always };
     }
     const allowWritesOf = (form: HTMLFormElement) => (form.querySelector<HTMLInputElement>('[name="allowWrites"]')?.checked ?? false);
 
@@ -550,13 +734,17 @@ const builtins = agents.filter((a) => a.isSystem);
       nameEl.addEventListener("input", () => {
         if (!slugTouched) slugEl.value = slugify(nameEl.value);
       });
-      newToggle?.addEventListener("click", () => {
-        newForm.hidden = !newForm.hidden;
-        newToggle.setAttribute("aria-expanded", String(!newForm.hidden));
-      });
-      document.getElementById("new-cancel")?.addEventListener("click", () => {
-        newForm.hidden = true;
-      });
+      const newCard = document.getElementById("new-card")!;
+      const showNew = (open: boolean) => {
+        newCard.hidden = !open;
+        newToggle?.setAttribute("aria-expanded", String(open));
+        if (open) {
+          newCard.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          nameEl.focus({ preventScroll: true });
+        }
+      };
+      newToggle?.addEventListener("click", () => showNew(newCard.hidden));
+      document.getElementById("new-cancel")?.addEventListener("click", () => showNew(false));
       const newSlug = () => String(new FormData(newForm).get("slug") ?? "").trim().toLowerCase();
       const newPreview = document.getElementById("new-preview-box");
       document.getElementById("new-preview")?.addEventListener("click", () => {
@@ -585,7 +773,7 @@ const builtins = agents.filter((a) => a.isSystem);
       const pack = packOf(a.character?.library);
       if (!pack?.persona) return "";
       const name = esc(packName(pack));
-      return `<p class="persona-from">From ${name} — edit freely. <button type="button" class="e-reset">Reset to ${name}'s</button></p>`;
+      return `<p class="persona-from">From ${name}. Edit freely. <button type="button" class="e-reset">Reset to ${name}'s</button></p>`;
     }
 
     /** Fill the Edit form's persona fields from `a` (after a pick or a reset). */
@@ -614,7 +802,7 @@ const builtins = agents.filter((a) => a.isSystem);
       try {
         Object.assign(a, await resetAgentPersona(a.slug));
         fillPersona(form, a);
-        status(lstatus, "Reset — saved.", "success");
+        status(lstatus, "Reset and saved.", "success");
       } catch (err) {
         status(lstatus, "Couldn't reset: " + (err instanceof Error ? err.message : err), "error");
       }
@@ -632,7 +820,7 @@ const builtins = agents.filter((a) => a.isSystem);
         status(lstatus, "Writing lines from the Character…");
         try {
           fillLines(form, await generateAgentLines(a.slug, { name: String(fd.get("name") ?? "").trim(), personaPrompt }));
-          status(lstatus, "Written — edit them, then Save changes.", "success");
+          status(lstatus, "Written. Edit them, then Save changes.", "success");
         } catch (err) {
           status(lstatus, "Couldn't write lines: " + (err instanceof Error ? err.message : err), "error");
         } finally {
@@ -657,6 +845,7 @@ const builtins = agents.filter((a) => a.isSystem);
       card.querySelector(".character-btn")?.addEventListener("click", () => {
         if (!characterBox) return;
         if (editBox && !editBox.hidden && editBox.contains(characterBox)) {
+          characterBox.closest("details")?.setAttribute("open", ""); // it lives in the Edit form's Character section
           characterBox.scrollIntoView({ block: "nearest", behavior: "smooth" });
           return;
         }
@@ -742,7 +931,7 @@ const builtins = agents.filter((a) => a.isSystem);
           return;
         }
         matrixBox.innerHTML = `<form class="agent-form">
-          <div class="form-field"><div class="section-title"><h4>${esc(agent.name)}'s permissions</h4><p>Each row starts at ${esc(agent.name)}'s built-in default. Override per group or per tool; <strong>Reset to default</strong> undoes every change. Ask first pauses the run for your approval on the Ask page; where nothing can pause (MCP, hand-off children) it behaves like Block.${slug === "marvin" ? " Direct MCP tool calls follow this matrix too: Allow lets them run, Ask first and Block refuse." : ""} Whatever you choose, a write still needs the person to be an Editor or above, and big bulk writes and archiving a published entry still ask first.</p></div><div class="matrix" data-role="matrix"></div></div>
+          <div class="form-field"><div class="section-title"><h4>${esc(agent.name)}'s permissions</h4><p>${slug === "external" ? `Applies only to calls from outside assistants. Until you save a change here it follows ${esc(card.dataset.mainName)}'s permissions; after that it is independent, and <strong>Reset to ${esc(card.dataset.mainName)}'s settings</strong> goes back. They can't show Marvin's Approve button, so Ask first refuses here, like Block.` : `Each row starts at ${esc(agent.name)}'s built-in default. Override per group or per tool; <strong>Reset to default</strong> undoes every change. Ask first pauses the run for your approval on the Ask page; where nothing can pause (MCP, hand-off children) it behaves like Block. Outside assistants (MCP clients) follow their own permissions: External assistants, below.`} Whatever you choose, a write still needs the person to be an Editor or above, and big bulk writes and archiving a published entry still ask first.</p></div><div class="matrix" data-role="matrix"></div></div>
           <div class="form-actions"><button type="submit" class="button small">Save permissions</button><button type="button" class="button secondary small m-cancel">Cancel</button><span class="save-status" data-role="mstatus"></span></div>
         </form>`;
         const form = matrixBox.querySelector("form") as HTMLFormElement;
@@ -765,7 +954,8 @@ const builtins = agents.filter((a) => a.isSystem);
         });
       });
       card.querySelector(".reset-btn")?.addEventListener("click", async () => {
-        if (!confirm(`Reset ${agent?.name ?? slug}'s permissions to the built-in defaults?`)) return;
+        const target = slug === "external" ? `${card.dataset.mainName}'s settings` : "the built-in defaults";
+        if (!confirm(`Reset ${agent?.name ?? slug}'s permissions to ${target}?`)) return;
         try {
           await resetAgentToolPolicy(slug);
           location.reload();
@@ -805,14 +995,16 @@ const builtins = agents.filter((a) => a.isSystem);
           editBox.hidden = true;
           return;
         }
-        const modelOptions = Array.from(document.querySelectorAll<HTMLOptionElement>("#n-model option"))
-          .map((o) => `<option value="${esc(o.value)}"${o.value === (agent.modelOverride ?? "") ? " selected" : ""}>${esc(o.textContent)}</option>`)
+        const listed = Array.from(document.querySelectorAll<HTMLOptionElement>("#n-model option"), (o) => ({ value: o.value, label: o.textContent ?? "" }));
+        const modelOptions = keepCurrentOption(listed, agent.modelOverride)
+          .map((o) => `<option value="${esc(o.value)}"${o.value === (agent.modelOverride ?? "") ? " selected" : ""}>${esc(o.label)}</option>`)
           .join("");
         const roleOptions = [1, 2, 3, 4, 5]
           .map((v) => `<option value="${v}"${v === agent.minRole ? " selected" : ""}>${["", "Viewer", "Author", "Editor", "Admin", "Owner"][v]} and above</option>`)
           .join("");
         if (characterBox) card.append(characterBox);
         editBox.innerHTML = `<form class="agent-form">
+          <details class="e-sec" open><summary><span class="e-sec-title">Basics</span><span class="e-sec-hint">Name, description, instructions</span></summary>
           <div class="form-row icon-name">
             <div class="form-field"><label class="label">Icon</label><input class="input" name="icon" maxlength="4" value="${esc(agent.icon ?? "")}" /></div>
             <div class="form-field"><label class="label">Name</label><input class="input" name="name" required value="${esc(agent.name)}" /></div>
@@ -820,27 +1012,45 @@ const builtins = agents.filter((a) => a.isSystem);
           <div class="form-field"><label class="label">Description</label><textarea class="input" name="description" rows="2">${esc(agent.description ?? "")}</textarea></div>
           <div class="form-field"><label class="label">Hand off when…</label><input class="input" name="handoffHint" maxlength="300" value="${esc(agent.handoffHint ?? "")}" /></div>
           <div class="form-field"><label class="label">Instructions</label><textarea class="input" name="systemPrompt" rows="6">${esc(agent.systemPrompt ?? "")}</textarea></div>
-          <div class="form-field"><label class="label">Character <span class="muted">(who it is and how it speaks — empty uses the workspace's)</span></label><textarea class="input" name="personaPrompt" rows="4" maxlength="8000">${esc(agent.personaPrompt ?? "")}</textarea>${fromNote(agent)}</div>
+          </details>
+          <details class="e-sec" data-role="sec-character"><summary><span class="e-sec-title">Character</span><span class="e-sec-hint">How it speaks, bubble lines, mood, suggested prompts</span></summary>
+          <div class="form-field"><label class="label">Character <span class="muted">(who it is and how it speaks; empty uses the workspace's)</span></label><textarea class="input" name="personaPrompt" rows="4" maxlength="8000">${esc(agent.personaPrompt ?? "")}</textarea>${fromNote(agent)}</div>
           <div class="form-field"><label class="label">Bubble lines <span class="muted">(while it talks; an empty list uses the workspace's)</span></label>${linesFieldsHtml(agent.bubbleLines, voiceFor(agent.name))}<div><button type="button" class="button secondary small e-lines">Write lines from the Character</button> <span class="save-status" data-role="lstatus"></span></div></div>
           <div class="form-field">${moodFieldsHtml(agent.mood)}</div>
           <div class="form-field"><label class="label">Suggested prompts (one per line)</label><textarea class="input" name="suggestions" rows="3">${esc((agent.suggestions ?? []).join("\n"))}</textarea></div>
+          </details>
+          <details class="e-sec"><summary><span class="e-sec-title">Model and access</span><span class="e-sec-hint">Model, kind, tone, who may talk to it, writes</span></summary>
           <div class="form-row four">
             <div class="form-field"><label class="label">Model</label><select class="input" name="modelOverride">${modelOptions}</select></div>
-            <div class="form-field"><label class="label">Kind</label><select class="input" name="kind"><option value="persona"${agent.kind === "persona" ? " selected" : ""}>Persona — instructions + tools</option><option value="model"${agent.kind === "model" ? " selected" : ""}>Model — plain chat</option></select></div>
+            <div class="form-field"><label class="label">Kind</label><select class="input" name="kind"><option value="persona"${agent.kind === "persona" ? " selected" : ""}>Persona: instructions + tools</option><option value="model"${agent.kind === "model" ? " selected" : ""}>Model: plain chat</option></select></div>
             <div class="form-field"><label class="label">Default tone</label><select class="input" name="defaultRegister">${toneOptions(tones, agent.defaultRegister, { inherit: "Workspace default" })}</select></div>
             <div class="form-field"><label class="label">Who may talk to it</label><select class="input" name="minRole">${roleOptions}</select></div>
           </div>
           <div class="form-row toggles">
             <label class="toggle-label"><input type="checkbox" name="allowWrites" class="toggle-input"${agent.allowWrites ? " checked" : ""} /><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text">Allow writes</span></label>
             <label class="toggle-label"><input type="checkbox" name="enabled" class="toggle-input"${agent.enabled ? " checked" : ""} /><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text">Enabled</span></label>
+            <label class="toggle-label" title="Before it answers, Marvin checks for failed tools and drafts that can't be published yet, and the agent goes through the Done when list of the Playbooks it follows."><input type="checkbox" name="checkWork" class="toggle-input"${(agent as any).checkWork ? " checked" : ""} /><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text">Check its work before finishing</span></label>
           </div>
-          <div class="form-field"><div class="section-title"><h4>Tools</h4><p>Inherit follows the group default (with writes on, write groups ask first); override per group or per tool. Ask first binds the tool but pauses the run for your approval on the Ask page; where there is no conversation to pause (bubble, MCP, hand-off children) it behaves like Block.</p></div><div class="matrix" data-role="matrix"></div></div>
+          </details>
+          <details class="e-sec"><summary><span class="e-sec-title">Playbooks</span><span class="e-sec-hint">Which procedures it can load</span></summary>
+          <div class="form-field"><div class="section-title"><p>Written procedures this agent can load. Pick all published ones or a chosen set. Up to ${ALWAYS_MAX} can be always loaded: their full text rides along with every run (the prompt preview warns when that gets long). A Playbook marked manual-only is never offered or loaded unless the person's message names it. System Playbooks (shipped by Marvin and its plugins) are picked by name like your own.</p></div>
+            <div class="form-row">
+              <div class="form-field"><label class="label">Available</label><select class="input" name="playbooksMode"><option value="all"${agent.playbooks?.names ? "" : " selected"}>All published Playbooks</option><option value="chosen"${agent.playbooks?.names ? " selected" : ""}>Only these</option></select></div>
+              <div class="form-field" data-role="pb-always-field"><label class="label">Always load <span class="muted">(names, one per line or comma-separated; up to ${ALWAYS_MAX})</span></label><textarea class="input mono" name="playbookAlways" rows="2" placeholder="bench-note-voice">${esc((agent.playbooks?.always ?? []).join("\n"))}</textarea></div>
+            </div>
+            <div class="form-field" data-role="playbook-names"${agent.playbooks?.names ? "" : " hidden"}><label class="label">Chosen Playbooks <span class="muted">(names, one per line)</span></label><textarea class="input mono" name="playbookNames" rows="3">${esc((agent.playbooks?.names ?? []).join("\n"))}</textarea></div>
+            <div class="form-field pb-pick" data-role="pb-pick" hidden><div class="pb-pick-head"><span class="label">Playbooks</span><span class="muted" data-role="pb-always-count"></span></div><div data-role="pb-pick-groups"></div><div class="pb-missing" data-role="pb-missing" hidden></div><p class="muted" data-role="pb-off" hidden></p></div>
+          </div>
+          </details>
+          <details class="e-sec"><summary><span class="e-sec-title">Tools</span><span class="e-sec-hint">What it may do, and what asks first</span></summary>
+          <div class="form-field"><div class="section-title"><p>Inherit follows the group default (with writes on, write groups ask first); override per group or per tool. Ask first binds the tool but pauses the run for your approval on the Ask page; where there is no conversation to pause (bubble, MCP, hand-off children) it behaves like Block.</p></div><div class="matrix" data-role="matrix"></div></div>
+          </details>
           <div class="form-actions"><button type="submit" class="button small">Save changes</button><button type="button" class="button secondary small e-preview">Preview prompt</button><button type="button" class="button secondary small e-cancel">Cancel</button><span class="save-status" data-role="estatus"></span></div>
           <div class="prompt-preview" data-role="epreview" hidden aria-live="polite"></div>
         </form>`;
         const form = editBox.querySelector("form") as HTMLFormElement;
         if (characterBox) {
-          form.querySelector(".form-row.icon-name")?.after(characterBox);
+          form.querySelector('[data-role="sec-character"] > summary')?.after(characterBox);
           characterBox.hidden = false;
         }
         const matrix = editBox.querySelector<HTMLElement>('[data-role="matrix"]')!;
@@ -851,6 +1061,9 @@ const builtins = agents.filter((a) => a.isSystem);
         // What this agent would get with the form as it stands — saved or not.
         const ePreview = editBox.querySelector<HTMLElement>('[data-role="epreview"]')!;
         editBox.querySelector(".e-preview")?.addEventListener("click", () => void showPreview(ePreview, () => previewAgentPrompt(slug, readForm(form, matrix))));
+        const chosenBox = form.querySelector<HTMLElement>('[data-role="playbook-names"]')!;
+        form.querySelector('[name="playbooksMode"]')?.addEventListener("change", (ev) => (chosenBox.hidden = (ev.target as HTMLSelectElement).value !== "chosen"));
+        void wirePlaybookPicker(form);
         wirePersona(form, agent);
         form.addEventListener("submit", async (ev) => {
           ev.preventDefault();

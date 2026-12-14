@@ -78,42 +78,9 @@ spec:
         resources:
           {{- toYaml .Values.resources | nindent 12 }}
         env:
-        # Application configuration from ConfigMap
-        - name: PRODUCTION
-          valueFrom:
-            configMapKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: production
-        - name: ALLOW_SIGNUP
-          valueFrom:
-            configMapKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: allowSignup
-        - name: LOG_LEVEL
-          valueFrom:
-            configMapKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: logLevel
-        - name: DB_ENGINE
-          valueFrom:
-            configMapKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: dbEngine
-        - name: DATA_DIR
-          valueFrom:
-            configMapKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: dataDir
-        - name: API_PORT
-          valueFrom:
-            configMapKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: apiPort
-        - name: SCHEDULER_INTERVAL_SECONDS
-          valueFrom:
-            configMapKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: schedulerInterval
+        # The API's environment, shared with the split backend (_helpers.tpl marvin.apiEnv).
+        {{- include "marvin.apiEnv" . | nindent 8 }}
+        # The frontend runs in this container too.
         - name: FRONTEND_PORT
           valueFrom:
             configMapKeyRef:
@@ -127,60 +94,6 @@ spec:
             configMapKeyRef:
               name: {{ include "marvin.fullname" . }}
               key: publicApiUrl
-        # The same address for the backend: the remote MCP server's OAuth issuer (empty = remote MCP off).
-        - name: PUBLIC_API_URL
-          valueFrom:
-            configMapKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: publicApiUrl
-        # Allowed browser origins for the API in production (split UI/API deploys). Empty =
-        # no CORS middleware (same-origin/combined). See config.corsOrigins / route.ui.host.
-        - name: CORS_ORIGINS
-          valueFrom:
-            configMapKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: corsOrigins
-        {{- if .Values.config.environmentLabel }}
-        - name: ENVIRONMENT_LABEL
-          valueFrom:
-            configMapKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: environmentLabel
-        {{- end }}
-        # Secrets from Secret
-        - name: SMTP_HOST
-          valueFrom:
-            secretKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: smtpHost
-        - name: SMTP_PORT
-          valueFrom:
-            secretKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: smtpPort
-        - name: SMTP_USER
-          valueFrom:
-            secretKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: smtpUser
-              optional: true
-        - name: SMTP_PASSWORD
-          valueFrom:
-            secretKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: smtpPassword
-              optional: true
-        - name: SMTP_FROM_EMAIL
-          valueFrom:
-            secretKeyRef:
-              name: {{ include "marvin.fullname" . }}
-              key: smtpFromEmail
-        {{- with include "marvin.postgresEnv" . | trim }}
-        {{- . | nindent 8 }}
-        {{- end }}
-        {{- with include "marvin.webPushEnv" . | trim }}
-        {{- . | nindent 8 }}
-        {{- end }}
         {{- include "marvin.shutdownEnv" . | nindent 8 }}
         {{- with include "marvin.plugins.env" . }}
         {{- . | nindent 8 }}

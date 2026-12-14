@@ -22,6 +22,13 @@ Canonical input/output dict shapes per capability kind (the resolver builds inpu
     image.describe  in {image_b64, prompt?}                       out {text}
     image.search    in {query, limit?}                            out {results: [{url, metadata?}]}
     image.upscale   in {image_b64, factor?}                       out {image_b64|url}
+    speech.synthesize  in {text, voice_id?, language?}            out {audio_b64, mime, duration_seconds?, characters?}
+    speech.dialogue    in {inputs: [{voice_id, text}]}            out {audio_b64, mime, duration_seconds?, segments?}
+    audio.sound_effect in {text, duration_seconds?}               out {audio_b64, mime, duration_seconds?}
+    audio.music        in {prompt, music_length_ms?}              out {audio_b64, mime, duration_seconds?}
+    speech.transcribe  in {audio_b64, audio_mime, language_code?} out {text, words?, language_code?}
+    video.from_image   in {image_b64, image_mime, prompt, duration_seconds?, model_id?, resolution?, aspect_ratio?, generate_audio?}
+                       out {video_b64, mime, duration_seconds, model_id?, resolution?, generation_id?}
 """
 
 import time
@@ -105,12 +112,9 @@ class CapabilityHandler:
         return value
 
     def _log_flags(self, session) -> tuple[bool, bool]:
-        """(log_inputs, log_outputs) from the workspace logging_config — inputs off, outputs on by default."""
-        from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
+        from marvin.services.ai.executions import logging_policy
 
-        settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=self.group_id).first()
-        cfg = (settings.logging_config if settings else None) or {}
-        return bool(cfg.get("log_inputs", False)), bool(cfg.get("log_outputs", True))
+        return logging_policy(session, self.group_id)
 
     def _log_execution(self, inputs: dict, output: dict, elapsed_ms: int, error: Exception | None) -> None:
         """Best-effort: write an ai_executions row + emit the ai_operation_executed event."""

@@ -6,7 +6,9 @@ different subset of filters. They now share this one, so a filter added here wor
 
 A spec is a plain dict (all keys optional, unknown keys ignored):
 
-- ``entry_type`` / ``entry_types`` — type slug(s); `bench_note` and `bench-note` both match.
+- ``entry_type`` / ``entry_types`` — type slug(s); `bench_note` and `bench-note` both match. Entries of an internal type
+  (``capabilities.listed: false``, services/entry_listing.py) are found only when the spec names their type (or the
+  entries themselves with ``entries``).
 - ``status`` / ``statuses`` — the PUBLISH status (inbox, draft, needs_review, approved, published,
   archived, trashed). A value that isn't one (usually a field's value) yields a note instead of a silent 0.
   Entries in the Trash are left out unless ``trashed`` is asked for by name — so a workflow target
@@ -16,6 +18,8 @@ A spec is a plain dict (all keys optional, unknown keys ignored):
 - ``has_images`` / ``has_assets`` / ``has_resources``.
 - ``entries`` — exactly these entries (ids or slugs; one or a list): the entry a field names (``${entry.data.project}``).
 - ``asset`` / ``resource`` — linked to this asset / resource (id or slug): the entries that use a picture or a supplier.
+- ``referenced_by`` / ``not_referenced_by`` — ``{entry_type, field, fields?}``: an entry of that type (out of the Trash, narrowed by
+  ``fields``) holds this one's slug in its ``field`` (a ref field), or none does: the beats with lines, the actors cast in a story.
 - ``fields`` / ``data`` — exact match on the entry type's own fields ``{key: value}``; ``metadata`` the same on
   metadata. Typed-in text matches checkbox/number values. An empty value matches nothing.
 - ``where`` — ``[{"field": key, "op": op, "value": v}]``; ``field`` is a field key, or ``metadata.<key>``.
@@ -23,8 +27,12 @@ A spec is a plain dict (all keys optional, unknown keys ignored):
   (`"$1,170"` → 1170), so they work on fields stored as text.
 - ``created_after``/``created_before``, ``updated_after``/``updated_before``, ``published_after``/``published_before``
   — ISO dates or datetimes (UTC), or relative to now: ``-7d``, ``-12h``, ``-2w``, ``now``, ``today``.
-- ``sort`` — ``{"by": "title"|"created_at"|"updated_at"|"published_at"|"position"|<field key>, "direction": "asc"|"desc"}``;
-  a field sorts numerically when its values are number-like, else as text; empty values sort last. ``position`` is the
+- ``sort`` — ``{"by": "title"|"created_at"|"updated_at"|"published_at"|"position"|<field key>, "direction": "asc"|"desc",
+  "then"?: <field key>|"created_at"|...}``;
+  a field sorts numerically when its values are number-like, else as text read naturally (numbers inside it as numbers:
+  "beat-1001" before "beat-10001"); empty values sort last. ``then`` orders the entries alike in ``by`` by a second field (a
+  story's lines: ``{"by": "beat", "then": "order"}``) or by one of its own columns (a story's takes: ``{"by": "line", "then":
+  "created_at"}``, line by line in the order recorded). ``position`` is the
   order of the one ``collection`` the spec names, as the site shows it (its order, then newest published).
 - ``group_by`` — a field key, or ``publish_status`` / ``entry_type``: counts per value over the whole match.
 
@@ -46,7 +54,7 @@ SCAN_CAP = 5000
 
 SPEC_KEYS = (
     *("entry_type", "entry_types", "status", "statuses", "text", "query", "tags", "collection", "collections"),
-    *("has_images", "has_assets", "has_resources", "entries", "asset", "resource"),
+    *("has_images", "has_assets", "has_resources", "entries", "asset", "resource", "referenced_by", "not_referenced_by"),
     *("fields", "data", "metadata", "where", "sort", "group_by"),
     *(f"{name}_{edge}" for name in ("created", "updated", "published") for edge in ("after", "before")),
 )
@@ -69,12 +77,14 @@ SPEC_KEY_NOTES: dict[str, str] = {
     "tags": "has any of these tags (slug or name)",
     "collection": "in this collection (slug or name; `collections`: a list)",
     "collections": "in any of these collections",
-    "has_images": "true: has an image attached",
-    "has_assets": "true: has any asset attached",
-    "has_resources": "true: has a resource linked",
+    "has_images": "true: has an image attached; false: has none",
+    "has_assets": "true: has any asset attached; false: has none",
+    "has_resources": "true: has a resource linked; false: has none",
     "entries": "exactly these (ids or slugs, a list or comma-separated text), e.g. ${entry.data.project}",
     "asset": "uses this asset (id or slug)",
     "resource": "has this resource linked (id or slug)",
+    "referenced_by": "{entry_type, field, fields?}: an entry of that type (narrowed by fields) holds this one's slug in its field",
+    "not_referenced_by": "the opposite of referenced_by: no such entry holds this one's slug",
     "fields": "exact match on the entry type's own fields, {field_key: value}",
     "data": "same as `fields`",
     "metadata": "exact match on metadata_json keys, {key: value}",
@@ -85,7 +95,10 @@ SPEC_KEY_NOTES: dict[str, str] = {
     "updated_before": "a date, as created_after",
     "published_after": "a date, as created_after; also published_before",
     "published_before": "a date, as created_after",
-    "sort": f"{{by: {' | '.join(COLUMN_SORTS)} | position | <field key>, direction: asc | desc}}; position: the collection's order",
+    "sort": (
+        f"{{by: {' | '.join(COLUMN_SORTS)} | position | <field key>, direction: asc | desc, then?: <field key> | created_at}}; "
+        "position: the collection's order; then: a second field (or column) for ties"
+    ),
     "group_by": "a field key, publish_status or entry_type: counts per value",
 }
 _NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
@@ -99,6 +112,14 @@ class EntryQueryResult:
     groups: dict[str, int] | None = None
     scan_capped: bool = False
     unknown_ops: list[str] = field(default_factory=list)
+
+
+def _yes_no(value) -> bool | None:
+    """A has_* flag: True / False (also the words a template renders, "true" / "false"), else None (no filter)."""
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower() if value is not None else ""
+    return True if text == "true" else False if text == "false" else None
 
 
 def number_like(value: Any) -> float | None:
@@ -143,8 +164,9 @@ def _when(value, now: datetime | None = None) -> datetime | None:
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
-def build(session, group_id, spec: dict | None):
-    """The SQL part of a spec: (query over Entries, note). The note explains a filter that can't match."""
+def build(session, group_id, spec: dict | None, *, exclude_types: tuple[str, ...] = ()):
+    """The SQL part of a spec: (query over Entries, note). The note explains a filter that can't match. ``exclude_types``
+    (entry type slugs) are never matched, however the spec asks for them: the agent tools keep Playbooks out this way."""
     import sqlalchemy as sa
 
     from marvin.db.models.platform.assets import Assets
@@ -170,6 +192,11 @@ def build(session, group_id, spec: dict | None):
         type_ids = session.query(EntryTypes.id).filter(EntryTypes.group_id == group_id, EntryTypes.slug.in_(spellings))
         q = q.filter(Entries.entry_type_id.in_(type_ids))
 
+    if exclude_types:
+        q = q.filter(
+            ~Entries.entry_type_id.in_(session.query(EntryTypes.id).filter(EntryTypes.group_id == group_id, EntryTypes.slug.in_(exclude_types)))
+        )
+
     statuses = _as_list(spec.get("status")) + _as_list(spec.get("statuses"))
     if statuses:
         bad = [s for s in statuses if s not in ENTRY_STATUSES]
@@ -182,6 +209,15 @@ def build(session, group_id, spec: dict | None):
         q = q.filter(Entries.status.in_(statuses))
     if "trashed" not in statuses:
         q = q.filter(Entries.status != "trashed")
+
+    # Entries of an internal type (services/entry_listing.py) are found only by asking for the type, the entries or a
+    # collection by name: "all entries", a status or a text search never reach them, so a bulk action can't touch them
+    # by accident. A named collection returns what it holds (a smart collection with `listed: unlisted` gathers them).
+    collections = _as_list(spec.get("collection")) + _as_list(spec.get("collections"))
+    if not types and "entries" not in spec and not collections:
+        from marvin.services.entry_listing import only_listed
+
+        q = only_listed(session, group_id, q)
 
     text = spec.get("text") or spec.get("query")
     if text:
@@ -197,7 +233,6 @@ def build(session, group_id, spec: dict | None):
             return nothing, f"no such tag(s) in this workspace: {', '.join(tags)}"
         q = q.filter(Entries.id.in_(session.query(EntryTags.entry_id).filter(EntryTags.tag_id.in_(tag_ids))))
 
-    collections = _as_list(spec.get("collection")) + _as_list(spec.get("collections"))
     if collections:
         coll_ids = session.query(Collections.id).filter(
             Collections.group_id == group_id, Collections.slug.in_(collections) | Collections.name.in_(collections)
@@ -206,13 +241,17 @@ def build(session, group_id, spec: dict | None):
 
     # Attachments in the Trash don't count (their links stay for a restore; services/trash.py).
     asset_links = session.query(EntryAssets.entry_id).join(Assets, Assets.id == EntryAssets.asset_id).filter(Assets.trashed_at.is_(None))
-    if spec.get("has_images"):
-        q = q.filter(Entries.id.in_(asset_links.filter(Assets.asset_type == "image")))
-    elif spec.get("has_assets"):
-        q = q.filter(Entries.id.in_(asset_links))
-    if spec.get("has_resources"):
+    # true = has one, false = has none (e.g. "Bench Notes without an image"); anything else leaves the filter off.
+    images, assets, resources = _yes_no(spec.get("has_images")), _yes_no(spec.get("has_assets")), _yes_no(spec.get("has_resources"))
+    image_links = asset_links.filter(Assets.asset_type == "image")
+    if images is not None:
+        q = q.filter(Entries.id.in_(image_links) if images else Entries.id.notin_(image_links))
+    if assets is not None and not (assets and images):  # "has images" already implies "has assets"
+        q = q.filter(Entries.id.in_(asset_links) if assets else Entries.id.notin_(asset_links))
+    if resources is not None:
         resource_links = session.query(EntryResources.entry_id).join(Resources, Resources.id == EntryResources.resource_id)
-        q = q.filter(Entries.id.in_(resource_links.filter(Resources.trashed_at.is_(None))))
+        resource_links = resource_links.filter(Resources.trashed_at.is_(None))
+        q = q.filter(Entries.id.in_(resource_links) if resources else Entries.id.notin_(resource_links))
 
     q, note = _linked(session, group_id, q, spec)
     if note:
@@ -242,7 +281,7 @@ def build(session, group_id, spec: dict | None):
 
 
 def _linked(session, group_id, q, spec: dict):
-    """entries / asset / resource: what an entry is linked to. A key present with nothing in it (a template that
+    """entries / asset / resource / referenced_by: what an entry is linked to. A key present with nothing in it (a template that
     resolved to nothing) or naming something that isn't there matches nothing, with a note — never everything."""
     from marvin.db.models.platform.assets import Assets
     from marvin.db.models.platform.entries import Entries
@@ -266,6 +305,45 @@ def _linked(session, group_id, q, spec: dict):
         if found is None:
             return q, f"no {key} {ref!r} in this workspace"
         q = q.filter(Entries.id.in_(session.query(link.entry_id).filter(getattr(link, fk) == found[0])))
+    for key, present in (("referenced_by", True), ("not_referenced_by", False)):
+        if key in spec:
+            pointing, note = _referencing(session, group_id, spec[key], key, session.get_bind().dialect.name)
+            if note:
+                return q, note
+            q = q.filter(Entries.slug.in_(pointing) if present else Entries.slug.notin_(pointing))
+    return q, None
+
+
+def _referencing(session, group_id, by, key: str, dialect: str):
+    """referenced_by / not_referenced_by: the slugs held in `field` by the entries of `entry_type` (out of the Trash, narrowed by `fields`),
+    as a subquery, so a list of beats keeps those with lines in one query. Empty values never widen it (a note instead), and a pointing
+    entry with nothing in its field is left out: NULL in a NOT IN would make it match nothing."""
+    from sqlalchemy.orm import aliased
+
+    from marvin.db.models.platform.entries import Entries
+    from marvin.db.models.platform.entry_types import EntryTypes
+    from marvin.services.automation.selector import json_field_equals
+
+    if not isinstance(by, dict) or not str(by.get("entry_type") or "").strip() or not str(by.get("field") or "").strip():
+        return None, f"{key} is {{entry_type, field, fields?}}: the entries whose field holds this one's slug"
+    fields = by.get("fields") or {}
+    if not isinstance(fields, dict):
+        return None, f"{key}.fields is {{field_key: value}}"
+    kind = str(by["entry_type"]).strip().lower()
+    spellings = {kind, kind.replace("_", "-"), kind.replace("-", "_")}
+    other = aliased(Entries)
+    held = other.data_json[str(by["field"]).strip()].as_string()
+    q = session.query(held).filter(
+        other.group_id == group_id,
+        other.status != "trashed",
+        other.entry_type_id.in_(session.query(EntryTypes.id).filter(EntryTypes.group_id == group_id, EntryTypes.slug.in_(spellings))),
+        held.isnot(None),
+        held != "",
+    )
+    for field_key, value in fields.items():
+        if value is None or value == "":
+            return None, f"{key}.fields.{field_key} has no value"
+        q = q.filter(json_field_equals(other.data_json, str(field_key), value, dialect))
     return q, None
 
 
@@ -343,21 +421,59 @@ def _equal(actual, expected) -> bool:
     return actual == _like(actual, expected)
 
 
+_DIGITS = re.compile(r"(\d+)")
+_LEADING_NUMBER = re.compile(r"^\s*[$€£]?\s*[-+]?\d")  # "45", "$1,170", "8 x 10"; not "tin-beat-1001", whose "-1001" is no number
+
+
+def _sorts_as_number(value) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) or bool(_LEADING_NUMBER.match(str(value)))
+
+
+def _natural(value) -> tuple:
+    """A sort key that reads the numbers in a text as numbers."""
+    return tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in _DIGITS.split(str(value).lower()) if part)
+
+
 def _sort_key(entry, by: str, numeric: bool):
+    """A field's value to sort by: a number when every value is number-like, else text as people read it, numbers inside it as
+    numbers ("beat-1001" before "beat-10001"; a beat's lines by their beat's slug, then their order)."""
     value = _field_value(entry, by)
     empty = value is None or value == ""
     if numeric:
         n = number_like(value)
-        return (n is None, n or 0.0)
-    return (empty, str(value).lower() if not empty else "")
+        # alike numbers keep to the text, read naturally: a beat inserted after 04 is "04a", so 04 comes before 04a, not wherever it was found
+        text = _natural(value) if value is not None else ()
+        return (n is None, n or 0.0, text)
+    if empty:
+        return (True, ())
+    return (False, _natural(value))
 
 
-def run(session, group_id, spec: dict | None, *, limit: int | None = None, offset: int = 0) -> EntryQueryResult:
+def _sort_by_field(entries: list, by: str, descending: bool) -> list:
+    """Entries by one field (numbers as numbers, text naturally), those without a value last either way. Stable: entries alike keep
+    the order they came in, so a second key is sorted first."""
+    present = [v for v in (_field_value(e, by) for e in entries) if v is not None and v != ""]
+    numeric = bool(present) and all(_sorts_as_number(v) for v in present)
+    with_value = [e for e in entries if _field_value(e, by) not in (None, "")]
+    without = [e for e in entries if _field_value(e, by) in (None, "")]
+    with_value.sort(key=lambda e: _sort_key(e, by, numeric), reverse=descending)
+    return with_value + without
+
+
+def _sort_by_column(entries: list, by: str, descending: bool) -> list:
+    """Entries by one of their own columns (title, created_at, ...), those without a value last. Stable, as ``_sort_by_field``."""
+    attr = "update_at" if by == "updated_at" else by
+    filled = [e for e in entries if getattr(e, attr) is not None]
+    filled.sort(key=lambda e: getattr(e, attr) if attr != "title" else (e.title or "").lower(), reverse=descending)
+    return filled + [e for e in entries if getattr(e, attr) is None]
+
+
+def run(session, group_id, spec: dict | None, *, limit: int | None = None, offset: int = 0, exclude_types: tuple[str, ...] = ()) -> EntryQueryResult:
     """Resolve a spec to rows (after offset/limit) plus the true total, groups and any note."""
     from marvin.db.models.platform.entries import Entries
 
     spec = spec or {}
-    q, note = build(session, group_id, spec)
+    q, note = build(session, group_id, spec, exclude_types=exclude_types)
     if note:
         return EntryQueryResult(rows=[], total=0, note=note)
 
@@ -415,18 +531,14 @@ def run(session, group_id, spec: dict | None, *, limit: int | None = None, offse
             matched.sort(key=lambda e: (e.published_at or oldest).replace(tzinfo=None), reverse=True)
             matched.sort(key=lambda e: positions.get(e.id, 0), reverse=descending)
         elif sort_by in COLUMN_SORTS:
-            attr = "update_at" if sort_by == "updated_at" else sort_by
-            filled = [e for e in matched if getattr(e, attr) is not None]
-            filled.sort(key=lambda e: getattr(e, attr) if attr != "title" else (e.title or "").lower(), reverse=descending)
-            matched = filled + [e for e in matched if getattr(e, attr) is None]
+            matched = _sort_by_column(matched, sort_by, descending)
         else:
-            values = [_field_value(e, sort_by) for e in matched]
-            present = [v for v in values if v is not None and v != ""]
-            numeric = bool(present) and all(number_like(v) is not None for v in present)
-            with_value = [e for e in matched if _field_value(e, sort_by) not in (None, "")]
-            without = [e for e in matched if _field_value(e, sort_by) in (None, "")]
-            with_value.sort(key=lambda e: _sort_key(e, sort_by, numeric), reverse=descending)
-            matched = with_value + without  # empty values last either way
+            then = str((sort or {}).get("then") or "").strip()
+            if then in COLUMN_SORTS:  # alike in the first field, in the order they were made (a line's takes)
+                matched = _sort_by_column(matched, then, descending)
+            elif then and then != POSITION:  # a second field: alike in the first, by this (a beat's lines by order)
+                matched = _sort_by_field(matched, then, descending)
+            matched = _sort_by_field(matched, sort_by, descending)  # empty values last either way
 
     total = len(matched)
     start = max(0, offset)

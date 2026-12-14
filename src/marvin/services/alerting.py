@@ -161,10 +161,6 @@ class AlertScope:
     def kinds_by_key(self) -> dict[str, AlertKind]:
         return {k.key: k for k in self.kinds}
 
-    @property
-    def event_types(self) -> frozenset[str]:
-        return frozenset({k.event_type for k in self.kinds} | {k.recovered_by for k in self.kinds if k.recovered_by})
-
     def stored_settings(self, session: Session) -> dict | None:
         raise NotImplementedError
 

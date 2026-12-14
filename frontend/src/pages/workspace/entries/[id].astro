@@ -1,25 +1,54 @@
 ---
+import { parseUtc } from "@/lib/localDatetime";
+import AudioTimeline from "@/components/AudioTimeline.astro";
 import SaveErrorBanner from "@/components/SaveErrorBanner.astro";
+import SuggestionBanner from "@/components/SuggestionBanner.astro";
+import TagChips from "@/components/TagChips.astro";
+import InlineVideo from "@/components/InlineVideo.astro";
 import SchemaForm from "@/components/SchemaForm.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
-import { getAuthToken } from "@/lib/api/client";
+import { assetFieldOf, offerableAssets } from "@/lib/assetField";
+import { listApprovals, type WorkflowApproval } from "@/lib/api/workflowApprovals";
+import { pendingFor } from "@/lib/workflowApprovals";
+import { fetchApi, getAuthToken } from "@/lib/api/client";
+import { findTimeline } from "@/lib/audioTimeline";
 import { listCollections } from "@/lib/api/collections";
 import { type CollectionRead, type EntryRead, getEntry, updateEntry } from "@/lib/api/entries";
 import { type EntryTypeRead, listEntryTypes } from "@/lib/api/entryTypes";
 import { getAssets } from "@/lib/api/platform";
+import { listViews, listViewsOfSpine, type ViewSummary, viewHref } from "@/lib/api/views";
+import { listWizards, type WizardSummary } from "@/lib/api/wizards";
+import { buttonHref } from "@/lib/wizard";
+import RelatedEntries from "@/components/RelatedEntries.astro";
+import { entryActions } from "@/lib/entryActions";
+import { relatedFor } from "@/lib/relatedApi";
+import { type CueSpec, cueSpecsFor, wordCueSpecsFor } from "@/lib/cueFields";
+import type { WordCueData } from "@/components/schema-fields/WordCueField.astro";
+import { chipsOf } from "@/lib/wordCues";
+import { strayHomes } from "@/lib/cueHomes";
+import { wordTimings } from "@/lib/timeline";
+import type { CueOption } from "@/components/schema-fields/CueListField.astro";
 import { listResources } from "@/lib/api/resources";
-import { createTag, listTags, type TagRead } from "@/lib/api/tags";
+import { listTags, type TagRead } from "@/lib/api/tags";
+import { resolveTagIds } from "@/lib/api/tagChips";
 import { keysHint } from "@/lib/disclosure";
-import { viewOnSite, withSubmittedValues } from "@/lib/entryForm";
+import { ENTRIES_PATH, entryBackPath, returnPathOf } from "@/lib/entryBack";
+import { parseAttachments, viewOnSite, withSubmittedValues } from "@/lib/entryForm";
+import { editorPath } from "@/lib/playbooks";
 import { integrationErrors, reviewReasons } from "@/lib/reviewReasons";
 import { shareLinks } from "@/lib/shareLinks";
 import { restoresTo } from "@/lib/trash";
 import { describeSaveError, type SaveError } from "@/lib/saveError";
-import { coerceDataJsonValue, fieldTypeMap } from "@/lib/schemaFields";
+import { fieldTypeMap, readDataJson, withStoredData } from "@/lib/schemaFields";
+import { assetItems, resourceItem } from "@/lib/linkedItems";
+import { isVideoAsset, videoPosterOf } from "@/lib/videoAsset";
+import { refOptionsFor } from "@/lib/refFieldsApi";
 import { FULL_CONTENT_ACCESS, getContentAccess } from "@/lib/api/workspaces";
 import { createSdkClient } from "@/lib/sdk";
 import { askPageAllowed, bubbleAllowed } from "@/lib/marvin/gate";
 import { EDITORS_ONLY } from "@/lib/workspaceRole";
+import "@/styles/automationResults.css";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const { id } = Astro.params;
@@ -33,70 +62,10 @@ if (Astro.request.method === "POST" && id && authToken) {
   try {
     const formData = await Astro.request.formData();
 
-    // Parse structured collection attachments
-    const collectionAttachments: Array<Record<string, any>> = [];
-    let collIdx = 0;
-    while (formData.has(`collection_attachments[${collIdx}].collection_id`)) {
-      let collMeta = null;
-      const collMetaStr = (formData.get(`collection_attachments[${collIdx}].metadata`) as string) || "";
-      if (collMetaStr.trim()) {
-        try {
-          collMeta = JSON.parse(collMetaStr);
-        } catch {
-          /* ignore invalid JSON */
-        }
-      }
-      collectionAttachments.push({
-        collection_id: formData.get(`collection_attachments[${collIdx}].collection_id`) as string,
-        role: (formData.get(`collection_attachments[${collIdx}].role`) as string) || null,
-        metadata: collMeta,
-      });
-      collIdx++;
-    }
-
-    // Parse structured asset attachments
-    const assetAttachments: Array<Record<string, any>> = [];
-    let assetIdx = 0;
-    while (formData.has(`asset_attachments[${assetIdx}].asset_id`)) {
-      let assetMeta = null;
-      const assetMetaStr = (formData.get(`asset_attachments[${assetIdx}].metadata`) as string) || "";
-      if (assetMetaStr.trim()) {
-        try {
-          assetMeta = JSON.parse(assetMetaStr);
-        } catch {
-          /* ignore invalid JSON */
-        }
-      }
-      assetAttachments.push({
-        asset_id: formData.get(`asset_attachments[${assetIdx}].asset_id`) as string,
-        role: (formData.get(`asset_attachments[${assetIdx}].role`) as string) || null,
-        metadata: assetMeta,
-        position: assetIdx,
-      });
-      assetIdx++;
-    }
-
-    // Parse structured resource attachments
-    const resourceAttachments: Array<Record<string, any>> = [];
-    let resIdx = 0;
-    while (formData.has(`resource_attachments[${resIdx}].resource_id`)) {
-      let resMeta = null;
-      const resMetaStr = (formData.get(`resource_attachments[${resIdx}].metadata`) as string) || "";
-      if (resMetaStr.trim()) {
-        try {
-          resMeta = JSON.parse(resMetaStr);
-        } catch {
-          /* ignore invalid JSON */
-        }
-      }
-      resourceAttachments.push({
-        resource_id: formData.get(`resource_attachments[${resIdx}].resource_id`) as string,
-        role: (formData.get(`resource_attachments[${resIdx}].role`) as string) || null,
-        metadata: resMeta,
-        position: resIdx,
-      });
-      resIdx++;
-    }
+    // Parse the structured attachments (their metadata boxes are checked below, once the form can re-render).
+    const collections = parseAttachments(formData, "collection_attachments", "collection_id");
+    const assets = parseAttachments(formData, "asset_attachments", "asset_id", { positioned: true });
+    const resources = parseAttachments(formData, "resource_attachments", "resource_id", { positioned: true });
 
     // Parse dataJson from schema fields (dataJson.fieldKey format). FormData is all strings, so
     // coerce each value to its declared schema type — a `number` field like "order" must be sent
@@ -105,19 +74,15 @@ if (Astro.request.method === "POST" && id && authToken) {
     let fieldTypes: Record<string, string> = {};
     if (entryTypeId) {
       try {
-        const type = (await listEntryTypes(authToken)).find((t) => t.id === entryTypeId);
+        const type = (await listEntryTypes(authToken, Astro.locals)).find((t) => t.id === entryTypeId);
         fieldTypes = fieldTypeMap(type?.schemaJson);
       } catch (e) {
         console.error("[Entry] Could not load schema for field coercion:", e);
       }
     }
-    const dataJson: Record<string, any> = {};
-    for (const [key, value] of formData.entries()) {
-      if (key.startsWith("dataJson.")) {
-        const fieldKey = key.replace("dataJson.", "");
-        dataJson[fieldKey] = coerceDataJsonValue(fieldTypes[fieldKey], value as string);
-      }
-    }
+    let dataJson = readDataJson(formData, fieldTypes);
+    // No schema fields: the form holds only the content box, so what else the entry stores is read back and kept.
+    if (Object.keys(fieldTypes).length === 0) dataJson = withStoredData((await getEntry(id, authToken)).dataJson as Record<string, unknown> | null, dataJson);
 
     const updateData: Record<string, any> = {
       entry_type_id: formData.get("entry_type_id") as string,
@@ -127,9 +92,9 @@ if (Astro.request.method === "POST" && id && authToken) {
       description: (formData.get("description") as string) || null,
       data_json: Object.keys(dataJson).length > 0 ? dataJson : null,
       status: formData.get("status") as string,
-      collection_attachments: collectionAttachments,
-      asset_attachments: assetAttachments,
-      resource_attachments: resourceAttachments,
+      collection_attachments: collections.rows,
+      asset_attachments: assets.rows,
+      resource_attachments: resources.rows,
     };
     // Schedule fields come from hidden inputs the page script fills with UTC ISO strings (the
     // datetime-local pickers carry no zone). Sent whenever present, so clearing one clears it.
@@ -154,38 +119,18 @@ if (Astro.request.method === "POST" && id && authToken) {
     }
     updateData.metadata_json = metadataJson;
 
-    // Resolve the tag chips → tag_ids. Each chip is {name, id?}: an id means an existing tag
-    // (use it directly); a bare name is create-on-type — POST /tags is find-or-create by slug,
-    // so it resolves both brand-new names and typos-of-existing to the right id. Field always
-    // present (hidden input), so an empty array clears the entry's tags.
-    let tagIds: string[] | undefined;
-    const tagsPayloadStr = formData.get("tags_payload") as string | null;
-    if (tagsPayloadStr !== null) {
-      tagIds = [];
-      const seen = new Set<string>();
-      let chips: Array<{ name?: string; id?: string }> = [];
-      try {
-        chips = JSON.parse(tagsPayloadStr || "[]");
-      } catch {
-        chips = [];
-      }
-      for (const chip of chips) {
-        let tagId = chip.id;
-        if (!tagId && chip.name?.trim()) {
-          const tag = await createTag({ name: chip.name.trim() }, authToken);
-          tagId = tag.id;
-        }
-        if (tagId && !seen.has(tagId)) {
-          seen.add(tagId);
-          tagIds.push(tagId);
-        }
-      }
-    }
+    const attachmentError = collections.error ?? assets.error ?? resources.error;
+    if (attachmentError) throw new Error(attachmentError);
 
-    if (tagIds !== undefined) updateData.tag_ids = tagIds;
+    // The tag chips' value (components/TagChips.astro). The field is always posted, so no chips clears the entry's tags.
+    const tagsPayload = formData.get("tags_payload") as string | null;
+    if (tagsPayload !== null) updateData.tag_ids = await resolveTagIds(tagsPayload, authToken);
 
     await updateEntry(id, updateData, authToken);
-    return Astro.redirect("/workspace/entries");
+    // Back where the editor was opened from (`?return=`, which the form posts to), else where Back points (a hidden field).
+    return Astro.redirect(
+      returnPathOf(Astro.url.searchParams.get("return")) ?? returnPathOf(formData.get("_back") as string | null) ?? ENTRIES_PATH,
+    );
   } catch (e) {
     console.error("[Entry] Failed to update entry:", e);
     saveError = describeSaveError(e);
@@ -208,10 +153,10 @@ if (!id) {
   try {
     [entry, entryTypes, collections, allTags, allAssets, allResources] = await Promise.all([
       getEntry(id, authToken),
-      listEntryTypes(authToken),
-      listCollections(authToken),
+      listEntryTypes(authToken, Astro.locals),
+      listCollections(authToken, Astro.locals),
       listTags(authToken),
-      getAssets(authToken),
+      getAssets(authToken, { sort: "newest" }), // the picker and the sidebar list: a fresh upload at the top, not lost in the alphabet
       listResources(authToken),
     ]);
   } catch (e) {
@@ -220,17 +165,56 @@ if (!id) {
   }
 }
 
+// A finished audio job carries its stitched audio and a timeline in its fields: list it with a player, and link each line to its record.
+const audioTimeline = entry ? findTimeline(entry.dataJson as Record<string, unknown> | null) : null;
+const timelineLinks: Record<string, string> = {};
+if (audioTimeline && authToken) {
+  const slugs = [...new Set(audioTimeline.rows.map((r) => r.id).filter((x): x is string => !!x))];
+  try {
+    const found = await fetchApi<{ entries: Array<{ id: string; slug: string }> }>(
+      "/api/platform/entries/query",
+      { method: "POST", body: JSON.stringify({ spec: { entries: slugs }, limit: Math.max(slugs.length, 1) }) },
+      authToken,
+    );
+    for (const e of found.entries) timelineLinks[e.slug] = `/workspace/entries/${e.id}?return=${encodeURIComponent(Astro.url.pathname)}`;
+  } catch {
+    /* the timeline still plays without its links */
+  }
+}
+
+// A Playbook is an entry of an internal type, edited on its own page (that page says what publishing a proposed change replaces).
+if (entry && entry.status !== "trashed" && entryTypes.some((t: any) => t.id === entry!.entryTypeId && t.slug === "playbook")) {
+  return Astro.redirect(editorPath(entry.id));
+}
+
 // Who may change this entry: EDITOR+ any entry; an AUTHOR their own until it's approved or published
 // (judged on the stored entry, not a failed save). Setting approved/published or a scheduled
 // publish is EDITOR+ only.
-const access = authToken ? await getContentAccess(authToken) : FULL_CONTENT_ACCESS;
+const access = authToken ? await getContentAccess(authToken, Astro.locals) : FULL_CONTENT_ACCESS;
 // An entry in the Trash is read-only: whoever may change it can Restore it or delete it forever, nothing else.
 const inTrash = entry?.status === "trashed";
 const mayChangeEntry = entry ? access.canEditEntry(entry) : false;
 const canEditThis = mayChangeEntry && !inTrash;
+// A workflow paused at an Approval step on this entry (a take waiting for the spend to be approved, say): the sidebar counts it, so the
+// entry says so too. Editors and above can read the list; anyone else just gets no banner.
+let waitingApprovals: WorkflowApproval[] = [];
+if (authToken && entry?.id && !inTrash) {
+  try {
+    waitingApprovals = pendingFor(await listApprovals(authToken), entry.id);
+  } catch {
+    /* not allowed to see approvals, or the list is unavailable: no banner */
+  }
+}
 const trashCollectionId = collections.find((c: any) => c.isSystem && c.slug === "trash")?.id ?? null;
 const restoresToLabel = inTrash ? restoresTo(entry?.metadataJson as Record<string, unknown> | null).replace("_", " ") : "";
 const canPublish = access.canEdit;
+// Back: the page that opened the editor (`?return=`, same-site only), else Social for a Social rule, else All entries.
+const returnTo = Astro.url.searchParams.get("return");
+const backHref = entryBackPath({
+  returnTo,
+  typeSlug: entryTypes.find((t) => t.id === entry?.entryTypeId)?.slug,
+  data: (entry?.dataJson ?? null) as Record<string, unknown> | null,
+});
 
 // The page title, slug lock and "not live yet" note follow what's stored, not a failed save.
 const storedStatus = entry?.status;
@@ -282,9 +266,7 @@ const attachedResourceIds = new Set(attachedResources.map((r: any) => r.id));
 // API timestamps as UTC ISO ("…Z") for the date fields; the page script shows them in the
 // viewer's zone. Empty when unset or unparseable.
 function toUtcIso(value: string | Date | null | undefined): string {
-  if (!value) return "";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? "" : d.toISOString();
+  return parseUtc(value ? String(value) : null)?.toISOString() ?? "";
 }
 
 // entry.tags is a list of slugs (see EntryRead); resolve each to the full tag (id + display
@@ -296,6 +278,94 @@ const attachedTags = ((entry?.tags as string[] | undefined) || [])
 
 // Get entry type schema for schema-driven form
 const entryType = entry ? entryTypes.find((t) => t.id === entry.entryTypeId) : null;
+// A package may bring a view of this type (a story's timeline): a button next to the site link opens the entry in it.
+let views: ViewSummary[] = [];
+if (entry && entryType && authToken) views = await listViews(authToken, entryType.slug).catch(() => []);
+// What points at this entry (a story's beats, a beat's lines): the entry type lists the lookups in its schema's `children`.
+const related = entry && entryType && authToken ? await relatedFor(entryType.schemaJson as any, entry, authToken) : [];
+// A package's guided setup may put a button on this type's entries (a speech line's Takes): it opens the setup with this entry chosen.
+let setupButtons: { label: string; href: string }[] = [];
+if (entry && entryType && authToken) {
+  const here: WizardSummary[] = await listWizards(authToken, entryType.slug).catch(() => []);
+  setupButtons = here.filter((w) => w.button).map((w) => ({ label: w.button!.label, href: buttonHref(w.slug, w.button!, entry!) }));
+}
+// What a person opens this entry *for*, as buttons above the form: its views and guided setups, an attached web page, PDF or video (the
+// filmstrip, the script), the live page. They used to sit under the slug in the sidebar, where nobody looked.
+const actions = entry
+  ? entryActions({
+      views,
+      viewHref: (slug) => viewHref(slug, entry!.slug),
+      setups: setupButtons,
+      site: siteLink,
+      assets: confirmedAssets as any[],
+      schema: entryType?.schemaJson as any,
+    })
+  : [];
+// A JSON field that places other entries in time (a beat's sound effects) is edited as a list of cues when a package's timeline view
+// declares its shape for this type; the options are the entries of the referenced type, with a take to hear when they have one.
+const cues: Record<string, { spec: CueSpec; options: CueOption[] }> = {};
+const wordCues: Record<string, WordCueData> = {};
+if (entry && entryType && authToken) {
+  try {
+    const defs = await listViewsOfSpine(authToken, entryType.slug);
+    for (const spec of cueSpecsFor(defs, entryType.slug)) {
+      const found = await fetchApi<{ entries?: { slug: string; title: string; dataJson?: Record<string, unknown>; assets?: { role?: string | null; publicUrl?: string | null; mimeType?: string | null }[] }[] }>(
+        "/api/platform/entries/query",
+        { method: "POST", body: JSON.stringify({ spec: { entry_type: spec.entryType, ...(spec.filter ? { fields: spec.filter } : {}) }, limit: 500 }) },
+        authToken,
+      ).catch(() => ({ entries: [] }));
+      const options: CueOption[] = (found.entries ?? [])
+        .map((r) => ({
+          slug: r.slug,
+          name: r.title,
+          audioUrl: spec.audio ? (r.assets ?? []).find((a) => a.role === spec.audio && (a.mimeType ?? "").startsWith("audio/") && a.publicUrl)?.publicUrl ?? null : null,
+          seconds: spec.seconds && typeof r.dataJson?.[spec.seconds] === "number" ? (r.dataJson![spec.seconds] as number) : null,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      cues[spec.field] = { spec, options };
+    }
+    // A JSON field of cues on words (a beat's `cues`) is edited as rows: this entry's lines with their words (and the take's timing of each), the
+    // sounds a cue may play (as the sounds list offers them), and the overlay items of the same story a cue may bring in.
+    for (const ws of wordCueSpecsFor(defs, entryType.slug)) {
+      type Found = { id: string; slug: string; title: string; dataJson?: Record<string, unknown> | null; assets?: { role?: string | null; mimeType?: string | null; publicUrl?: string | null; metadataJson?: Record<string, unknown> | null }[] };
+      const query = (spec: Record<string, unknown>) =>
+        fetchApi<{ entries?: Found[] }>("/api/platform/entries/query", { method: "POST", body: JSON.stringify({ spec, limit: 500 }) }, authToken).then((r) => r.entries ?? [], () => [] as Found[]);
+      const of = String((entry.dataJson as Record<string, unknown> | null)?.[ws.of] ?? "");
+      const lane = { id: "lines", title: "", entry_type: ws.lines.entryType, audio: ws.lines.audio, words: ws.lines.words };
+      const order = (r: Found) => Number(r.dataJson?.[ws.lines.order ?? ""] ?? Number.POSITIVE_INFINITY);
+      const lines = (await query({ entry_type: ws.lines.entryType, fields: { [ws.lines.in]: entry.slug } }))
+        .filter((r) => !(ws.lines.off && r.dataJson?.[ws.lines.off] === true))
+        .sort((a, b) => order(a) - order(b) || a.slug.localeCompare(b.slug))
+        .map((r) => {
+          const timed = wordTimings(r, lane);
+          return { slug: r.slug, title: String(r.dataJson?.[ws.lines.text ?? ""] ?? "") || r.title, who: String(r.dataJson?.[ws.lines.who ?? ""] ?? ""), chips: chipsOf(String(r.dataJson?.[ws.lines.text ?? ""] ?? r.title), timed), timings: timed?.map((w) => ({ start: w.start, end: w.end })) ?? null };
+        });
+      const sounds = ws.sounds ? (cues[ws.sounds.field]?.options ?? []) : [];
+      const storyBeats = of ? await query({ entry_type: entryType.slug, fields: { [ws.of]: of } }) : [];
+      // A row whose line was moved to another beat stays here until moved: where each such line is now, and the rows other beats store for this one's lines.
+      const strays = await strayHomes({ ...ws, beatType: entryType.slug }, { id: String(entry.id), slug: entry.slug, title: entry.title, dataJson: (entry.dataJson ?? {}) as Record<string, unknown> }, lines, storyBeats, sounds, (spec) =>
+        fetchApi<{ entries?: Found[] }>("/api/platform/entries/query", { method: "POST", body: JSON.stringify({ spec, limit: 500 }) }, authToken).then((r) => r.entries ?? [], () => null),
+      );
+      const pictures = ws.startsDuring && of
+        ? storyBeats
+            .filter((r) => r.dataJson?.[ws.startsDuring!] && typeof r.dataJson[ws.startsDuring!] === "object")
+            .map((r) => {
+              const at = r.dataJson![ws.startsDuring!] as { line?: unknown; word?: unknown };
+              return { id: r.id, slug: r.slug, title: `${r.dataJson?.[ws.order ?? ""] ?? ""} ${r.title}`.trim(), startsDuring: typeof at.line === "string" ? { line: at.line, word: Number(at.word) || 0 } : null };
+            })
+        : [];
+      wordCues[ws.field] = { lines, sounds, pictures, startsDuring: ws.startsDuring, ...strays };
+    }
+  } catch {
+    /* the JSON box stays */
+  }
+}
+// A text field that holds another entry's slug (`ref`) is a pick list of that type's entries, the whole workspace's.
+const refs = entry && entryType ? await refOptionsFor(entryType.schemaJson as any, authToken, undefined, entry.dataJson as Record<string, unknown> | null) : {};
+// "Use as <field>": the type's single-asset field can be pointed at any asset attached here (a speech line keeps every recording attached).
+const assetField = assetFieldOf(entryType?.schemaJson as any);
+const currentFieldAsset = assetField ? (entry?.dataJson as any)?.[assetField.key] : null;
+const usableIds = new Set(assetField ? offerableAssets(confirmedAssets, currentFieldAsset).map((a: any) => a.id) : []);
 const hasSchema = entryType?.schemaJson && (entryType.schemaJson as any).fields?.length > 0;
 
 // AI assist gating: workspace AI enabled + editor invocation source + auth (fail closed). The Ask Marvin button
@@ -325,30 +395,6 @@ const ASK_PROMPT = "Review this entry, then revise it with your specific improve
 // Where the button goes when the bubble is off: the Ask page, same question, this entry as the context.
 const askHref = entry ? `/workspace/settings/ai-ask?entity=entry:${entry.id}&q=${encodeURIComponent(ASK_PROMPT)}` : "";
 
-// Pending AI suggestion (write-back): proposed field changes staged for human review.
-const suggestion = (entry as any)?.suggestionJson as Record<string, any> | null | undefined;
-function suggestionCurrent(target: string): any {
-  if (!entry) return undefined;
-  if (target.startsWith("data_json.")) return (entry as any).dataJson?.[target.slice("data_json.".length)];
-  if (target.startsWith("metadata_json.")) return (entry as any).metadataJson?.[target.slice("metadata_json.".length)];
-  return (entry as any)[target];
-}
-function suggestionFormat(v: any): string {
-  if (v == null || v === "") return "—";
-  if (Array.isArray(v)) return v.join(", ");
-  if (typeof v === "object") return JSON.stringify(v);
-  return String(v);
-}
-const suggestionFields = suggestion
-  ? Object.keys(suggestion)
-      .filter((k) => k !== "_meta")
-      .map((target) => ({
-        label: target.replace(/^data_json\./, "").replace(/^metadata_json\./, ""),
-        current: suggestionFormat(suggestionCurrent(target)),
-        proposed: suggestionFormat(suggestion[target]),
-      }))
-  : [];
-const suggestionOp = suggestion?._meta?.operation as string | undefined;
 ---
 
 <AppLayout
@@ -360,7 +406,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   {error ? (
     <div class="error-banner">
       <p><strong>Error loading entry:</strong> {error}</p>
-      <a href="/workspace/entries" class="button secondary">Back to Entries</a>
+      <a href={entryBackPath({ returnTo })} class="button secondary">Back</a>
     </div>
   ) : entry ? (
     <>
@@ -368,20 +414,20 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
 
       <div class="toolbar">
         <div>
-          <h2 style="margin:0;font-size:20px;">Edit Entry</h2>
+          <h2>Edit Entry</h2>
           <p style="margin:4px 0 0;color:var(--muted);">Update entry details and content</p>
         </div>
         <div style="display:flex;gap:0.75rem;">
           {aiEditorEnabled && canEditThis && (aiBubbleOn || aiAskOn) && (
             <button type="button" id="ai-ask-btn" class="button secondary" title={`Ask ${aiAssistantName} about this entry`}
-              data-prompt={ASK_PROMPT} data-bubble={aiBubbleOn ? "1" : undefined} data-ask-href={aiBubbleOn ? undefined : askHref}>✨ Ask {aiAssistantName}</button>
+              data-prompt={ASK_PROMPT} data-bubble={aiBubbleOn ? "1" : undefined} data-ask-href={aiBubbleOn ? undefined : askHref}><Icon name="sparkles" /> Ask {aiAssistantName}</button>
           )}
           {canEditThis && (
-            <button type="button" id="delete-entry-button" class="button secondary" title="Move this entry to the Trash. You can restore it from there.">
+            <button type="button" id="delete-entry-button" class="button secondary" title="Move this entry to the Trash. You can restore it from there." data-back={backHref !== ENTRIES_PATH ? backHref : undefined}>
               Move to Trash
             </button>
           )}
-          <a class="button secondary" href="/workspace/entries">Back</a>
+          <a class="button secondary" href={backHref}>Back</a>
         </div>
       </div>
 
@@ -389,7 +435,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
         <div class="trash-banner" role="status">
           <span>
             <strong>This entry is in the Trash.</strong> It is off the site and out of every list. Restore it to
-            edit it again — it goes back to <strong>{restoresToLabel}</strong>.
+            edit it again. It goes back to <strong>{restoresToLabel}</strong>.
             {trashCollectionId && <a href={`/workspace/collections/${trashCollectionId}`}>Open the Trash</a>}
           </span>
           {mayChangeEntry && (
@@ -400,41 +446,36 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
           )}
         </div>
       )}
-      {!canEditThis && !inTrash && <div class="alert alert-info" role="status">{EDITORS_ONLY}</div>}
-
-      {/* Always mounted (even when empty) so a staged suggestion can be rendered in place
-          after an AI action, without reloading and discarding unsaved form edits. */}
-      <div id="suggestion-mount">
-      {suggestionFields.length > 0 && (
-        <div class="suggestion-banner">
-          <div class="suggestion-head">
-            <span class="suggestion-title">✨ AI suggested changes</span>
-            {suggestionOp && <span class="suggestion-op">from <code>{suggestionOp}</code></span>}
-          </div>
-          <ul class="suggestion-list">
-            {suggestionFields.map((f) => (
-              <li class="suggestion-field">
-                <span class="suggestion-label">{f.label}</span>
-                <div class="suggestion-diff">
-                  <div class="diff-row diff-current"><span class="diff-tag">current</span><span class="diff-val">{f.current}</span></div>
-                  <div class="diff-row diff-proposed"><span class="diff-tag">proposed</span><span class="diff-val">{f.proposed}</span></div>
-                </div>
-              </li>
-            ))}
-          </ul>
-          {canEditThis && (
-            <div class="suggestion-actions">
-              <button type="button" id="apply-suggestion" class="button">Apply changes</button>
-              <button type="button" id="reject-suggestion" class="button secondary">Reject</button>
-            </div>
-          )}
+      {waitingApprovals.length > 0 && (
+        <div class="alert alert-info" role="status" data-testid="waiting-approval">
+          <strong>Waiting for approval.</strong>{" "}
+          {waitingApprovals[0].message}
+          {waitingApprovals.length > 1 && ` (and ${waitingApprovals.length - 1} more)`}{" "}
+          <a href="/automation/approvals">Review it</a>
         </div>
       )}
-      </div>
+      {!canEditThis && !inTrash && <div class="alert alert-info" role="status">{EDITORS_ONLY}</div>}
+
+      <SuggestionBanner suggestion={(entry as any)?.suggestionJson} entity={entry} apiBase="/api/platform/entries" entityId={id!} canDecide={canEditThis} />
+
+      {actions.length > 0 && (
+        <nav class="entry-actions" aria-label="Open this entry">
+          {actions.map((a) =>
+            a.disabled ? (
+              <a class="button secondary is-disabled" role="link" aria-disabled="true" title={a.disabled}>{a.label} ↗</a>
+            ) : (
+              <a class:list={["button", { secondary: a.tone === "secondary" }]} href={a.href} {...(a.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+                {a.label} {a.external && "↗"}
+              </a>
+            ),
+          )}
+        </nav>
+      )}
 
       <div class="editor-layout">
         <section class="main-editor">
           <form id="entry-form" method="POST" class="form">
+            <input type="hidden" name="_back" value={backHref} />
             {/* Read-only for a caller who can't change this entry; display:contents keeps the layout. */}
             <fieldset disabled={!canEditThis} style="display:contents;">
             <div class="form-group">
@@ -449,6 +490,8 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
               />
             </div>
 
+            {audioTimeline && <AudioTimeline timeline={audioTimeline} links={timelineLinks} />}
+
             {/* Schema-driven content fields */}
             {hasSchema ? (
               <div class="schema-content-section">
@@ -456,15 +499,20 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 <SchemaForm
                   schema={entryType.schemaJson}
                   values={entry.dataJson || {}}
+                  assets={assetItems(allAssets)}
+                  resources={allResources.map(resourceItem)}
+                  cues={cues}
+                  wordCues={wordCues}
+                  refs={refs}
                 />
               </div>
             ) : (
               <details class="legacy-content-section">
                 <summary class="migration-notice">
-                  <strong>⚠️ Legacy Content Mode</strong>
+                  <strong><Icon name="triangle-alert" /> Legacy Content Mode</strong>
                   <span style="font-size:0.8rem;color:var(--muted);margin-left:0.5rem;">
                     No schema defined.
-                    <a href={`/workspace/entry-types/${entry.entryTypeId}`}>Add a schema →</a>
+                    <a href={`/workspace/entry-types/${entry.entryTypeId}`}>Add a schema</a>
                   </span>
                 </summary>
 
@@ -476,7 +524,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                     rows="20"
                     placeholder="Write your content in Markdown..."
                     class="content-markdown-field"
-                  >{entry.contentMarkdown || entry.dataJson?.body || ""}</textarea>
+                  >{entry.dataJson?.body || ""}</textarea>
                 </div>
               </details>
             )}
@@ -508,7 +556,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             <details class="json-disclosure" data-remember="entry-metadata-json" open={submittedMetadataText !== null}>
               <summary>
                 Metadata (JSON)
-                <span class="json-disclosure-hint">{submittedMetadataText !== null ? "not valid JSON — fix it to save" : (keysHint(entry.metadataJson) || "none set")}</span>
+                <span class="json-disclosure-hint">{submittedMetadataText !== null ? "not valid JSON; fix it to save" : (keysHint(entry.metadataJson) || "none set")}</span>
               </summary>
               <div class="json-disclosure-body">
                 <p class="form-help">Custom JSON metadata for this entry</p>
@@ -563,7 +611,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             <h3>Entry Details</h3>
 
             {pendingReviewReasons.length > 0 && (
-              <div class="schedule-waiting review-reasons" role="status">
+              <div class="schedule-waiting review-reasons" data-status-icon="warn" role="status">
                 <p class="schedule-waiting-title">Waiting for review because:</p>
                 <ul>
                   {pendingReviewReasons.map((reason) => (
@@ -574,7 +622,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             )}
 
             {integrationProblems.length > 0 && (
-              <div class="schedule-waiting review-reasons" role="status">
+              <div class="schedule-waiting review-reasons" data-status-icon="warn" role="status">
                 <p class="schedule-waiting-title">An integration failed on this entry:</p>
                 <ul>
                   {integrationProblems.map((problem) => (
@@ -628,7 +676,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 id="slug"
                 name="slug"
                 value={entry.slug}
-                disabled={storedStatus === "published"}
+                readonly={storedStatus === "published"}
                 style={storedStatus === "published" ? "background: var(--panel-2); color: var(--muted);" : ""}
                 form="entry-form"
               />
@@ -639,18 +687,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
               </small>
             </div>
 
-            {siteLink && (
-              <div class="form-group">
-                {"href" in siteLink ? (
-                  <a href={siteLink.href} target="_blank" rel="noopener noreferrer" class="button secondary">View on site ↗</a>
-                ) : (
-                  <>
-                    <a class="button secondary is-disabled" role="link" aria-disabled="true" title={siteLink.hint}>View on site ↗</a>
-                    <p class="form-help">{siteLink.hint}</p>
-                  </>
-                )}
-              </div>
-            )}
+            {related.length > 0 && <RelatedEntries groups={related} from={`${Astro.url.pathname}${Astro.url.search}`} />}
 
             <div class="form-group">
               <label for="status">Status</label>
@@ -661,8 +698,12 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 {/* Only an EDITOR or above may approve or publish (an AUTHOR keeps their own drafts). */}
                 {(canPublish || entry.status === "approved") && <option value="approved" selected={entry.status === "approved"}>Approved</option>}
                 {(canPublish || entry.status === "published") && <option value="published" selected={entry.status === "published"}>Published</option>}
+                {/* Archived retires an entry you keep (off the site, in the Archive collection); taking it off the site is a publisher's call. */}
+                {(canPublish || entry.status === "archived") && <option value="archived" selected={entry.status === "archived"}>Archived</option>}
               </select>
             </div>
+            {/* The newest hand-off of this entry to another system, filled in by the script below; stays hidden when there is none or the caller can't read results. */}
+            <p class="ar-entry-line" id="ar-entry-line" hidden></p>
 
             <div class="form-group">
               <div class="label-row">
@@ -705,11 +746,11 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 Schedule when this entry should be published
               </p>
               {scheduledBlock && (
-                <div class="schedule-waiting" role="status">
+                <div class="schedule-waiting" data-status-icon="warn" role="status">
                   <p class="schedule-waiting-title">
                     {scheduledBlock.waitingFor === "approval"
                       ? "Scheduled publish is waiting for approval"
-                      : "Scheduled publish is waiting — it can't publish yet:"}
+                      : "Scheduled publish is waiting. It can't publish yet:"}
                   </p>
                   <ul>
                     {(scheduledBlock.issues?.length ? scheduledBlock.issues : [scheduledBlock.reason]).map((issue) => (
@@ -734,7 +775,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 class="form-help"
                 data-schedule-note="expire_at"
                 data-note-prefix="Will expire"
-                data-past-note="This date has passed — publishing will be refused until it's cleared or moved"
+                data-past-note="This date has passed. Publishing will be refused until it's cleared or moved"
               >
                 When this entry should expire and be hidden
               </p>
@@ -744,7 +785,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
           {share.links.length > 0 && (
             <div class="sidebar-section share-section">
               <h3>Share</h3>
-              <p class="section-help">Each opens that network with the post ready — check it and send it yourself.</p>
+              <p class="section-help">Each opens that network with the post ready: check it and send it yourself.</p>
               {share.text && <p class="share-text">{share.text}</p>}
               <div class="share-links">
                 {share.links.map((link) => (
@@ -754,32 +795,13 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             </div>
           )}
 
-          <div class="sidebar-section">
-            <h3>Tags (<span id="tag-count">{attachedTags.length}</span>)</h3>
-            <p class="section-help">Lightweight labels; smart collections can match on them</p>
-
-            <div id="tag-chips" class="tag-chips">
-              {attachedTags.map((t) => (
-                <span class="tag-chip" data-tag-id={t.id} data-tag-name={t.name}>
-                  <span class="tag-chip-label">{t.name}</span>
-                  <button type="button" class="tag-chip-remove" title="Remove" aria-label={`Remove ${t.name}`}>×</button>
-                </span>
-              ))}
-            </div>
-
-            <div class="tag-input-row">
-              <input type="text" id="tag-input" list="tag-suggestions" placeholder="Add a tag…" autocomplete="off" />
-            </div>
-            <datalist id="tag-suggestions">
-              {allTags.map((t) => (<option value={t.name}></option>))}
-            </datalist>
-            <small class="tag-help">Press Enter or comma to add. New tags are created on save.</small>
-
-            {/* The source of truth the server reads on save: a JSON array of {name, id?}. */}
-            <input type="hidden" name="tags_payload" id="tags-payload" form="entry-form" />
-            {/* Workspace vocabulary for client-side name→id resolution (reuse existing tags). */}
-            <script type="application/json" id="all-tags-data" set:html={JSON.stringify(allTags.map((t) => ({ id: t.id, name: t.name, slug: t.slug }))).replace(/</g, "\\u003c")}></script>
-          </div>
+          <TagChips
+            attachedTags={attachedTags}
+            allTags={allTags.map((t) => ({ id: t.id, name: t.name, slug: t.slug }))}
+            name="tags_payload"
+            form="entry-form"
+            help="Lightweight labels; smart collections can match on them"
+          />
 
           <div class="sidebar-section">
             <h3>Collections (<span id="collection-count">{attachedCollections.length}</span>)</h3>
@@ -790,15 +812,13 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                 <div class="attachment-card" data-collection-id={coll.id}>
                   <div class="attachment-header">
                     <div class="attachment-preview" style={`background-color: ${coll.color || '#a94d3f'}`}>
-                      <span class="attachment-icon" style="font-size:18px;">{coll.icon || '📁'}</span>
+                      <span class="attachment-icon" style="font-size:18px;">{coll.icon || <Icon name="folder" />}</span>
                     </div>
                     <div class="attachment-name">
                       <strong>{coll.name}</strong>
                       <span class="picker-meta">{coll.slug}</span>
                     </div>
                     <div class="attachment-actions">
-                      <button type="button" class="move-up-btn icon-btn" title="Move up">↑</button>
-                      <button type="button" class="move-down-btn icon-btn" title="Move down">↓</button>
                       <button type="button" class="remove-btn icon-btn" title="Remove">×</button>
                     </div>
                   </div>
@@ -808,9 +828,9 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                       <label>Role</label>
                       <input type="text" name={`collection_attachments[${idx}].role`} value={coll.role || ''} placeholder="e.g. primary, featured" form="entry-form" />
                     </div>
-                    <details class="json-disclosure attachment-meta-disclosure">
-                      <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{keysHint(coll.placementMetadata) || "none set"}</span></summary>
-                      <textarea name={`collection_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"featured": true}' form="entry-form" class="attachment-metadata">{coll.placementMetadata ? JSON.stringify(coll.placementMetadata, null, 2) : ''}</textarea>
+                    <details class="json-disclosure attachment-meta-disclosure" open={coll.metadataText !== undefined}>
+                      <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{coll.metadataText !== undefined ? "not valid JSON; fix it to save" : (keysHint(coll.placementMetadata) || "none set")}</span></summary>
+                      <textarea name={`collection_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"featured": true}' form="entry-form" class="attachment-metadata">{coll.metadataText ?? (coll.placementMetadata ? JSON.stringify(coll.placementMetadata, null, 2) : '')}</textarea>
                     </details>
                   </div>
                 </div>
@@ -824,11 +844,11 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                   <input type="search" id="collection-search" placeholder="Search collections..." />
                 </div>
                 <div class="picker-list">
-                  {sortedCollections.filter((c) => !attachedCollectionIds.has(c.id)).map((collection) => (
-                    <div class="attachment-card add-collection-item" data-collection-id={collection.id} data-collection-name={collection.name} data-collection-slug={collection.slug} data-collection-icon={collection.icon || '📁'} data-collection-color={collection.color || '#a94d3f'}>
+                  {sortedCollections.map((collection) => (
+                    <div class="attachment-card add-collection-item" data-added={attachedCollectionIds.has(collection.id) ? "" : undefined} style={attachedCollectionIds.has(collection.id) ? "display: none" : undefined} data-collection-id={collection.id} data-collection-name={collection.name} data-collection-slug={collection.slug} data-collection-icon={collection.icon || ''} data-collection-color={collection.color || '#a94d3f'}>
                       <div class="attachment-header">
                         <div class="attachment-preview" style={`background-color: ${collection.color || '#a94d3f'}`}>
-                          <span class="attachment-icon" style="font-size:18px;">{collection.icon || '📁'}</span>
+                          <span class="attachment-icon" style="font-size:18px;">{collection.icon || <Icon name="folder" />}</span>
                         </div>
                         <div class="attachment-name">
                           <strong>{collection.name}</strong>
@@ -855,7 +875,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
             {suggestedAssets.length > 0 && (
               <div id="suggested-assets" class="suggested-assets" data-entry-id={entry.id}>
                 <div class="suggested-assets-head">
-                  <span class="suggested-assets-title">✨ AI-generated · pending review</span>
+                  <span class="suggested-assets-title"><Icon name="sparkles" /> AI-generated · pending review</span>
                   <span class="suggested-assets-sub">Approve to keep &amp; publish, or reject to discard.</span>
                 </div>
                 {suggestedAssets.map((asset: any) => {
@@ -867,7 +887,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                           {asset.publicUrl && asset.mimeType?.startsWith('image/') ? (
                             <img src={asset.publicUrl} alt={asset.altText || asset.name} />
                           ) : (
-                            <span class="attachment-icon">🖼️</span>
+                            <span class="attachment-icon"><Icon name="image" /></span>
                           )}
                         </div>
                         <div class="attachment-name">
@@ -897,12 +917,16 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                       {asset.publicUrl && asset.mimeType?.startsWith('image/') ? (
                         <img src={asset.publicUrl} alt={asset.altText || asset.name} />
                       ) : (
-                        <span class="attachment-icon">📄</span>
+                        <span class="attachment-icon"><Icon name="file-text" /></span>
                       )}
                     </div>
                     <div class="attachment-name">
                       <strong>{asset.name}</strong>
                       <span class="picker-meta">{asset.mimeType}</span>
+                      {assetField && asset.id === currentFieldAsset && <span class="pill">In use as {assetField.label}</span>}
+                      {canEditThis && usableIds.has(asset.id) && (
+                        <button type="button" class="button secondary tiny js-use-asset" data-asset={asset.id}>Use as {assetField?.label}</button>
+                      )}
                     </div>
                     <div class="attachment-actions">
                       <button type="button" class="move-up-btn icon-btn" title="Move up">↑</button>
@@ -910,15 +934,24 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                       <button type="button" class="remove-btn icon-btn" title="Remove">×</button>
                     </div>
                   </div>
+                  {asset.publicUrl && asset.mimeType?.startsWith('audio/') && <audio class="attachment-audio" controls preload="none" src={asset.publicUrl}></audio>}
+                  {isVideoAsset(asset) && <InlineVideo src={asset.publicUrl} label={asset.name} poster={videoPosterOf(asset, confirmedAssets)} href={`/workspace/assets/${asset.id}/view`} />}
+                  {asset.publicUrl && asset.mimeType === 'text/html' && (
+                    <details class="attachment-html">
+                      <summary>Preview the page <a href={asset.publicUrl} target="_blank" rel="noopener noreferrer">Open in its own tab ↗</a></summary>
+                      {/* Same isolation as the asset page: its scripts run, with no access to this app. */}
+                      <iframe src={asset.publicUrl} title={asset.name} sandbox="allow-scripts" referrerpolicy="no-referrer" loading="lazy"></iframe>
+                    </details>
+                  )}
                   <div class="attachment-fields">
                     <input type="hidden" name={`asset_attachments[${idx}].asset_id`} value={asset.id} form="entry-form" />
                     <div class="field-row">
                       <label>Role</label>
                       <input type="text" name={`asset_attachments[${idx}].role`} value={asset.role || ''} placeholder="e.g. hero, thumbnail" form="entry-form" />
                     </div>
-                    <details class="json-disclosure attachment-meta-disclosure">
-                      <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{keysHint(asset.placementMetadata) || "none set"}</span></summary>
-                      <textarea name={`asset_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"focal_point": "50% 30%"}' form="entry-form" class="attachment-metadata">{asset.placementMetadata ? JSON.stringify(asset.placementMetadata, null, 2) : ''}</textarea>
+                    <details class="json-disclosure attachment-meta-disclosure" open={asset.metadataText !== undefined}>
+                      <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{asset.metadataText !== undefined ? "not valid JSON; fix it to save" : (keysHint(asset.placementMetadata) || "none set")}</span></summary>
+                      <textarea name={`asset_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"focal_point": "50% 30%"}' form="entry-form" class="attachment-metadata">{asset.metadataText ?? (asset.placementMetadata ? JSON.stringify(asset.placementMetadata, null, 2) : '')}</textarea>
                     </details>
                   </div>
                 </div>
@@ -932,14 +965,14 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                   <input type="search" id="asset-search" placeholder="Search assets..." />
                 </div>
                 <div class="picker-list">
-                  {allAssets.filter((a: any) => !attachedAssetIds.has(a.id)).map((asset: any) => (
-                    <div class="attachment-card add-asset-item" data-asset-id={asset.id} data-asset-name={asset.name} data-asset-mime={asset.mimeType} data-asset-url={asset.publicUrl || ''} data-asset-alt={asset.altText || ''}>
+                  {allAssets.map((asset: any) => (
+                    <div class="attachment-card add-asset-item" data-added={attachedAssetIds.has(asset.id) ? "" : undefined} style={attachedAssetIds.has(asset.id) ? "display: none" : undefined} data-asset-id={asset.id} data-asset-name={asset.name} data-asset-mime={asset.mimeType} data-asset-url={asset.publicUrl || ''} data-asset-alt={asset.altText || ''}>
                       <div class="attachment-header">
                         <div class="attachment-preview">
                           {asset.publicUrl && asset.mimeType?.startsWith('image/') ? (
                             <img src={asset.publicUrl} alt={asset.altText || asset.name} />
                           ) : (
-                            <span class="attachment-icon">📄</span>
+                            <span class="attachment-icon"><Icon name="file-text" /></span>
                           )}
                         </div>
                         <div class="attachment-name">
@@ -984,9 +1017,9 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                       <label>Role</label>
                       <input type="text" name={`resource_attachments[${idx}].role`} value={resource.role || ''} placeholder="e.g. primary, accent" form="entry-form" />
                     </div>
-                    <details class="json-disclosure attachment-meta-disclosure">
-                      <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{keysHint(resource.placementMetadata) || "none set"}</span></summary>
-                      <textarea name={`resource_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"quantity": "2.5", "unit": "yards"}' form="entry-form" class="attachment-metadata">{resource.placementMetadata ? JSON.stringify(resource.placementMetadata, null, 2) : ''}</textarea>
+                    <details class="json-disclosure attachment-meta-disclosure" open={resource.metadataText !== undefined}>
+                      <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{resource.metadataText !== undefined ? "not valid JSON; fix it to save" : (keysHint(resource.placementMetadata) || "none set")}</span></summary>
+                      <textarea name={`resource_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"quantity": "2.5", "unit": "yards"}' form="entry-form" class="attachment-metadata">{resource.metadataText ?? (resource.placementMetadata ? JSON.stringify(resource.placementMetadata, null, 2) : '')}</textarea>
                     </details>
                   </div>
                 </div>
@@ -1000,8 +1033,8 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
                   <input type="search" id="resource-search" placeholder="Search resources..." />
                 </div>
                 <div class="picker-list">
-                  {allResources.filter((r: any) => !attachedResourceIds.has(r.id)).map((resource: any) => (
-                    <div class="attachment-card add-resource-item" data-resource-id={resource.id} data-resource-name={resource.name} data-resource-type={resource.resourceType} data-resource-url={resource.url || ''}>
+                  {allResources.map((resource: any) => (
+                    <div class="attachment-card add-resource-item" data-added={attachedResourceIds.has(resource.id) ? "" : undefined} style={attachedResourceIds.has(resource.id) ? "display: none" : undefined} data-resource-id={resource.id} data-resource-name={resource.name} data-resource-type={resource.resourceType} data-resource-url={resource.url || ''}>
                       <div class="attachment-header">
                         <div class="attachment-name">
                           <strong>{resource.name}</strong>
@@ -1027,6 +1060,32 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     </>
   ) : null}
 </AppLayout>
+
+{assetField && usableIds.size > 0 && (
+  <>
+    <div id="asset-field-data" hidden data-entry-id={entry.id} data-field={assetField.key} data-data={JSON.stringify(entry.dataJson ?? {})}></div>
+    <script>
+      import { fetchApi } from "@/lib/api/client";
+
+      // Pointing the field at an attached asset: a PATCH replaces dataJson, so the entry's other fields are sent back with it.
+      const holder = document.getElementById("asset-field-data");
+      document.querySelectorAll<HTMLButtonElement>("button.js-use-asset").forEach((button) => {
+        button.addEventListener("click", async () => {
+          if (!holder) return;
+          button.disabled = true;
+          try {
+            const data = { ...JSON.parse(holder.dataset.data ?? "{}"), [holder.dataset.field ?? ""]: button.dataset.asset };
+            await fetchApi(`/api/platform/entries/${holder.dataset.entryId}`, { method: "PATCH", body: JSON.stringify({ dataJson: data }), headers: { "Content-Type": "application/json" } });
+            location.reload();
+          } catch (e) {
+            button.disabled = false;
+            button.title = e instanceof Error ? e.message : "Could not change it.";
+          }
+        });
+      });
+    </script>
+  </>
+)}
 
 <style is:global>
   .trash-banner {
@@ -1056,16 +1115,13 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     gap: 1rem;
   }
 
-  /* Entry-level AI menu */
-
-  /* AI suggestion banner styles live in src/styles/global.css — the banner is
-     rendered by JS, and Astro drops rules whose selector is entirely :global(). */
-
   .error-banner p {
     margin: 0;
     color: var(--color-error);
   }
 
+  .entry-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+  .entry-actions .button { text-decoration: none; }
   .editor-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 32rem;
@@ -1107,10 +1163,9 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   .schedule-waiting {
     margin-top: 0.25rem;
     padding: 0.625rem 0.75rem;
-    border: 1px solid var(--warn);
-    border-left-width: 3px;
+    border: 1px solid var(--line);
     border-radius: var(--radius);
-    background: color-mix(in srgb, var(--warn) 8%, var(--panel));
+    background: var(--panel);
     font-size: 0.8125rem;
     color: var(--ink);
   }
@@ -1181,29 +1236,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     border-radius: 6px;
   }
 
-  .tab-btn {
-    padding: 0.375rem 0.75rem;
-    border: none;
-    background: transparent;
-    border-radius: 4px;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--muted);
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-
-  .tab-btn:hover {
-    color: var(--ink);
-    background: var(--bg);
-  }
-
-  .tab-btn.active {
-    background: var(--bg);
-    color: var(--ink);
-    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-  }
-
   .markdown-editor-container {
     position: relative;
     min-height: 400px;
@@ -1212,14 +1244,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   .markdown-editor-container textarea {
     width: 100%;
     box-sizing: border-box;
-  }
-
-  .tab-content {
-    display: none;
-  }
-
-  .tab-content.active {
-    display: block;
   }
 
   .markdown-preview {
@@ -1336,43 +1360,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     color: var(--muted);
   }
 
-  .frontmatter-preview {
-    background: var(--panel-2);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    padding: 1rem;
-    margin-bottom: 1.5rem;
-    font-size: 0.875rem;
-    font-family: 'Monaco', 'Menlo', monospace;
-  }
-
-  .frontmatter-preview strong {
-    color: var(--accent);
-  }
-
-  .markdown-table {
-    width: 100%;
-    border-collapse: collapse;
-    margin: 1.5rem 0;
-    font-size: 0.875rem;
-  }
-
-  .markdown-table th,
-  .markdown-table td {
-    padding: 0.75rem;
-    border: 1px solid var(--line);
-    text-align: left;
-  }
-
-  .markdown-table th {
-    background: var(--panel-2);
-    font-weight: 600;
-  }
-
-  .markdown-table tr:nth-child(even) {
-    background: var(--panel-2);
-  }
-
   .form-actions {
     display: flex;
     gap: 0.75rem;
@@ -1382,6 +1369,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
 
   .sidebar-editor {
     display: grid;
+    grid-template-columns: minmax(0, 1fr); /* a long title or a wide picture must not stretch the column past a phone's screen */
     gap: 1.5rem;
     align-content: start;
   }
@@ -1421,7 +1409,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   /* Entry Details image preview. Re-rendered client-side, which this is:global block covers. */
   .entry-image-preview {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.375rem;
     margin-bottom: 1rem;
   }
@@ -1459,55 +1447,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     font-weight: 600;
   }
 
-  /* Tags chip input. In the is:global block so JS-created chips are styled too. */
-  .tag-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.375rem;
-    margin-bottom: 0.5rem;
-    min-height: 0.5rem;
-  }
-  .tag-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.15rem 0.35rem 0.15rem 0.55rem;
-    background: var(--panel-2);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    font-size: 0.75rem;
-    line-height: 1.4;
-    color: var(--text);
-  }
-  .tag-chip-label { white-space: nowrap; }
-  .tag-chip-remove {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1rem;
-    height: 1rem;
-    padding: 0;
-    border: none;
-    border-radius: 999px;
-    background: transparent;
-    color: var(--muted);
-    font-size: 0.9rem;
-    line-height: 1;
-    cursor: pointer;
-  }
-  .tag-chip-remove:hover { background: var(--border); color: var(--text); }
-  .tag-input-row input {
-    width: 100%;
-    padding: 0.4rem 0.55rem;
-    font-size: 0.8rem;
-  }
-  .tag-help {
-    display: block;
-    margin-top: 0.35rem;
-    font-size: 0.7rem;
-    color: var(--muted);
-  }
-
   .metadata-editor,
   .data-json-editor {
     font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, monospace;
@@ -1519,11 +1458,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     padding: 0.75rem;
   }
 
-  .collections-list {
-    display: grid;
-    gap: 0.75rem;
-  }
-
   .empty-message {
     padding: 1rem;
     text-align: center;
@@ -1532,63 +1466,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     background: var(--panel-2);
     border: 1px dashed var(--line);
     border-radius: 6px;
-  }
-
-  .assets-list,
-  .resources-list {
-    display: grid;
-    gap: 0.5rem;
-  }
-
-  .asset-item,
-  .resource-item {
-    padding: 0.75rem;
-    background: var(--panel-2);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-  }
-
-  .asset-info {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-  }
-
-  .asset-item strong,
-  .resource-item strong {
-    font-size: 0.875rem;
-    font-weight: 500;
-  }
-
-  .asset-type {
-    font-size: 0.6875rem;
-    color: var(--muted);
-    text-transform: uppercase;
-  }
-
-  .asset-role {
-    margin-top: 0.5rem;
-    display: inline-block;
-    padding: 0.25rem 0.5rem;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    font-size: 0.6875rem;
-    font-weight: 500;
-    text-transform: capitalize;
-  }
-
-  .resource-link {
-    display: block;
-    margin-top: 0.25rem;
-    font-size: 0.75rem;
-    color: var(--accent);
-    text-decoration: none;
-    word-break: break-all;
-  }
-
-  .resource-link:hover {
-    text-decoration: underline;
   }
 
   .attached-list {
@@ -1643,8 +1520,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     width: fit-content;
     font-size: 0.65rem;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
     padding: 0.1rem 0.4rem;
     border-radius: 999px;
     background: var(--accent, #a94d3f);
@@ -1661,7 +1536,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
 
   .suggested-prompt-label {
     font-weight: 600;
-    color: var(--text, inherit);
+    color: inherit;
     margin-right: 0.25rem;
   }
 
@@ -1756,7 +1631,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   .add-btn {
     font-size: 18px;
     font-weight: 600;
-    color: var(--brand);
+    color: var(--accent);
   }
 
   .attachment-fields {
@@ -1787,14 +1662,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     border: 1px solid var(--line);
     border-radius: 4px;
     background: var(--bg);
-  }
-
-  .field-row-full {
-    grid-template-columns: 1fr;
-  }
-
-  .field-row-full label {
-    margin-bottom: 0.125rem;
   }
 
   .attachment-metadata {
@@ -1861,7 +1728,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   .add-picker summary {
     font-size: 0.8125rem;
     font-weight: 500;
-    color: var(--brand);
+    color: var(--accent);
     cursor: pointer;
     padding: 0.5rem;
     border-radius: 6px;
@@ -1911,117 +1778,12 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     overflow-y: auto;
   }
 
-  .picker-item {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.75rem;
-    background: var(--panel-2);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-
-  .picker-item:hover {
-    background: var(--panel);
-    border-color: var(--brand);
-  }
-
-  .picker-item input[type="checkbox"] {
-    margin: 0;
-    cursor: pointer;
-  }
-
-  .picker-preview {
-    width: 48px;
-    height: 48px;
-    border-radius: 4px;
-    overflow: hidden;
-    background: var(--bg);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-
-  .picker-preview img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .picker-icon {
-    font-size: 24px;
-  }
-
-  .picker-info {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    min-width: 0;
-  }
-
-  .picker-info strong {
-    font-size: 0.875rem;
-    font-weight: 500;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
   .picker-meta {
     font-size: 0.75rem;
     color: var(--muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .metadata-preview {
-    margin-top: 1rem;
-    padding: 1rem;
-    background: var(--panel-2);
-    border-radius: 6px;
-  }
-
-  .metadata-preview-title {
-    margin: 0 0 0.75rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-  }
-
-  .metadata-preview-list {
-    display: grid;
-    gap: 0.75rem;
-    margin: 0;
-  }
-
-  .metadata-preview-item {
-    padding: 0.5rem;
-    background: var(--bg);
-    border-radius: 4px;
-  }
-
-  .metadata-preview-item dt {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-bottom: 0.25rem;
-  }
-
-  .metadata-preview-item dd {
-    margin: 0;
-    font-size: 0.875rem;
-    word-break: break-word;
-    white-space: pre-wrap;
-    font-family: monospace;
   }
 
   /* Stacked: the content first, then Entry Details and the rest of the sidebar. */
@@ -2037,12 +1799,23 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     gap: 0.5rem;
   }
 
-
+  .attachment-audio { width: 100%; height: 36px; margin: 6px 0 2px; }
+  .attachment-html { margin: 6px 0 2px; }
+  .attachment-html summary { cursor: pointer; font-size: 13px; }
+  .attachment-html summary a { margin-left: 8px; font-size: 12px; }
+  .attachment-html iframe { display: block; width: 100%; height: 75vh; margin-top: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+  .attachment-name .js-use-asset { margin-top: 4px; padding: 3px 10px; font-size: 12px; }
 </style>
 
 <script>
+  import { outlineInvalidJson } from '@/lib/jsonField';
+  import { slugify } from '@/lib/slug';
+  import { pickerShows } from '@/lib/attachmentPicker';
+  import { applyDataJson } from '@/lib/dataJson';
+  import { slugIsCustom } from '@/lib/entryForm';
+  import { iconSvg } from '@/lib/icons';
   import { rememberDisclosures } from '@/lib/disclosure';
-  import { formatLocalDateTime, fromDatetimeLocalValue, hasPassed, toDatetimeLocalValue } from '@/lib/localDatetime';
+  import { formatTimestamp, fromDatetimeLocalValue, hasPassed, toDatetimeLocalValue } from '@/lib/localDatetime';
   import { isForbidden } from '@/lib/workspaceRole';
   import { getActiveAgent } from '@/lib/marvin/capabilities';
   import { threadFor } from '@/lib/marvin/pending';
@@ -2051,27 +1824,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   const form = document.getElementById('entry-form') as HTMLFormElement;
   rememberDisclosures();
   const deleteButton = document.getElementById('delete-entry-button') as HTMLButtonElement;
-
-  // AI suggestion (write-back) apply / reject
-  const applySuggestionBtn = document.getElementById('apply-suggestion') as HTMLButtonElement | null;
-  const rejectSuggestionBtn = document.getElementById('reject-suggestion') as HTMLButtonElement | null;
-  async function suggestionAction(kind: 'apply' | 'reject') {
-    const entryId = document.body.dataset.entityId || window.location.pathname.split('/').pop();
-    if (!entryId) return;
-    applySuggestionBtn?.setAttribute('disabled', 'true');
-    rejectSuggestionBtn?.setAttribute('disabled', 'true');
-    try {
-      const res = await fetch(`/api/entries/${entryId}/${kind}-suggestion`, { method: 'POST' });
-      if (!res.ok) throw Object.assign(new Error(String(res.status)), { status: res.status });
-      window.location.reload();
-    } catch (e) {
-      alert(isForbidden(e) ? "You don't have permission to do this." : `Failed to ${kind} suggestion.`);
-      applySuggestionBtn?.removeAttribute('disabled');
-      rejectSuggestionBtn?.removeAttribute('disabled');
-    }
-  }
-  applySuggestionBtn?.addEventListener('click', () => suggestionAction('apply'));
-  rejectSuggestionBtn?.addEventListener('click', () => suggestionAction('reject'));
 
   // AI-suggested asset review (approve / reject a pending generated image on this entry).
   const suggestedAssetsEl = document.getElementById('suggested-assets') as HTMLElement | null;
@@ -2089,7 +1841,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
         approveBtn?.setAttribute('disabled', 'true');
         rejectBtn?.setAttribute('disabled', 'true');
         try {
-          const res = await fetch(`/api/entries/${entryId}/suggested-assets/${assetId}/${kind}`, { method: 'POST' });
+          const res = await fetch(`/api/platform/entries/${entryId}/suggested-assets/${assetId}/${kind}`, { method: 'POST' });
           if (!res.ok) throw Object.assign(new Error(String(res.status)), { status: res.status });
           window.location.reload();
         } catch (e) {
@@ -2102,91 +1854,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       rejectBtn?.addEventListener('click', () => reviewAsset('reject'));
     });
   }
-
-  // ── Tags chip input ───────────────────────────────────────────────────────
-  // Maintains a JSON array of {name, id?} in the hidden #tags-payload field the SSR save reads.
-  // A chip carrying an id is an existing tag; a name-only chip is create-on-type (the server's
-  // find-or-create resolves it). New chips are created client-side, so their styles live in the
-  // is:global <style> block below, not scoped CSS.
-  (() => {
-    const chipsEl = document.getElementById('tag-chips');
-    const inputEl = document.getElementById('tag-input') as HTMLInputElement | null;
-    const payloadEl = document.getElementById('tags-payload') as HTMLInputElement | null;
-    const countEl = document.getElementById('tag-count');
-    const dataEl = document.getElementById('all-tags-data');
-    if (!chipsEl || !inputEl || !payloadEl) return;
-
-    type Chip = { name: string; id?: string };
-    const vocab = new Map<string, { id: string; name: string }>();
-    try {
-      for (const t of JSON.parse(dataEl?.textContent || '[]')) {
-        vocab.set(String(t.name).toLowerCase(), { id: t.id, name: t.name });
-      }
-    } catch { /* no vocabulary — every chip is treated as new */ }
-
-    const keyOf = (c: Chip) => (c.id ? `id:${c.id}` : `name:${c.name.toLowerCase()}`);
-    const chipFromEl = (el: HTMLElement): Chip => ({ name: el.dataset.tagName || '', id: el.dataset.tagId || undefined });
-
-    // Seed from the server-rendered chips.
-    const state: Chip[] = Array.from(chipsEl.querySelectorAll('.tag-chip')).map((el) => chipFromEl(el as HTMLElement));
-
-    function sync() {
-      payloadEl!.value = JSON.stringify(state);
-      if (countEl) countEl.textContent = String(state.length);
-    }
-
-    function makeChip(c: Chip): HTMLElement {
-      const span = document.createElement('span');
-      span.className = 'tag-chip';
-      if (c.id) span.dataset.tagId = c.id;
-      span.dataset.tagName = c.name;
-      span.innerHTML = '<span class="tag-chip-label"></span><button type="button" class="tag-chip-remove" title="Remove">×</button>';
-      (span.querySelector('.tag-chip-label') as HTMLElement).textContent = c.name;
-      span.querySelector('.tag-chip-remove')!.setAttribute('aria-label', `Remove ${c.name}`);
-      return span;
-    }
-
-    function addTag(raw: string) {
-      const name = raw.replace(/,+$/, '').trim();
-      if (!name) return;
-      const match = vocab.get(name.toLowerCase());
-      const chip: Chip = match ? { name: match.name, id: match.id } : { name };
-      if (state.some((c) => keyOf(c) === keyOf(chip))) return; // dedupe
-      state.push(chip);
-      chipsEl!.appendChild(makeChip(chip));
-      sync();
-    }
-
-    // Remove via delegation — covers both server- and JS-rendered chips.
-    chipsEl.addEventListener('click', (e) => {
-      const btn = (e.target as HTMLElement).closest('.tag-chip-remove');
-      if (!btn) return;
-      const chipEl = btn.closest('.tag-chip') as HTMLElement;
-      const key = keyOf(chipFromEl(chipEl));
-      const idx = state.findIndex((c) => keyOf(c) === key);
-      if (idx >= 0) state.splice(idx, 1);
-      chipEl.remove();
-      sync();
-    });
-
-    inputEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ',') {
-        e.preventDefault();
-        addTag(inputEl.value);
-        inputEl.value = '';
-      } else if (e.key === 'Backspace' && !inputEl.value && state.length) {
-        state.pop();
-        chipsEl.querySelector('.tag-chip:last-child')?.remove();
-        sync();
-      }
-    });
-    // Picking a datalist suggestion fires 'change' without a keydown.
-    inputEl.addEventListener('change', () => {
-      if (inputEl.value.trim()) { addTag(inputEl.value); inputEl.value = ''; }
-    });
-
-    sync(); // make the hidden payload reflect the initial chips before any edit
-  })();
 
   // Auto-generate slug from title for unpublished entries
   const titleInput = document.getElementById('title') as HTMLInputElement;
@@ -2221,12 +1888,13 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     needs_review: 'Needs Review',
     approved: 'Approved',
     published: 'Published',
+    archived: 'Archived',
   };
 
   function updateSlugField() {
     const isPublished = statusSelect?.value === 'published';
     if (slugInput) {
-      slugInput.disabled = isPublished;
+      slugInput.readOnly = isPublished; // not disabled: a disabled field isn't submitted
       slugInput.style.background = isPublished ? 'var(--panel-2)' : '';
       slugInput.style.color = isPublished ? 'var(--muted)' : '';
     }
@@ -2242,14 +1910,12 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
 
   // Auto-generate slug as user types title (only if not published)
   if (titleInput && slugInput && statusSelect) {
+    // A slug chosen earlier stays; only one that follows the title keeps following it.
+    if (slugIsCustom(slugInput.value, titleInput.value)) slugInput.dataset.manuallyEdited = 'true';
+
     titleInput.addEventListener('input', () => {
       if (statusSelect.value !== 'published' && !slugInput.dataset.manuallyEdited) {
-        const slug = titleInput.value
-          .toLowerCase()
-          .trim()
-          .replace(/[^\w\s-]/g, '')
-          .replace(/[\s_-]+/g, '-')
-          .replace(/^-+|-+$/g, '');
+        const slug = slugify(titleInput.value);
         slugInput.value = slug;
       }
     });
@@ -2283,7 +1949,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   // reformatted locally, and each schedule picker is filled from (and writes back to) a hidden
   // input holding the UTC ISO value that the form actually posts.
   document.querySelectorAll<HTMLElement>('[data-local-datetime]').forEach((el) => {
-    const formatted = formatLocalDateTime(el.dataset.localDatetime);
+    const formatted = formatTimestamp(el.dataset.localDatetime);
     if (formatted) el.textContent = formatted;
   });
 
@@ -2294,7 +1960,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     const defaultNote = note?.textContent?.trim() ?? '';
     const renderNote = () => {
       if (!note) return;
-      const when = formatLocalDateTime(hidden.value);
+      const when = formatTimestamp(hidden.value);
       // An expiration date already past blocks publishing (the API refuses it); say so here first.
       const isPast = Boolean(note.dataset.pastNote) && hasPassed(hidden.value);
       note.textContent = isPast ? (note.dataset.pastNote ?? '') : when ? `${note.dataset.notePrefix} ${when}` : defaultNote;
@@ -2346,19 +2012,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       try {
         const dataJson = JSON.parse(dataJsonEditor.value);
 
-        // Update all matching form fields
-        for (const [key, value] of Object.entries(dataJson)) {
-          const fieldName = `dataJson.${key}`;
-          const field = form.querySelector(`[name="${fieldName}"]`) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-
-          if (field) {
-            if (field.type === 'checkbox') {
-              (field as HTMLInputElement).checked = !!value;
-            } else {
-              field.value = value !== null && value !== undefined ? String(value) : '';
-            }
-          }
-        }
+        applyDataJson(form, dataJson);
       } catch (e) {
         alert('Invalid JSON: ' + (e instanceof Error ? e.message : String(e)));
       }
@@ -2385,7 +2039,8 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       try {
         const entryId = window.location.pathname.split('/').pop()!;
         await moveToTrash(entryId);
-        window.location.href = `/workspace/entries?trashed=${encodeURIComponent(entryId)}`;
+        // Back to where it was opened from (a Social rule: its Rules tab, restorable from the Trash); else the list, which offers Undo.
+        window.location.href = deleteButton.dataset.back || `/workspace/entries?trashed=${encodeURIComponent(entryId)}`;
       } catch (error: any) {
         const message = isForbidden(error) ? "You don't have permission to do this." : error?.message || error?.detail || 'Failed to move the entry to the Trash';
         alert(message);
@@ -2446,9 +2101,48 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     if (countEl) countEl.textContent = String(container.querySelectorAll('.attachment-card').length);
   }
 
+  // An attachment whose role belongs to a schema asset / resource field is owned by that field: removing it here
+  // also clears it from the field, or the next save would put it straight back.
+  function dropFromLinkedField(card: HTMLElement, prefix: string) {
+    const role = (card.querySelector<HTMLInputElement>(`[name^="${prefix}["][name$=".role"]`)?.value || '').trim();
+    const id = card.dataset.assetId || card.dataset.resourceId || card.querySelector<HTMLInputElement>(`[name$="_id"]`)?.value;
+    if (!role || !id) return;
+    const noun = prefix.startsWith('asset') ? 'asset' : 'resource';
+    document.querySelectorAll<HTMLElement>(`[data-linked-field][data-noun="${noun}"][data-role="${CSS.escape(role)}"]`)
+      .forEach((field) => field.dispatchEvent(new CustomEvent('linked-field:drop', { detail: { id } })));
+  }
+
+  // The "Add …" picker of each kind of attachment (lib/attachmentPicker.ts).
+  const PICKERS: Record<string, { items: string; search: string; idKey: string }> = {
+    collection_attachments: { items: '.add-collection-item', search: 'collection-search', idKey: 'collectionId' },
+    asset_attachments: { items: '.add-asset-item', search: 'asset-search', idKey: 'assetId' },
+    resource_attachments: { items: '.add-resource-item', search: 'resource-search', idKey: 'resourceId' },
+  };
+
+  function filterPicker(prefix: string) {
+    const { items, search } = PICKERS[prefix];
+    const query = (document.getElementById(search) as HTMLInputElement | null)?.value ?? '';
+    document.querySelectorAll<HTMLElement>(items).forEach((item) => {
+      item.style.display = pickerShows(item.textContent, query, 'added' in item.dataset) ? '' : 'none';
+    });
+  }
+
+  function markAdded(prefix: string, id: string, isAdded: boolean) {
+    const { items, idKey } = PICKERS[prefix];
+    document.querySelectorAll<HTMLElement>(items).forEach((item) => {
+      if (item.dataset[idKey] !== id) return;
+      if (isAdded) item.dataset.added = '';
+      else delete item.dataset.added;
+    });
+    filterPicker(prefix);
+  }
+
   function setupCardButtons(card: HTMLElement, container: HTMLElement, prefix: string, countId: string) {
     card.querySelector('.remove-btn')?.addEventListener('click', () => {
+      dropFromLinkedField(card, prefix);
+      const id = card.dataset[PICKERS[prefix].idKey];
       card.remove();
+      if (id) markAdded(prefix, id, false);
       reindexAttachments(container, prefix);
       updateCount(countId, container);
     });
@@ -2571,8 +2265,10 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     meta: string;
     rolePlaceholder: string;
     metadataPlaceholder: string;
+    /** Whether the order of the cards is saved, so they get move buttons. */
+    reorderable?: boolean;
   }): HTMLElement {
-    const { prefix, idx, idField, id, preview, name, meta, rolePlaceholder, metadataPlaceholder } = opts;
+    const { prefix, idx, idField, id, preview, name, meta, rolePlaceholder, metadataPlaceholder, reorderable = true } = opts;
     const field = <K extends keyof HTMLElementTagNameMap>(tag: K, suffix: string, props: Partial<HTMLElementTagNameMap[K]>) => {
       const node = el(tag, { name: `${prefix}[${idx}].${suffix}`, ...props } as Partial<HTMLElementTagNameMap[K]>);
       node.setAttribute('form', 'entry-form');
@@ -2597,8 +2293,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       el(
         'div',
         { className: 'attachment-actions' },
-        actionBtn('move-up-btn', 'Move up', '↑'),
-        actionBtn('move-down-btn', 'Move down', '↓'),
+        ...(reorderable ? [actionBtn('move-up-btn', 'Move up', '↑'), actionBtn('move-down-btn', 'Move down', '↓')] : []),
         actionBtn('remove-btn', 'Remove', '×'),
       ),
     );
@@ -2631,7 +2326,8 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       // style.backgroundColor only takes a color: anything else is dropped, never parsed as more CSS.
       const preview = el('div', { className: 'attachment-preview' });
       preview.style.backgroundColor = item.dataset.collectionColor || '#a94d3f';
-      const icon = el('span', { className: 'attachment-icon' }, item.dataset.collectionIcon || '📁');
+      const icon = el('span', { className: 'attachment-icon' }, item.dataset.collectionIcon || '');
+      if (!item.dataset.collectionIcon) icon.innerHTML = iconSvg('folder');
       icon.style.fontSize = '18px';
       preview.append(icon);
 
@@ -2645,13 +2341,14 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
         meta: item.dataset.collectionSlug || '',
         rolePlaceholder: 'e.g. primary, featured',
         metadataPlaceholder: '{"featured": true}',
+        reorderable: false,
       });
       card.dataset.collectionId = id;
 
       attachedCollectionsContainer.appendChild(card);
       setupCardButtons(card, attachedCollectionsContainer, 'collection_attachments', 'collection-count');
       updateCount('collection-count', attachedCollectionsContainer);
-      item.style.display = 'none';
+      markAdded('collection_attachments', id, true);
     });
   });
 
@@ -2670,7 +2367,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       preview.append(
         mime.startsWith('image/') && url
           ? el('img', { src: url, alt: alt || name })
-          : el('span', { className: 'attachment-icon' }, '📄'),
+          : el('span', { className: 'attachment-icon', innerHTML: iconSvg('file-text') }),
       );
 
       const card = attachmentCard({
@@ -2689,7 +2386,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       attachedAssetsContainer.appendChild(card);
       setupCardButtons(card, attachedAssetsContainer, 'asset_attachments', 'asset-count');
       updateCount('asset-count', attachedAssetsContainer);
-      item.style.display = 'none';
+      markAdded('asset_attachments', id, true);
     });
   });
 
@@ -2717,75 +2414,48 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       attachedResourcesContainer.appendChild(card);
       setupCardButtons(card, attachedResourcesContainer, 'resource_attachments', 'resource-count');
       updateCount('resource-count', attachedResourcesContainer);
-      item.style.display = 'none';
+      markAdded('resource_attachments', id, true);
     });
   });
 
   // Search filters for add pickers
-  const collectionSearch = document.getElementById('collection-search') as HTMLInputElement;
-  const assetSearch = document.getElementById('asset-search') as HTMLInputElement;
-  const resourceSearch = document.getElementById('resource-search') as HTMLInputElement;
+  Object.entries(PICKERS).forEach(([prefix, { search }]) => {
+    document.getElementById(search)?.addEventListener('input', () => filterPicker(prefix));
+  });
 
-  if (collectionSearch) {
-    collectionSearch.addEventListener('input', (e) => {
-      const query = (e.target as HTMLInputElement).value.toLowerCase();
-      document.querySelectorAll('.add-collection-item').forEach(item => {
-        const el = item as HTMLElement;
-        if (el.style.display === 'none' && !query) return;
-        const text = el.textContent?.toLowerCase() || '';
-        el.style.display = text.includes(query) ? '' : 'none';
-      });
-    });
-  }
-
-  if (assetSearch) {
-    assetSearch.addEventListener('input', (e) => {
-      const query = (e.target as HTMLInputElement).value.toLowerCase();
-      document.querySelectorAll('.add-asset-item').forEach(item => {
-        const el = item as HTMLElement;
-        if (el.style.display === 'none' && !query) return;
-        const text = el.textContent?.toLowerCase() || '';
-        el.style.display = text.includes(query) ? '' : 'none';
-      });
-    });
-  }
-
-  if (resourceSearch) {
-    resourceSearch.addEventListener('input', (e) => {
-      const query = (e.target as HTMLInputElement).value.toLowerCase();
-      document.querySelectorAll('.add-resource-item').forEach(item => {
-        const el = item as HTMLElement;
-        if (el.style.display === 'none' && !query) return;
-        const text = el.textContent?.toLowerCase() || '';
-        el.style.display = text.includes(query) ? '' : 'none';
-      });
-    });
-  }
-
-  // Handle form submission with JSON metadata parsing
   const entryForm = document.getElementById('entry-form') as HTMLFormElement | null;
   const metadataField = document.getElementById('metadata_json') as HTMLTextAreaElement | null;
-  const statusField = document.getElementById('status') as HTMLSelectElement | null;
 
-  if (entryForm && metadataField && statusField) {
-    // Set status dropdown value when Save Draft or Publish button is clicked
-    entryForm.addEventListener('click', (e) => {
-      if (e.target instanceof HTMLButtonElement && e.target.type === 'submit' && e.target.name === 'status') {
-        statusField.value = e.target.value; // Set dropdown to "draft" or "published"
-      }
-    });
+  if (entryForm && metadataField) {
+    outlineInvalidJson(metadataField);
+  }
+</script>
 
-    // Add syntax highlighting on blur (basic validation feedback)
-    metadataField.addEventListener('blur', () => {
-      const value = metadataField.value.trim();
-      if (!value) return;
+<script>
+  // The entry's newest hand-off to another system, under the status (Settings › Automation › Results). Editors and above read the
+  // results API; for anyone else, or on any error, the line simply stays hidden.
+  import { listResults } from '@/lib/api/automationResults';
+  import { entryLine } from '@/lib/automationResults';
 
-      try {
-        JSON.parse(value);
-        metadataField.style.borderColor = 'var(--line)';
-      } catch (error) {
-        metadataField.style.borderColor = '#ef5350';
-      }
-    });
+  const line = document.getElementById('ar-entry-line');
+  const entryId = document.body.dataset.entityId || window.location.pathname.split('/').pop();
+  if (line && entryId) {
+    listResults(new URLSearchParams({ entry_id: entryId, limit: '1' }).toString())
+      .then((out) => {
+        const latest = out.items[0];
+        if (!latest) return;
+        const info = entryLine(latest);
+        line.className = `ar-entry-line ${info.tone}`;
+        line.replaceChildren();
+        const dot = Object.assign(document.createElement('span'), { className: 'ar-dot' });
+        dot.setAttribute('aria-hidden', 'true');
+        line.append(dot, Object.assign(document.createElement('span'), { className: 'ar-text', textContent: info.text }));
+        if (info.runUrl) {
+          line.append(Object.assign(document.createElement('a'), { href: info.runUrl, target: '_blank', rel: 'noopener noreferrer', textContent: 'Open the run' }));
+        }
+        line.append(Object.assign(document.createElement('a'), { href: info.href, textContent: 'All results' }));
+        line.hidden = false;
+      })
+      .catch(() => {});
   }
 </script>

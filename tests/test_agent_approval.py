@@ -46,7 +46,9 @@ class _Loop:
         self.results = list(results)
         self.calls = []
 
-    def __call__(self, provider, model, messages, tools, options=None, max_steps=6, on_event=None, resume=None, load_on_demand=False):
+    def __call__(
+        self, provider, model, messages, tools, options=None, max_steps=6, on_event=None, resume=None, load_on_demand=False, tool_limit=None
+    ):
         self.calls.append({"messages": messages, "tools": tools, "max_steps": max_steps, "resume": resume, "on_event": on_event})
         res = self.results.pop(0)
         if on_event:
@@ -105,7 +107,7 @@ def ctl(db_session, monkeypatch):
     monkeypatch.setattr(loop_mod, "run_agent_loop", c.loop)
     monkeypatch.setattr(c, "_user_role", lambda: ROLE_ADMIN if c.user.admin else ROLE_EDITOR, raising=False)
     monkeypatch.setattr(c, "_agent_context_block", lambda t, i: None, raising=False)
-    monkeypatch.setattr(c, "_bounded_history", lambda turns: [], raising=False)
+    monkeypatch.setattr(c, "_bounded_history", lambda turns, max_turns: [], raising=False)
     monkeypatch.setattr(c, "_completion_opts", lambda: None, raising=False)
     monkeypatch.setattr(c, "_emit_budget_thresholds", lambda execution: None, raising=False)
     monkeypatch.setattr(c, "_maybe_emit_quota", lambda execution, error: None, raising=False)
@@ -145,7 +147,7 @@ def test_run_names_its_thread_on_the_execution_before_the_loop(ctl, monkeypatch)
     # for the next process to close it (services/ai/interrupted_runs.py).
     seen = {}
 
-    def loop(provider, model, messages, tools, options=None, max_steps=6, on_event=None, resume=None, load_on_demand=False):
+    def loop(provider, model, messages, tools, options=None, max_steps=6, on_event=None, resume=None, load_on_demand=False, tool_limit=None):
         row = ctl.session.query(AIExecutionModel).filter_by(group_id=ctl.user.group_id, status="running").one()
         seen.update(row.metadata_json or {})
         return _done()
@@ -185,9 +187,9 @@ def test_bind_parks_a_delegated_child_only_with_a_conversation_to_carry_the_ask_
     # Slice C2: a specialist under a thread-backed router parks (its ask is carried up); without one
     # (a threadless parent) "ask" stays "not bound".
     provider = SimpleNamespace(provider_type="fake")
-    parent, _ = ctl._bind_agent_tools(provider, agent=WRITER, role=ROLE_EDITOR, depth=0, park_allowed=True)
-    child, _ = ctl._bind_agent_tools(provider, agent=WRITER, role=ROLE_EDITOR, depth=1, park_allowed=True)
-    threadless_child, _ = ctl._bind_agent_tools(provider, agent=WRITER, role=ROLE_EDITOR, depth=1, park_allowed=False)
+    parent, _ = ctl._bind_agent_tools(provider, agent=WRITER, depth=0, park_allowed=True)
+    child, _ = ctl._bind_agent_tools(provider, agent=WRITER, depth=1, park_allowed=True)
+    threadless_child, _ = ctl._bind_agent_tools(provider, agent=WRITER, depth=1, park_allowed=False)
     assert any(t.requires_approval for t in parent) and "compose_entry" in {t.name for t in parent}
     assert {t.name for t in child if t.requires_approval} == {t.name for t in parent if t.requires_approval}
     assert not any(t.requires_approval for t in threadless_child) and "compose_entry" not in {t.name for t in threadless_child}
@@ -200,9 +202,9 @@ def test_bind_gates_big_bulk_writes_even_where_the_router_allows_links(ctl):
 
     provider = SimpleNamespace(provider_type="fake")
     router = SYSTEM_AGENTS["marvin"]  # links: allow — no "ask first" from the matrix
-    parked = {t.name: t for t in ctl._bind_agent_tools(provider, agent=router, role=ROLE_EDITOR, park_allowed=True)[0]}
-    threadless = {t.name: t for t in ctl._bind_agent_tools(provider, agent=router, role=ROLE_EDITOR, park_allowed=False)[0]}
-    child = {t.name: t for t in ctl._bind_agent_tools(provider, agent=router, role=ROLE_EDITOR, depth=1, park_allowed=False)[0]}
+    parked = {t.name: t for t in ctl._bind_agent_tools(provider, agent=router, park_allowed=True)[0]}
+    threadless = {t.name: t for t in ctl._bind_agent_tools(provider, agent=router, park_allowed=False)[0]}
+    child = {t.name: t for t in ctl._bind_agent_tools(provider, agent=router, depth=1, park_allowed=False)[0]}
     assert not parked["attach_tag"].requires_approval and parked["attach_tag"].approval_check is not None
     # No thread to park on: the tool stays bound but its run() refuses a big call (no per-call check).
     assert threadless["attach_tag"].approval_check is None and child["attach_tag"].approval_check is None
@@ -242,7 +244,9 @@ def test_core_parks_the_run_on_its_thread(ctl):
     assert thread.status == "awaiting_approval"
     pj = thread.pending_json
     assert pj["calls"] == res["pending"] and pj["execution_id"] == res["executionId"]
-    assert pj["run"] == {"agent_slug": "marvin", "max_steps": 6, "register": None, "entity_type": None, "entity_id": None, "model": "m1"}
+    assert pj["run"] == {
+        "agent_slug": "marvin", "max_steps": 6, "register": None, "entity_type": None, "entity_id": None, "model": "m1", "asked": "tag it",
+    }  # fmt: skip
     assert pj["steps"][0]["tool"] == "search_content" and pj["convo"][-1]["tool_calls"][0]["id"] == "c2"
     execution = _execution(ctl, res)
     assert execution.status == "awaiting_approval" and execution.completed_at is None and execution.total_tokens == 8
@@ -296,6 +300,35 @@ def test_resume_runs_the_decisions_and_finishes_on_the_same_execution(ctl):
     assert ctl.event_bus.events[0]["document_data"].decisions == {"c2": "approve", "c3": "deny"}
     assert ctl.event_bus.events[1]["document_data"].decisions == {"c2": "approve", "c3": "deny"}
     assert ctl.event_bus.types()[2] == EventTypes.ai_operation_executed
+
+
+def test_a_resumed_run_still_knows_what_the_user_asked_so_a_named_manual_only_playbook_loads(ctl, db_session, monkeypatch):
+    """`asked` (the user's message that started the run) is what makes a manual-only Playbook loadable; it must survive the park."""
+    import json
+
+    from marvin.services.ai.tools import ToolContext
+    from marvin.services.ai.tools.builtins_playbooks import load_playbook
+    from marvin.services.playbooks import PlaybookScope
+    from tests.test_playbooks import _playbook
+
+    gid = ctl.user.group_id
+    row = _playbook(db_session, gid, "refund-policy")
+    row.data_json = {**row.data_json, "manual_only": True}
+    db_session.flush()
+    _res, thread = _park(ctl, message="Please follow refund-policy for this one.")
+
+    tool_ctx = ToolContext(session=db_session, group_id=gid, playbooks=PlaybookScope())
+    ctl._bind_agent_tools = lambda provider, agent=None, role=None, *, depth=0, park_allowed=False: ([_ask_tool()], tool_ctx)
+    loaded = {}
+
+    def loop(provider, model, messages, tools, options=None, max_steps=6, on_event=None, resume=None, load_on_demand=False, tool_limit=None):
+        loaded.update(json.loads(load_playbook(tool_ctx, {"name": "refund-policy"})))  # the model's next move after the approval
+        return _done()
+
+    monkeypatch.setattr(loop_mod, "run_agent_loop", loop)
+    ctl.resume_thread(str(thread.id), AIThreadResumeRequest(decisions={"c2": "approve"}))
+
+    assert loaded.get("name") == "refund-policy", loaded
 
 
 def test_resume_deny_only_emits_rejected_only(ctl):

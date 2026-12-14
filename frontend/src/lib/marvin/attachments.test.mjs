@@ -87,6 +87,6 @@ describe("turnAttachments", () => {
 });
 
 test("attachmentIcon tells images from documents", () => {
-  assert.equal(attachmentIcon("image/png"), "🖼");
-  assert.equal(attachmentIcon("application/pdf"), "📄");
+  assert.equal(attachmentIcon("image/png"), "image");
+  assert.equal(attachmentIcon("application/pdf"), "file-text");
 });

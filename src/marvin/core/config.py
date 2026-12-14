@@ -3,6 +3,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import dotenv
+from pydantic import TypeAdapter
 
 from marvin.core.settings import app_settings_constructor
 
@@ -14,8 +15,16 @@ ENV = BASE_DIR.joinpath(".env")
 ENV_SECRETS = BASE_DIR.joinpath(".env.secrets")
 
 dotenv.load_dotenv(ENV)
-PRODUCTION = os.getenv("PRODUCTION", "False").capitalize() == "True"
-TESTING = os.getenv("TESTING", "False").capitalize() == "True"
+
+
+def _flag(name: str) -> bool:
+    """A boolean variable, read as ``AppSettings`` reads it (1/yes/on/true ...): the two must never disagree, since this
+    one picks the data directory and the signing key. Unset or empty is False."""
+    return TypeAdapter(bool).validate_python(os.getenv(name) or False)
+
+
+PRODUCTION = _flag("PRODUCTION")
+TESTING = _flag("TESTING")
 DATA_DIR = os.getenv("DATA_DIR")
 PLUGIN_DIR = os.getenv("PLUGIN_DIR")
 SECRETS_DIR = Path(_secrets_dir) if (_secrets_dir := os.getenv("SECRETS_DIR")) else None

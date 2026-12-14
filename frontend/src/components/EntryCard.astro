@@ -1,6 +1,11 @@
 ---
+import { statusBadge } from "@/lib/entryStatusBadge";
 import type { CollectionRead, EntryRead } from "@/lib/api/types";
+import PlayButton from "@/components/PlayButton.astro";
+import InlineVideo from "@/components/InlineVideo.astro";
+import { extraSound, thumbOf } from "@/lib/entryMedia";
 import { reviewReasons } from "@/lib/reviewReasons";
+import Icon from "@/components/Icon.astro";
 
 interface Props {
   entry: EntryRead;
@@ -18,7 +23,8 @@ const entryCollections = entry.collections
   .filter(Boolean) as CollectionRead[] | undefined;
 // Why it's waiting in the review queue (a flagged submission, a refused newsletter signup…).
 const reasons = entry.status === "needs_review" ? reviewReasons(entry.metadataJson) : [];
-const asset = entry.assets?.find((item) => item.role === "featured" || item.role === "hero") ?? entry.assets?.[0];
+const thumb = thumbOf(entry.assets, entry.title);
+const sound = extraSound(entry.assets, entry.title);
 
 // Format relative time
 function formatRelativeTime(timestamp: string | null | undefined): string {
@@ -39,13 +45,20 @@ function formatRelativeTime(timestamp: string | null | undefined): string {
 
 <a href={`/workspace/entries/${entry.id}`} class="card">
   <div class="media">
-    {asset?.publicUrl ? (
-      <img src={asset.publicUrl} alt={asset.altText ?? entry.title} style={`object-position: ${asset.focalPoint ?? "50% 50%"}`} />
+    {thumb?.kind === "audio" ? (
+      <div class="media-placeholder">
+        <PlayButton src={thumb.url} label={`Play ${entry.title}`} size="lg" />
+      </div>
+    ) : thumb?.kind === "video" ? (
+      <InlineVideo variant="fill" src={thumb.url} label={entry.title} poster={thumb.poster} />
+    ) : thumb?.kind === "image" ? (
+      <img src={thumb.url} alt={thumb.alt} style={`object-position: ${thumb.focalPoint ?? "50% 50%"}`} />
     ) : (
       <div class="media-placeholder">
-        <span class="placeholder-icon">📄</span>
+        <span class="placeholder-icon"><Icon name="file-text" /></span>
       </div>
     )}
+    {sound && <span class="media-sound"><PlayButton src={sound.url} label={`Play ${entry.title}`} /></span>}
   </div>
   <div class="card-body">
     <div class="card-header">
@@ -79,11 +92,10 @@ function formatRelativeTime(timestamp: string | null | undefined): string {
           <span class="pill secondary">{entry.resources.length} resource{entry.resources.length === 1 ? '' : 's'}</span>
         )}
       </div>
-      <span class={`pill ${entry.status}`}>{entry.status}</span>
+      <span class={`pill status ${statusBadge(entry.status).cls}`}>{statusBadge(entry.status).label}</span>
     </div>
   </div>
   <div class="card-action">
-    <span class="action-arrow">→</span>
   </div>
 </a>
 
@@ -105,20 +117,34 @@ function formatRelativeTime(timestamp: string | null | undefined): string {
   .card:hover {
     border-color: var(--accent);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-    transform: translateY(-1px);
-  }
-
-  .card:hover .action-arrow {
-    transform: translateX(4px);
   }
 
   .media {
+    position: relative;
     width: 120px;
     height: 120px;
     border-radius: var(--radius);
     overflow: hidden;
     background: var(--panel-2);
     flex-shrink: 0;
+  }
+
+  /* A recording beside the picture (an actor's voice sample): a small play button over the picture's corner. */
+  .media-sound {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+  }
+
+  .media-sound :global(.play-btn) {
+    width: 32px;
+    height: 32px;
+    background: var(--panel);
+  }
+
+  .media-sound :global(.play-btn svg) {
+    width: 16px;
+    height: 16px;
   }
 
   .media img {
@@ -213,45 +239,11 @@ function formatRelativeTime(timestamp: string | null | undefined): string {
     border-radius: 12px;
     font-size: 11px;
     font-weight: 500;
-    text-transform: capitalize;
   }
 
-  .pill.published {
-    background: rgb(53 122 85 / 0.15);
-    color: var(--good);
-  }
-
-  .pill.draft {
-    background: var(--panel-2);
-    color: var(--muted);
-  }
-
-  .pill.inbox {
-    background: rgb(169 77 63 / 0.15);
-    color: var(--accent);
-  }
-
-  .pill.in_progress {
-    background: rgb(47 111 115 / 0.15);
-    color: var(--accent-2);
-  }
-
-  .pill.in_review,
-  .pill.needs_review {
-    background: rgb(169 99 47 / 0.15);
-    color: var(--warn);
-  }
-
-  .pill.approved {
-    background: rgb(53 122 85 / 0.15);
-    color: var(--good);
-  }
-
-  .pill.archived,
-  .pill.trashed {
-    background: var(--panel-2);
-    color: var(--muted);
-    opacity: 0.6;
+  .pill.status {
+    color: var(--sc, var(--muted));
+    background: color-mix(in srgb, var(--sc, var(--muted)) 14%, transparent);
   }
 
   .pill.secondary {
@@ -284,12 +276,6 @@ function formatRelativeTime(timestamp: string | null | undefined): string {
     align-items: center;
     justify-content: center;
     padding: 0 8px;
-  }
-
-  .action-arrow {
-    font-size: 20px;
-    color: var(--accent);
-    transition: transform 0.2s;
   }
 
   @media (max-width: 768px) {

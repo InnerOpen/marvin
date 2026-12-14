@@ -14,7 +14,6 @@ from marvin.schemas.group.agent import SYSTEM_AGENT_SLUGS, AgentCreate, AgentRea
 from marvin.services.ai.agents import (
     SYSTEM_AGENTS,
     AgentSpec,
-    filter_tools,
     list_agents,
     may_talk,
     resolve_agent,
@@ -136,17 +135,6 @@ def test_list_agents_puts_system_agents_first():
 
 
 # ── Tool filtering + gates ───────────────────────────────────────────────────
-
-
-def _tool(name):
-    return SimpleNamespace(name=name)
-
-
-def test_filter_tools_none_means_everything_and_a_list_restricts():
-    tools = [_tool("search_content"), _tool("compose_entry"), _tool("get_entry")]
-    assert [t.name for t in filter_tools(tools, None)] == ["search_content", "compose_entry", "get_entry"]
-    assert [t.name for t in filter_tools(tools, ("get_entry", "search_content"))] == ["search_content", "get_entry"]
-    assert filter_tools(tools, ()) == []
 
 
 def test_may_talk_gates_on_enabled_role_and_source():
@@ -313,7 +301,14 @@ def test_permission_matrix_rows_cover_the_catalog_and_keep_mcp():
     assert entries["default"] == POLICY_ALLOW and all(t["decision"] == POLICY_ALLOW for t in entries["tools"])
     author = next(r for r in rows if r["id"] == "entries_author")
     assert author["default"] == POLICY_BLOCK
-    assert {t["name"] for t in author["tools"]} == {"compose_entry", "revise_entry", "create_draft", "update_draft", "add_embed"}
+    assert {t["name"] for t in author["tools"]} == {
+        "compose_entry",
+        "revise_entry",
+        "create_draft",
+        "update_draft",
+        "propose_playbook_change",
+        "add_embed",
+    }
     assert next(r for r in rows if r["id"] == "mcp")["tools"] == []
     # discovered MCP tools handed in by the controller land in their hinted rows
     with_mcp = catalog_tools() + [
@@ -374,8 +369,7 @@ def test_view_image_describes_from_pixels_without_writing_back(monkeypatch):
 
     monkeypatch.setattr("marvin.services.ai.context.ContextBuilder", FakeBuilder)
     monkeypatch.setattr("marvin.services.ai.entity_resolve.resolve_entity_id", lambda s, g, t, i: "5161836e-77a0-4ee7-8f3e-25f6d94117e3")
-    monkeypatch.setattr(bv, "_default_model", lambda ctx: "gpt-4o-mini", raising=False)
-    monkeypatch.setattr("marvin.services.ai.tools.builtins_agents._default_model", lambda ctx: "gpt-4o-mini")
+    monkeypatch.setattr("marvin.services.ai.factory.default_model", lambda session, gid: "gpt-4o-mini")
     session = MagicMock()
     session.query.return_value.filter_by.return_value.first.return_value = None  # no ai_models row → can't assert incompatibility
     ctx = SimpleNamespace(session=session, group_id="g1", user=SimpleNamespace(id="u1"), provider=FakeProvider(), logger=MagicMock())
@@ -765,3 +759,13 @@ def test_a_read_only_agent_is_told_how_to_hand_a_change_over_and_a_writing_one_i
     assert HANDOFF_WRITE_RULE in workspace_preamble("W", ["search_content", "suggest_agent"])
     assert HANDOFF_WRITE_RULE not in workspace_preamble("W", ["search_content", "suggest_agent", "attach_asset"])
     assert HANDOFF_WRITE_RULE not in workspace_preamble("W", ["search_content"])  # nobody to hand it to
+
+
+def test_check_work_is_off_unless_turned_on():
+    """An agent checks its work only when asked (services/ai/work_check.py): off on the wire, on a row without the column
+    set, and on every built-in."""
+    assert not AgentCreate.model_validate({"slug": "writer2", "name": "W"}).check_work
+    assert AgentCreate.model_validate({"slug": "writer2", "name": "W", "checkWork": True}).check_work is True
+    assert AgentUpdate.model_validate({}).model_dump(exclude_unset=True) == {}
+    assert spec_from_row(_row()).check_work is False and spec_from_row(_row(check_work=True)).check_work is True
+    assert not any(s.check_work for s in SYSTEM_AGENTS.values())

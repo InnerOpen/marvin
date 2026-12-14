@@ -11,7 +11,7 @@ let themeColors: any;
 try {
   const authToken = getAuthToken(Astro.cookies);
   if (authToken) {
-    themeColors = await getTheme(authToken);
+    themeColors = await getTheme(authToken, Astro.locals);
   }
 } catch (error) {
   console.error("Failed to load theme colors:", error);
@@ -38,6 +38,8 @@ try {
     border-radius: 50%;
     border: 1px solid var(--color-border);
     background: var(--color-surface);
+    /* The icons draw in currentColor: without this the button takes the browser's own button text colour, which can be white on the white button. */
+    color: var(--ink);
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -49,7 +51,6 @@ try {
 
   .theme-toggle:hover {
     background: var(--color-surface-hover);
-    transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
   }
 
@@ -90,6 +91,8 @@ try {
 
   const applyTheme = (theme) => {
     document.documentElement.setAttribute('data-theme', theme);
+    // ThemeInit sets this inline at page load; left alone it would keep the browser's own colours (form controls, scrollbars) on the old theme until a refresh.
+    document.documentElement.style.colorScheme = theme;
     localStorage.setItem('theme', theme);
 
     // Apply theme colors from API if available

@@ -5,68 +5,34 @@ It includes:
 - `UserController`: For operations that authenticated users can perform on their
   own profiles, such as retrieving their information, updating their profile,
   and changing their password.
-
-Note: This file contains commented-out sections for `AdminUserController` and
-`UserApiTokensController`. These functionalities might be handled in their
-dedicated controller files (e.g., `marvin/routes/admin/user_controller.py` and
-`marvin/routes/users/api_token_controller.py` respectively) or are pending
-implementation/refactoring.
 """
 
-# from datetime import timedelta # Imported but not used in active code
 from typing import Any
 
-from fastapi import HTTPException, status  # APIRouter for consistency
+from fastapi import Depends, HTTPException, status
 
-# Marvin core, schemas, services, and base controllers
-from marvin.core.security import hash_password  # , create_access_token # create_access_token not used in active code
+from marvin.core.dependencies.dependencies import forbid_scoped_token_writes
+from marvin.core.security import hash_password
 from marvin.core.security.providers.credentials_provider import CredentialsProvider  # For password verification
 from marvin.db.models.users.users import AuthMethod  # Enum for authentication methods
-from marvin.routes._base import BaseUserController, controller  # Base controller for user-auth routes
-
-# from marvin.routes._base.mixins import HttpRepo # HttpRepo not directly used by UserController methods
+from marvin.routes._base import controller
+from marvin.routes._base.base_controllers import BaseSelfController  # Base controller for self-service routes
 from marvin.routes._base.routers import UserAPIRouter  # Router for user-authenticated endpoints
-
-# from marvin.routes._base.routers import AdminAPIRouter # AdminAPIRouter not used for active UserController
 from marvin.schemas.response import ErrorResponse, SuccessResponse  # Standardized response schemas
-
-# from marvin.schemas.response.pagination import PaginationQuery # Not used in active UserController
 from marvin.schemas.user import (  # User Pydantic schemas
     ChangePassword,
     PrivateUser,  # Represents the authenticated user profile
-    # UserCreate, # Not used by active UserController endpoints for creation
     UserProfileUpdate,  # For updating user profile without password
     UserRead,  # Using UserUpdate for user profile updates
-    # Schemas related to API tokens, not used in active UserController:
-    # LongLiveTokenCreate,
-    # LongLiveTokenRead,
-    # TokenResponseDelete,
 )
-
-# from marvin.schemas.user.user import UserPagination # Not used in active UserController
 
 # Router for user-specific, self-service operations.
 # All routes here will be under /users (or a parent prefix if UserAPIRouter is included with one).
-user_router = UserAPIRouter(tags=["User: Self Service"])  # Renamed tag for clarity
-
-# Commented-out AdminAPIRouter. Admin user operations are likely in admin/user_controller.py.
-# admin_router = AdminAPIRouter(prefix="/users", tags=["Users: Admin CRUD"])
-
-# Commented-out EventBusService and related imports, not used in active UserController.
-# from marvin.services.event_bus_service.event_bus_service import EventBusService
-# from marvin.services.event_bus_service.event_types import EventTypes, EventUserSignupData
-# from marvin.services.user.registration_service import RegistrationService
-
-
-# Commented-out AdminUserController.
-# This functionality is expected to be in `marvin/routes/admin/user_controller.py`.
-# @controller(admin_router)
-# class AdminUserController(BaseAdminController):
-#     # ... (implementation omitted as it's commented out)
+user_router = UserAPIRouter(tags=["User: Self Service"], dependencies=[Depends(forbid_scoped_token_writes)])  # Renamed tag for clarity
 
 
 @controller(user_router)  # Registers this class-based view with the user_router
-class UserController(BaseUserController):
+class UserController(BaseSelfController):
     """
     Controller for user self-service operations.
 
@@ -76,14 +42,14 @@ class UserController(BaseUserController):
     """
 
     @user_router.get("/self", response_model=UserRead, summary="Get Current User Profile")
-    def get_logged_in_user(self) -> PrivateUser:  # Return type from BaseUserController is PrivateUser
+    def get_logged_in_user(self) -> PrivateUser:  # Return type from BaseSelfController is PrivateUser
         """
         Retrieves the profile information of the currently authenticated user.
 
         Returns:
             PrivateUser: Pydantic schema containing the authenticated user's details.
         """
-        # `self.user` is injected by `BaseUserController` and contains the current user's data.
+        # `self.user` is injected by `BaseSelfController` and contains the current user's data.
         return self.user
 
     @user_router.put("/self/password", response_model=SuccessResponse, summary="Update Current User's Password")
@@ -146,6 +112,14 @@ class UserController(BaseUserController):
 
         return SuccessResponse.respond("User password updated successfully.")
 
+    def _refuse_taken_identity(self, new_data: UserProfileUpdate) -> None:
+        """409 when the new username or email is another user's: registration's rule, and its words."""
+        users = self.repos.users
+        if new_data.username and (owner := users.get_by_username(new_data.username)) and owner.id != self.user.id:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail=ErrorResponse.respond("Username already exists."))
+        if new_data.email and (owner := users.get_one(new_data.email, key="email")) and owner.id != self.user.id:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail=ErrorResponse.respond("Email address already registered."))
+
     @user_router.put("/self", response_model=SuccessResponse, summary="Update Current User Profile")
     def update_user(self, new_data: UserProfileUpdate) -> dict[str, Any]:
         """
@@ -167,6 +141,8 @@ class UserController(BaseUserController):
                                          (e.g., changing permissions).
             HTTPException (400/500): If the update fails for other reasons.
         """
+        self._refuse_taken_identity(new_data)
+
         try:
             # Perform the update using the users repository.
             # `new_data.model_dump(exclude_unset=True)` ensures only provided fields are updated (PATCH behavior).
@@ -180,10 +156,3 @@ class UserController(BaseUserController):
             ) from e
 
         return SuccessResponse.respond("User profile updated successfully.")
-
-
-# Commented-out UserApiTokensController.
-# This functionality is now in `marvin/routes/users/api_token_controller.py`.
-# @controller(user_router)
-# class UserApiTokensController(BaseUserController):
-#     # ... (implementation omitted as it's commented out)

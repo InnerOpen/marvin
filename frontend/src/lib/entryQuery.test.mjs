@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addCond, condLabel, condsHref, fieldKind, fieldsFor, legacyConds, opsFor, readConds, toggleValue, toSpec, withoutCond } from "./entryQuery.ts";
+import { addCond, condsHref, fieldKind, fieldsFor, legacyConds, opsFor, readConds, toggleValue, toSpec, withoutCond } from "./entryQuery.ts";
 
 const bench = { slug: "bench-note", schemaJson: { fields: [{ key: "readTime", label: "Read time", type: "text" }, { key: "noteNumber", type: "number" }, { key: "hero", type: "asset" }] } };
 const project = { slug: "project", schemaJson: { fields: [{ key: "readTime", label: "Read time", type: "text" }, { key: "price", type: "number" }] } };
@@ -25,19 +25,16 @@ test("a second chip on a list dimension joins the first as another value", () =>
   const conds = addCond(addCond([], { dim: "tag", op: "is", value: ["denim"] }), { dim: "tag", op: "is", value: ["repair"] });
   assert.equal(conds.length, 1);
   assert.deepEqual(toSpec(conds).tags, ["denim", "repair"]);
-  assert.equal(condLabel(conds[0], { tags: { denim: "Denim" } }), "Tag is Denim or repair");
 });
 
 test("dates take a day, a before / after, or 'in the last N days'", () => {
   assert.equal(toSpec([{ dim: "published", op: "within", value: 30 }]).published_after, "-30d");
   assert.equal(toSpec([{ dim: "created", op: "before", value: "2026-10-01" }]).created_before, "2026-10-01");
-  assert.equal(condLabel({ dim: "published", op: "within", value: 30 }), "Published in the last 30 days");
 });
 
 test("is set / is empty carry no value; is one of carries a list", () => {
   assert.deepEqual(toSpec([{ dim: "field:price", op: "missing" }]).where, [{ field: "price", op: "missing" }]);
   assert.deepEqual(toSpec([{ dim: "field:size", op: "in", value: ["S", "M"] }]).where, [{ field: "size", op: "in", value: ["S", "M"] }]);
-  assert.equal(condLabel({ dim: "field:price", op: "exists" }, { fields: { price: "Price" } }), "Price is set");
 });
 
 test("the chips survive the URL, and junk in it reads as none", () => {
@@ -72,4 +69,10 @@ test("a status button turns its status on and off", () => {
   assert.deepEqual(conds, [{ dim: "status", op: "is", value: ["inbox", "draft"] }]);
   conds = toggleValue(toggleValue(conds, "status", "inbox"), "status", "draft");
   assert.deepEqual(conds, []);
+});
+
+test("the images chip can ask for entries with no images", () => {
+  assert.deepEqual(opsFor("images"), ["yes", "no"]);
+  assert.equal(toSpec([{ dim: "images", op: "no" }]).has_images, false);
+  assert.equal(toSpec([{ dim: "images", op: "yes" }]).has_images, true);
 });

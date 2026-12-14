@@ -9,12 +9,10 @@
 /** Page prefixes whose content belongs to a workspace ("/" is the workspace dashboard). */
 const WORKSPACE_PAGES = [
   "/workspace",
-  "/workspaces",
   "/automation",
   "/publishing",
   "/site-clients",
   "/share",
-  "/platform",
   "/user/api-tokens",
   "/user/cli-and-mcp",
 ];

@@ -1,7 +1,7 @@
 """Entry schemas."""
 
 from datetime import datetime
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import UUID4, AliasChoices, BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
@@ -24,6 +24,7 @@ ENTRY_STATUSES = {
 }
 
 TRASHED = "trashed"
+TRASH_KEY = "trash"  # where metadata_json records how an entry went into the Trash
 """The Trash: an entry moved there by Delete (or the `trash` workflow op / trash_entries tool). Hidden from
 every listing but the Trash collection, restorable, and permanently deleted only when the Trash is emptied."""
 
@@ -185,6 +186,12 @@ class ScheduledPublishBlock(_MarvinModel):
     """When the task first held it back for this reason."""
 
 
+# Fields EntryRead.model_validate fills from an entry row's junction rows (and tag_names). Read as attributes, they would
+# lazy-load the plain relationships of the same name (`Entries.collections`, `.assets`, `.resources`) only to throw them
+# away: three queries per entry, most of a list's time (measured 2026-11-13).
+_FROM_JUNCTIONS = ("tags", "collections", "assets", "resources")
+
+
 class EntryRead(_MarvinModel):
     """Schema for reading an entry.
 
@@ -242,21 +249,26 @@ class EntryRead(_MarvinModel):
 
     @classmethod
     def loader_options(cls):
-        from sqlalchemy.orm import joinedload
+        """What `model_validate` reads off a row, loaded up front: one query per relationship for the whole page
+        (selectin), not one join of all four, whose rows multiply per entry (3 collections x 2 assets x 3 tags is 18
+        copies of the entry, its JSON columns decoded each time)."""
+        from sqlalchemy.orm import selectinload
 
         from marvin.db.models.platform import Entries, EntryAssets, EntryCollections, EntryResources
+        from marvin.db.models.platform.assets import Assets
 
         return [
-            joinedload(Entries.entry_collections).joinedload(EntryCollections.collection),
-            joinedload(Entries.entry_assets).joinedload(EntryAssets.asset),
-            joinedload(Entries.entry_resources).joinedload(EntryResources.resource),
-            joinedload(Entries.tags),
+            selectinload(Entries.entry_collections).joinedload(EntryCollections.collection),
+            selectinload(Entries.entry_assets).joinedload(EntryAssets.asset).selectinload(Assets.tags),  # EntryAssetRead lists them
+            selectinload(Entries.entry_resources).joinedload(EntryResources.resource),
+            selectinload(Entries.tags),
         ]
 
     @classmethod
     def model_validate(cls, obj, **kwargs):
         """Custom validation to extract collection IDs and build asset/resource details."""
-        data = {field: getattr(obj, field, None) for field in cls.model_fields}
+        is_row = hasattr(obj, "entry_collections")
+        data = {field: getattr(obj, field, None) for field in cls.model_fields if not (is_row and field in _FROM_JUNCTIONS)}
 
         # `obj.tags` is the ORM relationship (Tag objects); the schema field is list[str] of slugs.
         # tag_names is the property over the junction — use it so validation gets strings, not rows.
@@ -346,3 +358,57 @@ class EntryQueryResult(_MarvinModel):
     """Why a condition can't match anything (an unknown tag, a status that isn't one), when it can't."""
     unknown_ops: list[str] = []
     """Comparison operators the engine doesn't know: it refuses the search, and `note` lists the valid ones."""
+
+
+class EntryBulkDeleteRequest(_MarvinModel):
+    """A bulk delete (services/entries/bulk_delete.py): the entries `spec` selects (an entry query, the keys of
+    POST /entries/query; it must narrow by type, fields, entries, a collection, tags, text or where), moved to the Trash
+    (`mode` trash, restorable) or deleted for good (`mode` permanent, ADMIN/OWNER). `confirmTotal` is the total the
+    preview counted: required to delete, and nothing is done when the selection no longer has that many."""
+
+    spec: dict
+    mode: Literal["trash", "permanent"] = "trash"
+    confirm_total: int | None = None
+    description: str | None = Field(default=None, max_length=300)
+    """What the entries are, for the summary event ("what the import made for The Last Onion")."""
+
+
+class EntryBulkDeleteType(_MarvinModel):
+    entry_type: str
+    """The entry type's slug."""
+    name: str
+    count: int
+
+
+class EntryBulkDeletePreview(_MarvinModel):
+    """What a bulk delete would remove now. Nothing is changed by asking."""
+
+    mode: str
+    total: int
+    """Pass this back as `confirmTotal` to delete them."""
+    by_type: dict[str, int]
+    """Entry type slug → how many."""
+    types: list[EntryBulkDeleteType]
+    """The same counts with the types' names, most first."""
+    text: str
+    """The counts in words: "144 scenes, 600 beats and 770 speech lines"."""
+    published: int
+    """How many are on the site now (their going asks for a site rebuild)."""
+    in_trash: int
+    """How many are already in the Trash (only a permanent delete selects those)."""
+
+
+class EntryBulkDeleteJob(_MarvinModel):
+    """A bulk delete running in the background, or the workspace's last one since the server started."""
+
+    state: Literal["running", "done", "failed"]
+    mode: str
+    description: str | None = None
+    total: int
+    done: int
+    """Entries handled so far (it works in chunks of 500)."""
+    started_at: str
+    finished_at: str | None = None
+    error: str | None = None
+    result: dict | None = None
+    """When done, as the service returns it: `deleted`, `by_type`, `types`, `text`, `published`, `chunks`, `seconds`."""

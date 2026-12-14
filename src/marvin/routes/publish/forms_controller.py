@@ -4,7 +4,6 @@ import logging
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
-from jinja2 import Template
 from sqlalchemy.orm import Session
 
 from marvin.core.dependencies import get_publishing_context
@@ -13,6 +12,7 @@ from marvin.db.db_setup import generate_session
 from marvin.db.models.platform.entry_types import EntryTypes
 from marvin.db.models.platform.form_submissions import FormSubmissions
 from marvin.db.models.platform.forms import Forms
+from marvin.repos.all_repositories import get_repositories
 from marvin.schemas.platform.entry_type_rendering import CapabilitiesDefinition, SubmissionConfig
 from marvin.schemas.platform.entry_type_schema import EntryTypeSchemaDefinition
 from marvin.schemas.platform.forms import FormSchemaDefinition
@@ -32,6 +32,7 @@ from marvin.services.security.captcha_service import CaptchaService
 from marvin.services.security.client_info import ClientInfo, get_client_ip
 from marvin.services.security.rate_limit_service import RateLimitService
 from marvin.services.security.submission_protection import SubmissionProtectionService, evaluate
+from marvin.services.templating import render_workspace_template
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -41,7 +42,7 @@ def _derive_submission_title(cfg: SubmissionConfig, entry_type: EntryTypes, data
     """Title for the entry a submission becomes: config template → first text value → type + time."""
     if cfg.title_template:
         try:
-            rendered = Template(cfg.title_template).render(**data).strip()
+            rendered = render_workspace_template(cfg.title_template, data).strip()
             if rendered:
                 return rendered[:200]
         except Exception:  # noqa: BLE001 — a bad template must never break a submission
@@ -57,9 +58,13 @@ def _published_form_from_entry_type(entry_type: EntryTypes, cfg: SubmissionConfi
 
     ``form_schema`` carries the entry type's own field schema (``EntryTypeSchemaDefinition``), so the
     site renders the form from the same schema the submission validates against. ``metadata`` carries
-    the render-time bits: the success message and the honeypot field name (only when enabled, so the
-    renderer knows to include the hidden trap input).
+    the render-time bits: the success message, the honeypot field name (only when enabled, so the
+    renderer knows to include the hidden trap input) and, when the CAPTCHA is on and has a site key, which
+    widget to show (``captcha``: provider and site key; the token comes back as ``captchaToken``).
     """
+    captcha = None
+    if cfg.enable_captcha and cfg.captcha_site_key:
+        captcha = {"provider": cfg.captcha_provider or "hcaptcha", "siteKey": cfg.captcha_site_key}
     return PublishedFormRead(
         slug=entry_type.slug,
         name=entry_type.name,
@@ -68,6 +73,7 @@ def _published_form_from_entry_type(entry_type: EntryTypes, cfg: SubmissionConfi
         metadata={
             "successMessage": cfg.success_message,
             "honeypotField": cfg.honeypot_field if cfg.enable_honeypot else None,
+            "captcha": captcha,
         },
     )
 
@@ -289,7 +295,7 @@ async def _submit_to_entry_type(
     response_model=PublishedFormRead,
     summary="Get Form Definition",
 )
-async def get_form(
+def get_form(
     workspace_slug: str,
     form_slug: str,
     context: tuple = Depends(get_publishing_context),
@@ -304,7 +310,7 @@ async def get_form(
     api_client, group, perms = context
 
     # Check permission
-    perms.require_permission(Permissions.READ_PUBLISHED_ENTRIES, "form definition")
+    perms.require_any_permission([Permissions.READ_PUBLISHED_ENTRIES, Permissions.READ_ALL_ENTRIES], "form definition")
 
     # Prefer a submittable entry type with this slug (forms-as-entry-types); fall back to legacy Forms.
     entry_type = session.query(EntryTypes).filter(EntryTypes.group_id == group.id, EntryTypes.slug == form_slug).first()
@@ -458,13 +464,9 @@ async def submit_form(
             submitted_at=datetime.now(UTC),
         )
         session.add(submission)
-        session.commit()
+        # The count goes up in SQL, in the submission's own transaction: submissions arriving together all count.
+        get_repositories(session, group_id=group.id).forms.increment_submission_count(form.id)
         submission_id = submission.id
-
-        # Update form stats
-        form.submissions_count += 1
-        form.last_submission_at = datetime.now(UTC)
-        session.commit()
 
     # Notify subscribers (e.g. an admin email via EmailEventListener). Runs in the background so a
     # notification failure never fails the visitor's submission; the honeypot path returned earlier,

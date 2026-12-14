@@ -16,7 +16,8 @@
   `asset.derived_from` to tell a derivative from an original.
 
 Integration steps whose action returns images (an `image.*` capability) keep them the same way — see
-:func:`keep_generated_images`, called by the integration executor before the output reaches the run.
+:func:`keep_generated_images`, called by the integration executor before the output reaches the run. So does one that
+returns audio (a `speech.*` / `audio.*` capability, an `audio_b64`): :func:`keep_generated_audio`.
 """
 
 from __future__ import annotations
@@ -28,9 +29,10 @@ import re
 import uuid
 
 from marvin.schemas.group.automation_definition import MEDIA_OP_ARGS
+from marvin.services.ai.media.transforms import GRADE_SETTINGS
 
 from ..matcher import interpolate
-from .base import AutomationActionError, register_action
+from .base import AUTOMATION_SOURCE, AutomationActionError, acting_role, automation_ai_allowed, register_action
 
 DERIVE_OPS = ("resize", "crop", "convert", "grade")
 READ_OPS = ("inspect", "palette")
@@ -45,7 +47,7 @@ ROLE_PREFIX = "role:"
 ASPECT = re.compile(r"^\s*([1-9]\d{0,2})\s*[:x/]\s*([1-9]\d{0,2})\s*$")
 DEFAULT_PALETTE_COLORS = 5
 SLUG_SOURCE_CHARS = 120  # the source's slug inside a derivative's, so the whole stays well under 200
-PROMPT_KEPT_CHARS = 2000  # a generated image's prompt, as its lineage keeps it
+PROMPT_KEPT_CHARS = 20_000  # a generated image's prompt (a sound's text), as its lineage keeps it: the whole of it
 DETECT_OPERATION = "detect-subject"  # the AI execution log's name for a subject-focus crop's vision call
 # Where a run keeps what subject detection found per source asset (its box, or None: no subject), so a run's square,
 # portrait and landscape crops of one picture make one vision call between them, not three.
@@ -62,12 +64,12 @@ def parse_aspect(value) -> tuple[int, int] | None:
 def run_media_action(session, group_id, action: dict, context: dict, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
     from marvin.services.ai.media import transforms
 
-    from ..authz import ENTRY_ACTION_MIN_ROLE, ROLE_OWNER, require_role
+    from ..authz import ENTRY_ACTION_MIN_ROLE, require_role
 
     op = action.get("op")
     if op not in OPS:
         raise AutomationActionError(f"unknown media op '{op}' (expected: {', '.join(OPS)})")
-    require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, ENTRY_ACTION_MIN_ROLE, f"media step '{op}'")
+    require_role(acting_role(authorizer_role), ENTRY_ACTION_MIN_ROLE, f"media step '{op}'")
     if op == RENDER:
         return _render(session, group_id, action, context, user_id=user_id, dry_run=dry_run)
     if op in DOC_OPS:
@@ -260,19 +262,67 @@ def derive_args(session, group_id, op: str, action: dict, context: dict) -> dict
         if aspect is None:
             raise AutomationActionError("crop needs an aspect like 1:1, 4:5 or 16:9")
         args["aspect"] = f"{aspect[0]}:{aspect[1]}"  # 4x5 and 4:5 are one derivative
-        args["focus"] = args.get("focus") or "center"
+        args["focus"] = crop_focus(interpolate(args.get("focus"), context))
     elif op == "convert" and not args.get("format"):
         raise AutomationActionError("convert needs a format (jpeg, png or webp)")
     elif op == "grade":
+        args.update(grade_settings(args, context))
         preset = str(interpolate(args.get("preset") or "", context) or "").strip()
-        if not preset:
-            raise AutomationActionError("grade needs a preset")
-        from marvin.services.ai.media.enrichment import grade_presets
+        if preset:
+            from marvin.services.ai.media.enrichment import grade_presets
 
-        if preset not in grade_presets(session, group_id):
-            raise AutomationActionError(f"no grade preset “{preset}” (presets: {', '.join(sorted(grade_presets(session, group_id)))})")
-        args["preset"] = preset
+            if preset not in grade_presets(session, group_id):
+                raise AutomationActionError(f"no grade preset “{preset}” (presets: {', '.join(sorted(grade_presets(session, group_id)))})")
+            args["preset"] = preset
+        else:
+            args.pop("preset", None)
+            if not any(k in args for k in GRADE_SETTINGS):
+                raise AutomationActionError(f"grade needs a preset or a setting ({', '.join(GRADE_SETTINGS)})")
     return args
+
+
+def crop_focus(value) -> str:
+    """A crop's focus in canonical form: center (the default), subject, or a fixed point "x,y" ("0.5,0.5" is the centre)."""
+    from marvin.services.ai.media import transforms
+
+    if value in (None, ""):
+        return "center"
+    focus = transforms.parse_focus(value)
+    if focus is None:
+        raise AutomationActionError(f"focus must be center, subject or a point x,y between 0 and 1 (like 0.5,0.3), not {value!r}")
+    if isinstance(focus, tuple):
+        text = transforms.focus_text(focus)
+        return "center" if text == "0.5,0.5" else text
+    return focus
+
+
+def grade_settings(args: dict, context: dict | None = None) -> dict:
+    """A grade's free settings (brightness, contrast, saturation, warmth, vignette) as numbers in range, rounded to 3 places;
+    one at its neutral value is left out, so it never makes a second derivative of the same picture."""
+    out = {}
+    for key, (low, high, neutral) in GRADE_SETTINGS.items():
+        raw = interpolate(args.get(key), context or {})
+        if raw in (None, ""):
+            continue
+        try:
+            value = round(float(raw), 3)
+        except (TypeError, ValueError) as e:
+            raise AutomationActionError(f"{key} must be a number from {low:g} to {high:g}") from e
+        if not low <= value <= high:
+            raise AutomationActionError(f"{key} must be from {low:g} to {high:g} ({neutral:g} leaves it as it is), not {value:g}")
+        if value != neutral:
+            out[key] = value
+    for key in GRADE_SETTINGS:
+        args.pop(key, None)
+    return out
+
+
+def grade_params(session, group_id, args: dict) -> dict:
+    """What a grade does: its named preset's settings (built-in or the workspace's), with its own settings over them."""
+    from marvin.services.ai.media.enrichment import grade_presets
+
+    base = dict(grade_presets(session, group_id)[args["preset"]]) if args.get("preset") else {}
+    return {**base, **{k: args[k] for k in GRADE_SETTINGS if k in args}}
 
 
 def _attach_role(action: dict, context: dict) -> str | None:
@@ -357,7 +407,8 @@ def _produce(session, group_id, op: str, args: dict, src, data: bytes, detector,
         elif op == "convert":
             produced = ops.convert(data, fmt, quality=quality)
         elif op == "crop":
-            focus = (0.5, 0.5)
+            focus = transforms.parse_focus(args["focus"])
+            focus = focus if isinstance(focus, tuple) else (0.5, 0.5)
             if detector is not None:
                 known = context.setdefault(SUBJECTS, {})
                 if str(src.id) not in known:
@@ -367,9 +418,7 @@ def _produce(session, group_id, op: str, args: dict, src, data: bytes, detector,
                     focus = (box[0] + box[2] / 2, box[1] + box[3] / 2)
             produced = ops.reencode(transforms.crop_to_aspect(data, parse_aspect(args["aspect"]), focus=focus), fmt, quality)
         else:  # grade
-            from marvin.services.ai.media.enrichment import grade_presets
-
-            graded = transforms.color_grade_params(data, grade_presets(session, group_id)[args["preset"]])
+            graded = transforms.color_grade_params(data, grade_params(session, group_id, args))
             if graded is None:
                 raise AutomationActionError(f"grade preset “{args['preset']}” has no settings")
             produced = ops.reencode(graded, fmt, quality)
@@ -382,15 +431,15 @@ def _produce(session, group_id, op: str, args: dict, src, data: bytes, detector,
     return produced, box
 
 
-def _store(session, group_id, op: str, args: dict, src, data: bytes, slug: str, context: dict, *, user_id):
-    """Keep the new image as an asset with its lineage; the source is left as it was."""
+def _store(session, group_id, op: str, args: dict, src, data: bytes, slug: str, context: dict, *, user_id, extra: dict | None = None):
+    """Keep the new image as an asset with its lineage (and ``extra`` metadata); the source is left as it was."""
     from marvin.db.models.platform.assets import Assets
     from marvin.services.ai.media import ops
     from marvin.services.assets.asset_storage_service import AssetRejected
 
     fmt = ops.format_of(data)
     name = f"{src.name or src.filename} ({_describe(op, args)})"
-    lineage = {"derivation": f"media:{op}:{_canonical(args)}", "media_op": op, **run_lineage(context)}
+    lineage = {"derivation": f"media:{op}:{_canonical(args)}", "media_op": op, **run_lineage(context), **(extra or {})}
     try:
         read = _storage(session, group_id).create_derivative(
             source=src,
@@ -413,9 +462,13 @@ def _describe(op: str, args: dict) -> str:
     if op == "resize":
         what = f"resize {args.get('width') or 'auto'}×{args.get('height') or 'auto'}"
     elif op == "crop":
-        what = f"crop {args['aspect']}" + (" subject" if args.get("focus") == "subject" else "")
+        focus = args.get("focus") or "center"
+        what = f"crop {args['aspect']}" + ("" if focus == "center" else " subject" if focus == "subject" else f" at {focus}")
+    elif op == "preset":
+        return f"preset {args['preset']}"
     elif op == "grade":
-        what = f"grade {args['preset']}"
+        settings = " ".join(f"{k} {args[k]:g}" for k in GRADE_SETTINGS if k in args)
+        what = " ".join(w for w in ("grade", args.get("preset"), settings) if w)
     else:
         return str(args["format"])
     return f"{what} {args['format']}" if args.get("format") else what
@@ -452,15 +505,21 @@ def uploader(session, context: dict, user_id):
 
 
 def run_lineage(context: dict) -> dict:
-    """Which run made an asset: the workflow, the step and the event's correlation id."""
+    """Which run made an asset: the workflow, the step and the event's correlation id — and, in a run a person approved,
+    the approval (`approval_id`, `approved_by`, `approved_by_name`, `approved_at`) and `prompt_edited` when they changed
+    one of its boxes (the prompt) before approving."""
     from marvin.services.event_bus_service.correlation import current_correlation_id
 
     step = context.get("_step") or {}
+    approval = context.get("_approval") if context.get("_approved") else None
+    approval = approval if isinstance(approval, dict) else {}
     found = {
         "workflow_id": step.get("workflow"),
         "workflow_slug": step.get("workflow_slug"),
         "step": step.get("step_id") or (step.get("index") if step.get("index") is not None else None),
         "correlation_id": (context.get("event") or {}).get("correlation_id") or current_correlation_id.get(),
+        **{k: approval.get(k) for k in ("approval_id", "approved_by", "approved_by_name", "approved_at")},
+        "prompt_edited": True if approval.get("edited") else None,
     }
     return {k: v for k, v in found.items() if v not in (None, "")}
 
@@ -745,17 +804,16 @@ def vision_handler(session, group_id, kind: str):
         return handlers[0], None
     from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
     from marvin.services.ai import budget
-    from marvin.services.ai.factory import get_workspace_ai_provider
+    from marvin.services.ai.factory import default_model, get_workspace_ai_provider
 
-    from ..runner import AUTOMATION_SOURCE, _model_sees_images, _resolve_model
+    from ..runner import _model_sees_images
 
     settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
-    policy = settings.invocation_sources if settings else None
-    if not (settings and settings.enabled) or (isinstance(policy, dict) and policy.get(AUTOMATION_SOURCE, True) is False):
+    if not (settings and settings.enabled) or not automation_ai_allowed(session, group_id):
         return None, "AI is off for workflows here"
     if reason := budget.blocked_reason(session, group_id):
         return None, f"AI budget: {reason}"
-    model = _resolve_model(session, group_id, settings)
+    model = default_model(session, group_id)
     try:
         provider = get_workspace_ai_provider(session, group_id)
     except Exception:  # noqa: BLE001 — no provider is the same as no vision model
@@ -783,8 +841,6 @@ def log_vision_call(session, group_id, handler, src, output: dict, usage, starte
     from marvin.db.models.groups.ai_executions import AIExecutionModel
     from marvin.services.ai import budget
     from marvin.services.ai.pricing import cost_of
-
-    from ..runner import AUTOMATION_SOURCE
 
     provider_type = getattr(handler.provider, "provider_type", None)
     prompt, completion = usage.prompt_tokens or 0, usage.completion_tokens or 0
@@ -969,3 +1025,217 @@ def _run_step_key(context: dict) -> str | None:
     if not correlation or not step:
         return None
     return f"{correlation}:{step.get('workflow')}:{step.get('target')}:{step.get('index')}"
+
+
+# ── Audio an integration returns ────────────────────────────────────────────
+AUDIO_EXTENSIONS = {
+    "audio/mpeg": "mp3",
+    "audio/mp3": "mp3",
+    "audio/wav": "wav",
+    "audio/wave": "wav",
+    "audio/x-wav": "wav",
+    "audio/ogg": "ogg",
+    "audio/flac": "flac",
+    "audio/aac": "aac",
+    "audio/mp4": "m4a",
+    "audio/x-m4a": "m4a",
+    "audio/webm": "webm",
+}
+MAX_AUDIO_BYTES = 25 * 1024 * 1024
+"""A spoken line is small; a provider's answer past this is not one (a sound or a short track is the most there is)."""
+SPEECH_FACTS = ("duration_seconds", "characters", "voice_id", "voice", "model")
+MAX_KEPT_WORDS = 5000
+"""Word timings kept on a speech asset (`words`: [{text, start, end}], when the provider returns them): a recording's timings belong to
+that recording, so a workflow that picks one of several takes gets the timings of the take it picked. More than this is left out."""
+
+
+def speech_facts(result: dict) -> dict:
+    """What a speech action's result says about the audio, to keep on the asset: its facts, and its word timings when there are some."""
+    facts = {k: result[k] for k in SPEECH_FACTS if result.get(k) not in (None, "")}
+    words = result.get("words")
+    if isinstance(words, list) and 0 < len(words) <= MAX_KEPT_WORDS and all(isinstance(w, dict) for w in words):
+        facts["words"] = words
+    return facts
+
+
+AUDIO_IN_CAPABILITIES = frozenset({"speech.transcribe"})
+"""Capabilities that take an audio or video asset as their `source` (and answer text, not audio)."""
+
+
+def returns_audio(declared) -> bool:
+    """Whether a provider action's output is audio to keep: it declares a `speech.*` or `audio.*` capability (speech.synthesize,
+    speech.dialogue, audio.sound_effect, audio.music) — not one that only listens (speech.transcribe answers text)."""
+    capability = str(getattr(declared, "capability", None) or "")
+    return capability.startswith(("speech.", "audio.")) and capability not in AUDIO_IN_CAPABILITIES
+
+
+def takes_audio(declared) -> bool:
+    """Whether a provider action works on an audio or video asset (its `source`): speech.transcribe."""
+    return str(getattr(declared, "capability", None) or "") in AUDIO_IN_CAPABILITIES
+
+
+def keep_generated_audio(
+    session, group_id, result: dict, *, generated_by: str, args: dict, context: dict, user_id, attach_as=None, tags=None
+) -> dict:
+    """Save the audio in a `speech.*` / `audio.*` action's result as an asset and put a reference in its place, before the
+    output reaches the run (a run's snapshot holds an id, not megabytes of base64). The canonical shape is
+    `{audio_b64, mime?, duration_seconds?, characters?}` (`speech.synthesize`, `speech.dialogue`, `audio.sound_effect`,
+    `audio.music`); `duration_seconds`, `characters`, the voice and model are kept on the asset's metadata beside how it was
+    made. The asset is named after the step's `name` arg, else the first words of its `text` / `prompt`. `attach_as` links it
+    to the run's entry in that role."""
+    if not isinstance(result.get("audio_b64"), str) or not result["audio_b64"]:
+        return result
+    role = _attach_role({"attach_as": attach_as}, context)
+    entry_id = subject_entry_id(context)
+    if role and entry_id is None:
+        raise AutomationActionError("attach_as needs an entry: run this workflow on an entry (an entry event or an entry target)")
+    keep = _SpeechKeeper(session, group_id, result, generated_by=generated_by, args=args, context=context, user_id=user_id)
+    ref = keep.one(result)
+    for key in ("duration_seconds", "characters"):
+        if key in keep.facts:
+            ref[key] = keep.facts[key]
+    if names := tag_names(tags, context):
+        ref["tags"] = tag_asset(session, group_id, keep.rows[ref["id"]], names)
+    if role:
+        ref["attached"] = attach(session, group_id, entry_id, keep.rows[ref["id"]], role, context, user_id=user_id)
+    return {**{k: v for k, v in result.items() if k != "audio_b64"}, "asset": ref}
+
+
+class _SpeechKeeper(_GeneratedKeeper):
+    """Stores one speech action's audio, once per event like a picture: the same step of the same run (for a repeat, the
+    same item) handling an event twice finds the asset it made."""
+
+    def __init__(self, session, group_id, result: dict, *, generated_by: str, args: dict, context: dict, user_id):
+        super().__init__(session, group_id, result, generated_by=generated_by, args=args, context=context, user_id=user_id, count=1)
+        text = str(args.get("text") or args.get("prompt") or "")
+        if not str(args.get("name") or "").strip() and text.strip():
+            self.name = " ".join(text.split())[:SLUG_SOURCE_CHARS]  # a line is named for what it says, not for its workflow
+        self.facts = speech_facts(result)
+        self.lineage = {**self.lineage, **({"text": text[:PROMPT_KEPT_CHARS]} if text else {}), **self.facts}
+        self.mime = str(result.get("mime") or "audio/mpeg").split(";")[0].strip().lower()
+
+    def _store(self, item: dict, slug: str, index: int):
+        from marvin.services.assets.asset_storage_service import AssetRejected
+
+        extension = AUDIO_EXTENSIONS.get(self.mime)
+        try:
+            if extension is None:
+                raise ValueError(f"“{self.mime}” isn't audio Marvin keeps")
+            data = _audio_bytes(item)
+            read = _storage(self.session, self.group_id).create_derivative(
+                source=None,
+                data=data,
+                group_id=self.group_id,
+                derivation=f"generated:{self.generated_by}",
+                slug=slug,
+                name=self.name,
+                user_id=self.uploader,
+                extra_metadata=dict(self.lineage),
+                extension=extension,
+            )
+        except (ValueError, AssetRejected) as e:  # a bad mime or base64, the upload limits, no uploader
+            raise AutomationActionError(f"{self.generated_by} made speech, but it can't be kept: {e}") from e
+        from marvin.db.models.platform.assets import Assets
+
+        return self.session.get(Assets, read.id)
+
+
+def _audio_bytes(item: dict) -> bytes:
+    """Audio's bytes from base64 (a data: URL's too)."""
+    return _b64_bytes(item["audio_b64"], MAX_AUDIO_BYTES, "audio")
+
+
+def _b64_bytes(b64: str, limit: int, what: str) -> bytes:
+    """A file's bytes from base64 (a data: URL's too), refused past `limit`."""
+    b64 = b64.split(",", 1)[1] if b64.startswith("data:") else b64
+    if len(b64) * 3 // 4 > limit:
+        raise ValueError(f"the {what} is over {limit // (1024 * 1024)} MB")
+    try:
+        return base64.b64decode(b64, validate=False)
+    except (ValueError, TypeError) as e:
+        raise ValueError(f"the {what} data isn't valid base64") from e
+
+
+# ── Video an integration returns ────────────────────────────────────────────
+VIDEO_EXTENSIONS = {"video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm"}
+VIDEO_FACTS = ("duration_seconds", "model_id", "resolution", "aspect_ratio", "generate_audio", "generation_id")
+"""What a video action's result says about the clip, kept on the asset beside how it was made (and on the step's reference)."""
+
+
+def returns_video(declared) -> bool:
+    """Whether a provider action's output is a video to keep: it declares a `video.*` capability (ElevenLabs' `make_video`,
+    video.from_image). Its `source` is the picture it starts from."""
+    return str(getattr(declared, "capability", None) or "").startswith("video.")
+
+
+def max_video_bytes() -> int:
+    """The largest video a `video.*` action may download and Marvin keep: what an asset may hold (ASSET_MAX_FILE_SIZE). The
+    integration HTTP client's usual cap (INTEGRATION_HTTP_MAX_BYTES, 5 MB) is for API answers; a few seconds of 720p is more."""
+    from marvin.core.config import get_app_settings
+
+    return int(get_app_settings().ASSET_MAX_FILE_SIZE)
+
+
+def keep_generated_video(
+    session, group_id, result: dict, *, generated_by: str, args: dict, context: dict, user_id, attach_as=None, tags=None, source=None
+) -> dict:
+    """Save the video in a `video.*` action's result as an asset and put a reference in its place, before the output reaches
+    the run (a run's snapshot holds an id, not megabytes of base64). The canonical shape is `{video_b64, mime?,
+    duration_seconds?, model_id?, resolution?, aspect_ratio?, generate_audio?, generation_id?}`; those facts are kept on the
+    asset's metadata beside how it was made, and `duration_seconds` on the reference too. The asset is named after the step's
+    `name` arg, else the first words of its `prompt`; with a `source` (the still it was made from) its metadata says
+    `made_from`. `attach_as` links it to the run's entry in that role."""
+    if not isinstance(result.get("video_b64"), str) or not result["video_b64"]:
+        return result
+    role = _attach_role({"attach_as": attach_as}, context)
+    entry_id = subject_entry_id(context)
+    if role and entry_id is None:
+        raise AutomationActionError("attach_as needs an entry: run this workflow on an entry (an entry event or an entry target)")
+    keep = _VideoKeeper(session, group_id, result, generated_by=generated_by, args=args, context=context, user_id=user_id, source=source)
+    ref = keep.one(result)
+    if "duration_seconds" in keep.facts:
+        ref["duration_seconds"] = keep.facts["duration_seconds"]
+    if names := tag_names(tags, context):
+        ref["tags"] = tag_asset(session, group_id, keep.rows[ref["id"]], names)
+    if role:
+        ref["attached"] = attach(session, group_id, entry_id, keep.rows[ref["id"]], role, context, user_id=user_id)
+    return {**{k: v for k, v in result.items() if k != "video_b64"}, "asset": ref}
+
+
+class _VideoKeeper(_GeneratedKeeper):
+    """Stores one video action's clip, once per event like a picture: the same step of the same run handling an event twice
+    finds the asset it made. Not a version of its still (a clip is not another take of a picture): `made_from` names it."""
+
+    def __init__(self, session, group_id, result: dict, *, generated_by: str, args: dict, context: dict, user_id, source=None):
+        super().__init__(session, group_id, result, generated_by=generated_by, args=args, context=context, user_id=user_id, count=1)
+        prompt = str(args.get("prompt") or "")
+        if not str(args.get("name") or "").strip() and prompt.strip():
+            self.name = " ".join(prompt.split())[:SLUG_SOURCE_CHARS]
+        self.facts = {k: result[k] for k in VIDEO_FACTS if result.get(k) not in (None, "")}
+        self.lineage = {**self.lineage, **self.facts, **({"made_from": str(source.id)} if source is not None else {})}
+        self.mime = str(result.get("mime") or "video/mp4").split(";")[0].strip().lower()
+
+    def _store(self, item: dict, slug: str, index: int):
+        from marvin.services.assets.asset_storage_service import AssetRejected
+
+        extension = VIDEO_EXTENSIONS.get(self.mime)
+        try:
+            if extension is None:
+                raise ValueError(f"“{self.mime}” isn't video Marvin keeps")
+            data = _b64_bytes(item["video_b64"], max_video_bytes(), "video")
+            read = _storage(self.session, self.group_id).create_derivative(
+                source=None,
+                data=data,
+                group_id=self.group_id,
+                derivation=f"generated:{self.generated_by}",
+                slug=slug,
+                name=self.name,
+                user_id=self.uploader,
+                extra_metadata=dict(self.lineage),
+                extension=extension,
+            )
+        except (ValueError, AssetRejected) as e:  # a bad mime or base64, the upload limits, no uploader
+            raise AutomationActionError(f"{self.generated_by} made a video, but it can't be kept: {e}") from e
+        from marvin.db.models.platform.assets import Assets
+
+        return self.session.get(Assets, read.id)

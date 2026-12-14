@@ -13,9 +13,10 @@ the controller, where it can reuse gating/repos.
 import json
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from marvin.services.ai.base import AIProvider, CompletionOptions, Message, ToolDefinition
+from marvin.services.ai.work_check import WorkCheck, with_unmet
 
 DEFAULT_MAX_STEPS = 6
 
@@ -31,6 +32,15 @@ NUDGE = (
     "Do it now: call the tool in this turn instead of describing what you will do. There is no later "
     "turn — a reply that only promises to check is a failed reply."
 )
+
+
+# A reply can stop at the output allowance before any text: a thinking model (claude-sonnet-5-5 thinks first) may spend
+# all of it thinking, which used to reach the person as a blank answer. Such a reply is asked for once more with this
+# much room, tools off; if there is still no text, the person is told rather than shown nothing.
+CUT_OFF = {"max_tokens", "length"}
+ROOMY_MAX_TOKENS = 16000
+EMPTY_ANSWER = "I ran out of room before I could write my answer. Ask again with a narrower request, for example a few entries at a time."
+NO_ANSWER = "I didn't produce an answer that time. Please ask again."
 
 
 def looks_like_deferral(text: str | None) -> bool:
@@ -110,6 +120,8 @@ class AgentResult:
     # Set when stopped_reason == "awaiting_approval": what is waiting, and the transcript to resume from.
     pending_calls: list[PendingCall] = field(default_factory=list)
     convo: list[Message] = field(default_factory=list)
+    # Set when the run had a work check (`run_agent_loop(work_check=…)`): what it checked and what is still unmet.
+    check: dict | None = None
 
 
 @dataclass
@@ -274,7 +286,7 @@ def _event_calls(pending: list[PendingCall]) -> list[dict]:
 # An agent bound to every tool its role allows sends ~50 tool definitions with each question — most of the prompt.
 # It keeps the everyday ones loaded (CORE_CATEGORIES) and gets `load_tools` for the rest, by category; a call to an
 # unloaded tool by name loads its category first, so its approval rules apply before it runs.
-CORE_CATEGORIES = frozenset({"entries_read", "entries_author", "library_read", "docs_read", "agents_read", "agents_run"})
+CORE_CATEGORIES = frozenset({"entries_read", "entries_author", "library_read", "docs_read", "playbooks_read", "agents_read", "agents_run"})
 LOAD_TOOLS = "load_tools"
 
 
@@ -346,11 +358,64 @@ class _Toolset:
             _notify(self.on_event, {"type": "tools_loaded", "categories": categories, "tools": added})
         return added
 
+    def _refuser(self, convo, tool_limit):
+        """The run's tool limit now (see `run_agent_loop`): None, or a function from a tool name to its refusal."""
+        return tool_limit(convo, set(self.by_name) | set(self.category_of)) if tool_limit else None
+
+    def offered(self, convo, tool_limit) -> list[ToolDefinition]:
+        """The tool definitions to show the model: all of them, less those the limit refuses."""
+        refuse = self._refuser(convo, tool_limit)
+        return self.defs if refuse is None else [d for d in self.defs if refuse(d.name) is None]
+
+    def refusal(self, name: str, convo, tool_limit) -> str | None:
+        """Why a call to a bound tool may not run under the limit, or None."""
+        refuse = self._refuser(convo, tool_limit)
+        return refuse(name) if refuse is not None and name in self.by_name else None
+
     def ensure_loaded(self, name: str) -> None:
         """A call to a tool still waiting on demand loads its category first, so its approval rules apply."""
         cat = self.category_of.get(name)
         if name not in self.by_name and cat in self.waiting:
             self.activate([cat])
+
+
+def _answer_of(completion, provider: AIProvider, convo: list[Message], model: str, tool_defs, options, account) -> str:
+    """The completion's text, asking once more with more room when it was cut off before any (see CUT_OFF)."""
+    if (completion.content or "").strip():
+        return completion.content
+    if completion.stop_reason not in CUT_OFF:
+        return NO_ANSWER
+    if options is None or (options.max_tokens or 0) < ROOMY_MAX_TOKENS:
+        roomy = replace(options, max_tokens=ROOMY_MAX_TOKENS) if options is not None else CompletionOptions(max_tokens=ROOMY_MAX_TOKENS)
+        try:
+            again = provider.complete_with_tools(convo, model, tool_defs, roomy, tool_choice="none")
+        except Exception:  # a model whose output limit is below ROOMY_MAX_TOKENS refuses the request
+            again = None
+        if again is not None:
+            account(again)
+            if (again.content or "").strip():
+                return again.content
+    return EMPTY_ANSWER
+
+
+def _send_back(completion, convo, has_tools: bool, state: dict, work_check: WorkCheck | None, steps_left: int) -> str | None:
+    """When the model stops calling tools: the message that sends it back to work (a stall it announced but didn't do —
+    once; then the work check, while a step is left), or None to let it answer."""
+    if has_tools and not state["nudged"] and looks_like_deferral(completion.content):
+        state["nudged"] = True
+        return NUDGE
+    if work_check is not None and steps_left > 0:
+        return work_check.follow_up(convo)
+    return None
+
+
+def _finished(result: AgentResult, answer: str, work_check: WorkCheck | None, convo) -> AgentResult:
+    """Close a run with its answer; with a work check, record what it checked and list what is still unmet."""
+    result.answer = answer
+    if work_check is not None:
+        result.check = work_check.summary(convo)
+        result.answer = with_unmet(result.answer, result.check)
+    return result
 
 
 def run_agent_loop(
@@ -363,6 +428,8 @@ def run_agent_loop(
     on_event: EventListener | None = None,
     resume: ResumeState | None = None,
     load_on_demand: bool = False,
+    tool_limit: Callable[[list[Message], set[str]], Callable[[str], str | None] | None] | None = None,
+    work_check: WorkCheck | None = None,
 ) -> AgentResult:
     """Drive the tool-calling loop and return the final answer plus the tool-call trace.
 
@@ -382,6 +449,16 @@ def run_agent_loop(
     output comes from `resume.outputs`; while it is missing (the specialist parked again) the loop
     settles what it can — approved calls run, denied ones are declined — and parks again without
     asking the model.
+
+    `tool_limit` narrows what the run may call while something (a loaded Playbook) says so. It is asked before each
+    model call and each tool call with the transcript so far and the names of every tool the run has, and returns None
+    (no limit) or a function from a tool name to a refusal (a JSON string the model gets instead of the tool's result)
+    or None when the tool may run. It only removes: a tool the run was not bound to stays unknown.
+
+    `work_check` (optional, off by default) checks the run's work when the model stops calling tools: gaps Marvin sees
+    in the transcript and the "Done when" checklist of the Playbooks in effect go back to the model, and the loop carries
+    on — at most `MAX_GATE_ROUNDS` times, and only while a step is left (services/ai/work_check.py). The result's `check`
+    records what was checked and what is unmet; unmet gaps are listed under the answer. Without it, nothing changes.
     """
     # load_on_demand: start with CORE_CATEGORIES and let the model load the rest (split_on_demand, `load_tools`).
     loaded, on_demand = split_on_demand(tools) if load_on_demand else (tools, None)
@@ -389,7 +466,7 @@ def run_agent_loop(
     tools, tool_defs, by_name, ensure_loaded = toolset.tools, toolset.defs, toolset.by_name, toolset.ensure_loaded
     result = AgentResult(answer="")
     convo: list[Message] = list(resume.convo) if resume is not None else list(messages)
-    nudged = False
+    stop_state = {"nudged": False}
 
     def account(completion) -> None:
         result.prompt_tokens += completion.prompt_tokens or 0
@@ -402,11 +479,17 @@ def run_agent_loop(
         result.steps.append(AgentStep(tool=name, arguments=arguments, result=out))
         convo.append(Message(role="tool", content=out, tool_call_id=call_id))
 
+    def limit_refusal(name: str) -> str | None:
+        return toolset.refusal(name, convo, tool_limit)
+
     def dispatch(call_id: str, name: str, arguments: dict, deferred: list[PendingCall]) -> None:
         tool = by_name.get(name)
         _notify(on_event, {"type": "tool_call", "tool": name, "arguments": arguments})
         ok = True
-        if tool is None:
+        if (refusal := limit_refusal(name)) is not None:
+            ok = False
+            out = refusal
+        elif tool is None:
             ok = False
             out = json.dumps({"error": f"unknown tool: {name}"})
         else:
@@ -456,17 +539,15 @@ def run_agent_loop(
 
     for _step in range(max_steps):
         _notify(on_event, {"type": "thinking"})
-        completion = provider.complete_with_tools(convo, model, tool_defs, options)
+        completion = provider.complete_with_tools(convo, model, toolset.offered(convo, tool_limit), options)
         account(completion)
 
         if not completion.tool_calls:
-            if tools and not nudged and looks_like_deferral(completion.content):
-                nudged = True
+            if (sent_back := _send_back(completion, convo, bool(tools), stop_state, work_check, max_steps - 1 - _step)) is not None:
                 convo.append(Message(role="assistant", content=completion.content or ""))
-                convo.append(Message(role="user", content=NUDGE))
+                convo.append(Message(role="user", content=sent_back))
                 continue
-            result.answer = completion.content
-            return result
+            return _finished(result, _answer_of(completion, provider, convo, model, tool_defs, options, account), work_check, convo)
 
         convo.append(Message(role="assistant", content=completion.content or "", tool_calls=completion.tool_calls))
         pending: list[PendingCall] = []
@@ -474,6 +555,9 @@ def run_agent_loop(
         for call in completion.tool_calls:
             arguments = dict(call.arguments or {})
             ensure_loaded(call.name)
+            if limit_refusal(call.name) is not None:  # refused before any ask-first: nothing to approve
+                dispatch(call.id, call.name, arguments, deferred)
+                continue
             pend, preview = _approval_needed(by_name.get(call.name), arguments)
             if pend:
                 pending.append(PendingCall(id=call.id, tool=call.name, arguments=arguments, preview=preview))
@@ -487,6 +571,5 @@ def run_agent_loop(
     _notify(on_event, {"type": "thinking"})
     final = provider.complete_with_tools(convo, model, tool_defs, options, tool_choice="none")
     account(final)
-    result.answer = final.content
     result.stopped_reason = "max_steps"
-    return result
+    return _finished(result, _answer_of(final, provider, convo, model, tool_defs, options, account), work_check, convo)

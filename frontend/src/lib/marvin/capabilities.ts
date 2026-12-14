@@ -10,7 +10,6 @@
  */
 
 import DOMPurify from "dompurify";
-import { marked } from "marked";
 import {
   type AgentRunResult,
   getRunProgress,
@@ -21,13 +20,16 @@ import {
   type RunProgress,
   resumeThread,
 } from "@/lib/api/aiAgents";
-import { askWorkspace, listAgents, runAgent, runAgentAs, sendChat } from "@/lib/api/aiBubble";
+import { askWorkspace, getMood, listAgents, resetMood, runAgent, runAgentAs, sendChat } from "@/lib/api/aiBubble";
 import { getTones } from "@/lib/api/aiTones";
 import { listAgentTools } from "@/lib/api/aiTools";
-import { type ApprovalCard, approvalCardHtml, type Decisions } from "@/lib/approvals";
+import { type ApprovalCard, approvalCardHtml, type Decisions } from "@/lib/askApprovals";
 import { ATTACHMENTS_KEY, attachmentIds, loadAttachments } from "@/lib/marvin/attachments";
 import { getActiveContext } from "@/lib/marvin/context";
 import { takeGreeting } from "@/lib/marvin/greeting";
+import { assetHref } from "@/lib/mediaTime";
+import { answerMarkdownHtml, type CitedSource } from "@/lib/askTimeLinks";
+import { type MoodState, moodText } from "@/lib/marvin/mood";
 import {
   askThreadHref,
   clearPending,
@@ -44,8 +46,10 @@ import {
   scoped,
   threadFor,
 } from "@/lib/marvin/pending";
+import { usedHtml } from "@/lib/marvin/playbooksUsed";
 import { referralsHtml } from "@/lib/marvin/referrals";
 import { findTone } from "@/lib/tones";
+import { escapeHtml as esc } from "../html.ts";
 
 export interface MarvinResult {
   /** Safe HTML for Marvin's reply. Escape ALL dynamic content with esc(). */
@@ -59,6 +63,8 @@ export interface MarvinResult {
   parked?: boolean;
   /** Set with `parked`: the inline approval card's data (kept with the turn, re-rendered once decided). */
   approval?: ApprovalCard;
+  /** The Social Battery after this turn (lib/marvin/mood.ts): the bubble redraws its battery and lines. `null` = the meter is off. */
+  mood?: MoodState | null;
 }
 
 export interface Capability {
@@ -96,29 +102,22 @@ function takeRegister(): MarvinRegister | undefined {
   return r;
 }
 
-/** Escape untrusted text before putting it in innerHTML (attributes, inline chips, etc.). */
-export function esc(s: unknown): string {
-  return String(s ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 /**
  * Render Marvin's answer (markdown from the model) to sanitized HTML for innerHTML.
  * The model output is untrusted (prompt-injectable via workspace content), so we sanitize with
  * DOMPurify after marked — never inject raw model HTML.
  */
-export function renderMarkdown(text: unknown): string {
-  const raw = marked.parse(String(text ?? ""), { async: false }) as string;
-  return DOMPurify.sanitize(raw);
+export function renderMarkdown(text: unknown, sources?: readonly CitedSource[] | null): string {
+  // With the reply's sources, a time in it that belongs to a cited recording becomes a link to that moment (lib/askTimeLinks.ts).
+  return DOMPurify.sanitize(answerMarkdownHtml(String(text ?? ""), sources));
 }
 
-function entityHref(type: string, id: string): string | null {
+/** An entity's page; an asset cited from a timestamped transcript opens its recording at `startSeconds` (lib/mediaTime.ts). */
+function entityHref(type: string, id: string, startSeconds?: number | null): string | null {
   if (type === "entry") return `/workspace/entries/${id}`;
   if (type === "resource") return `/workspace/resources/${id}`;
+  if (type === "asset") return assetHref(id, startSeconds);
   return null;
 }
 
@@ -185,7 +184,7 @@ function thumbsHtml(steps: any[], cap = 12): string {
 const agent: Capability = {
   id: "agent",
   label: "Agent",
-  hint: "Give me a goal — I search, browse, and draft to get it done.",
+  hint: "Give me a goal. I search, browse, and draft to get it done.",
   commands: ["agent", "do"],
   isDefault: true,
   async run(arg: string): Promise<MarvinResult> {
@@ -272,8 +271,15 @@ function runResult(res: AgentRunResult | undefined, slug: string): MarvinResult 
   if (res?.stoppedReason === "awaiting_approval" && res.threadId)
     return parkedResult(res.threadId, slug, res.pending ?? []);
   return {
-    html: agentReplyHtml(res?.answer ?? "(no answer — the void stares back)", res?.steps ?? [], res?.referrals ?? []),
+    html: agentReplyHtml(
+      res?.answer ?? "(no answer, the void stares back)",
+      res?.steps ?? [],
+      res?.referrals ?? [],
+      res?.playbooks ?? [],
+      res?.sources ?? [],
+    ),
     executionId: res?.executionId,
+    ...(res?.mood ? { mood: res.mood } : {}),
   };
 }
 
@@ -383,7 +389,13 @@ export async function resumePendingRun(run: PendingRun): Promise<MarvinResult | 
   if (outcome.kind === "reply") {
     const m = outcome.message;
     return {
-      html: agentReplyHtml(m.content, m.stepsJson ?? [], (m as any).metaJson?.referrals ?? []),
+      html: agentReplyHtml(
+        m.content,
+        m.stepsJson ?? [],
+        (m as any).metaJson?.referrals ?? [],
+        (m as any).metaJson?.playbooks ?? [],
+        (m as any).metaJson?.sources ?? [],
+      ),
       executionId: m.executionId ?? undefined,
     };
   }
@@ -391,14 +403,20 @@ export async function resumePendingRun(run: PendingRun): Promise<MarvinResult | 
   const where = `<a href="${esc(askThreadHref(outcome.threadId))}">${outcome.threadId ? "the conversation on the Ask page" : "the Ask page"}</a>`;
   return {
     html: outcome.timedOut
-      ? `<div class="mv-answer">Still no answer after ${PENDING_RUN_TIMEOUT_MS / 60_000} minutes, so I've stopped waiting. It may yet finish — check ${where}.</div>`
-      : `<div class="mv-answer">I lost track of that request — the server no longer knows about it (restarted, or it never got there). Check ${where}, or ask again.</div>`,
+      ? `<div class="mv-answer">Still no answer after ${PENDING_RUN_TIMEOUT_MS / 60_000} minutes, so I've stopped waiting. It may yet finish. Check ${where}.</div>`
+      : `<div class="mv-answer">I lost track of that request. The server no longer knows about it (restarted, or it never got there). Check ${where}, or ask again.</div>`,
   };
 }
 
 /** An agent answer as bubble HTML: the answer, image thumbnails, drafts it composed, referrals, tools it used. */
-function agentReplyHtml(answer: string, steps: any[], referrals: Referral[] = []): string {
-  let html = `<div class="mv-answer">${renderMarkdown(answer)}</div>`;
+function agentReplyHtml(
+  answer: string,
+  steps: any[],
+  referrals: Referral[] = [],
+  playbooks: { id: string; name?: string | null }[] = [],
+  sources: CitedSource[] = [],
+): string {
+  let html = `<div class="mv-answer">${renderMarkdown(answer, sources)}</div>`;
 
   // Deterministic thumbnail strip from the tool results' image assets (real urls, not guessed).
   html += thumbsHtml(steps);
@@ -421,10 +439,12 @@ function agentReplyHtml(answer: string, steps: any[], referrals: Referral[] = []
   html += referralsHtml(referrals);
 
   // Show which tools were used, as a subtle trace of the agent's work.
-  if (steps.length) {
-    const tools = [...new Set(steps.map((s) => s.tool))];
-    html += `<div class="mv-sources"><span>Used:</span> ${tools.map((t) => `<code>${esc(t)}</code>`).join(" ")}</div>`;
-  }
+  // The Playbooks that steered the reply lead the line; they are shown here, never written into the answer text.
+  const used = usedHtml(
+    steps.map((s) => s.tool),
+    playbooks,
+  );
+  if (used) html += `<div class="mv-sources">${used}</div>`;
   return html;
 }
 
@@ -437,17 +457,17 @@ const ask: Capability = {
   async run(arg: string): Promise<MarvinResult> {
     const exec: any = await askWorkspace(arg);
     const out = exec?.outputJson ?? exec?.output_json ?? {};
-    const answer = out.answer ?? "(no answer — the void stares back)";
+    const answer = out.answer ?? "(no answer, the void stares back)";
     const retrieved: any[] = out.retrieved_sources ?? [];
 
-    let html = `<div class="mv-answer">${renderMarkdown(answer)}</div>`;
+    let html = `<div class="mv-answer">${renderMarkdown(answer, retrieved)}</div>`;
     const seen = new Set<string>();
     const links: string[] = [];
     for (const s of retrieved) {
       const key = `${s.entity_type}:${s.entity_id}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const href = entityHref(s.entity_type, s.entity_id);
+      const href = entityHref(s.entity_type, s.entity_id, s.start_seconds);
       const label = esc(s.title || key);
       links.push(href ? `<a href="${esc(href)}">${label}</a>` : label);
     }
@@ -465,11 +485,11 @@ const ask: Capability = {
 const chat: Capability = {
   id: "chat",
   label: "Chat",
-  hint: "Just talk to the model — no tools, no content lookup. Works on any model.",
+  hint: "Just talk to the model, no tools, no content lookup. Works on any model.",
   commands: ["chat"],
   async run(arg: string): Promise<MarvinResult> {
     const res = await sendChat(arg);
-    const reply = res?.reply ?? "(no reply — the silence is deafening)";
+    const reply = res?.reply ?? "(no reply, the silence is deafening)";
     return { html: `<div class="mv-answer">${renderMarkdown(reply)}</div>` };
   },
 };
@@ -511,7 +531,7 @@ const tools: Capability = {
       })
       .join("");
     return {
-      html: `<div class="mv-tools">Here's what I can reach right now — I pick from these when you give me a goal${all.some((t) => t.asksFirst) ? " (the ones marked <em>asks first</em> wait for your go-ahead)" : ""}:${sections}</div>`,
+      html: `<div class="mv-tools">Here's what I can reach right now. I pick from these when you give me a goal${all.some((t) => t.asksFirst) ? " (the ones marked <em>asks first</em> wait for your go-ahead)" : ""}:${sections}</div>`,
     };
   },
 };
@@ -553,7 +573,7 @@ const agents: Capability = {
           .filter(Boolean)
           .join(" · ");
         const desc = a.description ? `<br><span class="mv-muted">${esc(a.description)}</span>` : "";
-        return `<li><code>${esc(a.slug)}</code>${a.slug === active ? " <strong>(active)</strong>" : ""} — ${esc(a.name)}<span class="mv-muted"> · ${esc(flags)}</span>${desc}</li>`;
+        return `<li><code>${esc(a.slug)}</code>${a.slug === active ? " <strong>(active)</strong>" : ""}: ${esc(a.name)}<span class="mv-muted"> · ${esc(flags)}</span>${desc}</li>`;
       })
       .join("");
     return {
@@ -637,7 +657,7 @@ const tone: Capability = {
               : t.slug === state.defaultTone && !current
                 ? " <strong>(default)</strong>"
                 : "";
-          const desc = t.description ? `<span class="mv-muted"> — ${esc(t.description)}</span>` : "";
+          const desc = t.description ? `<span class="mv-muted">: ${esc(t.description)}</span>` : "";
           return `<li><code>${esc(t.slug)}</code>${mark} ${esc(t.name)}${desc}</li>`;
         })
         .join("");
@@ -659,7 +679,28 @@ const tone: Capability = {
 };
 
 // ── Registry ─────────────────────────────────────────────────────────────────
-const CAPABILITIES: Capability[] = [agent, ask, chat, tools, agents, use, tone];
+// ── The Social Battery (`/mood`) ─────────────────────────────────────────────
+// How the active agent feels about you (services/ai/mood.py) — a game that changes greetings and asides, never the help.
+// `/mood reset` is "Reset our relationship": the caller's own meter starts over.
+const mood: Capability = {
+  id: "mood",
+  label: "Mood",
+  hint: "How I feel about you (the Social Battery); /mood reset starts us over.",
+  commands: ["mood", "battery"],
+  noArg: true,
+  async run(arg: string): Promise<MarvinResult> {
+    const slug = getActiveAgent() || "marvin";
+    const name = (await listAgents()).find((a) => a.slug === slug)?.name ?? slug;
+    const reset = arg.trim().toLowerCase() === "reset";
+    const read = reset ? await resetMood(slug) : await getMood(slug);
+    if (!read.enabled) return { html: `<div class="mv-answer">${esc(moodText(null, name))}</div>`, mood: null };
+    const state: MoodState = { level: read.level ?? null, band: read.band ?? "neutral", visible: read.visible !== false };
+    const lead = reset ? "Reset. We start over at the middle. " : "";
+    return { html: `<div class="mv-answer">${esc(lead + moodText(state, name))}</div>`, mood: state };
+  },
+};
+
+const CAPABILITIES: Capability[] = [agent, ask, chat, tools, agents, use, tone, mood];
 
 /**
  * Route raw input to a capability.
@@ -680,7 +721,7 @@ export function resolveCapability(input: string): { cap: Capability | null; arg:
 
 /** Rendered /help listing every registered skill. */
 export function helpHtml(): string {
-  const rows = CAPABILITIES.map((c) => `<li><code>/${esc(c.commands[0] ?? c.id)}</code> — ${esc(c.hint)}</li>`).join(
+  const rows = CAPABILITIES.map((c) => `<li><code>/${esc(c.commands[0] ?? c.id)}</code>: ${esc(c.hint)}</li>`).join(
     "",
   );
   return `<div class="mv-help">Brain the size of a planet, and here's what they let me do:<ul>${rows}</ul>Or just type a question and I'll do my best. It won't be enough.</div>`;

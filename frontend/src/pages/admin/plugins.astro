@@ -4,8 +4,9 @@ import AdminLayout from "@/layouts/AdminLayout.astro";
 import { listPlugins, type PluginKind, type PluginRead } from "@/lib/api/admin/plugins";
 import { getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
+import Icon from "@/components/Icon.astro";
 
-await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname);
+await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 const authToken = getAuthToken(Astro.cookies);
 
 const KIND_LABELS: Record<PluginKind, string> = {
@@ -27,6 +28,8 @@ const AI_CAPABILITIES: Record<string, string> = {
   tool_calls: "Tool calls",
   model_pull: "Model downloads",
 };
+/** "2 system Playbooks" for a provider or plugin that gives every workspace some; "" otherwise. */
+const systemNote = (n?: number) => (n ? `${n} system Playbook${n === 1 ? "" : "s"}` : "");
 const capabilities = (list?: string[]) => (list ?? []).map((c) => AI_CAPABILITIES[c] ?? c).join(", ") || "—";
 
 let plugins: PluginRead[] = [];
@@ -39,7 +42,7 @@ try {
 }
 ---
 
-<AdminLayout crumb="admin.plugins">
+<AdminLayout width="wide" crumb="admin.plugins">
   <div class="toolbar">
     <div>
       <h2>Plugins</h2>
@@ -53,8 +56,8 @@ try {
 
   <div class="page-container">
     <p class="note">
-      Plugins are installed by the platform operator — baked into the container image or added by the Helm
-      chart's init container — not from this page, because installing a plugin runs its code. Once installed, a
+      Plugins are installed by the platform operator (baked into the container image or added by the Helm
+      chart's init container), not from this page, because installing a plugin runs its code. Once installed, a
       plugin is available to every workspace, and each workspace connects it under its own
       <strong>Settings → Integrations</strong>. Storage plugins work platform-wide instead: an admin chooses where new uploads go under
       <a href="/admin/storage">Storage</a> (<code>STORAGE_PROVIDER</code> is the default), the operator configures
@@ -66,7 +69,7 @@ try {
 
     {!error && plugins.length === 0 ? (
       <div class="empty-state">
-        <div class="empty-icon">🧩</div>
+        <div class="empty-icon"><Icon name="puzzle" /></div>
         <p class="empty-title">No plugins installed</p>
         <p class="empty-description">Integration, storage and AI provider packages (such as <code>marvin-integration-slack</code>) appear here once installed.</p>
       </div>
@@ -111,6 +114,7 @@ try {
                         <td class="name-col">
                           {provider.name}
                           <code>{provider.slug}</code>
+                          {provider.systemPlaybooks ? <a class="sys-note" href="/admin/system-playbooks">{systemNote(provider.systemPlaybooks)}</a> : null}
                         </td>
                         <td>{sides(provider.provides)}</td>
                         <td>{sides(provider.inUse)}</td>
@@ -140,6 +144,7 @@ try {
                             {provider.name}
                           </span>
                           <code>{provider.slug}</code>
+                          {provider.systemPlaybooks ? <a class="sys-note" href="/admin/system-playbooks">{systemNote(provider.systemPlaybooks)}</a> : null}
                         </td>
                         <td>{capabilities(provider.provides)}</td>
                         <td>{provider.workspaces}</td>
@@ -170,6 +175,7 @@ try {
                             {provider.name}
                           </span>
                           <code>{provider.slug}</code>
+                          {provider.systemPlaybooks ? <a class="sys-note" href="/admin/system-playbooks">{systemNote(provider.systemPlaybooks)}</a> : null}
                         </td>
                         <td>{provider.actions}</td>
                         <td>{provider.blueprints}</td>
@@ -193,17 +199,15 @@ try {
 
 <style>
   .toolbar { margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
-  .toolbar h2 { margin: 0; font-size: 24px; font-weight: 600; }
-  .toolbar p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
 
   .alert { padding: 16px; margin-bottom: 24px; border-radius: var(--radius); }
   .alert-error { background: var(--color-error-bg); color: var(--color-error); border: 1px solid var(--color-error); }
 
   .page-container { max-width: 900px; }
   .note { margin: 0 0 24px; font-size: 14px; color: var(--muted); max-width: 70ch; }
+  .sys-note { font-size: 12px; color: var(--muted); }
   .muted { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
 
-  .empty-state { padding: 64px 24px; text-align: center; }
   .empty-icon { font-size: 56px; margin-bottom: 16px; opacity: 0.3; }
   .empty-title { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
   .empty-description { margin: 0; color: var(--muted); font-size: 14px; }

@@ -5,8 +5,7 @@
 
 import type { PlatformResource, PlatformResourceCreate } from "@inneropen/marvin-sdk/platform";
 import { createSdkClient } from "../sdk";
-import { fetchApi } from "./client";
-import { getApiUrl } from "./config";
+import { fetchApi, fetchApiPage } from "./client";
 
 // Re-export SDK types with legacy names for backward compatibility
 export type ResourceRead = PlatformResource;
@@ -18,6 +17,16 @@ export type ResourceCreate = PlatformResourceCreate;
 export async function listResources(authToken: string): Promise<ResourceRead[]> {
   const sdk = createSdkClient(authToken);
   return sdk.resources.list();
+}
+
+/**
+ * One page of the resources (GET /api/platform/resources with the filters and `limit`/`offset` from
+ * lib/resourceView.ts) and how many match in all (`X-Total-Count`). Called directly: the filters are newer than the
+ * SDK release the frontend pins.
+ */
+export async function listResourcesPage(authToken: string, params: Record<string, string | number | boolean>): Promise<{ items: ResourceRead[]; total: number }> {
+  const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
+  return fetchApiPage<ResourceRead>(`/api/platform/resources?${qs}`, authToken);
 }
 
 /**
@@ -34,26 +43,6 @@ export async function getResource(id: string, authToken: string): Promise<Resour
 export async function createResource(data: ResourceCreate, authToken: string): Promise<ResourceRead> {
   const sdk = createSdkClient(authToken);
   return sdk.resources.create(data);
-}
-
-/** Apply the resource's staged AI suggestion (suggestion_json) and clear it. */
-export async function applyResourceSuggestion(id: string, authToken: string): Promise<ResourceRead> {
-  const res = await fetch(getApiUrl(`/api/platform/resources/${id}/apply-suggestion`), {
-    method: "POST",
-    headers: { Authorization: `Bearer ${authToken}` },
-  });
-  if (!res.ok) throw new Error(`apply-suggestion failed: ${res.status}`);
-  return res.json();
-}
-
-/** Discard the resource's staged AI suggestion without applying it. */
-export async function rejectResourceSuggestion(id: string, authToken: string): Promise<ResourceRead> {
-  const res = await fetch(getApiUrl(`/api/platform/resources/${id}/reject-suggestion`), {
-    method: "POST",
-    headers: { Authorization: `Bearer ${authToken}` },
-  });
-  if (!res.ok) throw new Error(`reject-suggestion failed: ${res.status}`);
-  return res.json();
 }
 
 export interface TypeCount {

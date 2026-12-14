@@ -22,18 +22,18 @@ from __future__ import annotations
 from marvin.services import snapshots
 
 from ..matcher import interpolate
-from .base import AutomationActionError, register_action
+from .base import AutomationActionError, acting_role, register_action
 from .entry import _resolve_target
 
 
 @register_action("snapshot")
 def run_snapshot_action(session, group_id, action: dict, context: dict, *, user_id=None, authorizer_role=None, dry_run=False) -> dict:
-    from ..authz import ROLE_OWNER, SNAPSHOT_MIN_ROLE, require_role
+    from ..authz import SNAPSHOT_MIN_ROLE, require_role
 
     op = action.get("op") or "capture"
     if op not in ("capture", "restore"):
         raise AutomationActionError(f"unknown snapshot op '{op}' (expected: capture, restore)")
-    require_role(ROLE_OWNER if authorizer_role is None else authorizer_role, SNAPSHOT_MIN_ROLE, f"snapshot {op}")
+    require_role(acting_role(authorizer_role), SNAPSHOT_MIN_ROLE, f"snapshot {op}")
     try:
         if op == "capture":
             return _capture(session, group_id, action, context, user_id, dry_run)

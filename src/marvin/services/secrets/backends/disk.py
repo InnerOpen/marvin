@@ -6,6 +6,8 @@ Falls back to {DATA_DIR}/secrets/ if SECRETS_DIR is not set.
 """
 
 import json
+import os
+import tempfile
 from pathlib import Path
 
 from pydantic import UUID4
@@ -36,19 +38,29 @@ def _file(group_id: UUID4 | None) -> Path:
 
 
 def _read(group_id: UUID4 | None) -> dict:
+    """The workspace's secrets; {} when it has none yet. A file that can't be decrypted or parsed raises: treating it
+    as empty would let the next save replace every secret in it with that one."""
     f = _file(group_id)
     if not f.exists():
         return {}
     try:
         return json.loads(_get_fernet().decrypt(f.read_bytes()).decode())
-    except Exception:
+    except Exception as e:
         logger.error(f"Failed to decrypt secrets file {f}")
-        return {}
+        raise RuntimeError(f"The secrets file {f} can't be read: was the installation secret changed, or the file cut short?") from e
 
 
 def _write(data: dict, group_id: UUID4 | None) -> None:
+    """Replace the file in one step, so an interrupted save leaves the old one whole."""
     f = _file(group_id)
-    f.write_bytes(_get_fernet().encrypt(json.dumps(data).encode()))
+    token = _get_fernet().encrypt(json.dumps(data).encode())
+    fd, temp = tempfile.mkstemp(dir=f.parent, prefix=f".{f.name}.")
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(token)
+        os.replace(temp, f)
+    finally:
+        Path(temp).unlink(missing_ok=True)
 
 
 class DiskSecretBackend(SecretBackend):

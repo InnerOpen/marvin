@@ -9,7 +9,7 @@ import { API_CLIENTS_ADMIN_ONLY } from "@/lib/workspaceRole";
 // If the role lookup fails, show the form anyway: the API still refuses non-admins.
 let canManage = true;
 try {
-  canManage = await canManageCurrentWorkspace(getAuthToken(Astro.cookies));
+  canManage = await canManageCurrentWorkspace(getAuthToken(Astro.cookies), Astro.locals);
 } catch (e) {
   console.error("[clients/new] Error checking role:", e);
 }
@@ -26,7 +26,7 @@ try {
   {!canManage ? (
     <div class="alert alert-info" role="status">{API_CLIENTS_ADMIN_ONLY}</div>
   ) : (
-    <form method="POST" action="/api/api-clients" class="create-form" id="create-client-form">
+    <form method="POST" class="create-form" id="create-client-form">
       <section class="form-section">
         <h3>Client Details</h3>
         <div class="form-grid">
@@ -60,8 +60,8 @@ try {
         <a href="/publishing/clients" class="button secondary">Cancel</a>
       </div>
 
-      <div class="info-box">
-        <strong>⚠️ Important:</strong> The API token will only be shown once after creation.
+      <div class="info-box" data-status-icon="warn">
+        <strong>Important:</strong> The API token will only be shown once after creation.
         Copy it immediately and store it securely.
       </div>
     </form>
@@ -133,17 +133,7 @@ try {
     border-bottom: 1px solid var(--line);
   }
 
-  .toolbar h2 {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-  }
 
-  .toolbar p {
-    margin: 8px 0 0;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .alert {
     max-width: 700px;
@@ -240,8 +230,9 @@ try {
 
   .info-box {
     padding: 16px;
-    background: rgb(169 99 47 / 0.1);
-    border-left: 3px solid var(--warn);
+    --tone-x: 16px;
+    --tone-y: 17px;
+    border: 1px solid var(--line);
     border-radius: var(--radius);
     font-size: 14px;
     color: var(--ink);

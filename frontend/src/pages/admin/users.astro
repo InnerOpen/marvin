@@ -1,10 +1,12 @@
 ---
+import { listAllWorkspaces } from "@/lib/api/admin/workspaces";
 import AdminLayout from "@/layouts/AdminLayout.astro";
-import { fetchApi, getAuthToken } from "@/lib/api/client";
+import { getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
 import { createSdkClient } from "@/lib/sdk";
+import Icon from "@/components/Icon.astro";
 
-const currentUser = await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname);
+const currentUser = await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 
 const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
@@ -13,13 +15,13 @@ let groups: any[] = [];
 let error: string | null = null;
 
 try {
-  const [usersResponse, groupsResponse] = await Promise.all([
-    sdk.adminUsers.list(),
-    fetchApi<any>("/api/admin/groups", {}, authToken),
+  const [usersResponse, allWorkspaces] = await Promise.all([
+    sdk.adminUsers.list(1, -1),
+    listAllWorkspaces<any>(authToken),
   ]);
 
   users = usersResponse.items || [];
-  groups = groupsResponse.items || [];
+  groups = allWorkspaces;
 } catch (e) {
   console.error("[admin/users] Error loading:", e);
   error = e instanceof Error ? e.message : String(e);
@@ -45,7 +47,7 @@ const groupMap = new Map(groups.map((g: any) => [g.id, g.name]));
       </div>
     ) : users.length === 0 ? (
       <div class="empty-state">
-        <div class="empty-icon">👥</div>
+        <div class="empty-icon"><Icon name="users" /></div>
         <p class="empty-title">No users found</p>
         <p class="empty-description">Create your first user to get started</p>
         <a href="/admin/users/new" class="button">Create User</a>
@@ -57,7 +59,7 @@ const groupMap = new Map(groups.map((g: any) => [g.id, g.name]));
             <div class="user-info">
               <div class="user-header">
                 <strong>{user.fullName || user.username}</strong>
-                {user.admin && <span class="admin-badge">Admin</span>}
+                {user.platformRole === "SUPER_ADMIN" && <span class="admin-badge">Super admin</span>}
                 {user.platformRole === 'SUPER_ADMIN' && <span class="super-admin-badge">Super Admin</span>}
               </div>
               <p class="user-email">{user.email}</p>
@@ -144,17 +146,7 @@ const groupMap = new Map(groups.map((g: any) => [g.id, g.name]));
     border-bottom: 1px solid var(--line);
   }
 
-  .toolbar h2 {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-  }
 
-  .toolbar p {
-    margin: 8px 0 0;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .page-container {
     max-width: 900px;
@@ -172,10 +164,6 @@ const groupMap = new Map(groups.map((g: any) => [g.id, g.name]));
     border: 1px solid var(--color-error);
   }
 
-  .empty-state {
-    padding: 80px 24px;
-    text-align: center;
-  }
 
   .empty-icon {
     font-size: 64px;
@@ -235,7 +223,6 @@ const groupMap = new Map(groups.map((g: any) => [g.id, g.name]));
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
   }
 
   .user-email {
@@ -280,7 +267,6 @@ const groupMap = new Map(groups.map((g: any) => [g.id, g.name]));
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
   }
 
   .workspace-info {
@@ -300,7 +286,6 @@ const groupMap = new Map(groups.map((g: any) => [g.id, g.name]));
     font-size: 11px;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
   }
 
   .workspace-name {
@@ -362,7 +347,7 @@ const groupMap = new Map(groups.map((g: any) => [g.id, g.name]));
     border-radius: 4px;
     font-size: 11px;
     font-weight: 500;
-    text-transform: uppercase;
+    text-transform: capitalize;
   }
 
   .membership-badge.role-owner {

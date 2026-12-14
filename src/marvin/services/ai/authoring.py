@@ -18,8 +18,11 @@ from __future__ import annotations
 import time
 from datetime import UTC, datetime
 
+from fastapi import HTTPException
+
 from marvin.core.root_logger import get_logger
-from marvin.services.ai.executions import parent_meta
+from marvin.services.ai.budget import max_output_tokens
+from marvin.services.ai.executions import logging_policy, parent_meta, record_failure, record_usage
 from marvin.services.ui_links import entry_edit_url, entry_review_link
 
 # The author only sees the brief, so it can't know any page's address; a brief that names other
@@ -32,29 +35,70 @@ AUTHORING_LINKS_RULE = (
     "inside a sentence or as [text](url) when it should stay a plain link. Never invent media URLs."
 )
 
+# An agent sent `image_url` to a type whose field is `image`; naming the field it meant saves it a guess.
+_REF_SUFFIXES = ("_ids", "_id", "_urls", "_url", "Ids", "Id", "Urls", "Url")
 
-def default_authoring_model(session, group_id, provider=None) -> str | None:
-    """The workspace's default model id (settings → default provider/model → platform app default).
 
-    Shared by the agent's authoring tools so they use the same model the compose endpoint would.
+def closest_field(key: str, fields) -> str | None:
+    """The real field an unknown key most likely meant: the key without a reference suffix (`image_url` → `image`) or in
+    another case, else the nearest spelling. None when nothing is close."""
+    by_lower = {f.lower(): f for f in fields}
+    for suffix in _REF_SUFFIXES:  # case-sensitive, so a key like `valid` keeps its `id`
+        if key.endswith(suffix) and len(key) > len(suffix) and (hit := by_lower.get(key[: -len(suffix)].lower())):
+            return hit
+    if hit := by_lower.get(key.lower()):
+        return hit
+    import difflib
+
+    near = difflib.get_close_matches(key.lower(), list(by_lower), n=1, cutoff=0.7)
+    return by_lower[near[0]] if near else None
+
+
+def _is_empty(value) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip()) or (isinstance(value, list | tuple | dict | set) and not value)
+
+
+def _same_value(current, proposed) -> bool:
+    """Whether a revision's value for a field is no change: equal, ignoring surrounding whitespace on text and treating
+    missing / empty values as one thing (the model re-emits an unset field as "" or null)."""
+    if _is_empty(current) and _is_empty(proposed):
+        return True
+    if isinstance(current, str) and isinstance(proposed, str):
+        return current.strip() == proposed.strip()
+    return current == proposed
+
+
+def changed_only(entry, *, title, summary, fields: dict, tags: list, resources: list) -> tuple[dict, list, list]:
+    """What a revision of `entry` really changes, as a suggestion's {target: value} map, plus the tags and resource refs in it.
+
+    A revise returns the full field set (unchanged ones as-is) and always returns tags and resources, so staging it
+    whole makes the review wall show a Current/Suggested pair for every field. Keep only the differences. Tags and
+    resources apply additively (union), so keeping only the new ones loses nothing.
     """
-    from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
+    proposed: dict = {}
+    if title and title.strip() != (entry.title or "").strip():
+        proposed["title"] = title
+    if summary is not None and not _same_value(entry.summary, summary):
+        proposed["summary"] = summary
+    data = entry.data_json or {}
+    for key, value in fields.items():
+        if not _same_value(data.get(key), value):
+            proposed[f"data_json.{key}"] = value
 
-    settings = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
-    if settings and settings.model:
-        return settings.model
-    from marvin.db.models.groups.ai_providers import AIModelModel, AIProviderModel
+    have_tags = {str(t).strip().lower() for t in entry.tag_names} | {str(t.slug).lower() for t in entry.tags}
+    new_tags: list = []
+    for tag in tags:
+        name = str(tag).strip()
+        if name and name.lower() not in have_tags and name.lower() not in {t.lower() for t in new_tags}:
+            new_tags.append(name)
+    if new_tags:
+        proposed["tags"] = new_tags
 
-    prov = session.query(AIProviderModel).filter_by(group_id=group_id, is_default=True, enabled=True).first()
-    if prov:
-        model = session.query(AIModelModel).filter_by(provider_id=prov.id, is_default=True, enabled=True).first()
-        if model:
-            return model.model_id
-    if settings and settings.credential_mode == "platform":
-        from marvin.services.ai.factory import platform_model
-
-        return platform_model(settings.provider)
-    return None
+    have_resources = {str(v).strip().lower() for r in entry.resources for v in (r.id, r.slug, getattr(r, "name", None)) if v}
+    new_resources = [r for r in dict.fromkeys(resources) if str(r).strip().lower() not in have_resources]
+    if new_resources:
+        proposed["resources"] = new_resources
+    return proposed, new_tags, new_resources
 
 
 class AuthoringService:
@@ -68,6 +112,7 @@ class AuthoringService:
         self.user = user
         self.provider = provider
         self.model = model
+        self._helper_calls: list = []  # model calls made beside the main one, counted on its execution row
         self.repos = get_repositories(session, group_id=group_id)
         self._event_bus = event_bus
         self.logger = logger or get_logger(__name__)
@@ -85,13 +130,8 @@ class AuthoringService:
         asset_ids: list | None = None,
         asset_attachments: list | None = None,
         source: str = "api",
-        assistant_name: str = "Marvin",
-        persona_prompt: str = "",
         parent_execution_id: str | None = None,
         register: str | None = None,
-        log_inputs: bool = False,
-        log_outputs: bool = True,
-        max_tokens: int | None = None,
         ground: bool = True,
     ) -> dict:
         """Compose a DRAFT entry of ``entry_type`` from a brief (+ optional images).
@@ -168,6 +208,7 @@ class AuthoringService:
         ]
         messages = resolve_prompt_messages(messages, self.group_id, ctx.variables)
 
+        log_inputs, log_outputs = logging_policy(self.session, self.group_id)
         execution = AIExecutionModel(
             session=self.session,
             group_id=self.group_id,
@@ -185,6 +226,7 @@ class AuthoringService:
         self.session.add(execution)
         self.session.commit()
         self.last_execution = execution
+        self._helper_calls = []
 
         start = time.monotonic()
         try:
@@ -192,7 +234,7 @@ class AuthoringService:
             execution.started_at = datetime.now(UTC)
             self.session.commit()
 
-            opts = CompletionOptions(temperature=self._temperature(), max_tokens=max_tokens)
+            opts = CompletionOptions(temperature=self._temperature(), max_tokens=max_output_tokens(self.session, self.group_id))
             parsed, completion = self.provider.execute_operation(messages, self.model, output_schema, opts)
 
             fields = dict(parsed or {})
@@ -317,10 +359,7 @@ class AuthoringService:
         instruction: str,
         source: str = "api",
         register: str | None = None,
-        log_inputs: bool = False,
         parent_execution_id: str | None = None,
-        log_outputs: bool = True,
-        max_tokens: int | None = None,
         ground: bool = True,
     ) -> dict:
         """Revise an EXISTING entry in place per an instruction — never recreate it.
@@ -384,6 +423,7 @@ class AuthoringService:
             Message(role="user", content=instruction_msg),
         ]
 
+        log_inputs, log_outputs = logging_policy(self.session, self.group_id)
         execution = AIExecutionModel(
             session=self.session,
             group_id=self.group_id,
@@ -401,6 +441,7 @@ class AuthoringService:
         self.session.add(execution)
         self.session.commit()
         self.last_execution = execution
+        self._helper_calls = []
 
         start = time.monotonic()
         try:
@@ -408,7 +449,7 @@ class AuthoringService:
             execution.started_at = datetime.now(UTC)
             self.session.commit()
 
-            opts = CompletionOptions(temperature=self._temperature(), max_tokens=max_tokens)
+            opts = CompletionOptions(temperature=self._temperature(), max_tokens=max_output_tokens(self.session, self.group_id))
             parsed, completion = self.provider.execute_operation(messages, self.model, output_schema, opts)
 
             fields = dict(parsed or {})
@@ -417,7 +458,10 @@ class AuthoringService:
             proposed_tags = fields.pop("tags", None)
             proposed_resources = fields.pop("resources", None)
             allowed = schema_def.get_field_keys()
-            new_fields = {k: v for k, v in fields.items() if k in allowed}
+            # The model re-emits an unset field as "" or null, which fails typed validation and would sink the whole
+            # update; a blank over a value that is set stays, since that is how a field is cleared.
+            held = entry.data_json or {}
+            new_fields = {k: v for k, v in fields.items() if k in allowed and not (v in ("", None) and held.get(k) in ("", None))}
             tag_list = list(proposed_tags) if isinstance(proposed_tags, list | tuple) else []
             resource_refs = [str(r).strip() for r in proposed_resources if str(r).strip()] if isinstance(proposed_resources, list | tuple) else []
 
@@ -444,36 +488,27 @@ class AuthoringService:
                 if new_fields:
                     update["data_json"] = {**(entry.data_json or {}), **new_fields}  # merge, don't clobber
                 if update:
-                    try:
-                        self.repos.entries.update(entry.id, update)
-                    except Exception as e:  # a bad field value shouldn't sink the whole revise
-                        self.session.rollback()
-                        self.logger.warning(f"AuthoringService.revise: field update skipped (validation): {e}")
+                    self.repos.entries.update(entry.id, update)  # a refused value fails the run: never report it applied
 
                 self._emit_entry_updated(entry)
                 outcome = "applied"
             else:
-                # Stage the whole revision for review — nothing touches the entry yet. The entries
-                # "apply suggestion" endpoint commits it later (title/summary/fields/tags/resources
-                # via apply_fields' special targets).
-                proposed: dict = {}
-                if new_title:
-                    proposed["title"] = new_title
-                if new_summary is not None:
-                    proposed["summary"] = new_summary
-                for k, v in new_fields.items():
-                    proposed[f"data_json.{k}"] = v
-                if tag_list:
-                    proposed["tags"] = tag_list
-                if resource_refs:
-                    proposed["resources"] = resource_refs
-                self.repos.entries.stage_suggestion(
-                    entry.id,
-                    {**proposed, "_meta": {"operation": "revise-entry", "executionId": str(execution.id)}},
+                # Stage only what the revision actually CHANGES, for review — nothing touches the entry yet. The model
+                # re-emits the full field set (unchanged ones as-is) and always returns tags/resources, and the review
+                # wall shows a Current/Suggested pair for every key staged, so staging all of it buries the one real
+                # edit under identical rows. The entries "apply suggestion" endpoint commits it later (title/summary/
+                # fields/tags/resources via apply_fields' special targets; tags and resources are additive).
+                proposed, staged_tags, staged_resources = changed_only(
+                    entry, title=new_title, summary=new_summary, fields=new_fields, tags=tag_list, resources=resource_refs
                 )
+                if proposed:
+                    self.repos.entries.stage_suggestion(
+                        entry.id,
+                        {**proposed, "_meta": {"operation": "revise-entry", "executionId": str(execution.id)}},
+                    )
                 self.session.commit()
                 attached_resources = []  # staged, not attached yet
-                outcome = "staged"
+                outcome = "staged" if proposed else "unchanged"
 
             changed = {"fields": list(new_fields), "tags": tag_list, "resources": attached_resources or resource_refs}
             self._complete_execution(
@@ -494,12 +529,12 @@ class AuthoringService:
         fresh = self.session.get(type(entry), entry.id)
         return {
             "entryId": str(entry.id),
-            "outcome": outcome,  # "applied" (live) | "staged" (pending review per approval_mode)
+            "outcome": outcome,  # "applied" (live) | "staged" (pending review per approval_mode) | "unchanged" (nothing to change)
             "title": fresh.title,
             "tags": list(fresh.tag_names),
             "resources": [r.slug for r in fresh.resources],
             # When staged the entry is untouched, so echo what the model proposed for the review UI.
-            "proposed": {"tags": tag_list, "resources": resource_refs} if outcome == "staged" else None,
+            "proposed": {"tags": staged_tags, "resources": staged_resources} if outcome == "staged" else None,
             "editUrl": entry_edit_url(entry.id),
             "reviewLink": entry_review_link(entry.id, "Review the entry"),
             "executionId": str(execution.id),
@@ -517,15 +552,30 @@ class AuthoringService:
     def _known_fields(self, entry_type, fields: dict | None) -> dict:
         from marvin.schemas.platform.entry_type_schema import EntryTypeSchemaDefinition
 
-        allowed = EntryTypeSchemaDefinition.model_validate(entry_type.schema_json or {}).get_field_keys()
+        allowed = [f.key for f in EntryTypeSchemaDefinition.model_validate(entry_type.schema_json or {}).fields]  # schema order
         fields = dict(fields or {})
         unknown = sorted(k for k in fields if k not in allowed)
         if unknown:
+            close = {k: c for k in unknown if (c := closest_field(k, allowed))}
+            if len(unknown) == 1:
+                hint = f" Did you mean '{close[unknown[0]]}'?" if close else ""
+            else:
+                hint = f" Did you mean {', '.join(f"'{c}' for {k}" for k, c in close.items())}?" if close else ""
             raise ValueError(
-                f"{', '.join(unknown)} {'is not a field' if len(unknown) == 1 else 'are not fields'} of '{entry_type.slug}'. "
-                f"Its fields: {', '.join(sorted(allowed)) or '(none)'} (get_entry_type lists them with their types)."
+                f"{', '.join(unknown)} {'is not a field' if len(unknown) == 1 else 'are not fields'} of '{entry_type.slug}'.{hint} "
+                f"Its fields: {', '.join(allowed) or '(none)'} (get_entry_type lists them with their types)."
             )
         return {k: v for k, v in fields.items() if v not in ("", None)}
+
+    @staticmethod
+    def _refuse_system_replaces(entry_type, fields: dict) -> None:
+        """A Playbook draft may not propose to replace a system Playbook (those are read-only: copy it instead)."""
+        from marvin.services.playbooks import PLAYBOOK_TYPE, REPLACES_KEY
+        from marvin.services.playbooks.proposals import system_refusal
+
+        if entry_type is not None and entry_type.slug == PLAYBOOK_TYPE and (name := str((fields or {}).get(REPLACES_KEY) or "").strip().lower()):
+            if message := system_refusal(name):
+                raise ValueError(message)
 
     def save_draft(self, *, entry_type, title: str, fields: dict | None = None, summary: str | None = None, tags=None, resources=None,
                    asset_ids=()) -> dict:  # fmt: skip
@@ -534,6 +584,7 @@ class AuthoringService:
         if not title:
             raise ValueError("title is required")
         data_json = self._known_fields(entry_type, fields)
+        self._refuse_system_replaces(entry_type, data_json)
         attachments = self.recipe_asset_attachments(list(asset_ids), entry_type) if asset_ids else None
         try:
             entry = self.repos.entries.create(
@@ -547,6 +598,9 @@ class AuthoringService:
                     "created_by": getattr(self.user, "id", None),
                 }
             )
+        except HTTPException as e:
+            self.session.rollback()
+            raise ValueError(str(e.detail)) from e
         except Exception as e:
             self.session.rollback()
             raise ValueError(f"the fields don't fit '{entry_type.slug}': {e}") from e
@@ -577,6 +631,7 @@ class AuthoringService:
             raise ValueError(f"'{entry.title}' is {entry.status}: only inbox, draft and needs-review entries can be changed here")
         entry_type = entry.entry_type
         new_fields = self._known_fields(entry_type, fields) if entry_type else {}
+        self._refuse_system_replaces(entry_type, new_fields)
         tag_list = [str(t).strip() for t in (tags or []) if str(t).strip()]
         resource_refs = [str(r).strip() for r in (resources or []) if str(r).strip()]
         title = (title or "").strip() or None
@@ -596,6 +651,9 @@ class AuthoringService:
             if update:
                 try:
                     self.repos.entries.update(entry.id, update)
+                except HTTPException as e:
+                    self.session.rollback()
+                    raise ValueError(str(e.detail)) from e
                 except Exception as e:
                     self.session.rollback()
                     raise ValueError(f"the fields don't fit '{entry_type.slug if entry_type else 'this entry'}': {e}") from e
@@ -618,6 +676,7 @@ class AuthoringService:
         return {
             "entryId": str(entry.id),
             "outcome": outcome,  # "applied", or "staged" for review (the workspace's approval policy)
+            "saved": self._saved_state(entry.id, outcome, title, summary, new_fields),
             "changed": {
                 "fields": sorted(new_fields),
                 "title": bool(title),
@@ -629,6 +688,29 @@ class AuthoringService:
             "editUrl": entry_edit_url(entry.id),
             "reviewLink": entry_review_link(entry.id, "Review the entry"),
         }
+
+    def _saved_state(self, entry_id, outcome: str, title, summary, new_fields: dict) -> dict:
+        """What the change left behind, so an agent can see its write worked without another call: the entry's title,
+        summary, status and the changed fields' values as stored (applied), or the values proposed for review (staged).
+        Best-effort: a read that fails leaves the rest of the answer as it was."""
+        if outcome != "applied":
+            return {
+                **({"title": title} if title else {}),
+                **({"summary": summary} if summary is not None else {}),
+                "fields": dict(new_fields),
+                "status": "proposed for review",
+            }
+        try:
+            from marvin.db.models.platform.entries import Entries
+
+            orm = self.session.get(Entries, entry_id)
+            if orm is None:
+                return {}
+            self.session.refresh(orm)
+            data = orm.data_json or {}
+            return {"title": orm.title, "summary": orm.summary, "status": orm.status, "fields": {k: data.get(k) for k in new_fields}}
+        except Exception:  # noqa: BLE001 — a read-back is a nicety
+            return {}
 
     def _draft_warnings(self, entry_id, entry_type) -> list[str]:
         """What would still block publishing (required fields, assets, resources, tags). Best-effort."""
@@ -680,14 +762,17 @@ class AuthoringService:
         try:
             from marvin.services.ai.media.enrichment import MediaEnrichmentService
 
-            return MediaEnrichmentService(
+            media = MediaEnrichmentService(
                 self.session,
                 self.repos,
                 self.group_id,
                 user_id=getattr(self.user, "id", None),
                 provider=self.provider,
                 model=self.model,
-            ).run_for_entry(entry_id)
+            )
+            produced = media.run_for_entry(entry_id)
+            self._helper_calls.extend(media.model_calls)
+            return produced
         except Exception as e:  # noqa: BLE001
             self.logger.debug("media enrichment skipped: %s", e)
             return []
@@ -733,7 +818,8 @@ class AuthoringService:
                     continue  # unreadable / not actually an image
                 messages = resolve_prompt_messages(op.build_prompt({}, ctx), self.group_id, ctx.variables)
                 opts = CompletionOptions(temperature=self._temperature(), max_tokens=300)
-                parsed, _ = self.provider.execute_operation(messages, self.model, op.output_schema, opts)
+                parsed, usage = self.provider.execute_operation(messages, self.model, op.output_schema, opts)
+                self._helper_calls.append(usage)
                 alt = (parsed or {}).get("alt_text")
                 if alt:
                     from marvin.services.ai.approval import may_apply
@@ -927,7 +1013,8 @@ class AuthoringService:
         except Exception as e:
             self.logger.error(f"AuthoringService: failed to dispatch entry_updated: {e}")
 
-    def recipe_asset_attachments(self, asset_ids: list, entry_type) -> list[dict]:
+    @staticmethod
+    def recipe_asset_attachments(asset_ids: list, entry_type) -> list[dict]:
         """Map provided assets to the type recipe's roles (first → hero, then declared order)."""
         from marvin.schemas.platform.entry_type_recipe import EntryTypeRecipe
 
@@ -1013,29 +1100,18 @@ class AuthoringService:
         return workspace_approval_mode(self.session, self.group_id)
 
     def _complete_execution(self, execution, completion, start, *, entity_id, output: dict) -> None:
-        from marvin.services.ai.pricing import cost_of
-
         execution.status = "completed"
         execution.completed_at = datetime.now(UTC)
         execution.duration_ms = int((time.monotonic() - start) * 1000)
         execution.entity_type = "entry"
         execution.entity_id = entity_id
         execution.output_json = output
-        execution.prompt_tokens = completion.prompt_tokens
-        execution.completion_tokens = completion.completion_tokens
-        execution.total_tokens = completion.total_tokens
-        execution.cached_prompt_tokens = getattr(completion, "cached_prompt_tokens", 0) or 0
-        execution.cache_write_tokens = getattr(completion, "cache_write_tokens", 0) or 0
-        execution.estimated_cost_usd = cost_of(self.provider.provider_type, self.model, completion)
+        record_usage(execution, self.provider.provider_type, self.model, completion, *self._helper_calls)
         self.session.commit()
 
     def _fail_execution(self, execution, message: str, start) -> None:
         try:
-            execution.status = "failed"
-            execution.error_message = message[:2000]
-            execution.completed_at = datetime.now(UTC)
-            execution.duration_ms = int((time.monotonic() - start) * 1000)
-            self.session.commit()
+            record_failure(self.session, execution, message, start)
         except Exception as e:
             self.session.rollback()
             self.logger.warning(f"AuthoringService: could not record failure: {e}")

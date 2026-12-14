@@ -3,6 +3,7 @@ import type { Workspace } from "@inneropen/marvin-sdk/platform";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { getEmbedProviders } from "@/lib/api/mediaEmbeds";
+import { getSiteLinks, type SiteLinksStatus } from "@/lib/api/siteLinks";
 import type { GroupPreferencesRead } from "@/lib/api/types";
 import { DEFAULT_CONSENT_TEXT } from "@/lib/mediaEmbeds";
 import { createSdkClient } from "@/lib/sdk";
@@ -12,16 +13,14 @@ const sdk = createSdkClient(authToken);
 
 let workspace: Workspace | null = null;
 let preferences: GroupPreferencesRead | null = null;
+let siteLinks: SiteLinksStatus | null = null;
 let error: string | null = null;
 let success: boolean = false;
 
-// Check for success/error query params
+// Check for the success query param (a failed save is shown in place by the page script)
 const urlParams = Astro.url.searchParams;
 if (urlParams.get("success")) {
   success = true;
-}
-if (urlParams.get("error")) {
-  error = "Failed to save site configuration. Please try again.";
 }
 
 try {
@@ -30,6 +29,7 @@ try {
   if (workspace?.id) {
     // Get preferences for this workspace
     preferences = (await sdk.workspaces.getPreferences(workspace.id)) as GroupPreferencesRead;
+    siteLinks = await getSiteLinks(workspace.id, authToken).catch(() => null); // a nicety: the page works without it
   } else {
     error = "No active workspace found. Please activate a workspace first.";
   }
@@ -74,6 +74,11 @@ const siteSocial = (preferences?.siteSocialJson || null) as Record<string, any> 
 const metaForDisplay: Record<string, any> =
   siteSocial && Object.keys(siteSocial).length > 0 ? { ...metaWithoutSeo, social: siteSocial } : metaWithoutSeo;
 const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.stringify(metaForDisplay, null, 2) : "";
+// The many "X has no page URL pattern" problems fold into one callout with a chip per type (named from the message).
+const NO_PATTERN_SUFFIX = " has no page URL pattern";
+const noPattern = (siteLinks?.problems ?? [])
+  .filter((p) => p.kind === "no_page_pattern")
+  .map((p) => ({ ...p, name: p.message.includes(NO_PATTERN_SUFFIX) ? p.message.split(NO_PATTERN_SUFFIX)[0] : (p.entryType ?? p.fix.label) }));
 ---
 
 <AppLayout crumb="publishing.site">
@@ -130,7 +135,7 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
               placeholder="Describe what this site is about"
             >{preferences.siteDescription || ""}</textarea>
           </label>
-          <label class="span-2">
+          <label class="span-2" id="site-canonical-url">
             <span>Canonical URL</span>
             <input
               type="url"
@@ -142,6 +147,39 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
           </label>
         </div>
       </section>
+
+      {siteLinks && (
+        <section class="form-section" id="site-links" data-workspace-id={workspace.id}>
+          <h3>Site links</h3>
+          <p class="section-description">
+            An entry's link is the Canonical URL above plus its entry type's Page URL pattern. Without both, links come back
+            empty in AI answers, workflows (<code>{"${entry.url}"}</code>) and "View on site".
+          </p>
+          <p id="site-links-ok" class="status-success" hidden={!siteLinks.ok}>Every publishable entry type has a page address.</p>
+          {siteLinks.problems.filter((p) => p.kind !== "no_page_pattern").map((p) => (
+            <div class="sl-callout" data-status-icon="warn">
+              <span>{p.message}</span>
+              <a class="sl-fix" href={p.fix.path}>{p.fix.label}</a>
+            </div>
+          ))}
+          {noPattern.length > 0 && (
+            <div class="sl-callout" data-status-icon="warn" data-testid="site-links-no-pattern">
+              <span>
+                {noPattern.length === 1 ? "1 entry type has" : `${noPattern.length} entry types have`} no page URL pattern, so
+                {noPattern.length === 1 ? " its" : " their"} entries have no link. Pick one to set it; a type that is only part of a page (a hero, a band) can stay without.
+              </span>
+              <div class="sl-chips">
+                {noPattern.map((p) => <a class="sl-chip" href={p.fix.path} title={p.fix.label}>{p.name}</a>)}
+              </div>
+            </div>
+          )}
+          <div class="sl-probe">
+              <button type="button" id="site-links-probe-btn" class="button secondary">Check the live links</button>
+              <small id="site-links-probe-note">Fetches one published entry per type from your site; takes a few seconds.</small>
+          </div>
+          <ul id="site-links-probe-results" class="sl-results"></ul>
+        </section>
+      )}
 
       <section class="form-section">
         <h3>Branding</h3>
@@ -189,8 +227,10 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
               name="siteTimezone"
               value={preferences.siteTimezone || "America/New_York"}
               placeholder="America/New_York"
+              list="tz-list"
             />
-            <small>IANA timezone identifier</small>
+            <datalist id="tz-list"></datalist>
+            <small>Your site's time zone: workflow waits ("at 09:00", "next Monday") and scheduled times are read in it. Pick from the list; an unknown name falls back to the default.</small>
           </label>
         </div>
       </section>
@@ -214,8 +254,10 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
       <section class="form-section" id="seo">
         <h3>SEO &amp; Social Sharing</h3>
         <p class="section-description">How search engines and social platforms present your site. Leave a field blank to fall back to the identity settings above.</p>
-        <div class="form-grid">
-          <p class="subgroup-label">Search</p>
+        <div class="subgroups">
+          <details class="subgroup" open>
+            <summary class="subgroup-label">Search</summary>
+            <div class="form-grid">
           <label class="span-2">
             <span>Meta Title</span>
             <input
@@ -266,7 +308,11 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
             <small>Controls the robots meta tag.</small>
           </label>
 
-          <p class="subgroup-label">Social sharing</p>
+          </div>
+          </details>
+          <details class="subgroup" open>
+            <summary class="subgroup-label">Social sharing</summary>
+            <div class="form-grid">
           <label class="span-2">
             <span>Default Share Image URL</span>
             <input
@@ -304,7 +350,7 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
               value={seo.siteName || ""}
               placeholder={preferences.siteTitle || workspace.name}
             />
-            <small>og:site_name — the brand name, distinct from the page title.</small>
+            <small>og:site_name: the brand name, distinct from the page title.</small>
           </label>
           <label>
             <span>Twitter Card</span>
@@ -323,7 +369,7 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
               value={seo.twitterHandle || ""}
               placeholder="@yourhandle"
             />
-            <small>twitter:site — the site's handle.</small>
+            <small>twitter:site: the site's handle.</small>
           </label>
           <label>
             <span>Twitter Creator Handle</span>
@@ -333,7 +379,7 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
               value={seo.twitterCreator || ""}
               placeholder="@author"
             />
-            <small>twitter:creator — the content author.</small>
+            <small>twitter:creator: the content author.</small>
           </label>
           <label>
             <span>Facebook App ID</span>
@@ -343,10 +389,14 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
               value={seo.fbAppId || ""}
               placeholder="1234567890"
             />
-            <small>fb:app_id — for Facebook domain insights.</small>
+            <small>fb:app_id: for Facebook domain insights.</small>
           </label>
 
-          <p class="subgroup-label">Branding &amp; structured data</p>
+          </div>
+          </details>
+          <details class="subgroup" open>
+            <summary class="subgroup-label">Branding &amp; structured data</summary>
+            <div class="form-grid">
           <label>
             <span>Theme Color</span>
             <input
@@ -368,7 +418,11 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
             <small>Organization name for structured data (JSON-LD).</small>
           </label>
 
-          <p class="subgroup-label">Search engine verification</p>
+          </div>
+          </details>
+          <details class="subgroup" open>
+            <summary class="subgroup-label">Search engine verification</summary>
+            <div class="form-grid">
           <label>
             <span>Google</span>
             <input
@@ -409,14 +463,18 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
             />
             <small>Yandex Webmaster.</small>
           </label>
+          </div>
+          </details>
         </div>
       </section>
 
       <section class="form-section" id="privacy">
         <h3>Privacy &amp; Cookies</h3>
         <p class="section-description">The facts your site's privacy and cookie policy pages need, served to your site as <code>site.privacy</code>. Disclosure only: Marvin does not show a consent banner. Leave this section empty to publish nothing.</p>
-        <div class="form-grid">
-          <p class="subgroup-label">Controller</p>
+        <div class="subgroups">
+          <details class="subgroup" open>
+            <summary class="subgroup-label">Controller</summary>
+            <div class="form-grid">
           <label>
             <span>Legal name</span>
             <input type="text" data-p="controller.legalName" value={privacyController.legalName || ""} />
@@ -439,11 +497,19 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
             <input type="email" data-p="controller.dpoEmail" value={privacyController.dpoEmail || ""} />
           </label>
 
-          <p class="subgroup-label">Processors</p>
+          </div>
+          </details>
+          <details class="subgroup" open>
+            <summary class="subgroup-label">Processors</summary>
+            <div class="form-grid">
           <div class="span-2 repeat-list" id="privacy-processors" data-initial={JSON.stringify(privacyProcessors)}></div>
           <div class="span-2"><button type="button" class="button secondary" data-add="processors">Add processor</button></div>
 
-          <p class="subgroup-label">Cookies</p>
+          </div>
+          </details>
+          <details class="subgroup" open>
+            <summary class="subgroup-label">Cookies</summary>
+            <div class="form-grid">
           <div class="span-2 repeat-list" id="privacy-cookies" data-initial={JSON.stringify(privacyCookies)}></div>
           <div class="span-2"><button type="button" class="button secondary" data-add="cookies">Add cookie</button></div>
           <p class="span-2 banner-required">
@@ -451,7 +517,11 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
             <small>Derived from the cookies above: yes when any cookie is not "necessary".</small>
           </p>
 
-          <p class="subgroup-label">Policy pages</p>
+          </div>
+          </details>
+          <details class="subgroup" open>
+            <summary class="subgroup-label">Policy pages</summary>
+            <div class="form-grid">
           <label>
             <span>Privacy policy entry slug</span>
             <input type="text" data-p="consent.policyEntrySlug" value={privacyConsent.policyEntrySlug || ""} />
@@ -464,6 +534,8 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
             <span>Last reviewed</span>
             <input type="date" data-p="consent.lastReviewed" value={privacyConsent.lastReviewed || ""} />
           </label>
+          </div>
+          </details>
         </div>
 
         <template id="tpl-processors">
@@ -507,13 +579,13 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
           <label class="span-2">
             <span>Loading players</span>
             <select name="embedsMode">
-              <option value="click_to_load" selected={embedsMode === "click_to_load"}>Click to load — recommended</option>
+              <option value="click_to_load" selected={embedsMode === "click_to_load"}>Click to load (recommended)</option>
               <option value="direct" selected={embedsMode === "direct"}>Load players directly</option>
             </select>
             <small>
               <strong>Click to load</strong> shows a placeholder with a play button; nothing is fetched from the provider (and no
               third-party cookies are set) until the visitor clicks. <strong>Load players directly</strong> embeds the player
-              straight away — convenient, but the provider sees every page view.
+              straight away: convenient, but the provider sees every page view.
             </small>
           </label>
           <label class="span-2">
@@ -570,6 +642,9 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
         </div>
       </section>
 
+      {/* A refused save is shown here, next to the button, with everything typed still in the form. */}
+      <div id="site-save-error" class="alert alert-error" role="alert" hidden></div>
+
       <div class="form-actions">
         <button type="submit" class="button">Save Site Configuration</button>
         <a href="/publishing/clients" class="button secondary">Manage Clients</a>
@@ -584,16 +659,74 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
 
 <script>
   import { bindMetadataPreview } from '@/lib/metadataPreview';
+  import { siteMetadataPatch } from '@/lib/siteMetadata';
+  import { probeSiteLinks } from '@/lib/api/siteLinks';
+  import { describeSaveError, type SaveError } from '@/lib/saveError';
+
+  // The zones this browser knows, as suggestions for the free-text Timezone field: a mistyped zone falls back to the
+  // default in workflow waits without a word, so pick from the list.
+  const tzList = document.getElementById('tz-list');
+  const intlTz = Intl as any;
+  if (tzList && typeof intlTz.supportedValuesOf === 'function') {
+    for (const zone of intlTz.supportedValuesOf('timeZone') as string[]) {
+      const opt = document.createElement('option');
+      opt.value = zone;
+      tzList.appendChild(opt);
+    }
+  }
+
+  // Site links: the live check fetches one published entry per type, so it runs on a click (never on load).
+  const probeBtn = document.getElementById('site-links-probe-btn') as HTMLButtonElement | null;
+  if (probeBtn) {
+    probeBtn.addEventListener('click', async () => {
+      const workspaceId = document.getElementById('site-links')?.dataset.workspaceId;
+      const note = document.getElementById('site-links-probe-note');
+      const results = document.getElementById('site-links-probe-results');
+      if (!workspaceId || !note || !results) return;
+      probeBtn.disabled = true;
+      note.textContent = 'Checking…';
+      results.replaceChildren();
+      try {
+        const { problems } = await probeSiteLinks(workspaceId);
+        note.textContent = problems.length ? 'These links did not answer 200:' : 'Every link answered 200.';
+        for (const p of problems) {
+          const li = document.createElement('li');
+          li.dataset.statusIcon = 'bad';
+          const text = document.createElement('span');
+          text.textContent = p.message;
+          const link = document.createElement('a');
+          link.className = 'sl-fix';
+          link.href = p.fix.path;
+          link.textContent = `${p.fix.label}`;
+          li.append(text, link);
+          results.appendChild(li);
+        }
+      } catch (err) {
+        note.textContent = 'Error: ' + (err instanceof Error ? err.message : 'The check failed');
+      }
+      probeBtn.disabled = false;
+    });
+  }
+
 
   // HttpOnly cookie is automatically sent with credentials: 'include'
   const form = document.getElementById('site-form') as HTMLFormElement;
   if (form) {
+    const saveError = document.getElementById('site-save-error') as HTMLElement;
+    const showSaveError = (error: SaveError) => {
+      saveError.textContent = [error.message, ...error.issues].join(' ');
+      saveError.hidden = false;
+      saveError.scrollIntoView({ block: 'nearest' });
+    };
+    const refuse = (message: string) => showSaveError({ message, issues: [] });
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      saveError.hidden = true;
 
       const workspaceId = form.dataset.workspaceId;
       if (!workspaceId) {
-        alert('Workspace ID not found');
+        refuse('Workspace ID not found');
         return;
       }
 
@@ -658,42 +791,18 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
       // Privacy & cookies (stored under metadata.privacy); dropped entirely when nothing is filled in.
       const privacy = collectPrivacy(form);
       if (privacy && (!privacy.controller.legalName || !privacy.controller.contactEmail)) {
-        alert('Privacy & cookies: a legal name and contact email are required for the controller.');
+        refuse('Privacy & cookies: a legal name and contact email are required for the controller.');
         return;
       }
 
-      // Parse the raw metadata editor (everything except seo, privacy and embeds, which the sections above own).
-      let metadataObj: Record<string, any> = {};
-      const rawMeta = formData.get('siteMetadataJson') as string | null;
-      if (rawMeta) {
-        try {
-          metadataObj = JSON.parse(rawMeta) || {};
-        } catch {
-          metadataObj = {};
-        }
+      // The raw metadata editor (everything except seo, privacy and embeds, which the sections above own).
+      // A box that doesn't parse stops the save: sending it as empty would erase what is stored.
+      try {
+        Object.assign(data, siteMetadataPatch(formData.get('siteMetadataJson') as string | null, { seo, privacy, embeds }));
+      } catch (err) {
+        refuse(err instanceof Error ? err.message : String(err));
+        return;
       }
-
-      // social is persisted separately for backward compatibility.
-      if (metadataObj.social) {
-        data['siteSocialJson'] = metadataObj.social;
-        delete metadataObj.social;
-      } else {
-        data['siteSocialJson'] = null;
-      }
-
-      // Fold structured SEO back into metadata (drop it entirely when empty).
-      if (Object.keys(seo).length > 0) {
-        metadataObj.seo = seo;
-      } else {
-        delete metadataObj.seo;
-      }
-      if (privacy) {
-        metadataObj.privacy = privacy;
-      } else {
-        delete metadataObj.privacy;
-      }
-      metadataObj.embeds = embeds;
-      data['siteMetadataJson'] = Object.keys(metadataObj).length > 0 ? metadataObj : null;
 
       // Remaining simple string fields.
       formData.forEach((value, key) => {
@@ -709,8 +818,7 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
 
         window.location.href = '/publishing/site?success=1';
       } catch (err) {
-        const errorMessage = err instanceof Error ? err.message : 'Failed to save';
-        window.location.href = '/publishing/site?error=' + encodeURIComponent(errorMessage);
+        showSaveError(describeSaveError(err));
       }
     });
   }
@@ -808,6 +916,22 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
 </script>
 
 <style>
+  /* A jump to a section or field (#seo, #privacy, #embeds, #site-links, #site-canonical-url) clears the sticky header. */
+  .form-section[id], #site-canonical-url { scroll-margin-top: 80px; }
+  .status-success { margin: 8px 0; color: var(--good, #16a34a); font-size: 14px; }
+  /* Site links: problems as callouts (the many "no page URL pattern" ones folded into one, with a chip per type) */
+  .sl-callout { --tone-x: 14px; --tone-y: 13px; display: grid; gap: 10px; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; color: var(--muted); }
+  .sl-callout > span { color: var(--ink); }
+  .sl-fix { color: var(--accent); font-size: 13px; text-decoration: none; justify-self: start; }
+  .sl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sl-chip { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font-size: 13px; text-decoration: none; }
+  .sl-chip:hover { border-color: var(--accent); color: var(--accent); }
+  .sl-probe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; }
+  .sl-probe small { color: var(--muted); font-size: 13px; }
+  .sl-results { list-style: none; margin: 8px 0 0; padding: 0; }
+  .sl-results:empty { display: none; }
+  .sl-results :global(li) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 8px 12px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); margin-top: 6px; font-size: 14px; overflow-wrap: anywhere; }
+  .sl-results :global(.sl-fix) { color: var(--accent); font-size: 13px; text-decoration: none; }
   .toolbar {
     display: flex;
     align-items: flex-start;
@@ -817,17 +941,7 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
     border-bottom: 1px solid var(--line);
   }
 
-  .toolbar h2 {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-  }
 
-  .toolbar p {
-    margin: 8px 0 0;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .alert {
     padding: 16px;
@@ -887,17 +1001,11 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
     grid-column: 1 / -1;
   }
 
-  .subgroup-label {
-    grid-column: 1 / -1;
-    margin: 8px 0 0;
-    padding-bottom: 6px;
-    border-bottom: 1px solid var(--line);
-    font-size: 12px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: var(--muted);
-  }
+  /* A section's sub-groups (SEO: Search, Social sharing…; Privacy: Controller, Cookies…) are darker cards inside its
+     grey card, the way the Agents page nests agents in its panels. */
+  .subgroups { display: grid; gap: 12px; }
+  .subgroups > .subgroup + .subgroup { margin-top: 0; } /* the grid's gap spaces them */
+
 
   .form-grid small code {
     font-size: 12px;
@@ -954,6 +1062,7 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
     padding: 12px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
+    background: var(--panel); /* a row inside a darker sub-group: the levels alternate */
   }
 
   .repeat-row .span-2 {
@@ -987,54 +1096,4 @@ const metadataEditorValue = Object.keys(metaForDisplay).length > 0 ? JSON.string
     padding-top: 8px;
   }
 
-  .empty-state {
-    padding: 64px 24px;
-    text-align: center;
-    color: var(--muted);
-  }
-
-  .metadata-preview {
-    margin-top: 1rem;
-    padding: 1rem;
-    background: var(--panel-2);
-    border-radius: 6px;
-  }
-
-  .metadata-preview-title {
-    margin: 0 0 0.75rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-  }
-
-  .metadata-preview-list {
-    display: grid;
-    gap: 0.75rem;
-    margin: 0;
-  }
-
-  .metadata-preview-item {
-    padding: 0.5rem;
-    background: var(--bg);
-    border-radius: 4px;
-  }
-
-  .metadata-preview-item dt {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-bottom: 0.25rem;
-  }
-
-  .metadata-preview-item dd {
-    margin: 0;
-    font-size: 0.875rem;
-    word-break: break-word;
-    white-space: pre-wrap;
-    font-family: monospace;
-  }
 </style>

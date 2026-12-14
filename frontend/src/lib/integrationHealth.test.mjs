@@ -86,9 +86,9 @@ describe("failureLine", () => {
   test("provider · code — outcome", () => {
     assert.equal(
       failureLine({ providerName: "Square", code: "rate_limited", outcome: "retried, succeeded on retry 1" }),
-      "Square · rate_limited — retried, succeeded on retry 1",
+      "Square · rate_limited: retried, succeeded on retry 1",
     );
-    assert.equal(failureLine({ integrationSlug: "shop", outcome: "sent to review" }), "shop — sent to review");
+    assert.equal(failureLine({ integrationSlug: "shop", outcome: "sent to review" }), "shop: sent to review");
   });
 });
 

@@ -56,7 +56,7 @@ export function buildManifest(label: string | null | undefined) {
     name,
     short_name: name,
     description: label
-      ? `Marvin admin (${label} — not production)`
+      ? `Marvin admin (${label}, not production)`
       : "Marvin: the admin app for your workspaces' content.",
     start_url: "/",
     scope: "/",

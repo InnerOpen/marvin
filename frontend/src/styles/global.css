@@ -24,6 +24,13 @@
   --color-primary-bg: rgb(234 88 12 / 0.1);
   --color-error: var(--theme-error, #dc2626);
   --color-error-bg: rgb(220 38 38 / 0.1);
+  --color-error-dark: color-mix(in srgb, var(--color-error) 80%, #000);
+  --color-primary-alpha: color-mix(in srgb, var(--accent) 25%, transparent); /* focus ring */
+  --color-success: var(--good);
+  --color-warning: var(--gold); /* the workspace theme's warning colour */
+  --color-warning-bg: color-mix(in srgb, var(--color-warning) 10%, transparent);
+  --muted-bg: var(--panel-2);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
@@ -80,6 +87,87 @@ select {
   min-height: 100vh;
   display: grid;
   grid-template-columns: 264px minmax(0, 1fr);
+}
+
+/* Ask: a panel docked on the right, the mirror of the sidebar, opened from the top bar. */
+.app-shell.ask-open {
+  grid-template-columns: 264px minmax(0, 1fr) minmax(340px, 420px);
+}
+
+.ask-panel {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--panel-2);
+  min-width: 0;
+}
+
+.ask-panel[hidden] {
+  display: none;
+}
+
+.ask-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ask-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ask-panel-link {
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.ask-panel-link:hover {
+  color: var(--ink);
+}
+
+.ask-panel-close {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.ask-panel-close:hover {
+  color: var(--ink);
+  background: var(--panel);
+}
+
+.ask-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: transparent;
+}
+
+/* Inside the panel the Ask page drops the app's own chrome: the chat fills the frame. */
+.app-shell.embed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-shell.embed .sidebar,
+.app-shell.embed .topbar {
+  display: none;
+}
+
+.app-shell.embed .content {
+  padding: 12px;
 }
 
 .sidebar {
@@ -221,9 +309,10 @@ select {
   transition: all 0.2s;
 }
 .nav-fold-row:hover, .nav-fold-row[aria-current="page"] { background: var(--panel); color: var(--ink); }
-.nav-fold[open] .nav-chevron { transform: rotate(90deg); }
+/* Its own chevron only: a closed fold inside an open one (a package's group under Collections) keeps its chevron pointing right. */
+.nav-fold[open] > .nav-fold-row .nav-chevron { transform: rotate(90deg); }
 .nav-fold-items { margin: 2px 0 4px 14px; padding-left: 10px; border-left: 1px solid var(--line); }
-.nav-fold-items a { min-height: 34px; padding: 6px 10px; font-size: 14px; }
+.nav-fold-items a, .nav-subfold > .nav-fold-row { min-height: 34px; padding: 6px 10px; font-size: 14px; }
 .nav-fold-all { font-size: 13px !important; opacity: 0.8; }
 
 /* Settings: a group of the hub's tabs that folds, with the current one marked. */
@@ -252,8 +341,6 @@ select {
   padding: 0 10px;
   font-size: 11px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
   color: var(--muted) !important;
   opacity: 0.7;
 }
@@ -323,6 +410,10 @@ select {
   gap: 24px;
 }
 
+/* AppLayout's `width`: Settings and Automation pages keep to a readable column on big screens. */
+.content.width-page { grid-template-columns: minmax(0, 900px); }
+.content.width-wide { grid-template-columns: minmax(0, 1200px); }
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -335,27 +426,6 @@ select {
 .toolbar > div {
   flex-wrap: wrap;
   min-width: 0;
-}
-
-.segmented {
-  display: inline-flex;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel);
-}
-
-.segmented a {
-  min-height: 34px;
-  padding: 7px 12px;
-  border-radius: 6px;
-  color: var(--muted);
-  font-size: 14px;
-}
-
-.segmented a[aria-current="page"] {
-  background: var(--accent);
-  color: white;
 }
 
 .button {
@@ -376,7 +446,6 @@ select {
 
 .button:hover {
   opacity: 0.9;
-  transform: translateY(-1px);
 }
 
 .button.secondary {
@@ -392,7 +461,9 @@ select {
 
 /* A button that can't act yet (e.g. View on site before publishing): greyed, its title says why. */
 .button.is-disabled,
-.button.is-disabled:hover {
+.button.is-disabled:hover,
+.button:disabled,
+.button:disabled:hover {
   opacity: 0.5;
   cursor: not-allowed;
   transform: none;
@@ -404,25 +475,6 @@ select {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
-}
-
-.stat {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 16px;
-}
-
-.stat span {
-  display: block;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.stat strong {
-  display: block;
-  margin-top: 8px;
-  font-size: 28px;
 }
 
 .grid {
@@ -520,7 +572,6 @@ select {
 
 .table th {
   font-size: 12px;
-  text-transform: uppercase;
   color: var(--muted);
 }
 
@@ -573,21 +624,6 @@ code {
   font-size: 0.875em;
 }
 
-/* Card title links */
-.card-title-link {
-  text-decoration: none;
-  color: inherit;
-  transition: color 0.2s;
-}
-
-.card-title-link:hover {
-  color: var(--accent);
-}
-
-.card-title-link h2 {
-  margin: 0;
-}
-
 /* ── Compact navigation: the sidebar becomes an off-canvas drawer ──────────────
    NavDrawerToggle (in the top bar) opens it by putting .nav-open on <html>. */
 .nav-toggle {
@@ -613,6 +649,24 @@ code {
 @media (max-width: 920px) {
   .app-shell {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* On a phone the panel covers the page from the right, like the sidebar from the left. */
+  .app-shell.ask-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ask-panel {
+    position: fixed;
+    inset: 0 0 0 auto;
+    z-index: 1300;
+    width: min(420px, 100vw);
+    height: auto;
+    box-shadow: 0 0 40px rgb(0 0 0 / 0.25);
+  }
+
+  .topbar-ask-label {
+    display: none;
   }
 
   .sidebar {
@@ -681,9 +735,8 @@ code {
   }
 }
 
-/* A list table that stacks on a phone (.table.stacks: Assets, Resources): the header goes, each row becomes a small
-   card — a lead cell (the preview) down the left, the rest under each other on the right, the secondary columns
-   (type, size, alt text…) dropped — so the Actions column is in reach instead of off-screen to the right. */
+/* A list table that stacks on a phone (.table.stacks): the header goes, each row becomes a small card with its cells
+   under each other, so the Actions column is in reach instead of off-screen to the right. */
 @media (max-width: 640px) {
   .table.stacks,
   .table.stacks tbody {
@@ -708,13 +761,6 @@ code {
     grid-column: 2;
     padding: 0;
     border: 0;
-  }
-  .table.stacks td.stack-lead {
-    grid-column: 1;
-    grid-row: 1 / span 3;
-  }
-  .table.stacks td.stack-hide {
-    display: none;
   }
 }
 
@@ -902,8 +948,6 @@ code {
   font-size: 11px;
   font-weight: 700;
   color: var(--accent);
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
 }
 
 .vars-hint {
@@ -943,6 +987,26 @@ code {
   text-decoration: underline;
 }
 
+/* ── Status boxes ─────────────────────────────────────────────────────────── */
+/* A box says its state with a colored line icon beside its words: data-status-icon="ok" | "warn" | "bad". Any other value, no icon.
+   The box keeps a plain border (no colored stripe or tint). --tone-x and --tone-y move the icon where a box is padded differently. */
+[data-status-icon="ok"] { --tone: var(--good); --tone-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m16 9-5.5 5.5L8 12'/%3E%3C/svg%3E"); }
+[data-status-icon="warn"] { --tone: var(--warn); --tone-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E"); }
+[data-status-icon="bad"] { --tone: var(--color-error); --tone-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m15 9-6 6'/%3E%3Cpath d='m9 9 6 6'/%3E%3C/svg%3E"); }
+/* !important: the room for the icon must win over any component padding, including id selectors. */
+[data-status-icon]:is([data-status-icon="ok"], [data-status-icon="warn"], [data-status-icon="bad"])[data-status-icon] { position: relative; padding-left: calc(var(--tone-x, 12px) + 24px) !important; }
+[data-status-icon]:is([data-status-icon="ok"], [data-status-icon="warn"], [data-status-icon="bad"])[data-status-icon]::before {
+  content: "";
+  position: absolute;
+  left: var(--tone-x, 12px);
+  top: var(--tone-y, 10px);
+  width: 16px;
+  height: 16px;
+  background: var(--tone);
+  -webkit-mask: var(--tone-icon) center / contain no-repeat;
+  mask: var(--tone-icon) center / contain no-repeat;
+}
+
 /* ── Email template variable chips ────────────────────────────────────────── */
 .var-chip {
   display: inline-flex;
@@ -951,7 +1015,6 @@ code {
   padding: 5px 10px 5px 8px;
   background: var(--bg);
   border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
   border-radius: 5px;
   cursor: pointer;
   transition: all 0.15s;
@@ -963,13 +1026,11 @@ code {
 .var-chip:hover {
   border-color: var(--accent);
   background: var(--panel-2, var(--panel));
-  box-shadow: 0 1px 4px rgba(79, 156, 132, 0.15);
-  transform: translateY(-1px);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
 .var-chip.var-chip-context {
   border-color: var(--line);
-  border-left-color: #a89bd4;
 }
 
 .var-chip.var-chip-context:hover {
@@ -1042,24 +1103,11 @@ code {
   background: var(--color-error-bg);
 }
 
-/* ── AI suggestion (write-back) banner ───────────────────────────────────────
-   Global on purpose: the entry editor re-renders this banner in JS after an AI
-   operation stages a suggestion (so the page needn't reload and lose unsaved
-   edits). Astro scoped styles do not reach JS-created nodes, and a rule whose
-   selector is entirely :global(...) is silently dropped by the compiler. */
-/* AI suggestion (write-back) banner.
-   The banner is re-rendered in JS after an operation stages a suggestion (so the page needn't
-   reload and lose unsaved edits), and Astro's scoped styles don't reach JS-created nodes — so
-   these must be :global().
-   IMPORTANT: they must be anchored on a scoped ancestor (`#suggestion-mount`, which IS in the
-   template). A selector that is ENTIRELY `:global(...)` is silently DROPPED by the Astro
-   compiler — verified here: the rules vanished from every stylesheet while the rules before
-   and after them survived. Same descendant pattern as the message list in Marvin.astro. */
+/* ── AI suggestion (write-back) banner (components/SuggestionBanner.astro) ── */
 .suggestion-banner {
   margin: 0 0 1.25rem;
   padding: 1rem 1.25rem;
   border: 1px solid var(--accent, #a94d3f);
-  border-left-width: 3px;
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--accent, #a94d3f) 6%, var(--panel));
   display: grid;
@@ -1117,8 +1165,7 @@ code {
   flex: 0 0 auto;
   width: 4.5rem;
   font-size: 0.65rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  text-transform: capitalize;
   color: var(--muted);
 }
 .diff-current .diff-val {
@@ -1143,7 +1190,7 @@ code {
 .prompt-part > summary { cursor: pointer; }
 .prompt-part-hint { font-weight: 400; color: var(--muted); }
 .prompt-part-empty { margin: 0; font-size: 12px; font-style: italic; color: var(--muted); }
-.prompt-preview-rule { margin: 0; font-size: 12px; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--panel-2); }
+.prompt-preview-rule { margin: 0; font-size: 12px; padding: 8px 10px; border-radius: var(--radius); background: var(--panel-2); }
 .prompt-preview-note { margin: 0; font-size: 12px; color: var(--muted); }
 .prompt-preview-note.is-error { color: var(--color-error); }
 .prompt-preview-full summary { cursor: pointer; font-size: 12px; color: var(--muted); }
@@ -1186,6 +1233,12 @@ code {
   flex: none;
   line-height: 1;
 }
+
+/* ── Line icons (lib/icons.ts): the text's size and colour, sitting on its line. Global, so icons rendered from HTML
+   strings get this too. */
+.ui-icon { display: inline-block; flex: none; vertical-align: -0.125em; pointer-events: none; }
+/* A sidebar row's icon column: one width for line icons and the emoji people chose, so labels line up. */
+.nav :is(a, summary) > [aria-hidden="true"]:first-child, .nav-settings-row > [aria-hidden="true"]:first-child { flex: none; width: 1.25em; text-align: center; }
 
 /* The sidebar's integration groups: the same tile, icon-sized. */
 .int-mark.nav-int-mark { height: 20px; min-width: 20px; padding: 2px; border-radius: 4px; }
@@ -1287,3 +1340,81 @@ code {
 .mood-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .persona-from { margin: 0; font-size: 13px; color: var(--muted); }
 .persona-from button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+
+/* "Nothing here yet": one look on every page — a dashed box, centred, muted. Pages style only what's inside it (icon, title, text). */
+.empty-state { padding: 40px 24px; text-align: center; color: var(--muted); font-size: 14px; border: 1px dashed var(--line); border-radius: var(--radius); }
+
+/* A page header's buttons keep their label on one line; the title and lede beside them wrap instead. */
+.page-header .button, .toolbar .button, .header-actions .button { white-space: nowrap; }
+
+/* A page's header — the one style for every page: title and lede over a rule, actions on the right. Pages mark it with
+   .toolbar, .page-header, .page-head or .ss-head; only one holding an h2 counts (filter rows reuse .toolbar). */
+:is(.toolbar, .page-header, .page-head, .ss-head):has(h2) { align-items: flex-start; gap: 16px; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+:is(.toolbar, .page-header, .page-head, .ss-head):has(h2) h2 { margin: 0; font-size: 24px; font-weight: 600; }
+:is(.toolbar, .page-header, .page-head, .ss-head):has(h2) p { margin: 8px 0 0; color: var(--muted); font-size: 14px; max-width: 70ch; }
+
+/* A section's sub-group: a darker card inside its grey section card (Publishing → Site, AI Settings), the way Agents nests its
+   cards; a row inside one goes grey again. */
+.subgroup { padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+.subgroup + .subgroup { margin-top: 12px; }
+.subgroup-label { grid-column: 1 / -1; margin: 0 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 600; color: var(--muted); }
+/* As a <details>: the label is the toggle (open by default); closed, it's just the label line. */
+summary.subgroup-label { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+summary.subgroup-label::-webkit-details-marker { display: none; }
+summary.subgroup-label::before { content: "▸"; transition: transform 0.15s; }
+details.subgroup[open] > summary.subgroup-label::before { transform: rotate(90deg); }
+details.subgroup:not([open]) > summary.subgroup-label { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+summary.subgroup-label:hover { color: var(--ink); }
+
+/* "Current Metadata" under a metadata editor: drawn by the pages, and redrawn by lib/metadataPreview.ts. */
+.metadata-preview {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: var(--panel-2);
+  border-radius: 6px;
+}
+
+.metadata-preview-title {
+  margin: 0 0 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.metadata-preview-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.metadata-preview-item {
+  padding: 0.5rem;
+  background: var(--bg);
+  border-radius: 4px;
+}
+
+.metadata-preview-item dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: capitalize;
+  margin-bottom: 0.25rem;
+}
+
+.metadata-preview-item dd {
+  margin: 0;
+  font-size: 0.875rem;
+  word-break: break-word;
+  white-space: pre-wrap;
+  font-family: monospace;
+}
+
+/* An entry status's colour (lib/entryStatusBadge.ts), for whatever draws its dot or pill from --sc. */
+.s-inbox { --sc: #6b7280; }
+.s-processing { --sc: #8b5cf6; }
+.s-draft { --sc: #d97706; }
+.s-review { --sc: #2563eb; }
+.s-approved { --sc: #059669; }
+.s-published { --sc: #16a34a; }
+.s-archived { --sc: #9ca3af; }
+.s-default { --sc: var(--muted); }

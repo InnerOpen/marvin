@@ -3,16 +3,20 @@
 import json
 from typing import Literal
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
+import httpx
+from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile, status
 from pydantic import UUID4
 
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.routes._base import BaseUserController, controller
-from marvin.routes._base.checks import require_workspace_editor, require_workspace_role
+from marvin.routes._base.checks import has_workspace_role, require_can_edit_entry, require_workspace_editor, require_workspace_role
+from marvin.routes._base.paging import paged
 from marvin.schemas.platform import AssetRead, AssetUpdate, AssetUploadRequest
-from marvin.schemas.platform.assets import TypeCount
+from marvin.schemas.platform.assets import AssetUsage, TypeCount
+from marvin.schemas.platform.picture_presets import ApplyPresetRequest, ApplyPresetResult, PresetJob
 from marvin.services import trash
 from marvin.services.assets import scope
+from marvin.services.assets import usage as asset_usage
 from marvin.services.assets.asset_storage_service import AssetRejected, AssetStorageService
 from marvin.services.assets.scope import ASK, LIBRARY, SCOPES, upload_scope
 from marvin.services.event_bus_service.event_types import EventAssetData, EventTypes
@@ -20,25 +24,48 @@ from marvin.services.storage import StorageConfigError
 from marvin.services.storage.keys import content_disposition
 from marvin.services.storage.provider_factory import provider_for, public_url_for
 
+MAX_CONTENT_BYTES = 50_000_000  # what /content will carry
+
 router = APIRouter(prefix="/assets")
 
 SORTS = {"name": ("name", False), "newest": ("created_at", True), "oldest": ("created_at", False), "largest": ("file_size", True)}
 
 
-def library_page(session, group_id, spec: dict, sort: str) -> list[AssetRead]:
-    """The library's assets matching ``spec`` (services/item_query.py), sorted, each with its versions count. A filter
-    that can't match (an unknown tag or collection) is a 422 saying which."""
+def unsearchable_image():
+    """A picture search and the assistants can't find: an image with no alt text and no description (as the library
+    page's ``isUnsearchableImage`` says)."""
     import sqlalchemy as sa
+
+    from marvin.db.models.platform import Assets
+
+    blank = lambda column: sa.func.coalesce(sa.func.trim(column), "") == ""  # noqa: E731
+    return sa.and_(Assets.mime_type.like("image/%"), blank(Assets.alt_text), blank(Assets.description))
+
+
+def library_page(
+    session, group_id, spec: dict, sort: str, response: Response, *, limit: int | None = None, offset: int = 0, searchable: bool | None = None
+) -> list[AssetRead]:
+    """The library's assets matching ``spec`` (services/item_query.py), sorted, each with its versions count; with
+    ``spec["trashed"]``, the Trash's (Ask files too: the Trash is one place for every deleted asset). A filter that
+    can't match (an unknown tag or collection) is a 422 saying which. ``limit``/``offset`` cut one page in SQL, and
+    ``response`` gets the total in ``X-Total-Count``; the page's tags and versions counts come in one query each."""
+    import sqlalchemy as sa
+    from sqlalchemy.orm import selectinload
 
     from marvin.db.models.platform import Assets
     from marvin.services import item_query
 
-    query, note = item_query.build(session, group_id, item_query.ASSET, spec)
+    query, note = item_query.build(session, group_id, item_query.ASSET, spec, library_only=not spec.get("trashed"))
     if note:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=note)
+    if searchable is not None:
+        query = query.filter(~unsearchable_image() if searchable else unsearchable_image())
     column, descending = SORTS[sort]
     order = getattr(Assets, column)
-    rows = query.order_by(order.desc() if descending else order, Assets.name, Assets.id).all()
+    page = paged(query.order_by(order.desc() if descending else order, Assets.name, Assets.id), response, limit, offset)
+    rows = page.options(selectinload(Assets.tags)).all()
+    if not rows or spec.get("trashed"):  # a trashed original's versions aren't listed under it: no count, no link
+        return [AssetRead.model_validate(r) for r in rows]
     counts = dict(
         session.query(Assets.source_asset_id, sa.func.count(Assets.id))
         .filter(
@@ -65,6 +92,7 @@ class AssetsController(BaseUserController):
     @router.get("", response_model=list[AssetRead], summary="List Assets")
     def list_assets(
         self,
+        response: Response,
         scope: str = Query(LIBRARY, description="'library' (the Assets library) or 'ask' (files attached to chat questions)"),
         q: str | None = Query(None, description="Name, slug or filename contains"),
         asset_type: list[str] = Query(default_factory=list, description="image, svg, document, video, audio, archive, other"),
@@ -73,17 +101,29 @@ class AssetsController(BaseUserController):
         tag: list[str] = Query(default_factory=list, description="Carrying any of these tags (slug or name)"),
         collection: str | None = Query(None, description="In this collection (slug or name)"),
         unattached: bool | None = Query(None, description="true: on no entry; false: on at least one"),
+        unused: bool | None = Query(None, description="true: on no entry yet (attached to none, named by no entry's asset field); false: the rest"),
+        ids: list[str] = Query(default_factory=list, description="Exactly these (ids or slugs; also comma-separated)"),
         versions: bool | None = Query(None, description="false: fold versions under their original; true: only versions"),
         source: str | None = Query(None, description="The versions made from this asset (id or slug)"),
+        searchable: bool | None = Query(None, description="false: only pictures search can't find (no alt text or description); true: the rest"),
+        trashed: bool = Query(False, description="true: the Trash's assets instead (Ask files too), with the same filters"),
         sort: Literal["name", "newest", "oldest", "largest"] = Query("name"),
+        limit: int | None = Query(None, ge=1, description="At most this many (default: all of them)"),
+        offset: int = Query(0, ge=0, description="Skip this many first (with `limit`, one page)"),
     ) -> list[AssetRead]:
         """The library's assets (filtered as the workflow and agent asset queries are), each with how many versions
-        were made from it; with `scope=ask`, the Ask files, newest first. Never those in the Trash."""
+        were made from it; with `scope=ask`, the Ask files, newest first. Never those in the Trash, unless `trashed`
+        asks for them. `limit`/`offset` page it; the `X-Total-Count` header says how many match in all."""
+        from sqlalchemy.orm import selectinload
+
+        from marvin.db.models.platform import Assets
+
         if scope not in SCOPES:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"scope must be one of: {', '.join(SCOPES)}")
         if scope == ASK:
-            rows = self.repos.assets.get_all(order_by="created_at", order_descending=True)
-            return [a for a in rows if a.trashed_at is None and a.scope == scope]
+            query = self.session.query(Assets).filter(Assets.group_id == self.group_id, Assets.trashed_at.is_(None), Assets.scope == ASK)
+            page = paged(query.order_by(Assets.created_at.desc(), Assets.id.desc()), response, limit, offset)
+            return [AssetRead.model_validate(a) for a in page.options(selectinload(Assets.tags)).all()]
         spec = {
             "text": q,
             "asset_types": asset_type,
@@ -92,13 +132,17 @@ class AssetsController(BaseUserController):
             "tags": tag,
             "collection": collection,
             "unattached": unattached,
+            "unused": unused,
+            "ids": ids,
             "versions": versions,
             "source": source,
+            "trashed": trashed or None,
         }
-        return library_page(self.session, self.group_id, {k: v for k, v in spec.items() if v not in (None, "", [])}, sort)
+        spec = {k: v for k, v in spec.items() if v not in (None, "", [])}
+        return library_page(self.session, self.group_id, spec, sort, response, limit=limit, offset=offset, searchable=searchable)
 
     @router.post("/upload", response_model=AssetRead, status_code=status.HTTP_201_CREATED, summary="Upload Asset")
-    async def upload_asset(
+    def upload_asset(
         self,
         file: UploadFile = File(...),
         slug: str = Form(...),
@@ -179,6 +223,61 @@ class AssetsController(BaseUserController):
 
         return asset
 
+    @router.post("/apply-preset", response_model=ApplyPresetResult, summary="Treat pictures with a picture preset")
+    def apply_preset(self, body: ApplyPresetRequest) -> dict:
+        """Treat pictures with one of an entry type's picture presets (crop, size, grade, format in one pass), or with the
+        preset a template names. Each original makes ONE new picture, kept as its version (`<original>--preset-<hash8>`,
+        the same steps on the same picture reused); the original is never changed and no `asset_uploaded` is sent. With
+        `entries`, each entry's picture is treated and the treated one takes its place (the role, featured by default, and
+        the template's asset field) where they still hold the original. `preview` (the default) answers one row per
+        picture and changes nothing; with `preview: false` the work starts in the background and `job` says how it goes
+        (GET /assets/apply-preset/jobs/{id}). At most 200. Making a treated picture is making an asset (AUTHOR, as
+        uploading one): an AUTHOR treats the pictures they uploaded and their own draft entries, an EDITOR any.
+        Declared before `/{item_id}`."""
+        from marvin.services.assets import picture_presets as presets
+
+        require_workspace_role(self.user, self.group_id, WorkspaceRole.AUTHOR)
+        try:
+            if body.entries:
+                plan = presets.plan_for_entries(
+                    self.session, self.group_id, body.entry_type, body.entries, preset=body.preset, template=body.template, role=body.role
+                )
+            else:
+                plan = presets.plan_for_assets(self.session, self.group_id, body.entry_type, body.assets, preset=body.preset, template=body.template)
+        except presets.PresetNotFound as e:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e)) from e
+        except presets.PresetError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
+        if body.preview:
+            return presets.describe(plan)
+        if not has_workspace_role(self.user, self.group_id, WorkspaceRole.EDITOR):
+            for r in plan.rows:
+                if r.action == "skip":
+                    continue
+                if r.entry is not None:
+                    require_can_edit_entry(self.user, self.group_id, r.entry)
+                elif r.source.uploaded_by != self.user.id:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail=f"“{r.source.name}” was uploaded by someone else: an editor treats it (an author treats their own pictures)",
+                    )
+        work = presets.work_of(plan)
+        job = presets.start_job(self.group_id, work, actor_id=self.user.id) if work.items else None
+        return presets.describe(plan, preview=False, job=job)
+
+    @router.get("/apply-preset/jobs/{job_id}", response_model=PresetJob, summary="A picture treatment's progress")
+    def preset_job(self, job_id: str) -> dict:
+        """A treatment started by POST /assets/apply-preset (or by making entries with a template that has a picture
+        preset): queued, running, done or failed, how many are done, and each original's treated picture as it is made.
+        Kept in memory: 404 after a server restart (run it again; what was made is reused)."""
+        from marvin.services.assets import picture_presets as presets
+
+        require_workspace_role(self.user, self.group_id, WorkspaceRole.AUTHOR)
+        job = presets.job_status(self.group_id, job_id)
+        if job is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such treatment here (the server may have restarted: run it again)")
+        return job
+
     @router.get("/types", response_model=list[TypeCount], summary="Asset types in use")
     def asset_types(self) -> list[TypeCount]:
         """Each asset type in the library and how many assets it has (most first) — never the Trash or Ask files."""
@@ -194,6 +293,14 @@ class AssetsController(BaseUserController):
             .all()
         )
         return [TypeCount(type=kind, count=n) for kind, n in rows]
+
+    @router.get("/{item_id}/usage", response_model=list[AssetUsage], summary="Where an asset is used")
+    def get_asset_usage(self, item_id: UUID4) -> list[AssetUsage]:
+        """The entries this asset is attached to, and the role each attachment carries (the asset itself has no role). Entries in the Trash and
+        internal ones are left out."""
+        if not self.repos.assets.get_one(item_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found.")
+        return [AssetUsage(**row) for row in asset_usage.usage(self.session, self.group_id, item_id)]
 
     @router.get("/{item_id}", response_model=AssetRead, summary="Get Asset")
     def get_asset(self, item_id: UUID4) -> AssetRead:
@@ -304,7 +411,6 @@ class AssetsController(BaseUserController):
         For local storage, serves the file from disk.
         For S3 storage, redirects to the public URL or signed URL.
         """
-        from pathlib import Path
 
         from fastapi.responses import FileResponse, RedirectResponse
 
@@ -323,11 +429,10 @@ class AssetsController(BaseUserController):
 
         # For local storage, serve file directly
         if isinstance(storage_provider, LocalStorageProvider):
-            file_path = Path(storage_provider.root) / asset.storage_key
-
-            if not file_path.exists():
+            if not storage_provider.exists(asset.storage_key):  # also a key that leaves the storage root
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset file not found on disk.")
 
+            file_path = storage_provider.path_for(asset.storage_key)
             # Inline, under the name it was uploaded with (keys carry no filename).
             disposition = content_disposition(asset.original_filename)
             return FileResponse(
@@ -339,3 +444,29 @@ class AssetsController(BaseUserController):
         # For remote providers, redirect to the file's URL (the workspace's public domain when it has
         # one); the object carries its Content-Disposition from the upload.
         return RedirectResponse(url=public_url_for(asset.storage_provider, asset.storage_key, self.group_id, provider=storage_provider))
+
+    @router.get("/{item_id}/content", summary="Serve Asset Bytes (never redirects)")
+    def serve_asset_content(self, item_id: UUID4):
+        """
+        The file's bytes, from this API in every case.
+
+        ``/file`` redirects to the storage domain for remote storage, and a page that has to read the picture itself (the
+        cropper behind Edit picture) can't follow that: the browser blocks the cross-origin read when that domain sends
+        no CORS headers. So for a remote file the API fetches it from its storage URL and hands the bytes on. Up to
+        ``MAX_CONTENT_BYTES``: larger files answer 413 (this is for editing pictures, not for serving video).
+        """
+        from fastapi.responses import RedirectResponse
+
+        served = self.serve_asset_file(item_id)
+        if not isinstance(served, RedirectResponse):
+            return served
+        asset = self.repos.assets.get_one(item_id)
+        try:
+            got = httpx.get(served.headers["location"], timeout=30, follow_redirects=True)
+        except httpx.HTTPError as e:
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"The file could not be fetched from storage: {e}") from e
+        if got.status_code != 200:
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Storage answered {got.status_code} for the file.")
+        if len(got.content) > MAX_CONTENT_BYTES:
+            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="That file is too large to read through the API.")
+        return Response(content=got.content, media_type=asset.mime_type or got.headers.get("content-type") or "application/octet-stream")

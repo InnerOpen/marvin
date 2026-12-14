@@ -55,7 +55,13 @@ class RecipeUnavailable(Exception):
 
 @lru_cache(maxsize=1)
 def catalogue() -> dict:
-    return json.loads((DIR / "catalogue.json").read_text(encoding="utf-8"))
+    """The catalogue, each workflow recipe's setup variables filled in from its vars file (their one definition)."""
+    data = json.loads((DIR / "catalogue.json").read_text(encoding="utf-8"))
+    for item in data["recipes"]:
+        if item.get("shape") == "workflow":
+            variables = json.loads((DIR / f"{item['id']}.vars.json").read_text(encoding="utf-8")).get("variables") or {}
+            item["setup_variables"] = [{"name": name, **spec} for name, spec in variables.items()]
+    return data
 
 
 def entries() -> list[dict]:
@@ -108,6 +114,30 @@ def instantiate(recipe_id: str, values: dict[str, Any]) -> dict:
     return configure(load_recipe(recipe_id), values, load_vars(recipe_id))
 
 
+# What a capability lets an integration do, in the words the Library shows ("needs a connection that can send notifications").
+CAPABILITY_WORDS = {
+    "notify": "send notifications",
+    "comments": "read comments",
+    "social.post": "post to social media",
+    "social.comments": "read social media comments",
+    "social.reply": "reply to comments",
+    "image.generate": "generate images",
+    "image.edit": "edit images",
+    "speech.synthesize": "turn text into speech",
+    "speech.dialogue": "speak a scene in several voices",
+    "speech.transcribe": "transcribe speech",
+    "audio.sound_effect": "make sound effects",
+    "audio.music": "compose music",
+    "video.from_image": "make a video from a picture",
+}
+
+
+def _integration_name(need: dict) -> str:
+    """The integration a recipe needs, by its display name: the recipe's own data says it (`"name"` beside `"provider"`;
+    a plugin's recipes carry their plugin's name), else the slug in words. Core code names no integration."""
+    return need.get("name") or need["provider"].replace("_", " ").title()
+
+
 def missing_prerequisites(item: dict, refs: WorkspaceRefs) -> list[str]:
     """Why this workspace can't run the recipe as it stands: a provider it needs that isn't connected (and
     enabled), a custom event it hasn't registered, an AI operation it can't run here, a job not on the allowlist.
@@ -119,17 +149,19 @@ def missing_prerequisites(item: dict, refs: WorkspaceRefs) -> list[str]:
         # A provider by name (Buttondown, n8n…), or any connected integration that can do something (notify).
         if need.get("capability"):
             if need["capability"] not in able:
-                reasons.append(f"needs a connected integration that can {need['capability']} ({need.get('examples') or 'Slack or Apprise'})")
+                does = CAPABILITY_WORDS.get(need["capability"], need["capability"])
+                reasons.append(f"needs a connection that can {does} ({need.get('examples') or 'Slack or Apprise'})")
         elif need["provider"] not in connected:
-            reasons.append(f"needs a connected {need['provider']} integration")
+            reasons.append(f"needs a connection to {_integration_name(need)}")
     registered = {e["event_type"]: e["fields"] for e in refs.custom_events}
     for need in (item.get("prerequisites") or {}).get("custom_events") or []:
         # A workspace's own event the recipe starts on or sends: registered, with the fields the recipe reads.
         have = registered.get(need["event_type"])
         if have is None:
-            reasons.append(f"needs the custom event {need['event_type']} (Settings → Automation → Custom events)")
+            reasons.append(f"needs the custom event “{need['event_type']}” (Settings → Automation → Custom events)")
         elif missing := [f for f in need.get("fields") or [] if f not in have]:
-            reasons.append(f"needs the custom event {need['event_type']} to carry the field(s) {', '.join(missing)}")
+            fields = ", ".join(missing)
+            reasons.append(f"needs the custom event “{need['event_type']}” to include the field{'s' if len(missing) > 1 else ''} {fields}")
     requires = item.get("requires") or {}
     for op in requires.get("operations") or []:
         if refs.operations is None:
@@ -161,8 +193,14 @@ def configure_for(session, group_id, recipe_id: str, values: Any, refs: Workspac
     the one path the Library's "Use recipe" and the agent's ``draft_workflow(recipe=…)`` share. Saves
     nothing. Raises UnknownRecipe, RecipeUnavailable (not offered here) or RecipeConfigError (a value is
     missing or mistyped)."""
+    from .. import runner_recipes
     from ..authoring import workspace_refs
 
+    if recipe_id.startswith(runner_recipes.RECIPE_PREFIX):  # one a runner offers now: built from its contract, for this workspace
+        built = runner_recipes.recipes(session, group_id).get(recipe_id)
+        if built is None:
+            raise RecipeUnavailable(recipe_id, ["no worker that can do it is online right now"])
+        return configure(built["document"], dict(values or {}), built["variables"])
     item = entry(recipe_id)
     reasons = unavailable_reasons(item, refs or workspace_refs(session, group_id))
     if reasons:
@@ -260,7 +298,7 @@ def _plugin_entry(rid: str, recipe, provider) -> dict:
         "shape": "workflow",
         "runnable": True,
         "setup_variables": [{"name": name, **spec} for name, spec in recipe.variables.items()],
-        "prerequisites": {"integrations": [{"provider": provider.slug}]},
+        "prerequisites": {"integrations": [{"provider": provider.slug, "name": provider.name}]},
         "side_effects": [dict(e) for e in recipe.side_effects],
         "supporting_objects": [
             {"kind": "integration_connection", "name": provider.name, "required": True, "purpose": f"The {provider.name} connection it runs through."}

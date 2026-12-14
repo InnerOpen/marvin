@@ -5,12 +5,6 @@ within the Marvin application.
 These schemas are typically used as response models for public or user-facing
 endpoints that provide general details about the application, its version,
 theme, and certain configuration statuses.
-
-Note: Some model names in this file (e.g., `AppInfo`, `AppTheme`, `AdminAboutInfo`,
-`CheckAppConfig`, `AppStatistics`) overlap with those in `marvin.schemas.admin.about`.
-The definitions here might be intended for different contexts (e.g., less detailed
-views for non-admin users) or could indicate a need for consolidation if they
-serve identical purposes. This documentation reflects the models as defined in this specific file.
 """
 
 from marvin.schemas._marvin import _MarvinModel  # Base Pydantic model for Marvin schemas
@@ -25,18 +19,6 @@ class LoginInfo(_MarvinModel):
     allow_signup: bool = False
     is_demo: bool = False  # Demo mode seeds sample users; the login page shows their credentials only then.
     environment_label: str = ""  # e.g. "DEV"; empty in production. The UI badges non-production instances with it.
-
-
-class AppStatistics(_MarvinModel):
-    """
-    Schema for basic application statistics.
-
-    NOTE: This model is currently defined without any fields (pass).
-    It might be a placeholder for future implementation or defined elsewhere
-    with actual fields (e.g., in `marvin.schemas.admin.about.AppStatistics`).
-    """
-
-    pass
 
 
 class AppInfo(_MarvinModel):
@@ -93,39 +75,5 @@ class AppTheme(_MarvinModel):
     dark_warning: str
     dark_error: str
 
-
-class AdminAboutInfo(AppInfo):  # Note: This extends the AppInfo defined *in this file*.
-    """
-    Schema for detailed application information, extending the local `AppInfo`.
-    This version is likely intended for administrative contexts, providing more
-    details than the basic `AppInfo`.
-
-    If `marvin.schemas.admin.about.AdminAboutInfo` is the canonical version,
-    this might be a subset or an alternative definition.
-    """
-
-    versionLatest: str  # The latest available version of the application.
-    api_port: int  # The port on which the API is running.
-    api_docs: bool  # Indicates if API documentation (e.g., Swagger UI) is enabled.
-    db_type: str  # The type of database being used (e.g., "sqlite", "postgres").
-    db_url: str | None = None  # The database connection URL (potentially masked).
-    build_id: str  # The Git commit hash or build identifier for the current build.
     # Note: This model lacks fields like `default_group` and OIDC/OpenAI flags
     # that are present in `marvin.schemas.admin.about.AdminAboutInfo`.
-
-
-class CheckAppConfig(_MarvinModel):
-    """
-    Schema representing the status of various critical application configurations.
-    This version is likely for user-facing checks or a subset of admin checks.
-
-    If `marvin.schemas.admin.about.CheckAppConfig` is the canonical version,
-    this might be a subset or an alternative definition.
-    """
-
-    email_ready: bool  # True if SMTP email settings are configured and enabled.
-    ldap_ready: bool  # True if LDAP authentication settings are configured and enabled.
-    oidc_ready: bool  # True if OIDC authentication settings are configured and enabled.
-    enable_openai: bool  # True if OpenAI integration is configured and enabled.
-    base_url_set: bool  # True if the application's BASE_URL has been changed from its default.
-    is_up_to_date: bool  # True if the current application version is the latest or a dev build.

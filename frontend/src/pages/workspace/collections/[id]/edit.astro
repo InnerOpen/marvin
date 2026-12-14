@@ -2,23 +2,26 @@
 import CollectionVisibilityField from "@/components/CollectionVisibilityField.astro";
 import EmojiPicker from "@/components/EmojiPicker.astro";
 import SmartCollectionFields from "@/components/SmartCollectionFields.astro";
+import Pagination from "@/components/Pagination.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
-import { getAuthToken } from "@/lib/api/client";
-import { getCollection, getCollectionEntries } from "@/lib/api/collections";
+import { fetchApiPage, getAuthToken } from "@/lib/api/client";
+import { getCollection } from "@/lib/api/collections";
 import type { CollectionRead, EntryRead } from "@/lib/api/entries";
-import { listEntries } from "@/lib/api/entries";
 import { listEntryTypes } from "@/lib/api/entryTypes";
+import { pastEndHref, readPage } from "@/lib/pagination";
 import { FULL_CONTENT_ACCESS, getContentAccess } from "@/lib/api/workspaces";
 import { EDITORS_ONLY } from "@/lib/workspaceRole";
 
 const authToken = getAuthToken(Astro.cookies);
 const { id } = Astro.params;
 // Editing a collection is EDITOR+ (the API answers others with 403).
-const access = authToken ? await getContentAccess(authToken) : FULL_CONTENT_ACCESS;
+const access = authToken ? await getContentAccess(authToken, Astro.locals) : FULL_CONTENT_ACCESS;
 
 let collection: CollectionRead | null = null;
-let allEntries: EntryRead[] = [];
 let collectionEntries: EntryRead[] = [];
+// One page of the collection's entries (?page=, ?per=); `entriesTotal` counts them all.
+const { per, offset } = readPage(Astro.url.searchParams);
+let entriesTotal = 0;
 let typeNames = new Map<string, string>(); // entry type id → name, for the picker's meta line
 let error: string | null = null;
 
@@ -29,12 +32,14 @@ if (!authToken) {
 } else {
   try {
     let types: Awaited<ReturnType<typeof listEntryTypes>> = [];
-    [collection, allEntries, collectionEntries, types] = await Promise.all([
+    let page: { items: EntryRead[]; total: number };
+    [collection, page, types] = await Promise.all([
       getCollection(id, authToken),
-      listEntries(authToken),
-      getCollectionEntries(id, authToken),
-      listEntryTypes(authToken).catch(() => []),
+      fetchApiPage<EntryRead>(`/api/platform/collections/${encodeURIComponent(id)}/entries?limit=${per}&offset=${offset}`, authToken),
+      listEntryTypes(authToken, Astro.locals).catch(() => []),
     ]);
+    collectionEntries = page.items;
+    entriesTotal = page.total;
 
     typeNames = new Map(types.map((t) => [t.id, t.name]));
     // Sort collection entries by order field (already sorted by API, but ensure it)
@@ -44,6 +49,8 @@ if (!authToken) {
     console.error("[Collection] Failed to load:", error);
   }
 }
+const pastEnd = error ? null : pastEndHref(Astro.url, entriesTotal);
+if (pastEnd) return Astro.redirect(pastEnd);
 ---
 
 <AppLayout
@@ -63,7 +70,7 @@ if (!authToken) {
     <>
       <div class="toolbar">
         <div>
-          <h2 style="margin:0;font-size:20px;">Edit Collection</h2>
+          <h2>Edit Collection</h2>
           <p style="margin:4px 0 0;color:var(--muted);">Update collection details and manage entries</p>
         </div>
         <a class="button secondary" href={`/workspace/collections/${id}`}>Back</a>
@@ -186,18 +193,19 @@ if (!authToken) {
 
       <section class="entries-section">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
-          <h3 style="margin:0;font-size:1.125rem;">Entries (<span id="entry-count">{collectionEntries.length}</span>)</h3>
+          <h3 style="margin:0;font-size:1.125rem;">Entries (<span id="entry-count">{entriesTotal}</span>)</h3>
           <button id="save-entries-btn" class="button small" style="display:none;">Save Changes</button>
         </div>
 
-        <div id="attached-entries" class="attached-list">
+        {/* data-offset: the first card's place in the whole collection, so a later page saves and numbers after the earlier ones */}
+        <div id="attached-entries" class="attached-list" data-offset={offset}>
           {collectionEntries.map((entry, idx) => {
             const junction = (entry.collections || []).find((c: any) => c.id === id);
             return (
-              <div class="attachment-card" data-entry-id={entry.id} data-entry-title={entry.title} data-entry-status={entry.status}>
+              <div class="attachment-card" data-entry-id={entry.id} data-entry-title={entry.title} data-entry-status={entry.status} data-sort-order={junction?.sortOrder ?? ''}>
                 <div class="attachment-header">
                   <div class="drag-handle" draggable="true">⋮⋮</div>
-                  <div class="sortable-order">{idx + 1}</div>
+                  <div class="sortable-order">{offset + idx + 1}</div>
                   <div class="attachment-name">
                     <strong>{entry.title}</strong>
                     <span class="picker-meta">
@@ -224,6 +232,7 @@ if (!authToken) {
             );
           })}
         </div>
+        <Pagination url={Astro.url} total={entriesTotal} label="Collection entries pages" />
 
         <details class="add-picker">
           <summary>Add Entry</summary>
@@ -231,27 +240,8 @@ if (!authToken) {
             <div class="picker-search">
               <input type="search" id="entry-search" placeholder="Search entries..." />
             </div>
-            <div class="picker-list">
-              {allEntries.filter(e => !collectionEntries.some(ce => ce.id === e.id)).map((entry) => (
-                <div class="attachment-card add-entry-item" data-entry-id={entry.id} data-entry-title={entry.title} data-entry-status={entry.status}>
-                  <div class="attachment-header">
-                    <div class="attachment-name">
-                      <strong>{entry.title}</strong>
-                      <span class="picker-meta">
-                        <span class={`pill ${entry.status}`}>{entry.status}</span>
-                        {typeNames.get(entry.entryTypeId) && <span> &bull; {typeNames.get(entry.entryTypeId)}</span>}
-                      </span>
-                    </div>
-                    <div class="attachment-actions">
-                      <button type="button" class="add-btn icon-btn" title="Add">+</button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {allEntries.length === 0 && (
-                <p class="empty-message">No entries available. <a href="/workspace/entries/new">Create one</a>.</p>
-              )}
-            </div>
+            {/* Filled by the script from a search of the workspace (the 50 most recent, or the titles that match). */}
+            <div class="picker-list" id="picker-list" data-type-names={JSON.stringify(Object.fromEntries(typeNames))}></div>
           </div>
         </details>
       </section>
@@ -260,45 +250,15 @@ if (!authToken) {
 </AppLayout>
 
 <script>
+  import { guardCollectionDelete } from '@/lib/collectionDelete';
+  import { fetchApi } from '@/lib/api/client';
   import { isPublicFromForm } from '@/lib/collectionForm';
   import { bindMetadataPreview } from '@/lib/metadataPreview';
   import { createSdkClient } from '@/lib/sdk';
 
   const sdk = createSdkClient();
 
-  // Intercept the delete submit so a failed delete (e.g. 409 — collection still in
-  // use by entries) shows an inline banner instead of navigating to the /delete
-  // endpoint and rendering raw JSON. The button's onclick confirm() already gated it.
-  document.addEventListener('submit', async (e) => {
-    const formEl = e.target as HTMLFormElement;
-    if (!(formEl instanceof HTMLFormElement)) return;
-    if (!/\/api\/collections\/[^/]+\/delete$/.test(formEl.getAttribute('action') || '')) return;
-
-    e.preventDefault();
-    const res = await fetch(formEl.action, { method: 'POST' });
-    if (res.ok) {
-      window.location.href = '/workspace/collections';
-      return;
-    }
-
-    let msg = 'Failed to delete collection';
-    try {
-      const data = await res.json();
-      if (data?.error) msg = data.error;
-    } catch {
-      // keep the generic message
-    }
-    const banner = document.getElementById('delete-error');
-    if (banner) {
-      const strong = document.createElement('strong');
-      strong.textContent = "Couldn't delete collection:";
-      const p = document.createElement('p');
-      p.append(strong, ` ${msg}`);
-      banner.replaceChildren(p);
-      banner.style.display = 'flex';
-      banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  });
+  guardCollectionDelete();
 
   const form = document.getElementById('collection-form') as HTMLFormElement;
   const submitButton = form?.querySelector('button[type="submit"]') as HTMLButtonElement;
@@ -397,6 +357,8 @@ if (!authToken) {
   const collectionId = window.location.pathname.split('/').filter(Boolean).slice(-2)[0]!;
   const entriesContainer = document.getElementById('attached-entries') as HTMLElement;
   const saveEntriesBtn = document.getElementById('save-entries-btn') as HTMLButtonElement;
+  // This page's cards start here in the whole collection (a later page of it).
+  const pageOffset = Number(entriesContainer?.dataset.offset) || 0;
   let draggedCard: HTMLElement | null = null;
   let entriesDirty = false;
 
@@ -404,17 +366,22 @@ if (!authToken) {
     entriesDirty = true;
     if (saveEntriesBtn) saveEntriesBtn.style.display = 'inline-block';
   }
+  // Unsaved order or junction edits are lost on leaving (e.g. to another page of the list): ask first.
+  window.addEventListener('beforeunload', (event) => {
+    if (entriesDirty) event.preventDefault();
+  });
 
   function updateEntryOrderNumbers() {
     entriesContainer?.querySelectorAll('.attachment-card').forEach((card, index) => {
       const orderEl = card.querySelector('.sortable-order');
-      if (orderEl) orderEl.textContent = String(index + 1);
+      if (orderEl) orderEl.textContent = String(pageOffset + index + 1);
     });
   }
 
-  function updateEntryCount() {
+  // The count is the whole collection's (this page shows part of it): move it by what was added or removed here.
+  function adjustEntryCount(by: number) {
     const countEl = document.getElementById('entry-count');
-    if (countEl) countEl.textContent = String(entriesContainer?.querySelectorAll('.attachment-card').length ?? 0);
+    if (countEl) countEl.textContent = String(Math.max(0, (Number(countEl.textContent) || 0) + by));
   }
 
   function setupEntryCard(card: HTMLElement) {
@@ -435,7 +402,7 @@ if (!authToken) {
 
       card.remove();
       updateEntryOrderNumbers();
-      updateEntryCount();
+      adjustEntryCount(-1);
 
       const pickerItem = document.querySelector(`.add-entry-item[data-entry-id="${entryId}"]`) as HTMLElement;
       if (pickerItem) pickerItem.style.display = '';
@@ -498,99 +465,159 @@ if (!authToken) {
     });
   }
 
-  // Add entry from picker
-  document.querySelectorAll('.add-entry-item').forEach(item => {
-    const addBtn = item.querySelector('.add-btn');
-    if (!addBtn) return;
-    addBtn.addEventListener('click', async () => {
-      const el = item as HTMLElement;
-      const entryId = el.dataset.entryId!;
-      const title = el.dataset.entryTitle!;
-      const entryStatus = el.dataset.entryStatus || 'draft';
+  // --- Add Entry picker ---
+  // A search of the whole workspace (POST /entries/query: the 50 most recent, or the titles that match what is typed),
+  // not a list of every entry. Entries already in this collection (on any page) are left out.
+  const pickerList = document.getElementById('picker-list') as HTMLElement | null;
+  const typeNames: Record<string, string> = JSON.parse(pickerList?.dataset.typeNames || '{}');
+  const PICKER_LIMIT = 50;
+  type PickerEntry = { id: string; title: string; status: string; entryTypeId: string; collections?: unknown[] };
+  const memberOf = (e: { collections?: unknown[] }) =>
+    (e.collections || []).map((c: any) => (typeof c === 'string' ? c : c.id)).includes(collectionId);
 
-      // Add to collection via SDK first
-      el.style.opacity = '0.5';
-      try {
-        const entry = await sdk.entries.get(entryId);
-        const currentIds = (entry.collections || []).map((c: any) => typeof c === 'string' ? c : c.id);
-        if (!currentIds.includes(collectionId)) {
-          await sdk.entries.update(entryId, {
-            collection_ids: [...currentIds, collectionId]
-          });
-        }
-      } catch (error: any) {
-        alert(error?.message || 'Failed to add entry');
-        el.style.opacity = '1';
-        return;
-      }
+  function pickerItem(entry: PickerEntry): HTMLElement {
+    const item = node('div', 'attachment-card add-entry-item');
+    item.dataset.entryId = entry.id;
+    item.dataset.entryTitle = entry.title;
+    item.dataset.entryStatus = entry.status;
+    const meta = node('span', 'picker-meta', node('span', `pill ${entry.status}`, entry.status));
+    const typeName = typeNames[entry.entryTypeId];
+    if (typeName) meta.append(node('span', '', ` • ${typeName}`));
+    item.append(
+      node(
+        'div',
+        'attachment-header',
+        node('div', 'attachment-name', node('strong', '', entry.title), meta),
+        node('div', 'attachment-actions', actionBtn('add-btn', 'Add', '+')),
+      ),
+    );
+    return item;
+  }
 
-      const idx = entriesContainer.querySelectorAll('.attachment-card').length;
+  function emptyMessage(...children: (Node | string)[]): HTMLElement {
+    return node('p', 'empty-message', ...children);
+  }
 
-      const card = document.createElement('div');
-      card.className = 'attachment-card';
-      card.dataset.entryId = entryId;
-      card.dataset.entryTitle = title;
-      card.dataset.entryStatus = entryStatus;
-      // The title and status come from entries anyone with edit access can name, so they go in as text.
-      const handle = node('div', 'drag-handle', '⋮⋮');
-      handle.draggable = true;
-      const role = node('input', 'junction-role') as HTMLInputElement;
-      role.type = 'text';
-      role.defaultValue = '';
-      role.placeholder = 'e.g. primary, featured';
-      const metadata = node('textarea', 'junction-metadata attachment-metadata') as HTMLTextAreaElement;
-      metadata.rows = 2;
-      metadata.placeholder = '{"featured": true}';
-      card.append(
-        node(
-          'div',
-          'attachment-header',
-          handle,
-          node('div', 'sortable-order', String(idx + 1)),
-          node(
-            'div',
-            'attachment-name',
-            node('strong', '', title),
-            node('span', 'picker-meta', node('span', `pill ${entryStatus}`, entryStatus)),
-          ),
-          node(
-            'div',
-            'attachment-actions',
-            actionBtn('move-up-btn', 'Move up', '↑'),
-            actionBtn('move-down-btn', 'Move down', '↓'),
-            actionBtn('remove-btn', 'Remove', '×'),
-          ),
-        ),
-        node(
-          'div',
-          'attachment-fields',
-          node('div', 'field-row', node('label', '', 'Role'), role),
-          node('div', 'field-row field-row-full', node('label', '', 'Metadata'), metadata),
-        ),
-      );
+  let searchSeq = 0;
+  async function loadPicker(q: string) {
+    if (!pickerList) return;
+    const seq = ++searchSeq;
+    let found: { entries: PickerEntry[]; total: number };
+    try {
+      found = await fetchApi<{ entries: PickerEntry[]; total: number }>('/api/platform/entries/query', {
+        method: 'POST',
+        body: JSON.stringify({ spec: q ? { text: q } : {}, limit: PICKER_LIMIT }),
+      });
+    } catch (error: any) {
+      if (seq === searchSeq) pickerList.replaceChildren(emptyMessage(`Couldn't search the entries: ${error?.message || error}`));
+      return;
+    }
+    if (seq !== searchSeq) return; // a later search has answered or will
+    const rows = (found.entries || []).filter((e) => !memberOf(e));
+    if (rows.length) pickerList.replaceChildren(...rows.map(pickerItem));
+    else if (!q && !found.total) {
+      const link = node('a', '', 'Create one') as HTMLAnchorElement;
+      link.href = '/workspace/entries/new';
+      pickerList.replaceChildren(emptyMessage('No entries available. ', link, '.'));
+    } else pickerList.replaceChildren(emptyMessage(q ? 'No other entries match.' : 'No other entries to add.'));
+  }
 
-      entriesContainer.appendChild(card);
-      setupEntryCard(card);
-      updateEntryCount();
-      el.style.display = 'none';
-    });
+  // The first list loads when the picker opens.
+  const picker = document.querySelector('details.add-picker') as HTMLDetailsElement | null;
+  let pickerLoaded = false;
+  picker?.addEventListener('toggle', () => {
+    if (picker.open && !pickerLoaded) {
+      pickerLoaded = true;
+      loadPicker('');
+    }
   });
 
-  // Entry search filter for add picker
   const entrySearch = document.getElementById('entry-search') as HTMLInputElement;
-  if (entrySearch) {
-    entrySearch.addEventListener('input', (e) => {
-      const query = (e.target as HTMLInputElement).value.toLowerCase();
-      document.querySelectorAll('.add-entry-item').forEach(item => {
-        const text = item.textContent?.toLowerCase() || '';
-        const el = item as HTMLElement;
-        // Only filter visible items (not already added)
-        if (el.style.display !== 'none') {
-          el.style.display = text.includes(query) ? '' : 'none';
-        }
-      });
-    });
-  }
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  entrySearch?.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => loadPicker(entrySearch.value.trim()), 250);
+  });
+
+  // Add entry from picker
+  pickerList?.addEventListener('click', async (event) => {
+    const addBtn = (event.target as HTMLElement).closest('.add-btn');
+    const el = addBtn?.closest('.add-entry-item') as HTMLElement | null;
+    if (!el) return;
+    const entryId = el.dataset.entryId!;
+    const title = el.dataset.entryTitle!;
+    const entryStatus = el.dataset.entryStatus || 'draft';
+
+    // Add to collection via SDK first
+    el.style.opacity = '0.5';
+    let alreadyMember = false;
+    try {
+      const entry = await sdk.entries.get(entryId);
+      const currentIds = (entry.collections || []).map((c: any) => typeof c === 'string' ? c : c.id);
+      alreadyMember = currentIds.includes(collectionId);
+      if (!alreadyMember) {
+        await sdk.entries.update(entryId, {
+          collection_ids: [...currentIds, collectionId]
+        });
+      }
+    } catch (error: any) {
+      alert(error?.message || 'Failed to add entry');
+      el.style.opacity = '1';
+      return;
+    }
+    el.style.display = 'none';
+    // Already in the collection (added elsewhere since the list loaded): its card is on this page or another one.
+    if (alreadyMember) return;
+
+    const idx = pageOffset + entriesContainer.querySelectorAll('.attachment-card').length;
+
+    const card = document.createElement('div');
+    card.className = 'attachment-card';
+    card.dataset.entryId = entryId;
+    card.dataset.entryTitle = title;
+    card.dataset.entryStatus = entryStatus;
+    // The title and status come from entries anyone with edit access can name, so they go in as text.
+    const handle = node('div', 'drag-handle', '⋮⋮');
+    handle.draggable = true;
+    const role = node('input', 'junction-role') as HTMLInputElement;
+    role.type = 'text';
+    role.defaultValue = '';
+    role.placeholder = 'e.g. primary, featured';
+    const metadata = node('textarea', 'junction-metadata attachment-metadata') as HTMLTextAreaElement;
+    metadata.rows = 2;
+    metadata.placeholder = '{"featured": true}';
+    card.append(
+      node(
+        'div',
+        'attachment-header',
+        handle,
+        node('div', 'sortable-order', String(idx + 1)),
+        node(
+          'div',
+          'attachment-name',
+          node('strong', '', title),
+          node('span', 'picker-meta', node('span', `pill ${entryStatus}`, entryStatus)),
+        ),
+        node(
+          'div',
+          'attachment-actions',
+          actionBtn('move-up-btn', 'Move up', '↑'),
+          actionBtn('move-down-btn', 'Move down', '↓'),
+          actionBtn('remove-btn', 'Remove', '×'),
+        ),
+      ),
+      node(
+        'div',
+        'attachment-fields',
+        node('div', 'field-row', node('label', '', 'Role'), role),
+        node('div', 'field-row field-row-full', node('label', '', 'Metadata'), metadata),
+      ),
+    );
+
+    entriesContainer.appendChild(card);
+    setupEntryCard(card);
+    adjustEntryCount(1);
+  });
 
   // Save all entry changes (junction updates + reorder)
   if (saveEntriesBtn) {
@@ -603,6 +630,16 @@ if (!authToken) {
 
       try {
         const orderEntries: Array<{ entryId: string; sortOrder: number }> = [];
+        // The page's cards trade the positions they already hold, so a reorder stays within this page: positions aren't
+        // dense (adding and removing entries renumbers them), and page-relative numbers could jump past another page's.
+        // A card without one (just added) goes after them.
+        const held = Array.from(cards)
+          .map((c) => (c as HTMLElement).dataset.sortOrder ?? '')
+          .filter((v) => v !== '')
+          .map(Number)
+          .filter(Number.isFinite)
+          .sort((x, y) => x - y);
+        const positionAt = (i: number) => (i < held.length ? held[i]! : (held.length ? held[held.length - 1]! : pageOffset - 1) + (i - held.length + 1));
 
         for (const [index, card] of Array.from(cards).entries()) {
           const el = card as HTMLElement;
@@ -627,11 +664,12 @@ if (!authToken) {
             metadataJson,
           });
 
-          orderEntries.push({ entryId, sortOrder: index });
+          orderEntries.push({ entryId, sortOrder: positionAt(index) });
         }
 
         await sdk.collections.reorderEntries(collectionId, orderEntries);
 
+        orderEntries.forEach(({ sortOrder }, i) => { ((cards[i] as HTMLElement).dataset.sortOrder = String(sortOrder)); });
         saveEntriesBtn.textContent = 'Saved';
         saveEntriesBtn.style.display = 'none';
         entriesDirty = false;
@@ -737,13 +775,7 @@ if (!authToken) {
     margin-top: 2rem;
   }
 
-  .section-help {
-    margin: 0 0 1rem;
-    font-size: 0.875rem;
-    color: var(--muted);
-  }
-
-  .picker-meta {
+  .entries-section :global(.picker-meta) {
     font-size: 0.75rem;
     color: var(--muted);
     display: flex;
@@ -751,26 +783,26 @@ if (!authToken) {
     gap: 0.5rem;
   }
 
-  .pill {
+  .entries-section :global(.pill) {
     display: inline-block;
     padding: 0.125rem 0.5rem;
     border-radius: 12px;
     font-size: 0.75rem;
     font-weight: 500;
-    text-transform: uppercase;
+    text-transform: capitalize;
   }
 
-  .pill.published {
+  .entries-section :global(.pill.published) {
     background: rgba(34, 197, 94, 0.1);
     color: rgb(34, 197, 94);
   }
 
-  .pill.draft {
+  .entries-section :global(.pill.draft) {
     background: rgba(156, 163, 175, 0.1);
     color: rgb(107, 114, 128);
   }
 
-  .empty-message {
+  .entries-section :global(.empty-message) {
     text-align: center;
     color: var(--muted);
     padding: 2rem;
@@ -782,72 +814,27 @@ if (!authToken) {
     font-size: 0.875rem;
   }
 
-  .metadata-preview {
-    margin-top: 1rem;
-    padding: 1rem;
-    background: var(--panel-2);
-    border-radius: 6px;
-  }
-
-  .metadata-preview-title {
-    margin: 0 0 0.75rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-  }
-
-  .metadata-preview-list {
-    display: grid;
-    gap: 0.75rem;
-    margin: 0;
-  }
-
-  .metadata-preview-item {
-    padding: 0.5rem;
-    background: var(--bg);
-    border-radius: 4px;
-  }
-
-  .metadata-preview-item dt {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-bottom: 0.25rem;
-  }
-
-  .metadata-preview-item dd {
-    margin: 0;
-    font-size: 0.875rem;
-    word-break: break-word;
-    white-space: pre-wrap;
-    font-family: monospace;
-  }
-
   .attached-list {
     display: grid;
     gap: 0.5rem;
     margin-bottom: 1rem;
   }
 
-  .attachment-card {
+  .entries-section :global(.attachment-card) {
     background: var(--panel-2);
     border: 1px solid var(--line);
     border-radius: 6px;
     overflow: hidden;
   }
 
-  .attachment-header {
+  .entries-section :global(.attachment-header) {
     display: flex;
     align-items: center;
     gap: 0.5rem;
     padding: 0.5rem 0.75rem;
   }
 
-  .attachment-name {
+  .entries-section :global(.attachment-name) {
     flex: 1;
     min-width: 0;
     display: flex;
@@ -855,7 +842,7 @@ if (!authToken) {
     gap: 0.125rem;
   }
 
-  .attachment-name strong {
+  .entries-section :global(.attachment-name strong) {
     font-size: 0.8125rem;
     font-weight: 500;
     white-space: nowrap;
@@ -863,13 +850,13 @@ if (!authToken) {
     text-overflow: ellipsis;
   }
 
-  .attachment-actions {
+  .entries-section :global(.attachment-actions) {
     display: flex;
     gap: 0.25rem;
     flex-shrink: 0;
   }
 
-  .icon-btn {
+  .entries-section :global(.icon-btn) {
     width: 24px;
     height: 24px;
     border: none;
@@ -885,43 +872,42 @@ if (!authToken) {
     line-height: 1;
   }
 
-  .icon-btn:hover {
+  .entries-section :global(.icon-btn:hover) {
     background: var(--panel);
     color: var(--ink);
   }
 
-  .remove-btn:hover {
+  .entries-section :global(.remove-btn:hover) {
     color: var(--color-error, #ef5350);
   }
 
-  .add-btn {
+  .entries-section :global(.add-btn) {
     font-size: 18px;
     font-weight: 600;
-    color: var(--brand);
+    color: var(--accent);
   }
 
-  .attachment-fields {
+  .entries-section :global(.attachment-fields) {
     padding: 0.5rem 0.75rem;
     border-top: 1px solid var(--line);
     display: grid;
     gap: 0.375rem;
   }
 
-  .field-row {
+  .entries-section :global(.field-row) {
     display: grid;
     grid-template-columns: 5rem 1fr;
     align-items: center;
     gap: 0.5rem;
   }
 
-  .field-row label {
+  .entries-section :global(.field-row label) {
     font-size: 0.75rem;
     font-weight: 500;
     color: var(--muted);
   }
 
-  .field-row input,
-  .field-row textarea {
+  .entries-section :global(.field-row input), .entries-section :global(.field-row textarea) {
     padding: 0.25rem 0.5rem;
     font-size: 0.8125rem;
     border: 1px solid var(--line);
@@ -929,37 +915,37 @@ if (!authToken) {
     background: var(--bg);
   }
 
-  .field-row-full {
+  .entries-section :global(.field-row-full) {
     grid-template-columns: 1fr;
   }
 
-  .field-row-full label {
+  .entries-section :global(.field-row-full label) {
     margin-bottom: 0.125rem;
   }
 
-  .attachment-metadata {
+  .entries-section :global(.attachment-metadata) {
     font-family: 'SF Mono', Monaco, 'Cascadia Code', 'Roboto Mono', Consolas, monospace;
     font-size: 11px;
     line-height: 1.4;
     resize: vertical;
   }
 
-  .attachment-card.dragging {
+  .entries-section :global(.attachment-card.dragging) {
     opacity: 0.5;
   }
 
-  .drag-handle {
+  .entries-section :global(.drag-handle) {
     color: var(--muted);
     font-size: 1rem;
     cursor: grab;
     user-select: none;
   }
 
-  .drag-handle:active {
+  .entries-section :global(.drag-handle:active) {
     cursor: grabbing;
   }
 
-  .sortable-order {
+  .entries-section :global(.sortable-order) {
     min-width: 2rem;
     text-align: center;
     font-weight: 600;
@@ -977,7 +963,7 @@ if (!authToken) {
   .add-picker summary {
     font-size: 0.8125rem;
     font-weight: 500;
-    color: var(--brand);
+    color: var(--accent);
     cursor: pointer;
     padding: 0.5rem;
     border-radius: 6px;
@@ -987,7 +973,7 @@ if (!authToken) {
     background: var(--panel-2);
   }
 
-  .add-picker-panel {
+  .entries-section :global(.add-picker-panel) {
     margin-top: 0.5rem;
     padding: 0.75rem;
     background: var(--panel-2);
@@ -995,11 +981,11 @@ if (!authToken) {
     border-radius: 6px;
   }
 
-  .add-picker-panel .picker-search {
+  .entries-section :global(.add-picker-panel .picker-search) {
     margin-bottom: 0.75rem;
   }
 
-  .add-picker-panel .picker-search input {
+  .entries-section :global(.add-picker-panel .picker-search input) {
     width: 100%;
     padding: 0.5rem 0.75rem;
     border: 1px solid var(--line);
@@ -1008,14 +994,14 @@ if (!authToken) {
     font-size: 0.875rem;
   }
 
-  .add-picker-panel .picker-list {
+  .entries-section :global(.add-picker-panel .picker-list) {
     max-height: 400px;
     overflow-y: auto;
     display: grid;
     gap: 0.5rem;
   }
 
-  .add-picker-panel .attachment-card {
+  .entries-section :global(.add-picker-panel .attachment-card) {
     background: var(--bg);
   }
 </style>

@@ -21,6 +21,7 @@ concurrency:
 permissions:
   contents: read
   packages: write  # Push to GHCR
+  security-events: write  # Upload the Trivy scan
 
 env:
   REGISTRY: ghcr.io
@@ -99,6 +100,9 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
           build-args: |
             COMMIT=${{ github.sha }}
+          # Read access to the private plugin repos pinned in pyproject (docker/plugin-git-auth.sh); empty = public plugins only.
+          secrets: |
+            plugin_git_token=${{ secrets.PLUGIN_GIT_TOKEN }}
 
       # Prove the published image is the intended target by its entrypoint. Pulls by digest against
       # a lowercased name (GHCR requires lowercase; github.repository keeps the org's casing).
@@ -128,17 +132,23 @@ jobs:
           docker run --rm -e PLUGINS="$plugins" -v "$PWD/docker/check-plugins.py:/tmp/check-plugins.py:ro" \
             --entrypoint /app/.venv/bin/python "$img" /tmp/check-plugins.py
 
+      # The image just pushed, by digest and under its lowercase name (no tag is the bare commit SHA).
+      - name: Name the image to scan
+        run: |
+          name=$(printf '%s' "${{ env.IMAGE_NAME }}${{ matrix.suffix }}" | tr '[:upper:]' '[:lower:]')
+          echo "SCAN_IMAGE=${{ env.REGISTRY }}/${name}@${{ steps.build.outputs.digest }}" >> "$GITHUB_ENV"
+
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}${{ matrix.suffix }}:${{ github.sha }}
+          image-ref: ${{ env.SCAN_IMAGE }}
           format: 'sarif'
           output: 'trivy-${{ matrix.target }}.sarif'
         continue-on-error: true
 
       - name: Upload Trivy results
         uses: github/codeql-action/upload-sarif@e4fba868fa4b1b91e1fdab776edc8cfbe6e9fb81 # v4
-        if: always()
+        if: always() && hashFiles(format('trivy-{0}.sarif', matrix.target)) != ''
         with:
           sarif_file: 'trivy-${{ matrix.target }}.sarif'
           category: 'trivy-${{ matrix.target }}'

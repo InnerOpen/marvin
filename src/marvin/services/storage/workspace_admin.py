@@ -18,7 +18,7 @@ from __future__ import annotations
 import io
 import uuid
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from marvin_integration_sdk.storage import StorageConfigError
@@ -32,6 +32,10 @@ PROBE_TIMEOUT_SECONDS = 10
 
 class WorkspaceStorageError(ValueError):
     """A change that can't be made (the message is safe to show)."""
+
+
+class WorkspaceBackupRunning(WorkspaceStorageError):
+    """A backup of this workspace is already running."""
 
 
 # ── what a provider asks for ─────────────────────────────────────────────────
@@ -236,6 +240,8 @@ def get_connection(session, group_id, connection_id):
 
 
 def _check_endpoint_now(cls, settings: dict, pol: ws.Policy) -> None:
+    from urllib.parse import urlsplit
+
     from marvin.core.config import get_app_settings
 
     endpoint = settings.get(cls.endpoint_setting) if cls.endpoint_setting else None
@@ -243,6 +249,15 @@ def _check_endpoint_now(cls, settings: dict, pol: ws.Policy) -> None:
         ws.check_endpoint(endpoint, pol.endpoint_policy, production=bool(get_app_settings().PRODUCTION))
     except StorageConfigError as e:
         raise WorkspaceStorageError(f"Endpoint refused: {e}") from e
+    # The endpoint is the account's host; the bucket has its own field. With the bucket pasted into the endpoint's
+    # path as well (an easy slip from a console's "S3 API" line) every request goes to <bucket>/<bucket>/… and the
+    # check fails with "the object wasn't found", which says nothing about the cause — so refuse it here, by name.
+    bucket = next((settings.get(s.env) for s in cls.workspace_settings if s.env.endswith("_BUCKET")), None)
+    if endpoint and bucket and bucket in [part for part in urlsplit(endpoint).path.split("/") if part]:
+        raise WorkspaceStorageError(
+            f"Endpoint refused: it names the bucket ({bucket}) in its path. The endpoint is the account's host alone "
+            f"(for R2, https://<account id>.r2.cloudflarestorage.com); the bucket goes in the Bucket field."
+        )
 
 
 # ── checking ─────────────────────────────────────────────────────────────────
@@ -540,7 +555,6 @@ def start_copy(session, group_id, user_id, connection_id, *, verify: bool = True
     """Copy the workspace's files into a verified connection in the background: a workspace scheduled task (never on
     a schedule, run now) whose history shows the outcome. Returns the task."""
     from marvin.db.models.groups import Groups
-    from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
 
     conn = get_connection(session, group_id, connection_id)
     if (conn.purpose or ws.PURPOSE_ASSETS) != ws.PURPOSE_ASSETS:
@@ -549,28 +563,16 @@ def start_copy(session, group_id, user_id, connection_id, *, verify: bool = True
         raise WorkspaceStorageError("Check the connection first: files are only copied into a verified bucket")
     if not ws.policy(session).allowed:
         raise WorkspaceStorageError("The platform doesn't allow workspace storage")
-    slug = f"copy-to-bucket-{str(conn.id)[:8]}"
-    task = session.query(ScheduledTaskModel).filter_by(group_id=group_id, slug=slug).one_or_none()
-    name = f"Copy files to {conn.label or 'own bucket'}"
-    if task is None:
-        task = ScheduledTaskModel(
-            session=session,
-            group_id=group_id,
-            name=name,
-            slug=slug,
-            description="Copies this workspace's existing files into its own bucket (Workspace settings → Storage). Originals are kept.",
-            enabled=False,  # runs only when started from the Storage page (or Run Now)
-            schedule_type="once",
-            schedule_config={},
-            task_type=COPY_TASK_TYPE,
-            task_config={},
-        )
-        session.add(task)
-    task.name = name
-    task.task_config = {"connection_id": str(conn.id), "verify": bool(verify), "started_by": str(user_id) if user_id else None}
-    session.commit()
-    workspace = session.get(Groups, group_id)
-    return task, workspace
+    task = _on_demand_task(
+        session,
+        group_id,
+        slug=f"copy-to-bucket-{str(conn.id)[:8]}",
+        name=f"Copy files to {conn.label or 'own bucket'}",
+        description="Copies this workspace's existing files into its own bucket (Workspace settings → Storage). Originals are kept.",
+        task_type=COPY_TASK_TYPE,
+        config={"connection_id": str(conn.id), "verify": bool(verify), "started_by": str(user_id) if user_id else None},
+    )
+    return task, session.get(Groups, group_id)
 
 
 def set_bundle_includes_own_bucket(session, group_id, user_id, include: bool) -> None:
@@ -676,9 +678,37 @@ def _on_demand_task(session, group_id, *, slug: str, name: str, description: str
     return task
 
 
+BACKUP_TASK_SLUG = "back-up-to-own-bucket"
+BACKUP_RUNNING_KEY = "running_since"
+# A run that died without clearing its marker stops blocking new backups after this long.
+BACKUP_RUN_TIMEOUT = timedelta(hours=2)
+
+
+def _backup_running(task) -> bool:
+    """Whether the task's config says a backup started and hasn't ended (and the marker isn't stale)."""
+    since = (task.task_config or {}).get(BACKUP_RUNNING_KEY)
+    try:
+        return bool(since) and datetime.now(UTC) - datetime.fromisoformat(since) < BACKUP_RUN_TIMEOUT
+    except ValueError:
+        return False
+
+
+def finish_backup(session, group_id) -> None:
+    """Clear the running marker once a backup has ended, whether it saved or failed."""
+    from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
+
+    task = session.query(ScheduledTaskModel).filter_by(group_id=group_id, slug=BACKUP_TASK_SLUG).one_or_none()
+    if task is not None and BACKUP_RUNNING_KEY in (task.task_config or {}):
+        task.task_config = {k: v for k, v in task.task_config.items() if k != BACKUP_RUNNING_KEY}
+        session.commit()
+
+
 def start_backup(session, group_id, user_id):
-    """Back up now: a workspace task that makes the bundle and saves it to the backup bucket. Returns (task, workspace)."""
+    """Back up now: a workspace task that makes the bundle and saves it to the backup bucket. Returns (task, workspace).
+
+    Refused while a backup of this workspace is still running, so a second click doesn't queue a second bundle."""
     from marvin.db.models.groups import Groups
+    from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
 
     from .workspace_backups import WorkspaceBackupError, _target
 
@@ -686,13 +716,17 @@ def start_backup(session, group_id, user_id):
         _target(session, group_id)
     except WorkspaceBackupError as e:
         raise WorkspaceStorageError(str(e)) from e
+    # Locked so two clicks at once can't both pass the check (a no-op on SQLite, which has one writer anyway).
+    existing = session.query(ScheduledTaskModel).filter_by(group_id=group_id, slug=BACKUP_TASK_SLUG).with_for_update().one_or_none()
+    if existing is not None and _backup_running(existing):
+        raise WorkspaceBackupRunning("A backup is already running. It will appear under Show backups when it finishes.")
     task = _on_demand_task(
         session,
         group_id,
-        slug="back-up-to-own-bucket",
+        slug=BACKUP_TASK_SLUG,
         name="Back up to the workspace's bucket",
         description="Saves a backup of this workspace to its own private backup bucket (Workspace settings → Storage).",
         task_type=BACKUP_TASK_TYPE,
-        config={"started_by": str(user_id) if user_id else None},
+        config={"started_by": str(user_id) if user_id else None, BACKUP_RUNNING_KEY: datetime.now(UTC).isoformat()},
     )
     return task, session.get(Groups, group_id)

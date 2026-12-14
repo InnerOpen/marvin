@@ -136,3 +136,18 @@ def test_update_diffs_the_stored_data_fields_not_a_shared_object(db_session, wor
 
     assert bus.doc.changed_fields == ["data.price"]
     assert (bus.doc.before, bus.doc.after) == ({"data": {"price": 5}}, {"data": {"price": 9}})
+
+
+def test_add_to_collection_appends_after_an_entry_at_position_zero(db_session, workspace):
+    gid, entry_id, coll_id = workspace
+    type_id = db_session.query(Entries.entry_type_id).filter(Entries.id == entry_id).scalar()
+    second = Entries(session=db_session, group_id=gid, entry_type_id=type_id, title="Second", slug=f"second-{gid.hex[:8]}")
+    db_session.add(second)
+    db_session.commit()
+    svc, _ = _svc(db_session, gid)
+
+    svc.add_to_collection(entry_id, "featured")
+    svc.add_to_collection(second.id, "featured")
+
+    orders = dict(db_session.query(EntryCollections.entry_id, EntryCollections.sort_order).filter(EntryCollections.collection_id == coll_id).all())
+    assert (orders[entry_id], orders[second.id]) == (0, 1)

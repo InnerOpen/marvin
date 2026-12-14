@@ -6,9 +6,10 @@ It provides endpoints to retrieve general application details (like version),
 startup configuration information, and theme settings.
 """
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
 
 from marvin.core.config import get_app_settings
+from marvin.core.dependencies import get_current_superuser
 from marvin.core.settings.static import APP_VERSION  # Current application version
 from marvin.routes._base import UserAPIRouter  # Base router for authenticated user endpoints
 from marvin.schemas.app import AppInfo, AppTheme, LoginInfo  # Pydantic response models
@@ -36,7 +37,7 @@ def get_login_info() -> LoginInfo:
     )
 
 
-@public_router.post("/clear-cache", summary="Clear Settings Cache")
+@public_router.post("/clear-cache", summary="Clear Settings Cache", dependencies=[Depends(get_current_superuser)])
 def clear_settings_cache() -> dict:
     """Clear the LRU cache for app settings (useful for development)."""
     get_app_settings.cache_clear()
@@ -85,12 +86,7 @@ def get_startup_info():
 
     settings = get_app_settings()
 
-    # Get settings as dict, excluding sensitive fields. DB_PROVIDER holds raw connection fields
-    # (POSTGRES_URL_OVERRIDE is a plain string that can embed credentials), so it stays out too.
-    data = settings.model_dump(
-        exclude={"theme", "SECRET", "ENV_SECRETS", "_logger", "DB_PROVIDER"},
-        exclude_none=True,
-    )
+    data = settings.public_dump(exclude_none=True)
 
     # Add computed @property fields that aren't in model_dump
     # FeatureDetails is a NamedTuple, convert to dict with _asdict()

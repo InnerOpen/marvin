@@ -4,11 +4,13 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import type { WorkspaceRole } from "@/lib/api/types";
 import { listWorkspaceMembers, type WorkspaceMemberRead } from "@/lib/api/workspaceMembers";
-import { getCurrentWorkspace } from "@/lib/api/workspaces";
+import { canManageCurrentWorkspace, getCurrentWorkspace } from "@/lib/api/workspaces";
 import { requireAuth } from "@/lib/auth";
 import { createSdkClient } from "@/lib/sdk";
+import { nullIfForbidden, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
 
-const currentUser = await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname);
+const currentUser = await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 
 const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
@@ -17,19 +19,22 @@ let workspace = null;
 let members: WorkspaceMemberRead[] = [];
 let inviteTokens: any[] = [];
 let error: string | null = null;
-let currentUserRole: WorkspaceRole | null = null;
+// A platform super admin manages members without being one.
+let canManage = false;
 let currentUserId: string | null = null;
+// The member list is ADMIN+: its 403 shows the admins-only note.
+let adminOnly = false;
 
 try {
-  workspace = await getCurrentWorkspace(authToken);
+  workspace = await getCurrentWorkspace(authToken, Astro.locals);
 
   if (workspace) {
-    members = await listWorkspaceMembers(workspace.id, authToken);
+    const listed = await nullIfForbidden(listWorkspaceMembers(workspace.id, authToken));
+    adminOnly = listed === null;
+    members = listed ?? [];
 
-    // Use authenticated user info to find their role
     currentUserId = currentUser.id;
-    const currentMembership = members.find((m) => m.userId === currentUser.id);
-    currentUserRole = currentMembership?.workspaceRole || null;
+    canManage = await canManageCurrentWorkspace(authToken, Astro.locals);
 
     // Fetch invite tokens for this workspace
     try {
@@ -44,32 +49,11 @@ try {
   error = e instanceof Error ? e.message : String(e);
 }
 
-// Role display names
-const roleLabels: Record<WorkspaceRole, string> = {
-  OWNER: "Owner",
-  ADMIN: "Admin",
-  EDITOR: "Editor",
-  AUTHOR: "Author",
-  VIEWER: "Viewer",
-};
-
-// Role descriptions
-const roleDescriptions: Record<WorkspaceRole, string> = {
-  OWNER: "Full control, can delete workspace",
-  ADMIN: "Manage settings, members, and publishing",
-  EDITOR: "Create and edit all content",
-  AUTHOR: "Create and edit own content",
-  VIEWER: "Read-only access",
-};
-
-// Check if current user can manage members
-const canManage = currentUserRole === "OWNER" || currentUserRole === "ADMIN";
-
 // Count owners to detect if someone is the last owner
 const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
 ---
 
-<AppLayout crumb="settings.members">
+<AppLayout crumb="settings.members" adminOnly={adminOnly}>
   <div data-workspace-id={workspace?.id} data-can-manage={canManage ? 'true' : 'false'} style="display:none;"></div>
 
   <div class="toolbar">
@@ -91,7 +75,7 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
     </div>
   ) : members.length === 0 ? (
     <div class="empty-state">
-      <div class="empty-icon">👥</div>
+      <div class="empty-icon"><Icon name="users" /></div>
       <p class="empty-title">No members found</p>
       <p class="empty-description">Add members to collaborate on this workspace</p>
       {canManage && (
@@ -129,7 +113,7 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
                     data-user-id={member.userId}
                     data-current-role={member.workspaceRole}
                   >
-                    {Object.entries(roleLabels).map(([role, label]) => (
+                    {Object.entries(ROLE_LABELS).map(([role, label]) => (
                       <option value={role} selected={member.workspaceRole === role}>
                         {label}
                       </option>
@@ -146,16 +130,16 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
               ) : isSelf ? (
                 <div>
                   <span class={`role-badge role-${member.workspaceRole.toLowerCase()}`}>
-                    {roleLabels[member.workspaceRole]} (You)
+                    {ROLE_LABELS[member.workspaceRole]} (You)
                   </span>
                   <span class="role-description">
-                    {roleDescriptions[member.workspaceRole]}
+                    {ROLE_DESCRIPTIONS[member.workspaceRole]}
                   </span>
                 </div>
               ) : isLastOwner ? (
                 <div>
                   <span class={`role-badge role-${member.workspaceRole.toLowerCase()}`}>
-                    {roleLabels[member.workspaceRole]} (Last Owner)
+                    {ROLE_LABELS[member.workspaceRole]} (Last Owner)
                   </span>
                   <span class="role-description">
                     Cannot change role - workspace must have at least one owner
@@ -164,10 +148,10 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
               ) : (
                 <div>
                   <span class={`role-badge role-${member.workspaceRole.toLowerCase()}`}>
-                    {roleLabels[member.workspaceRole]}
+                    {ROLE_LABELS[member.workspaceRole]}
                   </span>
                   <span class="role-description">
-                    {roleDescriptions[member.workspaceRole]}
+                    {ROLE_DESCRIPTIONS[member.workspaceRole]}
                   </span>
                 </div>
               )}
@@ -199,7 +183,7 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
         {inviteTokens.map((token) => (
           <div class="invitation-card">
             <div class="invitation-info">
-              <div class="invitation-icon">📧</div>
+              <div class="invitation-icon"><Icon name="mail" /></div>
               <div class="invitation-details">
                 <strong>Invitation Token</strong>
                 <span class="invitation-meta">
@@ -465,17 +449,6 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
     border-bottom: 1px solid var(--line);
   }
 
-  .toolbar h2 {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-  }
-
-  .toolbar p {
-    margin: 8px 0 0;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .alert {
     padding: 16px;
@@ -488,11 +461,6 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
     background: var(--color-error-bg);
     color: var(--color-error);
     border: 1px solid var(--color-error);
-  }
-
-  .empty-state {
-    padding: 64px 24px;
-    text-align: center;
   }
 
   .empty-icon {

@@ -311,7 +311,7 @@ def ctl(db_session, monkeypatch):
         "_handoff_max_depth": lambda: c.max_depth,
         "_user_role": lambda: c.role,
         "_agent_context_block": lambda t, i: None,
-        "_bounded_history": lambda turns: [],
+        "_bounded_history": lambda turns, max_turns: [],
         "_completion_opts": lambda: None,
         "_emit_budget_thresholds": lambda execution: None,
         "_maybe_emit_quota": lambda execution, error: None,

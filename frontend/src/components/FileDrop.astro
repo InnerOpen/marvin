@@ -1,0 +1,181 @@
+---
+import { DROP_LINE, RECORD_LABELS, uploadChoices } from "@/lib/assetAccept";
+/**
+ * A drop zone for one file in a plain form, the look of the Assets upload page and the asset field's dialog: click or drop, then the
+ * file's name (and a thumbnail for a picture) shows with a Change button. The file rides in a hidden `<input type="file">` of the given
+ * name, so the form posts exactly as it did with a bare file chooser. A required zone stops the submit and shows itself when empty,
+ * because a hidden required input would stop it silently.
+ */
+interface Props {
+  name?: string;
+  accept?: string;
+  required?: boolean;
+  /** A line of the caller's own under the zone's hint (the hint itself, "Audio files only", comes from the accept). */
+  note?: string;
+  /** The name of another field in the same form that names what is being added (e.g. a title box): a recording is named from it. */
+  nameFrom?: string;
+  /** Fields of the same form (`dataJson.<field>` inputs) whose text the recorder shows large to read from, as they stand when it opens. */
+  script?: { label: string; field: string }[];
+}
+
+const { name = "file", accept, required = true, note, nameFrom, script } = Astro.props;
+// What the zone offers comes from its accept alone, as on every upload surface (lib/assetAccept.ts uploadChoices): the hint, and
+// Record audio… / Record video… each when the page has that recorder (components/AudioRecorder.astro, VideoRecorder.astro).
+const choices = uploadChoices(accept);
+---
+
+<div class="file-drop" data-file-drop data-required={required ? "1" : undefined} data-name-from={nameFrom} data-script={script?.length ? JSON.stringify(script) : undefined} role="button" tabindex="0" aria-label="Choose a file, or drop one here">
+  <input type="file" name={name} accept={accept} hidden data-file-drop-input data-accept={accept ?? ""} />
+  <div class="file-drop-empty" data-file-drop-empty>
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+      <polyline points="17 8 12 3 7 8"></polyline>
+      <line x1="12" y1="3" x2="12" y2="15"></line>
+    </svg>
+    <p><strong>{DROP_LINE}</strong></p>
+    <p class="field-help" data-file-drop-hint>{choices.hint}</p>
+    {note && <p class="field-help">{note}</p>}
+    {choices.record.length > 0 && (
+      <p class="file-drop-or">
+        {choices.record.map((kind) => <button type="button" class="button secondary small" data-file-drop-record={kind} hidden>{RECORD_LABELS[kind]}</button>)}
+      </p>
+    )}
+  </div>
+  <div class="file-drop-picked" data-file-drop-picked hidden>
+    <img alt="" hidden data-file-drop-thumb />
+    <p class="file-drop-name" data-file-drop-name></p>
+    <div class="file-drop-buttons">
+      <button type="button" class="button secondary small">Change file</button>
+      {choices.record.map((kind) => <button type="button" class="button secondary small" data-file-drop-record={kind} hidden>{RECORD_LABELS[kind]}</button>)}
+    </div>
+  </div>
+  <p class="field-error file-drop-error" data-file-drop-error role="alert" hidden></p>
+</div>
+
+<style>
+  .file-drop { border: 2px dashed var(--line); border-radius: var(--radius, 10px); padding: 1.5rem; text-align: center; cursor: pointer; transition: border-color 0.2s, background-color 0.2s; }
+  .file-drop:hover, .file-drop:focus-visible { border-color: var(--ink); background: var(--panel-2); outline: none; }
+  .file-drop.dragover { border-color: var(--accent, var(--accent)); background: var(--panel-2); }
+  .file-drop.invalid { border-color: var(--color-error, #c0392b); }
+  .file-drop-empty svg { color: var(--muted); }
+  .file-drop-empty p { margin: 0.5rem 0 0; }
+  .file-drop-picked { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
+  /* display: flex beat the hidden attribute, so an empty zone showed "Change file" too. */
+  .file-drop-picked[hidden], .file-drop [hidden] { display: none; }
+  .file-drop-picked img { max-width: 100%; max-height: 220px; border-radius: var(--radius, 10px); object-fit: contain; }
+  .file-drop-name { margin: 0; font-size: 0.875rem; color: var(--muted); overflow-wrap: anywhere; }
+  .file-drop-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
+  .file-drop-or { margin: 0.75rem 0 0; display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
+</style>
+
+<script>
+  import { fileFits, wrongFileMessage } from "@/lib/assetAccept";
+  import { recordingFactsOf } from "@/lib/recording";
+  import { recorderFor, revealRecordButtons, scriptToRead } from "@/lib/recorderButtons";
+
+  function wire(zone: HTMLElement) {
+    const input = zone.querySelector<HTMLInputElement>("[data-file-drop-input]")!;
+    const empty = zone.querySelector<HTMLElement>("[data-file-drop-empty]")!;
+    const picked = zone.querySelector<HTMLElement>("[data-file-drop-picked]")!;
+    const thumb = zone.querySelector<HTMLImageElement>("[data-file-drop-thumb]")!;
+    const nameLine = zone.querySelector<HTMLElement>("[data-file-drop-name]")!;
+    let thumbUrl: string | null = null;
+
+    const show = () => {
+      const file = input.files?.[0];
+      if (thumbUrl) URL.revokeObjectURL(thumbUrl);
+      thumbUrl = file && file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
+      thumb.hidden = !thumbUrl;
+      if (thumbUrl) thumb.src = thumbUrl;
+      nameLine.textContent = file ? `${file.name} · ${(file.size / 1024).toFixed(0)} KB` : "";
+      empty.hidden = !!file;
+      picked.hidden = !file;
+      if (file) zone.classList.remove("invalid");
+      zone.dispatchEvent(new CustomEvent("filedrop:change", { bubbles: true, detail: { hasFile: !!file } })); // a form can enable its buttons by whether there is a file
+    };
+
+    // A picked or dropped file of the wrong type is refused with the one message every upload surface uses; a recorder's take never is.
+    const error = zone.querySelector<HTMLElement>("[data-file-drop-error]")!;
+    const accept = input.dataset.accept ?? "";
+    const refuse = (file: File | undefined) => {
+      const wrong = !!file && !fileFits(accept, file);
+      error.textContent = wrong ? wrongFileMessage(accept, file.name) : "";
+      error.hidden = !wrong;
+      return wrong;
+    };
+
+    const take = (file: File, fromRecorder = false) => {
+      if (!fromRecorder && refuse(file)) return;
+      error.hidden = true;
+      const one = new DataTransfer();
+      one.items.add(file);
+      input.files = one.files;
+      // A recording knows how long it ran: keep that beside the file, so a form can pass it on (a picked file has no such clock).
+      const facts = recordingFactsOf(file, [recorderFor("audio"), recorderFor("video")]) as { recording?: { duration_seconds?: number } } | null;
+      const seconds = facts?.recording?.duration_seconds;
+      if (typeof seconds === "number" && seconds > 0) input.dataset.seconds = String(seconds);
+      else delete input.dataset.seconds;
+      show();
+    };
+    input.addEventListener("change", () => {
+      delete input.dataset.seconds; // a file picked from disk replaces a recording
+      if (refuse(input.files?.[0])) input.value = ""; // the picker's "All files" lets anything through
+    });
+
+    // "Record…": a take from the page's recorder (sound or camera, by the button) stands in for a picked file. The recorders' scripts
+    // may run after this one, so the buttons show once the page is ready, and the recorder is looked up again at click time.
+    const recordButtons = [...zone.querySelectorAll<HTMLButtonElement>("[data-file-drop-record]")];
+    revealRecordButtons(recordButtons, (b) => b.dataset.fileDropRecord);
+    recordButtons.forEach((button) =>
+      button.addEventListener("click", async () => {
+        const kind = button.dataset.fileDropRecord;
+        const recorder = recorderFor(kind);
+        if (!recorder) return;
+        // Named for what the person typed in the form's name box, else the file already chosen; never left as "recording".
+        const typed = zone.dataset.nameFrom ? zone.closest("form")?.querySelector<HTMLInputElement>(`[name="${zone.dataset.nameFrom}"]`)?.value.trim() : "";
+        const suggestedName = typed || input.files?.[0]?.name.replace(/\.[a-z0-9]+$/i, "") || undefined;
+        const file = await recorder.open({ suggestedName, ...scriptToRead(kind, zone.dataset.script, zone.closest("form")) });
+        if (file) take(file, true);
+      }),
+    );
+
+    // A programmatic input.click() bubbles back up here, so the input's own click is let through untouched; a Record button is not
+    // a request to pick a file.
+    zone.addEventListener("click", (e) => {
+      if (e.target === input || (e.target as Element | null)?.closest?.("[data-file-drop-record]")) return;
+      input.click();
+    });
+    zone.addEventListener("keydown", (e) => {
+      if ((e.target as Element | null)?.closest?.("[data-file-drop-record]")) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        input.click();
+      }
+    });
+    input.addEventListener("change", show);
+    zone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      zone.classList.add("dragover");
+    });
+    zone.addEventListener("dragleave", (e) => {
+      if (!zone.contains(e.relatedTarget as Node)) zone.classList.remove("dragover");
+    });
+    zone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      zone.classList.remove("dragover");
+      const dropped = e.dataTransfer?.files;
+      if (dropped?.length) take(dropped[0]);
+    });
+    zone.closest("form")?.addEventListener("submit", (e) => {
+      if (zone.dataset.required && !input.files?.length) {
+        e.preventDefault();
+        zone.classList.add("invalid");
+        zone.focus();
+      }
+    });
+  }
+
+  document.addEventListener("dragover", (e) => e.preventDefault());
+  document.addEventListener("drop", (e) => e.preventDefault());
+  document.querySelectorAll<HTMLElement>("[data-file-drop]").forEach(wire);
+</script>

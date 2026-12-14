@@ -123,7 +123,11 @@ export type ProgressEvent = {
   changes?: RebuildChange[] | null;
   /** A failed workflow run whose failures an integration's error policy took in hand (automation_failed). */
   handled?: boolean | null;
+  /** A workflow alert's level (workflow_alert): info, warning or error. */
+  level?: string | null;
 };
+
+const ALERT_TONES: Record<string, Tone> = { info: "info", warning: "warn", error: "err" };
 
 /**
  * The toast kind for one event: its type's kind, refined where the event says so — a failed run the
@@ -131,8 +135,9 @@ export type ProgressEvent = {
  * backup that went quiet is "overdue", not "failed".
  */
 export function refineKind<K extends { tone: Tone; label: string }>(e: ProgressEvent, kind: K): K {
+  if (e.eventType === "workflow_alert" && e.level && ALERT_TONES[e.level]) return { ...kind, tone: ALERT_TONES[e.level] };
   if (e.eventType === "automation_failed" && e.handled)
-    return { ...kind, tone: "warn", label: "Workflow failed — handled" };
+    return { ...kind, tone: "warn", label: "Workflow failed (handled)" };
   // backup_failed also means a target went quiet: no successful run within its window.
   if (e.eventType === "backup_failed" && /: overdue$/.test(e.messageBody ?? ""))
     return { ...kind, label: "Backup overdue" };
@@ -195,6 +200,11 @@ export function planToasts<E extends ProgressEvent>(events: E[], isOpen: (key: s
 
 const entriesLabel = (n: number) => `${n} entr${n === 1 ? "y" : "ies"}`;
 
+/** Whether a toast's detail opens under "More ▾" (a workflow alert's details) instead of showing as a failure's red line. */
+export function expandsDetail(e: { eventType: string; detail?: string | null }): boolean {
+  return e.eventType === "workflow_alert" && Boolean(e.detail);
+}
+
 export type ToastView = {
   tone: Tone;
   label: string;
@@ -223,7 +233,7 @@ export function toastView(e: ProgressEvent, kind: { tone: Tone; label: string },
     const quiet = e.quietSeconds;
     const maxWait = e.maxWaitSeconds;
     view.text =
-      quiet == null ? "Site rebuild queued" : `Site rebuild queued — building in about ${formatDuration(quiet)}`;
+      quiet == null ? "Site rebuild queued" : `Site rebuild queued, building in about ${formatDuration(quiet)}`;
     view.note =
       maxWait == null
         ? "More changes join this build"
@@ -239,7 +249,7 @@ export function toastView(e: ProgressEvent, kind: { tone: Tone; label: string },
   } else if (e.eventType === "webhook_triggered" && merged) {
     // With a list, its "N changes ▾" toggle carries the count; without one, the text does.
     const total = Math.max(e.requestCount ?? 0, e.changes?.length ?? 0);
-    view.text = e.changes?.length || !total ? "Site rebuild sent" : `Site rebuild sent — ${changesLabel(total)}`;
+    view.text = e.changes?.length || !total ? "Site rebuild sent" : `Site rebuild sent: ${changesLabel(total)}`;
   }
   return view;
 }
@@ -318,14 +328,14 @@ export function toastGroup(feedPath: string): ToastGroup {
 
 /** Where an admin alert links to, and what the link says: the admin page for its subject. */
 export function adminLink(eventType: string): { href: string; text: string } {
-  if (eventType.startsWith("backup_")) return { href: "/admin/backup-health", text: "Open Backup health →" };
-  if (eventType.startsWith("storage_")) return { href: "/admin/storage", text: "Open Storage →" };
-  return { href: `/admin/events?type=${encodeURIComponent(eventType)}`, text: "Open Events →" };
+  if (eventType.startsWith("backup_")) return { href: "/admin/backup-health", text: "Open Backup health" };
+  if (eventType.startsWith("storage_")) return { href: "/admin/storage", text: "Open Storage" };
+  return { href: `/admin/events?type=${encodeURIComponent(eventType)}`, text: "Open Events" };
 }
 
 /** What an admin alert concerns: the whole installation, or the one workspace it names. */
 export function adminScope(e: { workspaceId?: string | null }): string {
-  return e.workspaceId ? "Platform — one workspace" : "Platform — all workspaces";
+  return e.workspaceId ? "Platform: one workspace" : "Platform: all workspaces";
 }
 
 /**

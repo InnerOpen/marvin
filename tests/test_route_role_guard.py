@@ -11,7 +11,7 @@ In scope:
   /api/platform/, /api/automations, /api/incoming-webhooks and /api/ai/;
 - every route, reads included, on the admin-only settings controllers (SETTINGS_MODULES). Their reads
   expose workspace configuration (webhook headers, SMTP hosts, invite tokens, backups, AI provider
-  keys, workflows), and docs/admin-model.md says they refuse lower roles for reads as well as writes.
+  keys, workflows), and docs/manual/reference/admin-model.md says they refuse lower roles for reads as well as writes.
 
 Each in-scope route must enforce a workspace role, or be listed in OPEN_ROUTES with a reason.
 
@@ -93,12 +93,14 @@ SETTINGS_MODULES = frozenset(
 
 # In-scope routes that are open to every member (or public) on purpose. (method, path): reason.
 OPEN_ROUTES = {
+    ("POST", "/api/ai/mood/reset"): "a member resets their own Social Battery meter: the row is keyed by the caller's id, nothing else is reachable",
     ("GET", "/api/groups/integrations/providers"): "provider catalog: plugin metadata, no workspace config; member pages render it",
     ("GET", "/api/groups/integrations/providers/{slug}/logo"): "provider logo on the public router: <img> tags can't send a token",
     ("GET", "/api/groups/webhooks/types"): "event-type list for pickers; no webhook config in it",
     ("GET", "/api/platform/scheduled-tasks/task-types"): "task-type catalog for pickers; admin_only types are refused on create",
-    ("GET", "/api/groups/secrets/slugs"): "slug names only, no values: {{SLUG}} autocomplete (docs/admin-model.md keeps it open)",
+    ("GET", "/api/groups/secrets/slugs"): "slug names only, no values: {{SLUG}} autocomplete (docs/manual/reference/admin-model.md keeps it open)",
     ("POST", "/api/platform/entries/query"): "a read sent as POST (the conditions are a JSON body): any member, as GET /api/platform/entries",
+    ("POST", "/api/automations/selection"): "a read sent as POST: the ids and counts of an entries query, which any member may run",
     # AI: member-level by design. Running agents and operations is gated per agent/operation/tool by the
     # permission matrix (min_role, invocation sources), which the inline checks and may_talk cover.
     ("POST", "/api/ai/chat"): "plain completion, read-only (changes nothing): any member, behind the source policy and budget",

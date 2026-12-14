@@ -28,6 +28,20 @@ def _webhook_name(session, webhook_id) -> str | None:
     return name if isinstance(name, str) and name else None
 
 
+def step_target(action: dict) -> str | None:
+    """What a step acts on, as its definition says it: the op, event, job or integration call."""
+    kind = action.get("kind")
+    if kind in ("operation", "entry"):
+        return action.get("op")
+    if kind == "emit_event":
+        return action.get("event")
+    if kind == "handler":
+        return action.get("task")
+    if kind == "integration":
+        return f"{action.get('integration') or 'every integration'}.{action.get('action') or action.get('capability')}"
+    return None
+
+
 def _target(session, action: dict) -> str | None:
     """What a step acted on, by name where one is known."""
     kind = action.get("kind")
@@ -36,15 +50,7 @@ def _target(session, action: dict) -> str | None:
             return _webhook_name(session, action["webhook_id"]) or str(action["webhook_id"])
         url = str(action.get("url") or "")
         return urlparse(url).netloc or url or None
-    if kind in ("operation", "entry"):
-        return action.get("op")
-    if kind == "emit_event":
-        return action.get("event")
-    if kind == "handler":
-        return action.get("task")
-    if kind == "integration":
-        return f"{action.get('integration')}.{action.get('action')}"
-    return None
+    return step_target(action)
 
 
 def step_summary(

@@ -7,7 +7,7 @@ import { canManageCurrentWorkspace, getCurrentWorkspace } from "@/lib/api/worksp
 
 const authToken = getAuthToken(Astro.cookies);
 // Members may read templates; changing or test-sending them is admin-only (the API answers 403).
-const canManage = await canManageCurrentWorkspace(authToken!).catch(() => true);
+const canManage = await canManageCurrentWorkspace(authToken!, Astro.locals).catch(() => true);
 
 let workspace = null;
 let emailTemplates = [];
@@ -16,9 +16,13 @@ let error: string | null = null;
 
 let allSubscriptions: any[] = [];
 
+// The name, footer and colour on this workspace's emails; blank values fall back (services/email/branding.py).
+type BrandValues = { productName: string; footerText: string; accentColor: string };
+let branding: (BrandValues & { effective: BrandValues }) | null = null;
+
 try {
-  workspace = await getCurrentWorkspace(authToken);
-  const wsId = (workspace as any)?.id ?? (workspace as any)?.groupId;
+  workspace = await getCurrentWorkspace(authToken, Astro.locals);
+  const wsId = workspace?.id;
   const base = getBrowserApiBaseUrl();
   const hdrs = authToken ? { Authorization: `Bearer ${authToken}` } : {};
   if (wsId) {
@@ -34,13 +38,18 @@ try {
         .then((r) => (r.ok ? r.json() : []))
         .catch(() => []),
     ]);
+    if (canManage) {
+      branding = await fetch(`${base}/api/groups/email-branding`, { headers: hdrs, credentials: "include" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+    }
   }
 } catch (e) {
   console.error("[email-settings] Error:", e);
   error = e instanceof Error ? e.message : String(e);
 }
 
-const groupId = (workspace as any)?.id ?? (workspace as any)?.groupId;
+const groupId = workspace?.id;
 const apiUrl = getBrowserFetchBaseUrl();
 
 // Build template_id → [event_type, ...] and (template_id|event_type) → subscription_id
@@ -100,7 +109,7 @@ function isSuperseded(template: any): boolean {
   <div class="toolbar">
     <div>
       <h2>Email Templates</h2>
-      <p>Customize the emails sent from {workspace?.workspace?.name || 'this workspace'}</p>
+      <p>Customize the emails sent from {workspace?.name || 'this workspace'}</p>
     </div>
     {canManage && (
       <button class="button" id="create-template-btn">
@@ -117,6 +126,30 @@ function isSuperseded(template: any): boolean {
     <div class="alert alert-error"><strong>Error:</strong> {error}</div>
   ) : (
     <div class="email-settings">
+      {branding && (
+        <section class="settings-section" id="branding">
+          <h3>Branding</h3>
+          <p class="section-description">What this workspace's emails show: the name in the header, the line in the footer, and the colour of accents and buttons. Leave a field blank to use the fallback shown.</p>
+          <form id="branding-form" class="branding-form">
+            <label class="branding-field"><span>Name</span>
+              <input class="input" name="product_name" maxlength="40" value={branding.productName} placeholder={branding.productName ? "Site title or workspace name" : branding.effective.productName} /></label>
+            <label class="branding-field"><span>Footer line</span>
+              <input class="input" name="footer_text" maxlength="120" value={branding.footerText} placeholder={branding.footerText ? "Sent by <name>" : branding.effective.footerText} /></label>
+            <div class="branding-field"><span>Accent colour</span>
+              <span class="branding-color">
+                <input type="color" name="accent_color" aria-label="Accent colour" value={branding.effective.accentColor} />
+                <code>{branding.effective.accentColor}</code>
+              </span>
+              <label class="branding-inherit"><input type="checkbox" name="inherit_color" checked={!branding.accentColor} /> Use the platform's colour</label>
+            </div>
+            <div class="branding-actions">
+              <button type="submit" class="button">Save branding</button>
+              <span class="branding-status" role="status">Send a test email to see it.</span>
+            </div>
+          </form>
+        </section>
+      )}
+
       <section class="settings-section">
         <h3>Email Templates</h3>
         <p class="section-description">Customize the emails sent from your workspace</p>
@@ -147,20 +180,20 @@ function isSuperseded(template: any): boolean {
                   <div class="template-info">
                     <div class="template-header">
                       <strong>{template.name}</strong>
-                      <span class="badge badge-type">{(template as any).templateType ?? template.template_type}</span>
+                      <span class="badge badge-type">{template.templateType}</span>
                       {template.enabled ? (
                         <span class="badge badge-active">Active</span>
                       ) : (
                         <span class="badge badge-inactive">Inactive</span>
                       )}
                       {isSystemTpl && !isPlatformOnly && (
-                        <span class="badge badge-system" title="System default — click Customize to create a workspace override">Default</span>
+                        <span class="badge badge-system" title="System default. Click Customize to create a workspace override">Default</span>
                       )}
                       {isPlatformOnly && (
                         <span class="badge badge-system" title="Sent in the platform's own template: a workspace can't replace it">Platform</span>
                       )}
                       {!isSystemTpl && (
-                        <span class="badge badge-customized" title="Workspace customization — overrides the system default">Customized</span>
+                        <span class="badge badge-customized" title="Workspace customization, overrides the system default">Customized</span>
                       )}
                       {isSuperseded(template) && (
                         <span class="badge badge-superseded" title="A workspace customization is active for this type">Superseded</span>
@@ -196,7 +229,7 @@ function isSuperseded(template: any): boolean {
                       );
                     })()}
                     {isSuperseded(template) && (
-                      <small class="superseded-note">A workspace customization is currently active — this template won't be used.</small>
+                      <small class="superseded-note">A workspace customization is currently active. This template won't be used.</small>
                     )}
                   </div>
                   {canManage && <div class="template-actions">
@@ -266,18 +299,15 @@ function isSuperseded(template: any): boolean {
         <button class="modal-close" id="close-modal">&times;</button>
       </div>
       <form id="template-form">
-        <input type="hidden" id="template-id" />
-        <input type="hidden" id="edit-is-system" value="false" />
-
         <div class="form-section">
           <h4 class="section-label">Basic Information</h4>
 
           <div class="form-group" id="template-type-group" style="display:none">
             <label for="template-type-select">Template Type</label>
             <select id="template-type" class="input">
-              <option value="invitation">Workspace Invitation — invitation</option>
-              <option value="welcome">New User Welcome — welcome</option>
-              <option value="custom">Custom — custom</option>
+              <option value="invitation">Workspace Invitation (invitation)</option>
+              <option value="welcome">New User Welcome (welcome)</option>
+              <option value="custom">Custom (custom)</option>
             </select>
             <small class="type-note" id="template-type-note"></small>
           </div>
@@ -328,7 +358,7 @@ function isSuperseded(template: any): boolean {
               <textarea
                 id="template-body-markdown"
                 rows="12"
-                placeholder="Write in Markdown — use {{ variable }} for dynamic values"
+                placeholder="Write in Markdown. Use {{ variable }} for dynamic values"
               ></textarea>
               <small>Rendered to HTML and wrapped in the standard email template</small>
             </div>
@@ -342,7 +372,7 @@ function isSuperseded(template: any): boolean {
                 rows="16"
                 placeholder="<!DOCTYPE html>&#10;<html>&#10;<body>&#10;  <p>{{ workspace_name }}</p>&#10;</body>&#10;</html>"
               ></textarea>
-              <small>Full Jinja2 HTML — bypasses the standard template entirely</small>
+              <small>Full Jinja2 HTML, bypasses the standard template entirely</small>
             </div>
           </div>
         </div>
@@ -396,7 +426,7 @@ function isSuperseded(template: any): boolean {
         <div id="test-vars-container" style="display:none">
           <p style="font-size:13px;font-weight:600;margin:0 0 4px;">Template Variables</p>
           <p style="font-size:11px;color:var(--muted);margin:0 0 12px;">
-            Fill in the values for this test send. <code>&#123;&#123;UPPER_CASE&#125;&#125;</code> workspace variables resolve automatically — no need to fill those in.
+            Fill in the values for this test send. <code>&#123;&#123;UPPER_CASE&#125;&#125;</code> workspace variables resolve automatically. No need to fill those in.
           </p>
           <div id="test-vars-fields"></div>
         </div>
@@ -411,19 +441,6 @@ function isSuperseded(template: any): boolean {
 
   <script define:vars={{ groupId, apiUrl }}>
     const GROUP_ID = groupId;
-
-    // Slugify function
-    function slugify(text) {
-      return text
-        .toString()
-        .toLowerCase()
-        .trim()
-        .replace(/\s+/g, '_')           // Replace spaces with _
-        .replace(/[^\w\-]+/g, '')       // Remove non-word chars
-        .replace(/\_\_+/g, '_')         // Replace multiple _ with single _
-        .replace(/^-+/, '')             // Trim _ from start
-        .replace(/-+$/, '');            // Trim _ from end
-    }
 
     // Modal management
     const templateModal = document.getElementById('template-modal');
@@ -461,7 +478,7 @@ function isSuperseded(template: any): boolean {
 
     function makeSectionLabel(text, color) {
       const el = document.createElement('div');
-      el.style.cssText = 'width:100%; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; color:' + color + '; margin:4px 0 2px; padding-top:6px; border-top:1px solid #eee;';
+      el.style.cssText = 'width:100%; font-size:10px; font-weight:700; color:' + color + '; margin:4px 0 2px; padding-top:6px; border-top:1px solid #eee;';
       el.textContent = text;
       return el;
     }
@@ -492,10 +509,10 @@ function isSuperseded(template: any): boolean {
             const chip = makeChip(v.slug, v.description, '{{' + v.slug + '}}');
             chip.classList.add('var-chip-context');
             if (requiredVars.includes(v.slug)) {
-              chip.title = '⚠ Required — ' + (v.description || v.slug);
+              chip.title = 'Required: ' + (v.description || v.slug);
               const badge = document.createElement('span');
-              badge.style.cssText = 'font-size:9px;font-weight:700;color:#c84b4b;letter-spacing:0.3px;margin-top:1px;';
-              badge.textContent = 'REQUIRED';
+              badge.style.cssText = 'font-size:9px;font-weight:700;color:#c84b4b;margin-top:1px;';
+              badge.textContent = 'Required';
               chip.querySelector('.var-chip-inner').appendChild(badge);
             }
             varsList.appendChild(chip);
@@ -546,8 +563,6 @@ function isSuperseded(template: any): boolean {
       });
     });
 
-    let isEditMode = false;
-
     // Create template
     // Customize — create workspace copy of system template then navigate to edit page
     document.querySelectorAll('.customize-btn').forEach(btn => {
@@ -592,6 +607,20 @@ function isSuperseded(template: any): boolean {
       });
     });
 
+    // A "Create a workspace override" link (?customize=<id>) asks for that card's Customize. Asked first: following a link must not
+    // change the workspace by itself. A template already replaced is only shown: there is a version to edit.
+    const here = new URL(window.location.href);
+    const wanted = here.searchParams.get('customize');
+    if (wanted) {
+      here.searchParams.delete('customize');
+      history.replaceState(null, '', here);
+      const card = document.querySelector(`.template-card[data-template-id="${CSS.escape(wanted)}"]`);
+      const customize = card?.querySelector('.customize-btn');
+      card?.scrollIntoView({ block: 'center' });
+      const isReplaced = card?.classList.contains('is-superseded');
+      if (customize && !isReplaced && confirm(`Create a workspace version of “${card.querySelector('strong')?.textContent}”?`)) customize.click();
+    }
+
     // Disconnect event from card ×
     document.querySelectorAll('.disconnect-event-btn').forEach(btn => {
       btn.addEventListener('click', async (e) => {
@@ -611,81 +640,22 @@ function isSuperseded(template: any): boolean {
     });
 
     document.getElementById('create-template-btn')?.addEventListener('click', () => {
-      isEditMode = false;
       document.getElementById('modal-title').textContent = 'Create Custom Template';
       templateForm.reset();
-      document.getElementById('template-id').value = '';
-      document.getElementById('edit-is-system').value = 'false';
       document.getElementById('template-type').value = 'custom';
       document.getElementById('template-type').disabled = false;
       document.getElementById('template-type-group').style.display = 'none';
       showModal(templateModal);
     });
 
-    // Edit template
-    document.querySelectorAll('.edit-template-btn').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const templateId = btn.dataset.templateId;
-        try {
-          const response = await fetch(`${apiUrl}/api/platform/email/templates/${templateId}`, {
-            credentials: 'include',
-          });
-          if (!response.ok) throw new Error('Failed to fetch template');
-
-          const template = await response.json();
-
-          const isSystem = btn.dataset.isSystem === 'true';
-          isEditMode = !isSystem; // Don't auto-slug from name if editing
-          document.getElementById('edit-is-system').value = isSystem ? 'true' : 'false';
-          document.getElementById('modal-title').textContent = isSystem
-            ? 'Customize Template (workspace override)'
-            : 'Edit Email Template';
-          // API returns camelCase due to _MarvinModel alias_generator
-          const tpl = template;
-          const f = (camel, snake) => tpl[camel] ?? tpl[snake] ?? '';
-
-          document.getElementById('template-id').value = tpl.id;
-          const typeVal = f('templateType', 'template_type') || 'custom';
-          document.getElementById('template-type').value = typeVal;
-          // Show type as read-only info when editing/customizing
-          const typeGroup = document.getElementById('template-type-group');
-          const typeNote = document.getElementById('template-type-note');
-          typeGroup.style.display = 'block';
-          document.getElementById('template-type').disabled = true;
-          typeNote.textContent = isSystem
-            ? 'This workspace override will replace the system "' + typeVal + '" email.'
-            : 'Template type cannot be changed after creation.';
-          document.getElementById('template-name').value = tpl.name || '';
-          document.getElementById('template-description').value = tpl.description || '';
-          document.getElementById('template-subject').value = tpl.subject || '';
-          document.getElementById('template-body-markdown').value = f('bodyMarkdown', 'body_markdown');
-          document.getElementById('template-custom-html').value = f('customHtml', 'custom_html');
-          document.getElementById('template-enabled').checked = tpl.enabled !== false;
-
-          if (f('customHtml', 'custom_html')) {
-            document.querySelector('[data-mode="html"]').click();
-          } else {
-            document.querySelector('[data-mode="markdown"]').click();
-          }
-
-          showModal(templateModal);
-        } catch (error) {
-          console.error('Error loading template:', error);
-          alert('Failed to load template');
-        }
-      });
-    });
-
     // Save template
     templateForm.addEventListener('submit', async (e) => {
       e.preventDefault();
 
-      const templateId = document.getElementById('template-id').value;
-      const isNew = !templateId;
       const isHtmlMode = document.querySelector('[data-mode="html"]').classList.contains('active');
 
       const data = {
-        template_type: isNew ? 'custom' : document.getElementById('template-type').value,
+        template_type: 'custom',
         name: document.getElementById('template-name').value,
         description: document.getElementById('template-description').value,
         subject: document.getElementById('template-subject').value,
@@ -695,16 +665,8 @@ function isSuperseded(template: any): boolean {
       };
 
       try {
-        // Editing system template → create workspace override (POST to workspace endpoint)
-        // Editing workspace template → update in place (PATCH to platform endpoint)
-        const isSystemTemplate = document.getElementById('edit-is-system')?.value === 'true';
-        const url = (templateId && !isSystemTemplate)
-          ? `${apiUrl}/api/platform/email/templates/${templateId}`
-          : `${apiUrl}/api/platform/workspaces/${GROUP_ID}/email-templates`;
-        const method = (templateId && !isSystemTemplate) ? 'PATCH' : 'POST';
-
-        const response = await fetch(url, {
-          method,
+        const response = await fetch(`${apiUrl}/api/platform/workspaces/${GROUP_ID}/email-templates`, {
+          method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
           body: JSON.stringify(data),
@@ -803,8 +765,8 @@ function isSuperseded(template: any): boolean {
               return `<div class="form-group" style="margin-bottom:12px;">
                 <label style="font-size:13px;font-weight:500;display:block;margin-bottom:4px;">
                   <code style="color:#4f9c84;">{{${slug}}}</code>
-                  ${isRequired ? '<span style="color:#c84b4b;font-size:10px;font-weight:700;margin-left:4px;">REQUIRED</span>' : ''}
-                  ${info?.description ? `<span style="color:var(--muted);font-weight:400;"> — ${info.description}</span>` : ''}
+                  ${isRequired ? '<span style="color:#c84b4b;font-size:10px;font-weight:700;margin-left:4px;">Required</span>' : ''}
+                  ${info?.description ? `<span style="color:var(--muted);font-weight:400;"> (${info.description})</span>` : ''}
                 </label>
                 <input type="text" class="input test-var-input" data-slug="${slug}"
                   placeholder="${info?.example || defaultVal || slug}"
@@ -890,124 +852,56 @@ function isSuperseded(template: any): boolean {
   </script>
 
   <script define:vars={{ apiUrl }}>
-    // Auto-open template editor when arriving from event connect flow
-    // URL params: ?template=<id>&connect_event=<type>&recipient_type=<type>&recipient_field=<field>&recipient_email=<emails>
-    const params = new URLSearchParams(window.location.search);
-    const connectTemplateId = params.get('template');
-    const connectEvent = params.get('connect_event');
-    const connectRecipientType = params.get('recipient_type');
-    const connectRecipientField = params.get('recipient_field');
-    const connectRecipientEmail = params.get('recipient_email');
-
-    if (connectTemplateId && connectEvent) {
-      // Inject a "Connect to event" button into the modal actions
-      const modalActions = document.querySelector('.modal-actions');
-      if (modalActions) {
-        const connectBtn = document.createElement('button');
-        connectBtn.type = 'button';
-        connectBtn.id = 'connect-event-btn';
-        connectBtn.className = 'button primary';
-        connectBtn.textContent = `Connect to "${connectEvent}"`;
-        connectBtn.style.marginRight = 'auto';
-        modalActions.prepend(connectBtn);
-
-        connectBtn.addEventListener('click', async () => {
-          connectBtn.disabled = true;
-          connectBtn.textContent = 'Connecting…';
-          try {
-            const res = await fetch(`${apiUrl}/api/groups/email-event-subscriptions`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              credentials: 'include',
-              body: JSON.stringify({
-                template_id: connectTemplateId,
-                event_type: connectEvent,
-                recipient_type: connectRecipientType || 'admins',
-                recipient_field: connectRecipientField || null,
-                recipient_email: connectRecipientEmail || null,
-                enabled: true,
-              }),
-            });
-            if (!res.ok) {
-              const d = await res.json().catch(() => ({}));
-              throw new Error(d.detail || `Failed: ${res.status}`);
-            }
-            window.location.href = `/automation/events/${connectEvent}`;
-          } catch (e) {
-            alert('Error: ' + e.message);
-            connectBtn.disabled = false;
-            connectBtn.textContent = `Connect to "${connectEvent}"`;
-          }
-        });
-      }
-
-      // Add a banner at the top so the user knows they're in connect flow
-      const banner = document.createElement('div');
-      banner.className = 'connect-flow-banner';
-      // connect_event comes from the URL: text only, never markup.
-      const strong = (text) => Object.assign(document.createElement('strong'), { textContent: text });
-      banner.append(
-        'Connecting to ',
-        strong(connectEvent),
-        ' event \u2014 edit the template below, then click ',
-        strong('Connect'),
-        ' when ready.',
-      );
-      document.querySelector('.toolbar')?.before(banner);
-
-      // Auto-open the template
-      (async () => {
+    // Branding: blank fields fall back; "Use the platform's colour" sends no colour so it follows Admin's.
+    (() => {
+      const form = document.getElementById("branding-form");
+      if (!form) return;
+      const color = form.querySelector('input[type="color"]');
+      const inherit = form.querySelector('input[name="inherit_color"]');
+      const code = form.querySelector(".branding-color code");
+      color.addEventListener("input", () => {
+        code.textContent = color.value;
+        inherit.checked = false;
+      });
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const status = form.querySelector(".branding-status");
+        const fd = new FormData(form);
+        status.textContent = "Saving…";
+        status.classList.remove("error");
         try {
-          const response = await fetch(`${apiUrl}/api/platform/email/templates/${connectTemplateId}`, {
-            credentials: 'include',
+          const res = await fetch(`${apiUrl}/api/groups/email-branding`, {
+            method: "PUT",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              product_name: String(fd.get("product_name") ?? ""),
+              footer_text: String(fd.get("footer_text") ?? ""),
+              accent_color: inherit.checked ? "" : String(fd.get("accent_color") ?? ""),
+            }),
           });
-          if (!response.ok) throw new Error('Failed to fetch template');
-          const tpl = await response.json();
-          const f = (camel, snake) => tpl[camel] ?? tpl[snake] ?? '';
-
-          const isSystem = !(tpl.groupId || tpl.group_id);
-          document.getElementById('edit-is-system').value = isSystem ? 'true' : 'false';
-          document.getElementById('modal-title').textContent = isSystem
-            ? 'Customize Template for Event'
-            : 'Edit Template for Event';
-          document.getElementById('template-id').value = tpl.id;
-          const typeVal = f('templateType', 'template_type') || 'custom';
-          document.getElementById('template-type').value = typeVal;
-          document.getElementById('template-type-group').style.display = 'block';
-          document.getElementById('template-type').disabled = true;
-          document.getElementById('template-name').value = tpl.name || '';
-          document.getElementById('template-description').value = tpl.description || '';
-          document.getElementById('template-subject').value = tpl.subject || '';
-          document.getElementById('template-body-markdown').value = f('bodyMarkdown', 'body_markdown');
-          document.getElementById('template-custom-html').value = f('customHtml', 'custom_html');
-          document.getElementById('template-enabled').checked = tpl.enabled !== false;
-          if (f('customHtml', 'custom_html')) {
-            document.querySelector('[data-mode="html"]')?.click();
-          } else {
-            document.querySelector('[data-mode="markdown"]')?.click();
-          }
-
-          // showModal is defined in the main script block — call it
-          document.getElementById('template-modal')?.classList.add('show');
-          document.body.style.overflow = 'hidden';
-        } catch (e) {
-          console.error('Auto-open template failed:', e);
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(typeof body.detail === "string" ? body.detail : `Save failed (${res.status})`);
+          color.value = body.effective.accentColor;
+          code.textContent = body.effective.accentColor;
+          status.textContent = `Saved: emails now show "${body.effective.productName}". Send a test email to see it.`;
+        } catch (err) {
+          status.textContent = err instanceof Error ? err.message : String(err);
+          status.classList.add("error");
         }
-      })();
-    }
+      });
+    })();
   </script>
 </AppLayout>
 
 <style>
-  .connect-flow-banner {
-    padding: 12px 16px;
-    background: rgba(79, 156, 132, 0.08);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
-    margin-bottom: 16px;
-    font-size: 14px;
-    color: var(--ink);
-  }
+  .branding-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 20px; }
+  .branding-field { display: grid; gap: 4px; font-size: 13px; font-weight: 600; align-content: start; }
+  .branding-color { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+  .branding-inherit { display: flex; align-items: center; gap: 6px; font-weight: 400; color: var(--muted); }
+  .branding-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .branding-status { font-size: 13px; color: var(--muted); }
+  .branding-status.error { color: var(--color-error); }
 
   .toolbar {
     display: flex;
@@ -1016,18 +910,6 @@ function isSuperseded(template: any): boolean {
     margin-bottom: 32px;
     padding-bottom: 20px;
     border-bottom: 1px solid var(--line);
-  }
-
-  .toolbar h2 {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-  }
-
-  .toolbar p {
-    margin: 8px 0 0;
-    color: var(--muted);
-    font-size: 14px;
   }
 
   .email-settings {
@@ -1054,67 +936,12 @@ function isSuperseded(template: any): boolean {
     font-size: 14px;
   }
 
-  .test-form {
-    display: grid;
-    gap: 16px;
-  }
-
-  .form-field {
-    display: grid;
-    gap: 6px;
-  }
-
-  .label {
-    font-size: 14px;
-    font-weight: 500;
-  }
-
   .input {
     width: 100%;
     padding: 10px 12px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
     font-size: 14px;
-  }
-
-  .textarea {
-    resize: vertical;
-    font-family: inherit;
-  }
-
-  .form-actions {
-    display: flex;
-    gap: 12px;
-    margin-top: 8px;
-  }
-
-  .test-result {
-    margin-top: 16px;
-    padding: 12px 16px;
-    border-radius: var(--radius);
-    font-size: 14px;
-  }
-
-  .test-result.hidden {
-    display: none;
-  }
-
-  .test-result.info {
-    background: rgba(79, 156, 132, 0.1);
-    color: var(--accent);
-    border: 1px solid var(--accent);
-  }
-
-  .test-result.success {
-    background: rgba(79, 156, 132, 0.1);
-    color: var(--accent);
-    border: 1px solid var(--accent);
-  }
-
-  .test-result.error {
-    background: var(--color-error-bg);
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
   }
 
   .templates-list {
@@ -1167,8 +994,8 @@ function isSuperseded(template: any): boolean {
     align-items: center;
     gap: 4px;
     padding: 2px 6px;
-    background: rgba(79,156,132,0.08);
-    border: 1px solid rgba(79,156,132,0.25);
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
     border-radius: 4px;
     font-size: 11px;
     color: var(--accent);
@@ -1187,15 +1014,13 @@ function isSuperseded(template: any): boolean {
   .auto-badge {
     font-size: 9px;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
     color: var(--accent);
     opacity: 0.7;
   }
 
   .connected-event-tag.is-auto {
-    border-color: rgba(79,156,132,0.4);
-    background: rgba(79,156,132,0.12);
+    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
   }
 
   .disconnect-event-btn {
@@ -1224,24 +1049,12 @@ function isSuperseded(template: any): boolean {
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    text-transform: capitalize;
   }
 
   .badge-active {
     background: rgb(53 122 85 / 0.1);
     color: var(--good);
-  }
-
-  .badge-coming-soon {
-    background: rgb(169 77 63 / 0.1);
-    color: var(--muted);
-  }
-
-  .test-email-form {
-    display: grid;
-    gap: 16px;
-    max-width: 500px;
   }
 
   .form-group {
@@ -1259,24 +1072,6 @@ function isSuperseded(template: any): boolean {
 
   .form-group small {
     font-size: 12px;
-    color: var(--muted);
-  }
-
-  .coming-soon-box {
-    padding: 40px 24px;
-    text-align: center;
-    background: var(--bg);
-    border: 1px dashed var(--line);
-    border-radius: var(--radius);
-  }
-
-  .coming-soon-box p {
-    margin: 0 0 8px;
-    font-size: 15px;
-  }
-
-  .coming-soon-box .hint {
-    font-size: 13px;
     color: var(--muted);
   }
 
@@ -1300,14 +1095,6 @@ function isSuperseded(template: any): boolean {
     background: var(--color-error-bg);
     color: var(--color-error);
     border: 1px solid var(--color-error);
-  }
-
-  .empty-state {
-    padding: 60px 24px;
-    text-align: center;
-    background: var(--bg);
-    border: 1px dashed var(--line);
-    border-radius: var(--radius);
   }
 
   .empty-state p {
@@ -1345,7 +1132,7 @@ function isSuperseded(template: any): boolean {
   }
 
   .badge-customized {
-    background: rgba(79, 156, 132, 0.1);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
     color: var(--accent);
   }
 
@@ -1364,8 +1151,6 @@ function isSuperseded(template: any): boolean {
   .templates-section-title {
     font-size: 13px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
     color: var(--muted);
     margin: 0 0 12px;
     padding-bottom: 8px;
@@ -1462,7 +1247,7 @@ function isSuperseded(template: any): boolean {
   }
 
   .modal-close:hover {
-    color: var(--text);
+    color: var(--ink);
   }
 
   .modal form {
@@ -1495,15 +1280,8 @@ function isSuperseded(template: any): boolean {
     margin: 0 0 20px;
     font-size: 15px;
     font-weight: 600;
-    color: var(--text);
+    color: var(--ink);
     letter-spacing: -0.01em;
-  }
-
-  .form-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-    margin-bottom: 16px;
   }
 
   /* .modal .form-group rules moved to global.css */
@@ -1567,8 +1345,6 @@ function isSuperseded(template: any): boolean {
     border-bottom-color: var(--panel);
   }
 
-  .template-mode-content { }
-
   .modal-actions {
     display: flex;
     gap: 12px;
@@ -1614,21 +1390,6 @@ function isSuperseded(template: any): boolean {
 
   .template-card.is-superseded {
     opacity: 0.6;
-  }
-
-  .preview-iframe {
-    width: 100%;
-    height: 500px;
-    border: none;
-    border-radius: var(--radius);
-    background: white;
-  }
-
-  .preview-hint {
-    font-size: 12px;
-    color: var(--muted);
-    margin-bottom: 10px;
-    font-style: italic;
   }
 
   /* Phones: a template card stacks its name, badges and actions instead of squeezing them into one

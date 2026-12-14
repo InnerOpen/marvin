@@ -1,7 +1,8 @@
 ---
+import { listAllWorkspaces } from "@/lib/api/admin/workspaces";
 import LocalTime from "@/components/LocalTime.astro";
 import AdminLayout from "@/layouts/AdminLayout.astro";
-import { fetchApi, getAuthToken } from "@/lib/api/client";
+import { getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
 import { createSdkClient } from "@/lib/sdk";
 
@@ -11,7 +12,7 @@ if (!id) {
   return Astro.redirect("/admin/users");
 }
 
-const currentUser = await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname);
+const currentUser = await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 
 const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
@@ -25,8 +26,7 @@ try {
   user = await sdk.adminUsers.get(id);
 
   // Fetch available workspaces for membership management (SDK gap - no adminWorkspaces module)
-  const workspacesResponse = await fetchApi<any>("/api/admin/groups", {}, authToken);
-  workspaces = workspacesResponse.items || [];
+  workspaces = await listAllWorkspaces<any>(authToken);
 
   // Create workspace map for easy lookup by ID
   workspaces.forEach((ws) => {
@@ -390,17 +390,7 @@ const authMethods = [
     border-bottom: 1px solid var(--line);
   }
 
-  .page-header h2 {
-    margin: 0 0 8px;
-    font-size: 24px;
-    font-weight: 600;
-  }
 
-  .page-header p {
-    margin: 0;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .alert {
     padding: 16px;
@@ -644,7 +634,6 @@ const authMethods = [
     border-radius: 3px;
     font-size: 10px;
     font-weight: 600;
-    text-transform: uppercase;
   }
 
   .role-badge {
@@ -652,7 +641,7 @@ const authMethods = [
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
+    text-transform: capitalize;
     white-space: nowrap;
   }
 

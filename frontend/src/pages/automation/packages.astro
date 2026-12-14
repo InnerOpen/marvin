@@ -1,0 +1,5 @@
+---
+// Packages is at Settings → Integrations → Packages; this older address keeps working. Not a permanent redirect: browsers keep those,
+// and one kept from /workspace/settings/packages to here, met by another from here, would go round.
+return Astro.redirect(`/workspace/settings/integrations/packages${Astro.url.search}`, 302);
+---

@@ -6,7 +6,6 @@ Skipped when the installed SDK predates error policies (core then behaves exactl
 test_integration_error_handling.py for the engine side, which needs no SDK).
 """
 
-import dataclasses
 import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -20,6 +19,7 @@ if not hasattr(sdk, "resolve_policy"):
 
 from marvin_integration_sdk import INTEGRATION_REGISTRY, Handle, IntegrationError, IntegrationProvider, ProviderAction, Retry  # noqa: E402
 
+from marvin.db.models.users.roles import WorkspaceRole  # noqa: E402
 from marvin.services.automation.engine import run_automations_for_event, run_retry  # noqa: E402
 from marvin.services.automation.recorder import ExecutionRecorder  # noqa: E402
 from marvin.services.integrations import errors  # noqa: E402
@@ -187,18 +187,6 @@ def test_connection_overrides_adjust_review_and_notify_only():
     assert errors.policy_for(provider, "create_listing", "weird", {"*": {"notify": True}}) is None
 
 
-def test_the_context_gets_resume_and_seed_only_when_the_sdk_has_them():
-    @dataclasses.dataclass
-    class OldContext:  # what SDK 0.4.0's IntegrationContext accepts
-        config: dict
-        secret: str | None
-
-    old = errors.build_context(OldContext, config={}, secret=None, resume={"a": 1}, idempotency_seed="s")
-    assert old == OldContext(config={}, secret=None)
-    new = errors.build_context(sdk.IntegrationContext, config={}, secret=None, logger=None, http=None, resume={"a": 1}, idempotency_seed="s")
-    assert (new.resume, new.idempotency_seed) == ({"a": 1}, "s")
-
-
 def test_event_subscriptions_alert_but_never_about_alert_delivery(db_session, shop):
     from marvin.db.models.groups.integration_errors import IntegrationAlertModel
     from marvin.services.event_bus_service.event_bus_listener import IntegrationEventListener
@@ -244,8 +232,9 @@ def test_the_catalog_carries_the_policy_table():
 def _controller(db_session, shop, *, admin=True):
     from marvin.routes.groups.integrations_controller import IntegrationsController
 
+    role = WorkspaceRole.ADMIN if admin else None
     ctrl = SimpleNamespace(
-        session=db_session, group_id=shop.gid, user=SimpleNamespace(admin=admin, platform_role=None, id=None, get_workspace_role=lambda gid: None)
+        session=db_session, group_id=shop.gid, user=SimpleNamespace(platform_role=None, id=None, get_workspace_role=lambda gid: role)
     )
     ctrl._get_or_404 = lambda iid: IntegrationsController._get_or_404(ctrl, iid)
     ctrl._provider_or_none = lambda slug: IntegrationsController._provider_or_none(ctrl, slug)

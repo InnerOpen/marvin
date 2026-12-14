@@ -1,38 +1,9 @@
-# RBAC for the manual "Redeploy (OpenShift)" workflow (.github/workflows/deploy.yml).
-#
-# The in-cluster GitHub Actions runner authenticates as the `deployer` ServiceAccount (in the
-# github-arc-runners namespace). This grants it just enough to roll a Deployment in the `marvin`
-# namespace — restart it so it re-pulls the freshly built :develop image — and nothing more.
+# The `deployer` ServiceAccount's token, which the Promote workflow authenticates with (its permissions are in
+# promote-rbac.yaml). The in-cluster GitHub Actions runner uses `deployer` from the github-arc-runners namespace.
 #
 # Apply once:  oc apply -f .github/deploy/redeploy-rbac.yaml
-# For another namespace (e.g. a staging release), copy the Role + RoleBinding with that namespace.
-apiVersion: rbac.authorization.k8s.io/v1
-kind: Role
-metadata:
-  name: image-redeployer
-  namespace: marvin
-rules:
-  - apiGroups: ["apps"]
-    resources: ["deployments", "replicasets"]
-    verbs: ["get", "list", "patch"]
-  - apiGroups: [""]
-    resources: ["pods"]
-    verbs: ["get", "list"]
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: RoleBinding
-metadata:
-  name: deployer-redeploys-marvin
-  namespace: marvin
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: Role
-  name: image-redeployer
-subjects:
-  - kind: ServiceAccount
-    name: deployer
-    namespace: github-arc-runners
----
+# A cluster that had the old manual Redeploy workflow still holds its Role and RoleBinding in `marvin`
+# (image-redeployer, deployer-redeploys-marvin); delete them by hand.
 # A long-lived token for `deployer`, stored as the GitHub secret OPENSHIFT_TOKEN.
 # The token controller populates .data.token after this is created.
 apiVersion: v1

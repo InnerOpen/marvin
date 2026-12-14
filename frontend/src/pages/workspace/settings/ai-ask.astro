@@ -8,6 +8,7 @@ import { MAIN_AGENT } from "@/lib/marvin/cast";
 import { sourceAllowed } from "@/lib/marvin/gate";
 import { createSdkClient } from "@/lib/sdk";
 import { BUILTIN_TONES, pickerTones, type TonesState } from "@/lib/tones";
+import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 const authed = !!authToken;
@@ -35,7 +36,7 @@ if (authed) {
     console.error("[ai-ask] Error loading AI settings:", e);
   }
   if (aiEnabled && !askEnabled) {
-    canManage = await canManageCurrentWorkspace(authToken!).catch(() => false);
+    canManage = await canManageCurrentWorkspace(authToken!, Astro.locals).catch(() => false);
   } else {
     try {
       [agents, tones] = await Promise.all([
@@ -51,6 +52,8 @@ if (authed) {
   }
 }
 const agentsJson = JSON.stringify(agents);
+// Inside the docked panel (?embed=1) the page is only the chat: a small agent/tone card on top, the answers in the middle, the box at the bottom.
+const embed = Astro.url.searchParams.get("embed") === "1";
 const agentDisplayName = (a: Agent) => (a.slug === MAIN_AGENT && assistantName ? assistantName : a.name);
 const defaultToneName = tones.tones.find((t) => t.slug === tones.defaultTone)?.name ?? "Auto";
 // A tone an agent defaults to stays selectable even if it's hidden from pickers since.
@@ -58,15 +61,17 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
 ---
 
 <AppLayout crumb="settings.ai-ask">
+  {!embed && (
   <div class="page-header">
     <div class="page-header-row">
       <div>
         <h2>Ask</h2>
         <p>Talk to an agent. <strong>Ask</strong> answers from your content with citations; the others do what they're defined to do. Conversations are saved as threads you can reopen.</p>
       </div>
-      <a href="/workspace/settings/ai-agents" class="button secondary small">Manage agents</a>
+      <a href="/workspace/settings/ai-agents" class="button secondary">Manage Agents</a>
     </div>
   </div>
+  )}
 
   {!authed ? (
     <div class="alert alert-error"><strong>Authentication required.</strong> Sign in to use Ask.</div>
@@ -83,7 +88,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     </div>
   ) : (
   <>
-    <div class="chat" data-agents={agentsJson} data-assistant-name={assistantName}>
+    <div class:list={["chat", embed && "chat-embed"]} data-agents={agentsJson} data-assistant-name={assistantName}>
       <!-- Toolbar: agent picker, tone, tools panel -->
       <div class="toolbar">
         <label class="tb-field">
@@ -127,8 +132,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         <div class="composer-actions">
           <div class="composer-left">
             <input id="file" type="file" multiple hidden />
-            <button id="attach-btn" class="button secondary small" type="button" title="Attach files (uploaded as assets the agent can open)">📎 Attach</button>
-            <button id="mic-btn" class="button secondary small" type="button" title="Speak instead of typing (browser speech recognition)" hidden>🎙 Speak</button>
+            <button id="attach-btn" class="button secondary small" type="button" title="Attach files (uploaded as assets the agent can open)"><Icon name="paperclip" /> Attach</button>
+            <button id="mic-btn" class="button secondary small" type="button" title="Speak instead of typing (browser speech recognition)" hidden><Icon name="mic" /> Speak</button>
             <span id="status" class="status"></span>
           </div>
           <button id="send-btn" class="button" type="button">Send</button>
@@ -136,6 +141,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
       </div>
     </div>
 
+    {!embed && (
     <div class="reindex-card">
       <div class="reindex-info">
         <strong>Search index</strong>
@@ -147,15 +153,19 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         <span id="reindex-status" class="status"></span>
       </div>
     </div>
+    )}
   </>
   )}
 </AppLayout>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
+  import { formatTimestamp } from "@/lib/localDatetime";
+    import { iconSvg } from "@/lib/icons";
   import {
     type Agent,
     type AgentRunResult,
-    type BulkWritePreview,
+    
     deleteThread,
     getPermissions,
     getRunProgress,
@@ -174,11 +184,13 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     type Thread,
   } from "@/lib/api/aiAgents";
   import { fetchApi } from "@/lib/api/client";
-  import { argsPreview, groupPending, viaText } from "@/lib/approvals";
+  import { argsPreview, bulkPreviewHtml, groupPending, viaText } from "@/lib/askApprovals";
   import { groupThreads, handOffNote, highlight, SEARCH_MIN_CHARS } from "@/lib/askThreads";
   import { renderMarkdown } from "@/lib/marvin/capabilities";
   import { MAIN_AGENT } from "@/lib/marvin/cast";
+  import { type UsedPlaybook, usedHtml } from "@/lib/marvin/playbooksUsed";
   import { referralQuestion } from "@/lib/marvin/referrals";
+  import { assetHref } from "@/lib/mediaTime";
   import { createSdkClient } from "@/lib/sdk";
   import { assetName, assetSlug } from "@/lib/share";
   import {
@@ -221,8 +233,6 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     const reindexBtn = $<HTMLButtonElement>("reindex-btn");
     const reindexStatus = $<HTMLElement>("reindex-status");
 
-    const esc = (s: unknown) =>
-      String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const setStatus = (msg: string, kind: "" | "error" | "success" = "") => {
       statusEl.textContent = msg;
       statusEl.className = `status ${kind}`.trim();
@@ -316,10 +326,10 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
       el.scrollIntoView({ block: "nearest" });
       return el;
     }
-    function entityHref(type: string, id: string): string | null {
+    function entityHref(type: string, id: string, startSeconds?: number | null): string | null {
       if (type === "entry") return `/workspace/entries/${id}`;
       if (type === "resource") return `/workspace/resources/${id}`;
-      if (type === "asset") return `/workspace/assets/${id}`;
+      if (type === "asset") return assetHref(id, startSeconds); // a transcript's passage opens the recording there
       return null;
     }
     function sourcesHtml(sources: Source[] | undefined | null): string {
@@ -329,14 +339,10 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         const key = `${s.entityType}:${s.entityId}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        const href = entityHref(s.entityType, s.entityId);
+        const href = entityHref(s.entityType, s.entityId, s.startSeconds);
         links.push(href ? `<a href="${esc(href)}">${esc(s.title || key)}</a>` : esc(s.title || key));
       }
       return links.length ? `<span>Sources:</span> ${links.join(" · ")}` : "";
-    }
-    function usedHtml(tools: string[]): string {
-      const used = [...new Set(tools)];
-      return used.length ? `<span>Used:</span> ${used.map((t) => `<code>${esc(t)}</code>`).join(" ")}` : "";
     }
     const agentName = (slug: string) =>
       slug === MAIN_AGENT && assistantName ? assistantName : (agents.find((a) => a.slug === slug)?.name ?? slug);
@@ -359,9 +365,9 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
       return (referrals ?? [])
         .map((r) => {
           const name = esc(r.name || agentName(r.agent));
-          const reason = r.reason ? ` — ${esc(r.reason)}` : "";
+          const reason = r.reason ? `: ${esc(r.reason)}` : "";
           const cont = agents.some((a) => a.slug === r.agent)
-            ? ` · <button type="button" class="meta-link" data-continue-agent="${esc(r.agent)}" data-question="${esc(referralQuestion(r))}">Continue with ${name} →</button>`
+            ? ` · <button type="button" class="meta-link" data-continue-agent="${esc(r.agent)}" data-question="${esc(referralQuestion(r))}">Continue with ${name}</button>`
             : "";
           return `<span>Suggests asking ${name}</span>${reason}${cont}`;
         })
@@ -373,10 +379,11 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
       tokens: number | undefined | null,
       handoffs?: Handoff[] | null,
       referrals?: Referral[] | null,
+      playbooks?: UsedPlaybook[] | null,
     ): string {
       return [
         sourcesHtml(sources),
-        usedHtml(tools),
+        usedHtml(tools, playbooks),
         handoffsHtml(handoffs),
         referralsHtml(referrals),
         tokens ? `${Number(tokens).toLocaleString()} tokens` : "",
@@ -436,18 +443,13 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     } catch {
       /* storage unavailable */
     }
-    const when = (iso: string | null | undefined) => {
-      if (!iso) return "";
-      const d = new Date(iso.endsWith("Z") || iso.includes("+") ? iso : `${iso}Z`);
-      return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-    };
     function threadRow(t: Thread, opts: { child?: boolean; showAgent?: boolean; search?: string } = {}): string {
       const active = t.id === threadId ? " active" : "";
       const title = opts.search ? highlight(t.title || "(untitled)", opts.search) : esc(t.title || "(untitled)");
       const match = opts.search && t.match ? `<span class="th-match">${highlight(t.match, opts.search)}</span>` : "";
       const meta = [
         !opts.child && opts.showAgent ? esc(agentLabel(t.agentSlug)) : "",
-        esc(when(t.lastMessageAt || t.createdAt)),
+        esc(formatTimestamp(t.lastMessageAt || t.createdAt)),
         t.status === "awaiting_approval" ? "awaiting approval" : "",
         opts.child ? "" : esc(handOffNote(t) ?? ""),
       ].filter(Boolean);
@@ -458,8 +460,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
           ${match}
         </button>
         <span class="th-actions">
-          <button type="button" class="link-btn th-rename" title="Rename">✎</button>
-          <button type="button" class="link-btn th-delete" title="Delete">🗑</button>
+          <button type="button" class="link-btn th-rename" title="Rename" aria-label="Rename">${iconSvg("pencil")}</button>
+          <button type="button" class="link-btn th-delete" title="Delete" aria-label="Delete">${iconSvg("trash-2")}</button>
         </span>
       </div>`;
     }
@@ -512,8 +514,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         if (load !== threadsLoad) return;
         const groups = groupThreads(rows, agent);
         const empty = agent
-          ? `No saved conversations with ${esc(agentName(a.slug))} yet — send a message to start one.`
-          : "No saved conversations yet — send a message to start one.";
+          ? `No saved conversations with ${esc(agentName(a.slug))} yet. Send a message to start one.`
+          : "No saved conversations yet. Send a message to start one.";
         const body = groups.length
           ? groups
               .map((g) => threadRow(g.thread, { showAgent: !agent }) + g.children.map((c) => threadRow(c, { child: true })).join(""))
@@ -561,13 +563,14 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
           else
             addTurn(
               "assistant",
-              renderMarkdown(m.content),
+              renderMarkdown(m.content, m.metaJson?.sources),
               assistantMeta(
                 m.metaJson?.sources,
                 (m.stepsJson ?? []).map((s) => s.tool),
                 m.metaJson?.totalTokens,
                 m.metaJson?.handoffs,
                 m.metaJson?.referrals,
+                m.metaJson?.playbooks,
               ),
             );
         }
@@ -636,9 +639,11 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         if (btn.dataset.armed !== "1") {
           btn.dataset.armed = "1";
           btn.textContent = "Sure?";
+          btn.setAttribute("aria-label", "Sure?");
           setTimeout(() => {
             btn.dataset.armed = "";
-            btn.textContent = "🗑";
+            btn.innerHTML = iconSvg("trash-2");
+            btn.setAttribute("aria-label", "Delete");
           }, 3000);
           return;
         }
@@ -663,7 +668,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     function renderAttachments() {
       const rows = attachments.map(
         (a) =>
-          `<span class="attachment" title="${esc(a.name)}">${attachmentIcon(a.mimeType)} ${esc(a.name)}` +
+          `<span class="attachment" title="${esc(a.name)}">${iconSvg(attachmentIcon(a.mimeType))} ${esc(a.name)}` +
           `<button class="link-btn" type="button" data-remove="${esc(a.id)}" aria-label="Remove ${esc(a.name)}">×</button></span>`,
       );
       attachmentsEl.innerHTML = rows.join("");
@@ -677,7 +682,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     }
     /** Names the files a turn carries for the first time (a thread's stored turns: the files it carried). */
     function attachedHtml(files: Attachment[]): string {
-      return files.length ? `<div class="turn-attach">📎 ${files.map((f) => esc(f.name)).join(", ")}</div>` : "";
+      return files.length ? `<div class="turn-attach">${iconSvg("paperclip")} ${files.map((f) => esc(f.name)).join(", ")}</div>` : "";
     }
     attachmentsEl.addEventListener("click", (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>("[data-remove]")?.dataset.remove;
@@ -720,7 +725,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         }),
       );
       if (failed.length) setStatus(`Couldn't upload ${failed.join("; ")}`, "error");
-      else setStatus("Attached — the agent can open these for the rest of the conversation.", "success");
+      else setStatus("Attached. The agent can open these for the rest of the conversation.", "success");
     });
 
     // ── Voice input (@/lib/marvin/dictation; Chrome/Edge/Safari, none on Firefox) ──
@@ -734,7 +739,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         read: () => questionEl.value,
         write: (text) => (questionEl.value = text),
         onState: (listening) => {
-          micBtn.textContent = listening ? "■ Stop" : "🎙 Speak";
+          micBtn.innerHTML = listening ? `${iconSvg("square")} Stop` : `${iconSvg("mic")} Speak`;
           if (listening) setStatus("Listening…");
           else if (statusEl.textContent === "Listening…") setStatus(""); // not over a send's "Thinking…"
           if (!listening) questionEl.focus();
@@ -768,7 +773,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
           const open = [...rows].reverse().find((r) => r.state === "running" && r.via === ev.via);
           if (open && ev.deferred) {
             open.state = "waiting";
-            open.label += ` — waiting for your approval`;
+            open.label += ` (waiting for your approval)`;
           } else if (open) open.state = ev.ok === false ? "failed" : "done";
         } else if (ev.type === "awaiting_approval") {
           for (const c of ev.calls ?? [])
@@ -811,27 +816,13 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     // A parked run shows as a card in the transcript: one checkbox per pending call, "Approve
     // selected" / "Deny all". Deciding resumes the run on the same thread and execution; the card
     // greys out ("resolved") and a new placeholder shows the resumed run's live steps.
-    // A big bulk write carries a preview: the summary replaces the raw arguments line, and the card
-    // spells out every target and item so the user approves the actual links, not a filter. An ask-first
-    // preview with no items (archive_entries or trash_entries on a published entry) lists only its targets.
-    function bulkPreviewHtml(p: BulkWritePreview): string {
-      const plural = (w: string) => (w.endsWith("y") ? `${w.slice(0, -1)}ies` : `${w}s`);
-      const more = p.targetCount - p.targets.length;
-      const targets = p.targets.map(esc).join(", ") + (more > 0 ? ` and ${more} more` : "");
-      const items = p.items.length
-        ? `<div><span>${esc(plural(p.itemKind))} (${p.items.length}):</span> ${p.items.map(esc).join(", ")}</div>`
-        : "";
-      return (
-        `<div class="approval-bulk"><div><span>${esc(plural(p.targetType))} (${p.targetCount}):</span> ${targets}</div>` +
-        `${items}</div>`
-      );
-    }
+    // A big bulk write carries a preview: the summary replaces the raw arguments line, and bulkPreviewHtml spells it out.
     // A specialist's asks (carried up through a hand-off) are grouped under a "via <agent>" chip; their
     // ids are paths (`c1/c7`) and go back to the server as they came.
     function approvalRowHtml(c: PendingCall): string {
       return (
         `<li class="approval-row"><label><input type="checkbox" checked data-call-id="${esc(c.id)}" /> <code>${esc(c.tool)}</code><span class="step-args">${esc(c.preview ? c.preview.summary : argsPreview(c.arguments))}</span></label>` +
-        (c.preview ? bulkPreviewHtml(c.preview) : "") +
+        (c.preview ? bulkPreviewHtml(c.preview, "approval-bulk", esc) : "") +
         `<details class="approval-args"><summary>arguments</summary><pre>${esc(JSON.stringify(c.arguments ?? {}, null, 2))}</pre></details></li>`
       );
     }
@@ -849,7 +840,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
       // On a specialist's own thread the decision belongs to the conversation that handed off; deciding
       // here forwards it there, and the answer shows in that conversation.
       const forwarded = rootThreadId
-        ? `<div class="approval-note">This is part of a hand-off — deciding here continues <button type="button" class="meta-link" data-open-thread="${esc(rootThreadId)}">the conversation it came from ↗</button>.</div>`
+        ? `<div class="approval-note">This is part of a hand-off. Deciding here continues <button type="button" class="meta-link" data-open-thread="${esc(rootThreadId)}">the conversation it came from ↗</button>.</div>`
         : "";
       return (
         `<div class="approval-title">Before I continue, approve these actions:</div>${forwarded}${groups}` +
@@ -860,6 +851,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     function addApprovalCard(pending: PendingCall[], forThread: string | null, rootThreadId?: string | null): HTMLElement {
       const el = addTurn("assistant", approvalCardHtml(pending, rootThreadId));
       el.classList.add("approval");
+      el.dataset.statusIcon = "warn";
       if (forThread) el.dataset.threadId = forThread;
       return el;
     }
@@ -890,8 +882,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
       const answer = res.answer ?? "(no answer)";
       addTurn(
         "assistant",
-        renderMarkdown(answer),
-        assistantMeta(res.sources, (res.steps ?? []).map((s) => s.tool), res.totalTokens, res.handoffs, res.referrals),
+        renderMarkdown(answer, res.sources),
+        assistantMeta(res.sources, (res.steps ?? []).map((s) => s.tool), res.totalTokens, res.handoffs, res.referrals, res.playbooks),
       );
       if (opts.refreshThreads && !threadsPanel.hidden) void loadThreads();
       setStatus(attachments.length ? "Attachments stay with this conversation; remove one with ×." : "");
@@ -1025,7 +1017,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         }
       }, 3000);
     }
-    refreshIndexStatus().then((running) => running && pollWhileRunning());
+    if (reindexBtn) refreshIndexStatus().then((running) => running && pollWhileRunning());
 
     reindexBtn?.addEventListener("click", async () => {
       reindexBtn.disabled = true;
@@ -1035,7 +1027,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
       }
       try {
         await createSdkClient().ai.operations.reindex({ scope: "workspace" });
-        if (reindexStatus) reindexStatus.textContent = "Reindexing in the background — you can leave this page.";
+        if (reindexStatus) reindexStatus.textContent = "Reindexing in the background. You can leave this page.";
         pollWhileRunning();
       } catch (err: any) {
         const running = (err?.statusCode ?? err?.status) === 409;
@@ -1053,8 +1045,6 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
 <style>
   .page-header { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
   .page-header-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-  .page-header h2 { margin: 0 0 6px; font-size: 22px; font-weight: 600; }
-  .page-header p { margin: 0; color: var(--muted); font-size: 14px; }
   .alert { padding: 14px 16px; margin-bottom: 20px; border-radius: var(--radius); font-size: 14px; border: 1px solid var(--line); background: var(--panel); }
   .alert-error { background: var(--color-error-bg); color: var(--color-error); border-color: var(--color-error); }
   .muted { color: var(--muted); }
@@ -1062,7 +1052,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .chat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }
   .toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
   .tb-field { display: grid; gap: 6px; min-width: 200px; }
-  .tb-label { font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .tb-label { font-size: 12px; font-weight: 500; color: var(--muted); }
   .tb-actions { display: flex; gap: 8px; margin-left: auto; }
   .input { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 14px; background: var(--bg); color: var(--ink); box-sizing: border-box; }
   .input:focus { border-color: var(--accent); outline: none; }
@@ -1095,7 +1085,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .tools-panel :global(.tp-loading) { font-size: 13px; color: var(--muted); }
   .tools-panel :global(.tp-group) { border-top: 1px solid var(--line); padding: 8px 0; }
   .tools-panel :global(.tp-head) { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
-  .tools-panel :global(.tp-default) { font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); }
+  .tools-panel :global(.tp-default) { font-size: 11px; text-transform: capitalize; color: var(--muted); }
   .tools-panel :global(.tp-default.block) { color: var(--color-error); }
   .tools-panel :global(.tp-default.ask) { color: var(--warn); }
   .tools-panel :global(li.ask .tp-why) { color: var(--warn); }
@@ -1106,7 +1096,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .tools-panel :global(.tp-note) { color: var(--muted); font-style: italic; }
 
   .suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-  .suggestions :global(.chip) { font-size: 13px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
+  .suggestions :global(.chip) { font-size: 13px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
   .suggestions :global(.chip:hover) { border-color: var(--accent); }
 
   .transcript { margin-top: 16px; display: grid; gap: 12px; max-height: 60vh; overflow-y: auto; padding-right: 4px; }
@@ -1120,6 +1110,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .transcript :global(.turn-meta code) { font-size: 12px; }
   .transcript :global(.meta-link) { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; }
   .transcript :global(.meta-link:hover) { text-decoration: underline; }
+  .transcript :global(.playbook-used) { font-weight: 600; }
   .transcript :global(.turn-error) { color: var(--color-error); }
   .transcript :global(.turn.pending) { border-style: dashed; }
   .transcript :global(.steps) { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
@@ -1134,8 +1125,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .transcript :global(.step.waiting::before) { content: "?"; color: var(--warn); }
   .transcript :global(.step.declined::before) { content: "⊘"; color: var(--muted); }
   /* Ask first: the approval card */
-  .transcript :global(.turn.approval) { border-color: var(--warn); border-left-width: 3px; background: color-mix(in srgb, var(--warn) 6%, var(--bg)); }
-  .transcript :global(.turn.approval.resolved) { opacity: 0.55; border-color: var(--line); border-left-width: 1px; background: var(--bg); }
+  .transcript :global(.turn.approval) { border: 1px solid var(--line); background: var(--panel); }
+  .transcript :global(.turn.approval.resolved) { --tone: var(--muted); opacity: 0.55; background: var(--bg); }
   .transcript :global(.approval-title) { font-weight: 500; margin-bottom: 8px; }
   .transcript :global(.approval-list) { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
   .transcript :global(.approval-row label) { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
@@ -1149,7 +1140,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .transcript :global(.approval-via) { margin: 10px 0 6px; font-size: 12px; }
   .transcript :global(.approval-note) { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
   .transcript :global(.via-chip) {
-    display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px;
+    display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 6px;
     border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font-weight: 400;
   }
   .transcript :global(.turn.notice) { opacity: 0.75; font-style: italic; }
@@ -1163,7 +1154,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
 
   .composer { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 16px; }
   .attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  .attachments :global(.attachment) { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 4px 10px; border: 1px dashed var(--line); border-radius: 999px; }
+  .attachments :global(.attachment) { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 4px 10px; border: 1px dashed var(--line); border-radius: 6px; }
   /* A class that sets `display` beats the `hidden` attribute's UA style; without these the empty
      attachment row, the empty suggestions row and an unsupported mic button all show. */
   .attachments[hidden], .suggestions[hidden], .button[hidden] { display: none; }
@@ -1182,4 +1173,16 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .index-status { font-size: 12px; }
   .reindex-action { display: flex; align-items: center; gap: 12px; }
   @media (max-width: 720px) { .transcript :global(.turn.user), .transcript :global(.turn.assistant) { margin: 0; } }
+  /* The docked panel: a small card with the agent and tone on top, the answers in the middle, the box at the bottom. */
+  .chat-embed { display: flex; flex-direction: column; height: calc(100vh - 24px); padding: 0; margin: 0; border: 0; background: transparent; }
+  .chat-embed .toolbar { flex: none; gap: 8px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .chat-embed .tb-field { flex: 1 1 120px; min-width: 0; }
+  .chat-embed .tb-actions { margin-left: 0; flex: 1 1 100%; }
+  .chat-embed .agent-desc { flex: none; margin: 8px 2px 0; }
+  .chat-embed .threads-panel, .chat-embed .tools-panel, .chat-embed .suggestions { flex: none; }
+  /* The transcript is a grid: without align-content: start its rows stretch to fill the height and every bubble becomes as tall as the panel. */
+  .chat-embed .transcript { flex: 1 1 auto; min-height: 0; max-height: none; margin-top: 12px; align-content: start; }
+  .chat-embed .transcript :global(.turn.user) { margin-left: 6%; }
+  .chat-embed .transcript :global(.turn.assistant) { margin-right: 0; }
+  .chat-embed .composer { flex: none; margin-top: 12px; padding-top: 12px; }
 </style>

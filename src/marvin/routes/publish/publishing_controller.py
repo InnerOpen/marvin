@@ -8,6 +8,7 @@ All routes require API client token authentication (marvin_sk_ prefix).
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from marvin.core.config import get_app_settings
@@ -23,7 +24,6 @@ from marvin.db.models.platform import (
     EntryResources,
     Resources,
 )
-from marvin.repos.all_repositories import get_repositories
 from marvin.schemas.platform.entry_type_rendering import CapabilitiesDefinition, RenderingDefinition
 from marvin.schemas.publishing import (
     EntryTypeCapabilities,
@@ -46,6 +46,7 @@ from marvin.schemas.publishing import (
     WorkspaceInfo,
     WorkspaceSiteInfo,
 )
+from marvin.services.entry_privacy import strip_submission_ip
 from marvin.services.entry_urls import best_entry_url, site_base_url
 from marvin.services.media_embeds.publish import embeds_for_entries, site_embeds
 from marvin.services.publish_entry_links import published_asset, published_resource, resolve_entry_links
@@ -110,7 +111,8 @@ def _only_publishable_types(session, group_id, query):
     never make them public."""
     from marvin.db.models.platform import EntryTypes
 
-    excluded = non_publishable_type_ids(session.query(EntryTypes).filter(EntryTypes.group_id == group_id).all())
+    # The workspace's types and the global system ones (group_id NULL), like `unlisted_type_ids` (services/entry_listing.py).
+    excluded = non_publishable_type_ids(session.query(EntryTypes).filter(or_(EntryTypes.group_id == group_id, EntryTypes.group_id.is_(None))).all())
     return query.filter(Entries.entry_type_id.notin_(excluded)) if excluded else query
 
 
@@ -131,12 +133,12 @@ def _serves_resource(er: EntryResources) -> bool:
     return bool(er.resource) and er.resource.trashed_at is None
 
 
-def _build_published_asset(ea: EntryAssets, workspace_slug: str) -> PublishedAssetRead:
+def _build_published_asset(ea: EntryAssets) -> PublishedAssetRead:
     """Build a PublishedAssetRead from an entry-asset junction row."""
     return published_asset(ea.asset)
 
 
-def _resolve_featured_asset(entry: Entries, workspace_slug: str) -> PublishedAssetRead | None:
+def _resolve_featured_asset(entry: Entries) -> PublishedAssetRead | None:
     """Resolve the featured asset for a list item: first hero/featured, then first by position."""
     sorted_assets = sorted(
         (ea for ea in entry.entry_assets if _serves_asset(ea)),
@@ -144,9 +146,9 @@ def _resolve_featured_asset(entry: Entries, workspace_slug: str) -> PublishedAss
     )
     for ea in sorted_assets:
         if ea.role in ("hero", "featured"):
-            return _build_published_asset(ea, workspace_slug)
+            return _build_published_asset(ea)
     if sorted_assets:
-        return _build_published_asset(sorted_assets[0], workspace_slug)
+        return _build_published_asset(sorted_assets[0])
     return None
 
 
@@ -173,7 +175,7 @@ def _list_items(
     embeds = embeds_for_entries(session, entries, site_embeds(_site_metadata(session, group.id))) if entries else {}
     linked = resolve_entry_links(session, group.id, entries)  # asset/resource fields in `data`: ids become the objects
     build = _entry_to_read if expand == EXPAND_FULL else _entry_to_list_item
-    return [build(entry, group.slug, site_url=site_url, embeds=embeds.get(entry.id), data=linked.get(entry.id)) for entry in entries]
+    return [build(entry, site_url=site_url, embeds=embeds.get(entry.id), data=linked.get(entry.id)) for entry in entries]
 
 
 def _expandable(expand: str | None, entries: list[Entries]) -> str | None:
@@ -191,7 +193,6 @@ def _require_entry_read(perms, expand: str | None, resource: str) -> None:
 
 def _entry_to_read(
     entry: Entries,
-    workspace_slug: str,
     site_url: str | None = None,
     embeds: dict | None = None,
     data: dict | None = None,
@@ -240,7 +241,7 @@ def _entry_to_read(
             role=ea.role,
             position=ea.position,
             metadata=ea.metadata_json,
-            asset=_build_published_asset(ea, workspace_slug),
+            asset=_build_published_asset(ea),
         )
         for ea in entry.entry_assets
         if _serves_asset(ea)
@@ -256,7 +257,7 @@ def _entry_to_read(
         description=entry.description,
         data=entry.data_json if data is None else data,
         published_at=entry.published_at,
-        metadata=entry.metadata_json,
+        metadata=strip_submission_ip(entry.metadata_json),  # a submitter's IP never goes to a site
         collections=collections,
         resources=resources,
         assets=assets,
@@ -267,8 +268,6 @@ def _entry_to_read(
 
 def _entry_to_list_item(
     entry: Entries,
-    workspace_slug: str,
-    include_order: bool = False,
     site_url: str | None = None,
     embeds: dict | None = None,
     data: dict | None = None,
@@ -278,8 +277,6 @@ def _entry_to_list_item(
 
     Args:
         entry: The entry model instance
-        workspace_slug: Workspace slug for building asset URLs
-        include_order: Whether to include sort order from junction table
         site_url: The workspace's site address (``site_base_url``) for the entry's ``url``
         embeds: The entry's resolved media embeds (``embeds_for_entries``), keyed by URL as written
         data: The entry's ``data_json`` with its asset/resource fields resolved (``resolve_entry_links``)
@@ -320,8 +317,8 @@ def _entry_to_list_item(
         "assets": asset_slugs,
         "resources": resource_slugs,
         "tags": list(entry.tag_names),
-        "metadata": entry.metadata_json,
-        "featured_asset": _resolve_featured_asset(entry, workspace_slug),
+        "metadata": strip_submission_ip(entry.metadata_json),
+        "featured_asset": _resolve_featured_asset(entry),
         "embeds": embeds or {},
     }
 
@@ -332,7 +329,7 @@ def _entry_to_list_item(
 
 
 @router.get("/{workspace_slug}", response_model=WorkspaceInfo, summary="Get Workspace Info")
-async def get_workspace_info(
+def get_workspace_info(
     context: tuple = Depends(get_publishing_context),
 ) -> WorkspaceInfo:
     """
@@ -355,7 +352,7 @@ async def get_workspace_info(
 
 
 @router.get("/{workspace_slug}/site", response_model=WorkspaceSiteInfo, summary="Get Site Configuration")
-async def get_site_configuration(
+def get_site_configuration(
     context: tuple = Depends(get_publishing_context),
     session: Session = Depends(generate_session),
 ) -> WorkspaceSiteInfo:
@@ -391,7 +388,7 @@ async def get_site_configuration(
     response_model=list[PublishedEntryTypeRead],
     summary="List Entry Types",
 )
-async def list_entry_types(
+def list_entry_types(
     context: tuple = Depends(get_publishing_context),
     session: Session = Depends(generate_session),
 ) -> list[PublishedEntryTypeRead]:
@@ -446,7 +443,7 @@ async def list_entry_types(
     response_model=PublishedEntriesResponse | PublishedEntriesExpandedResponse,
     summary="List Published Entries",
 )
-async def list_published_entries(
+def list_published_entries(
     context: tuple = Depends(get_publishing_context),
     session: Session = Depends(generate_session),
     entry_type: str | None = Query(None, description="Filter by entry type slug"),
@@ -491,9 +488,6 @@ async def list_published_entries(
     # Require permission to read entries
     perms.require_any_permission([Permissions.READ_PUBLISHED_ENTRIES, Permissions.READ_ALL_ENTRIES], "published entries")
 
-    # Get repositories scoped to this workspace
-    get_repositories(session, group_id=group.id)
-
     response_model = PublishedEntriesExpandedResponse if expand == EXPAND_FULL else PublishedEntriesResponse
 
     # Build query for published entries with eager loading to prevent N+1 queries
@@ -511,7 +505,13 @@ async def list_published_entries(
     if entry_type:
         from marvin.db.models.platform import EntryTypes
 
-        entry_type_obj = session.query(EntryTypes).filter(EntryTypes.group_id == group.id, EntryTypes.slug == entry_type).first()
+        # The workspace's types and the global ones, as listing does; the workspace's own wins a shared slug.
+        entry_type_obj = (
+            session.query(EntryTypes)
+            .filter(or_(EntryTypes.group_id == group.id, EntryTypes.group_id.is_(None)), EntryTypes.slug == entry_type)
+            .order_by(EntryTypes.group_id.is_(None))
+            .first()
+        )
 
         if not entry_type_obj:
             # Return empty list if entry type doesn't exist
@@ -614,7 +614,7 @@ async def list_published_entries(
     response_model=PublishedEntryRead,
     summary="Get Published Entry",
 )
-async def get_published_entry(
+def get_published_entry(
     slug: str,
     context: tuple = Depends(get_publishing_context),
     session: Session = Depends(generate_session),
@@ -664,7 +664,7 @@ async def get_published_entry(
     response_model=PublishedCollectionsResponse,
     summary="List Collections",
 )
-async def list_published_collections(
+def list_published_collections(
     context: tuple = Depends(get_publishing_context),
     session: Session = Depends(generate_session),
     limit: int = Query(settings.PUBLISHING_DEFAULT_PAGE_SIZE, ge=1, le=settings.PUBLISHING_MAX_PAGE_SIZE, description="Max results"),
@@ -709,7 +709,7 @@ async def list_published_collections(
 
     # Get entry counts for all collections in ONE query (prevents N+1)
     collection_ids = [c.id for c in collections]
-    entry_counts_query = (
+    counts = (
         session.query(
             EntryCollections.collection_id,
             func.count(Entries.id).label("entry_count"),
@@ -720,8 +720,9 @@ async def list_published_collections(
             Entries.status == settings.PUBLISHING_DEFAULT_STATUS,
         )
         .group_by(EntryCollections.collection_id)
-        .all()
     )
+    # The same types the collection's own page serves, so the two counts agree.
+    entry_counts_query = _only_publishable_types(session, group.id, counts).all()
 
     # Create a map of collection_id -> entry_count for O(1) lookup
     entry_count_map = dict(entry_counts_query)
@@ -762,7 +763,7 @@ async def list_published_collections(
     response_model=PublishedCollectionRead | PublishedCollectionExpandedRead,
     summary="Get Collection with Entries",
 )
-async def get_published_collection(
+def get_published_collection(
     collection_slug: str,
     context: tuple = Depends(get_publishing_context),
     session: Session = Depends(generate_session),

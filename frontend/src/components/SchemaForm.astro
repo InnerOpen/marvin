@@ -1,21 +1,21 @@
 ---
-import AssetField from "./schema-fields/AssetField.astro";
-import AssetListField from "./schema-fields/AssetListField.astro";
-import BooleanField from "./schema-fields/BooleanField.astro";
-import DateField from "./schema-fields/DateField.astro";
-import DateTimeField from "./schema-fields/DateTimeField.astro";
-import EmbedField from "./schema-fields/EmbedField.astro";
-import MarkdownField from "./schema-fields/MarkdownField.astro";
-import NumberField from "./schema-fields/NumberField.astro";
-import ResourceField from "./schema-fields/ResourceField.astro";
-import ResourceListField from "./schema-fields/ResourceListField.astro";
-import SelectField from "./schema-fields/SelectField.astro";
-import TextareaField from "./schema-fields/TextareaField.astro";
+import AudioRecorder from "@/components/AudioRecorder.astro";
+import ImageCropper from "@/components/ImageCropper.astro";
+import VideoRecorder from "@/components/VideoRecorder.astro";
+import { acceptsVideo } from "@/lib/assetAccept";
+import { type CueOption } from "./schema-fields/CueListField.astro";
+import type { WordCueData } from "./schema-fields/WordCueField.astro";
+import SchemaFormField from "./SchemaFormField.astro";
+import FieldTurns from "./schema-fields/FieldTurns.astro";
+import { type PairField, exclusiveState, partnersOf } from "@/lib/exclusiveFields";
+import { groupFields } from "@/lib/fieldGroups";
+import type { CueSpec } from "@/lib/cueFields";
 /**
  * SchemaForm Component
  * Dynamically renders a form based on an entry type's schema definition
  */
-import TextField from "./schema-fields/TextField.astro";
+import type { LinkedItem } from "@/lib/linkedItems";
+import type { RefOption } from "@/lib/refFields";
 
 export interface FieldSchema {
   key: string;
@@ -35,9 +35,22 @@ export interface Props {
   } | null;
   values?: Record<string, any>;
   errors?: Record<string, string>;
+  /** The workspace's assets and resources, for the asset / resource fields' pickers (lib/linkedItems.ts shapes them). */
+  assets?: LinkedItem[];
+  resources?: LinkedItem[];
+  /** JSON fields that place other entries in time (a beat's sounds), edited as cue lists: by field key, the shape and the options. */
+  cues?: Record<string, { spec: CueSpec; options: CueOption[] }>;
+  /** JSON fields that hold cues on words of the entry's lines (a beat's `cues`), edited as rows: by field key, what the rows offer. */
+  wordCues?: Record<string, WordCueData>;
+  /** Text fields that hold another entry's slug (`ref`), offered as a pick list: by field key, that type's entries (lib/refFieldsApi.ts). */
+  refs?: Record<string, RefOption[]>;
 }
 
-const { schema, values = {}, errors = {} } = Astro.props;
+const { schema, values = {}, errors = {}, assets = [], resources = [], cues = {}, wordCues = {}, refs = {} } = Astro.props;
+// An asset field can upload from its own dialog, which sends a picture through the page's cropper: one cropper per page, only when needed.
+const hasAssetField = (schema.fields ?? []).some((f: { type?: string }) => f.type === "asset" || f.type === "asset-list");
+// The camera recorder only where a file field could take a video (its own Record video… button needs it).
+const hasVideoField = (schema.fields ?? []).some((f: { type?: string; accept?: string | null }) => (f.type === "asset" || f.type === "asset-list") && acceptsVideo(f.accept));
 
 // If no schema provided, show empty state
 if (!schema?.fields || schema.fields.length === 0) {
@@ -54,135 +67,51 @@ function getFieldValue(key: string) {
 function getFieldError(key: string) {
   return errors[key];
 }
+
+// A field may name a `group` (lib/fieldGroups.ts): its fields then sit in one collapsible section, folded until a field in it has an error.
+const segments = groupFields(schema.fields, values, errors);
+
+// Fields that take turns (`exclusive_with`): each one in a pair is wrapped (components/schema-fields/FieldTurns.astro), drawn closed when
+// the other holds something, as the values stand now.
+const pairFields = schema.fields as PairField[];
+const pairStates = exclusiveState(pairFields, values);
+const turnsOf = (key: string) => (pairStates[key] ? { field: pairFields.find((f) => f.key === key)!, partners: partnersOf(pairFields, key), state: pairStates[key] } : null);
 ---
 
 <div class="schema-form">
-  {schema.fields.map((field) => {
-    const value = getFieldValue(field.key);
-    const error = getFieldError(field.key);
-
-    // Render appropriate component based on field type
-    switch (field.type) {
-      case 'text':
-        return <TextField field={field as any} value={value} error={error} />;
-
-      case 'textarea':
-        return <TextareaField field={field as any} value={value} error={error} />;
-
-      case 'markdown':
-        return <MarkdownField field={field as any} value={value} error={error} />;
-
-      case 'number':
-        return <NumberField field={field as any} value={value} error={error} />;
-
-      case 'boolean':
-        return <BooleanField field={field as any} value={value} error={error} />;
-
-      case 'select':
-        return <SelectField field={field as any} value={value} error={error} />;
-
-      case 'date':
-        return <DateField field={field as any} value={value} error={error} />;
-
-      case 'datetime':
-        return <DateTimeField field={field as any} value={value} error={error} />;
-
-      case 'asset':
-        return <AssetField field={field as any} value={value} error={error} />;
-
-      case 'asset-list':
-        return <AssetListField field={field as any} value={value} error={error} />;
-
-      case 'embed':
-        return <EmbedField field={field as any} value={value} error={error} />;
-
-      case 'resource':
-        return <ResourceField field={field as any} value={value} error={error} />;
-
-      case 'resource-list':
-        return <ResourceListField field={field as any} value={value} error={error} />;
-
-      case 'json':
-        // JSON field - allow free-form JSON input
-        return (
-          <div class="field-group">
-            <label>
-              {field.label}
-              {field.required && <span class="required">*</span>}
-            </label>
-            <textarea
-              name={`dataJson.${field.key}`}
-              placeholder="Enter valid JSON"
-              rows="6"
-              required={field.required}
-              class="field-textarea json-field"
-            >{value ? JSON.stringify(value, null, 2) : ''}</textarea>
-            <p class="field-help">{field.helpText || 'Enter valid JSON data'}</p>
-          </div>
-        );
-
-      default:
-        // Unknown field type
-        return (
-          <div class="field-group unknown">
-            <label>{field.label}</label>
-            <div class="error-message">
-              <p><strong>Unknown field type:</strong> {field.type}</p>
-              <p class="muted">This field type is not recognized. Please check the schema definition.</p>
-            </div>
-          </div>
-        );
-    }
-  })}
+  {segments.map((seg) =>
+    seg.group === null ? (
+      <FieldTurns turns={turnsOf(seg.fields[0].key)}><SchemaFormField field={seg.fields[0] as any} value={getFieldValue(seg.fields[0].key)} error={getFieldError(seg.fields[0].key)} assets={assets} resources={resources} cues={cues} wordCues={wordCues} refs={refs} /></FieldTurns>
+    ) : (
+      <details class="field-section" open={seg.open}>
+        <summary>
+          <span class="field-section-name">{seg.group}</span>
+          <span class="field-section-count">{seg.filled} of {seg.fields.length} filled</span>
+        </summary>
+        <div class="field-section-body">
+          {seg.fields.map((f) => (
+            <FieldTurns turns={turnsOf(f.key)}><SchemaFormField field={f as any} value={getFieldValue(f.key)} error={getFieldError(f.key)} assets={assets} resources={resources} cues={cues} wordCues={wordCues} refs={refs} /></FieldTurns>
+          ))}
+        </div>
+      </details>
+    ),
+  )}
 </div>
+{hasAssetField && <ImageCropper />}
+{hasAssetField && <AudioRecorder />}
+{hasVideoField && <VideoRecorder />}
 
 <style>
+  .field-section { border: 1px solid var(--line); border-radius: var(--radius, 8px); background: var(--panel, transparent); }
+  .field-section > summary { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; padding: 0.75rem 1rem; cursor: pointer; list-style: none; font-weight: 600; }
+  .field-section > summary::-webkit-details-marker { display: none; }
+  .field-section > summary::before { content: "▸"; margin-right: 0.5rem; color: var(--muted); }
+  .field-section[open] > summary::before { content: "▾"; }
+  .field-section-count { font-weight: 400; font-size: 0.8125rem; color: var(--muted); margin-left: auto; }
+  .field-section-body { display: grid; gap: 1.5rem; padding: 0.25rem 1rem 1rem; }
   .schema-form {
     display: grid;
     gap: 1.5rem;
   }
 
-  .field-group {
-    display: grid;
-    gap: 0.5rem;
-  }
-
-  .field-group label {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: var(--ink);
-  }
-
-  .required {
-    color: var(--color-error);
-    margin-left: 2px;
-  }
-
-  .unsupported-message,
-  .error-message {
-    padding: 1rem;
-    background: var(--muted-bg);
-    border: 1px solid var(--line);
-    border-radius: 6px;
-  }
-
-  .unsupported-message p,
-  .error-message p {
-    margin: 0;
-    font-size: 0.875rem;
-  }
-
-  .unsupported-message p + p {
-    margin-top: 0.5rem;
-  }
-
-  .muted {
-    color: var(--muted);
-  }
-
-  .error-message {
-    background: var(--color-error-bg);
-    border-color: var(--color-error);
-    color: var(--color-error);
-  }
 </style>

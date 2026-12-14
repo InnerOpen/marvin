@@ -19,7 +19,7 @@ from pytest import fixture
 from marvin.db.models.groups.automations import WorkspaceAutomationModel
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.ai.tools import get_tool
-from marvin.services.automation.authoring import INDEX_BUDGET, SECTION_BUDGET, SECTIONS, authoring_guide, draft_issues, guide_size
+from marvin.services.automation.authoring import INDEX_BUDGET, SECTION_BUDGET, SECTIONS, authoring_guide, draft_issues
 from tests import test_content_role_gates as gates
 
 workspace = gates.workspace  # fixture: a workspace with a signed-in user (gates._sign_in)
@@ -127,7 +127,7 @@ def test_guide_lists_marvins_real_vocabulary(ws):
     assert set(guide["triggers"]) == set(TRIGGER_MODELS)
     assert set(guide["actions"]["kinds"]) == set(ACTION_MODELS)
     integration = guide["actions"]["kinds"]["integration"]
-    assert list(integration["required"]) == ["integration"]  # plus `action`, or `capability` (notify) instead
+    assert list(integration["required"]) == []  # `action` (with an `integration`), or `capability`: notify, social.post for every network
     assert {"action", "capability"} <= set(integration["optional"]) and "capability" in integration["description"]
     assert set(guide["actions"]["entry_ops"]) == set(OP_SENDS)
     assert guide["actions"]["entry_ops"]["unpublish"]["sets_status"] == "draft"
@@ -163,11 +163,11 @@ def test_guide_stays_bounded_in_a_big_workspace(ws):
         ws.session.add(Collections(session=ws.session, group_id=ws.gid, name=f"Collection {i:03}", slug=f"collection-{i:03}"))
     ws.session.commit()
     index = authoring_guide(ws.session, ws.gid)
-    assert index["workspace"]["collections"] == 121 and guide_size(index) < INDEX_BUDGET  # the real count (featured + 120), not the capped list
+    assert index["workspace"]["collections"] == 121 and len(json.dumps(index)) < INDEX_BUDGET  # the real count (featured + 120), not the capped list
     assert len(authoring_guide(ws.session, ws.gid, "workspace")["workspace"]["collections"]) == 50
     for section in SECTIONS:
         part = authoring_guide(ws.session, ws.gid, section)
-        assert list(part) == [section] and guide_size(part) < SECTION_BUDGET, section
+        assert list(part) == [section] and len(json.dumps(part)) < SECTION_BUDGET, section
 
 
 def test_guide_tool_needs_admin_and_rejects_an_unknown_section(ws):

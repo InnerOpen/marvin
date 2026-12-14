@@ -27,7 +27,7 @@ interface Tool {
 export function inheritLabel(category: Category, allowWrites: boolean, inherited?: PolicyValue | null): string {
   if (inherited) return `Default (${POLICY_LABELS[inherited].toLowerCase()})`;
   if (!category.writes) return "Default (allow)";
-  return allowWrites ? "Default (ask first — writes on)" : "Default (block — read-only)";
+  return allowWrites ? "Default (ask first, writes on)" : "Default (block, read-only)";
 }
 
 /** `{category id: inherited decision}` from a permissions response's rows (rows without one are left out). */

@@ -72,7 +72,7 @@ def env(db_session, monkeypatch):
     monkeypatch.setattr(C, "group", property(lambda self: SimpleNamespace(name="ws")))
     stubs = {
         "_agent_context_block": lambda self, t, i: None,
-        "_bounded_history": lambda self, turns: [],
+        "_bounded_history": lambda self, turns, max_turns: [],
         "_completion_opts": lambda self: None,
         "_emit_budget_thresholds": lambda self, execution: None,
         "_maybe_emit_quota": lambda self, execution, error: None,

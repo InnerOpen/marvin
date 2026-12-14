@@ -64,7 +64,7 @@ class AdminBackupsController(BaseAdminController):
             {workspace_slug, backup_key, filename}
         """
         from marvin.repos.all_repositories import get_repositories
-        from marvin.services.backup.keys import get_or_create_backup_key
+        from marvin.repos.seed.bundle_keys import get_or_create_backup_key
 
         workspace_repos = get_repositories(self.repos.session, group_id=workspace_id)
         workspace = workspace_repos.groups.get_one(workspace_id)
@@ -137,7 +137,7 @@ class AdminBackupsController(BaseAdminController):
         )
 
     @router.post("/workspaces/{workspace_id}/import", summary="Admin: Import Workspace Bundle")
-    async def import_workspace_bundle(
+    def import_workspace_bundle(
         self,
         workspace_id: UUID4,
         file: UploadFile = File(...),
@@ -178,7 +178,7 @@ class AdminBackupsController(BaseAdminController):
 
         zip_path = self.directories.TEMP_DIR / f"{uuid4()}-admin-import.zip"
         try:
-            content = await file.read()
+            content = file.file.read()
             zip_path.write_bytes(content)
 
             loader = WorkspaceSeedLoader(workspace_repos)

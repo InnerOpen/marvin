@@ -35,7 +35,7 @@ describe("integrationErrors", () => {
       integration_error: { shop: { provider_name: "Square", code: "invalid", message: "price must be positive" } },
     };
 
-    assert.deepEqual(integrationErrors(metadata), ["Square · invalid — price must be positive"]);
+    assert.deepEqual(integrationErrors(metadata), ["Square · invalid: price must be positive"]);
   });
 
   test("falls back to the connection's slug and skips empty notes", () => {

@@ -2,8 +2,11 @@
 // entry, so nothing they typed is lost. Kept out of the page so it can be tested with plain
 // `node --test` (see entryForm.test.mjs).
 
+import { slugify } from "./slug.ts";
+import { parseJsonObject } from "./jsonField.ts";
+
 type Row = { id: string; [key: string]: any };
-type Placement = { role?: string | null; metadata?: unknown };
+type Placement = { role?: string | null; metadata?: unknown; metadataText?: string };
 
 /** Workspace lists to resolve submitted ids against (an attachment added in this edit isn't on the entry yet). */
 export type EntryLookups = {
@@ -37,7 +40,8 @@ function placed<P extends Placement>(
     const id = idOf(p);
     const base = current.find((r) => r.id === id) ?? workspace.find((r) => r.id === id);
     if (!base) continue; // gone since the page loaded
-    rows.push({ ...base, role: p.role ?? null, placementMetadata: p.metadata ?? null, [orderKey]: rows.length });
+    const typed = p.metadataText === undefined ? {} : { metadataText: p.metadataText };
+    rows.push({ ...base, role: p.role ?? null, placementMetadata: p.metadata ?? null, [orderKey]: rows.length, ...typed });
   }
   return rows;
 }
@@ -92,6 +96,34 @@ export function withSubmittedValues<E extends Record<string, any>>(
     );
   }
   return out as E;
+}
+
+/**
+ * The editor form's attachment cards of one kind (`prefix[i].field`) as the update payload's list. A metadata box
+ * that doesn't parse makes `error` say which (the save must be refused: sending null would erase what is stored),
+ * and its row keeps the typed text in `metadataText` so the form can show it again.
+ */
+export function parseAttachments(formData: FormData, prefix: string, idKey: string, { positioned = false } = {}) {
+  const rows: Record<string, any>[] = [];
+  let error: string | null = null;
+  for (let i = 0; formData.has(`${prefix}[${i}].${idKey}`); i++) {
+    const field = (name: string) => (formData.get(`${prefix}[${i}].${name}`) as string | null) || "";
+    const row: Record<string, any> = { [idKey]: field(idKey), role: field("role") || null, metadata: null };
+    try {
+      row.metadata = parseJsonObject(field("metadata"), `Placement metadata (JSON) of ${idKey.replace("_id", "")} ${i + 1}`);
+    } catch (e) {
+      row.metadataText = field("metadata");
+      error ??= (e as Error).message;
+    }
+    if (positioned) row.position = i;
+    rows.push(row);
+  }
+  return { rows, error };
+}
+
+/** Whether a slug was chosen by hand: typing in the title must not replace it. */
+export function slugIsCustom(slug: string, title: string): boolean {
+  return !!slug && slug !== slugify(title);
 }
 
 const VIEW_ON_SITE_HINT = "Available once published";

@@ -44,23 +44,8 @@ RUN useradd -U -d $MARVIN_HOME -s /bin/bash app && \
     mkdir $MARVIN_HOME
 
 ##################################
-# Base Image - Packages
-##################################
-
-FROM python-base AS builder-base
-
-RUN apt-get update \
-    && apt-get install --no-install-recommends -y \
-    curl \
-    build-essential \
-    libsasl2-dev libldap2-dev libssl-dev \
-    gnupg gnupg2 gnupg1 \
-    && apt-get clean
-
-##################################
 # Base Image - uv
 ##################################
-#FROM builder-base AS uv-base
 FROM ${UV_IMAGE}:${UV_VARIENT} AS uv-base
 
 # Install the project into `/app`
@@ -74,22 +59,29 @@ ENV UV_LINK_MODE=copy
 
 # Generate proper TOML lockfile first
 RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv lock
+    --mount=type=bind,source=docker/plugin-git-auth.sh,target=/plugin-git-auth.sh \
+    --mount=type=secret,id=plugin_git_token,required=false \
+    . /plugin-git-auth.sh && uv lock
 
 # The Postgres driver (psycopg2) is a core dependency: the same image runs on SQLite (the default) or Postgres. --group plugins bakes in the site-wide
 # plugins (integrations, marvin-storage-s3, marvin-ai-openai) at the commits uv.lock pins, so a pod
 # never downloads them at start-up. Other backend groups (ldap, vault, bitwarden) stay opt-in — add
-# --group <name> here if a deployment needs them.
+# --group <name> here if a deployment needs them. A PRIVATE plugin repo is fetched with the optional BuildKit secret plugin_git_token
+# (docker/plugin-git-auth.sh); without it the steps behave exactly as before.
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
-    uv sync --frozen --no-install-project --no-dev --no-editable --group plugins
+    --mount=type=bind,source=docker/plugin-git-auth.sh,target=/plugin-git-auth.sh \
+    --mount=type=secret,id=plugin_git_token,required=false \
+    . /plugin-git-auth.sh && uv sync --frozen --no-install-project --no-dev --no-editable --group plugins
 
 # The, add the rest of the projects source code and install it
 ADD . /app
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
-    uv sync --frozen --no-dev --no-editable --group plugins
+    --mount=type=bind,source=docker/plugin-git-auth.sh,target=/plugin-git-auth.sh \
+    --mount=type=secret,id=plugin_git_token,required=false \
+    . /plugin-git-auth.sh && uv sync --frozen --no-dev --no-editable --group plugins
 
 # Remove unnecessary files from the virtual env before copying
 RUN find /app/.venv -name '__pycache__' -type d -exec rm -rf {} + && \
@@ -128,7 +120,7 @@ RUN /app/.venv/bin/python -c "from fastembed import TextEmbedding; TextEmbedding
 # The base for both the standalone backend (split mode) and the combined production image below.
 FROM build-base AS backend
 
-# pg_dump/pg_restore for the off-site backup's Postgres dump (marvin.scripts.offsite_backup). Debian's
+# pg_dump/pg_restore for the off-site backup's Postgres dump (marvin.scripts.backup). Debian's
 # client is the newest major (17 on trixie), which dumps any older server.
 RUN apt-get update && apt-get install --no-install-recommends -y postgresql-client && rm -rf /var/lib/apt/lists/*
 
@@ -230,17 +222,3 @@ EXPOSE ${API_PORT} 4322
 COPY --chown=app:app docker/start.sh /app/start.sh
 RUN chmod +x /app/start.sh
 ENTRYPOINT ["/app/start.sh"]
-
-
-
-# # ##################################
-# # Testing Image
-# # ##################################
-# FROM build-base AS test
-
-# ENV PRODUCTION=false
-# ENV TESTING=true
-
-# ENV PATH="/app/.venv/bin:$PATH"
-
-# CMD ["marvin"]

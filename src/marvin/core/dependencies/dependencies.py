@@ -19,7 +19,6 @@ publishing_bearer_scheme = HTTPBearer(
     scheme_name="PublishingAPIToken",
     description="API client token (marvin_sk_ prefix) for Publishing API access",
 )
-ALGORITHM = JWT_ALGORITHM  # Import from central location
 settings = get_app_settings()
 logger = root_logger.get_logger("dependencies")
 
@@ -69,12 +68,16 @@ async def get_current_user(
 
             # Update last_used_at is handled by validate_token
             session.commit()
+            if token_model.group_id is not None:
+                return scoped_view(token_model.user, token_model.group_id)
             return token_model.user
+        except HTTPException:  # scoped_view's 403 says why: don't turn it into "bad credentials"
+            raise
         except Exception as e:
             raise credentials_exception from e
 
     try:
-        payload = jwt.decode(token, settings.SECRET, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, settings.SECRET, algorithms=[JWT_ALGORITHM])
         user_id: str | None = payload.get("sub")
         long_token: str | None = payload.get("long_token")
 
@@ -100,6 +103,62 @@ async def get_current_user(
     return user
 
 
+async def session_user(request: Request, token: str | None = Depends(oauth2_scheme_soft_fail), session=Depends(generate_session)):
+    """The signed-in user, from a session (the browser's JWT), refusing personal API tokens and long-lived JWTs.
+
+    For what a token must not do with its owner's account: minting a session, approving an app.
+    """
+    raw = token or request.cookies.get(settings.AUTH_COOKIE_NAME, "") or ""
+    refused = HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This needs a signed-in session, not an API token.")
+    if raw.startswith(settings.SECURITY_TOKEN_PREFIX_USER):
+        raise refused
+    try:
+        if jwt.decode(raw, settings.SECRET, algorithms=[JWT_ALGORITHM]).get("long_token") is not None:
+            raise refused
+    except PyJWTError:
+        pass  # get_current_user answers 401
+    return await get_current_user(request, token, session)
+
+
+def scoped_view(user, group_id: UUID4) -> PrivateUser:
+    """The person as a workspace-pinned token sees them: a copy (never the stored row) with that one workspace, no platform-admin
+    rights and that workspace as the active one, so every existing check and "current workspace" lookup is already bounded.
+    The owner no longer being in the workspace ends the token's access (it is not widened, it just stops working)."""
+    private = PrivateUser.model_validate(user)
+    kept = [m for m in private.workspace_memberships if m.group_id == group_id]
+    if not kept:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This token's workspace is no longer one you belong to.")
+    return private.model_copy(
+        update={
+            "platform_role": PlatformRole.NONE,
+            "admin": False,
+            "is_superuser": False,
+            "workspace_memberships": kept,
+            "group_id": group_id,
+            "active_group_id": group_id,
+            "token_workspace_id": group_id,
+        }
+    )
+
+
+async def forbid_scoped_token(current_user: PrivateUser = Depends(get_current_user)) -> PrivateUser:
+    """Routes that manage the person or their tokens: refused to a workspace-pinned token, which could otherwise mint a
+    wider one or change the account's active workspace."""
+    if getattr(current_user, "token_workspace_id", None) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="A token pinned to one workspace can't manage tokens or the account. Use a global token or sign in.",
+        )
+    return current_user
+
+
+async def forbid_scoped_token_writes(request: Request, current_user: PrivateUser = Depends(get_current_user)) -> PrivateUser:
+    """Account routes a pinned token may read but not change: its owner's profile, password, push subscriptions, active workspace."""
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        return await forbid_scoped_token(current_user)
+    return current_user
+
+
 async def get_current_superuser(current_user: PrivateUser = Depends(get_current_user)) -> PrivateUser:
     """
     FastAPI dependency to ensure the current user is a super admin (platform administrator).
@@ -110,8 +169,7 @@ async def get_current_superuser(current_user: PrivateUser = Depends(get_current_
     - Can manage workspace settings for any workspace
     - Can perform platform-level operations
 
-    Regular admins (admin=True, is_superuser=False) are workspace-level admins
-    scoped to their own group_id.
+    Only `platform_role` counts: the legacy `admin` and `is_superuser` flags grant nothing.
 
     Args:
         current_user (PrivateUser): The current authenticated user.
@@ -122,8 +180,7 @@ async def get_current_superuser(current_user: PrivateUser = Depends(get_current_
     Returns:
         PrivateUser: The super admin user.
     """
-    # Use platform_role for authorization (preferred), with fallback to deprecated is_superuser
-    if current_user.platform_role != PlatformRole.SUPER_ADMIN and not current_user.is_superuser:
+    if current_user.platform_role != PlatformRole.SUPER_ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Super admin privileges required. This operation requires platform-level access.",
@@ -303,7 +360,9 @@ def validate_long_live_token(session: Session, client_token: str, user_id: str) 
     if str(token_model.user_id) != user_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token does not belong to this user.")
 
-    # Return the user associated with the token
+    # Return the user associated with the token (as seen from its workspace, if it is pinned to one)
+    if token_model.group_id is not None:
+        return scoped_view(token_model.user, token_model.group_id)
     return token_model.user
 
 

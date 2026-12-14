@@ -20,6 +20,7 @@ export interface FieldDef {
 
 export const STATUSES: Record<string, string> = {
   inbox: "Inbox",
+  processing: "Processing",
   draft: "Draft",
   needs_review: "Needs review",
   approved: "Approved",
@@ -75,7 +76,7 @@ const FIELD_OPS: Record<string, string[]> = {
 export function opsFor(dim: string, field?: FieldDef): string[] {
   if (LIST_DIMS.has(dim)) return ["is"];
   if (dim === "title") return ["contains"];
-  if (dim === "images") return ["yes"];
+  if (dim === "images") return ["yes", "no"];
   if (DATE_DIMS.has(dim)) return ["after", "before", "within"];
   return FIELD_OPS[field?.kind ?? "text"] ?? FIELD_OPS.text;
 }
@@ -164,7 +165,7 @@ export function toSpec(conds: Cond[]): Record<string, unknown> {
     else if (c.dim === "tag") spec.tags = list(c.value);
     else if (c.dim === "collection") spec.collection = list(c.value);
     else if (c.dim === "title") spec.query = String(c.value ?? "");
-    else if (c.dim === "images") spec.has_images = true;
+    else if (c.dim === "images") spec.has_images = c.op !== "no";
     else if (DATE_DIMS.has(c.dim)) {
       if (c.op === "within") spec[`${c.dim}_after`] = `-${Math.max(1, Number(c.value) || 1)}d`;
       else spec[`${c.dim}_${c.op}`] = String(c.value ?? "");
@@ -193,31 +194,4 @@ export function readConds(params: URLSearchParams): Cond[] {
 
 export function condsHref(conds: Cond[], path = "/workspace/entries"): string {
   return conds.length ? `${path}?c=${encodeURIComponent(JSON.stringify(conds))}` : path;
-}
-
-export interface LabelContext {
-  types?: Record<string, string>;
-  tags?: Record<string, string>;
-  collections?: Record<string, string>;
-  fields?: Record<string, string>;
-}
-
-/** "Type is Bench Note", "Tag is denim or repair", "readTime contains 2 min", "Published in the last 30 days". */
-export function condLabel(c: Cond, ctx: LabelContext = {}): string {
-  const names = (map: Record<string, string> | undefined) => list(c.value).map((v) => map?.[v] ?? v).join(" or ");
-  if (c.dim === "type") return `Type is ${names(ctx.types)}`;
-  if (c.dim === "status") return `Status is ${names(STATUSES)}`;
-  if (c.dim === "tag") return `Tag is ${names(ctx.tags)}`;
-  if (c.dim === "collection") return `Collection is ${names(ctx.collections)}`;
-  if (c.dim === "title") return `Title contains “${c.value ?? ""}”`;
-  if (c.dim === "images") return "Has images";
-  if (DATE_DIMS.has(c.dim)) {
-    const what = DIMENSIONS[c.dim];
-    return c.op === "within" ? `${what} in the last ${c.value} days` : `${what} ${c.op} ${c.value}`;
-  }
-  const key = c.dim.slice("field:".length);
-  const field = ctx.fields?.[key] ?? key;
-  if (c.op === "exists" || c.op === "missing") return `${field} ${OP_LABELS[c.op]}`;
-  const value = Array.isArray(c.value) ? c.value.join(" or ") : typeof c.value === "boolean" ? (c.value ? "yes" : "no") : String(c.value ?? "");
-  return `${field} ${OP_LABELS[c.op] ?? c.op} ${value}`;
 }

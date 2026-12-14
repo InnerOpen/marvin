@@ -1,0 +1,98 @@
+---
+/**
+ * One field of a schema form: the component for its type. SchemaForm.astro lays these out, flat or inside a field's `group`.
+ */
+import BooleanField from "./schema-fields/BooleanField.astro";
+import EmbedField from "./schema-fields/EmbedField.astro";
+import CueListField, { type CueOption } from "./schema-fields/CueListField.astro";
+import WordCueField, { type WordCueData } from "./schema-fields/WordCueField.astro";
+import JsonField from "./schema-fields/JsonField.astro";
+import LinkedItemsField from "./schema-fields/LinkedItemsField.astro";
+import type { CueSpec } from "@/lib/cueFields";
+import MarkdownField from "./schema-fields/MarkdownField.astro";
+import NumberField from "./schema-fields/NumberField.astro";
+import RefField from "./schema-fields/RefField.astro";
+import ReportField from "./schema-fields/ReportField.astro";
+import SelectField from "./schema-fields/SelectField.astro";
+import TextareaField from "./schema-fields/TextareaField.astro";
+import TextField from "./schema-fields/TextField.astro";
+import type { LinkedItem } from "@/lib/linkedItems";
+import type { RefOption } from "@/lib/refFields";
+
+export interface Props {
+  field: { key: string; label: string; type: string; required?: boolean; readOnly?: boolean; helpText?: string; ref?: string; [key: string]: any };
+  value?: any;
+  error?: string;
+  assets?: LinkedItem[];
+  resources?: LinkedItem[];
+  cues?: Record<string, { spec: CueSpec; options: CueOption[] }>;
+  wordCues?: Record<string, WordCueData>;
+  refs?: Record<string, RefOption[]>;
+  /** For a field drawn outside an entry's own form (a row of a guided step's list): its name and id, and just the control without label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
+}
+
+const { field, value, error, assets = [], resources = [], cues = {}, wordCues = {}, refs = {}, name, id, bare = false } = Astro.props;
+const own = { name, id, bare }; // passed on to the types that can be drawn in a row
+---
+
+{(() => {
+
+    // Render appropriate component based on field type
+    switch (field.type) {
+      case 'text':
+        if (field.ref && refs[field.key] && !field.readOnly) return <RefField field={field as any} value={value} error={error} {...own} options={refs[field.key]} />;
+        return <TextField field={field as any} value={value} error={error} {...own} />;
+
+      case 'textarea':
+        if (field.display === 'report' && field.readOnly && !bare && String(value ?? '').trim()) return <ReportField field={field as any} value={String(value)} />;
+        return <TextareaField field={field as any} value={value} error={error} {...own} />;
+
+      case 'markdown':
+        return <MarkdownField field={field as any} value={value} error={error} {...own} />;
+
+      case 'number':
+        return <NumberField field={field as any} value={value} error={error} {...own} />;
+
+      case 'boolean':
+        return <BooleanField field={field as any} value={value} error={error} />;
+
+      case 'select':
+        return <SelectField field={field as any} value={value} error={error} {...own} />;
+
+      case 'date':
+      case 'datetime':
+        return <TextField field={field as any} value={value} error={error} {...own} />;
+
+      case 'asset':
+      case 'asset-list':
+        return <LinkedItemsField field={field as any} value={value} error={error} items={assets} />;
+
+      case 'embed':
+        return <EmbedField field={field as any} value={value} error={error} />;
+
+      case 'resource':
+      case 'resource-list':
+        return <LinkedItemsField field={field as any} value={value} error={error} items={resources} />;
+
+      case 'json':
+        if (wordCues[field.key]) return <WordCueField field={field as any} value={value} {...wordCues[field.key]} error={error} />;
+        if (cues[field.key]) return <CueListField field={field as any} value={value} spec={cues[field.key].spec} options={cues[field.key].options} error={error} />;
+        return <JsonField field={field as any} value={value} error={error} />;
+
+      default:
+        // Unknown field type
+        return (
+          <div class="field-group unknown">
+            <label>{field.label}</label>
+            <div class="error-message">
+              <p><strong>Unknown field type:</strong> {field.type}</p>
+              <p class="muted">This field type is not recognized. Please check the schema definition.</p>
+            </div>
+          </div>
+        );
+    }
+
+})()}

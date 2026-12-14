@@ -1,18 +1,18 @@
 ---
+import { listAllWorkspaces } from "@/lib/api/admin/workspaces";
 import LocalTime from "@/components/LocalTime.astro";
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
 
-await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname);
+await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 
 const authToken = getAuthToken(Astro.cookies);
 let workspaces: { id: string; name: string; slug: string }[] = [];
 let allBackups: { filename: string; size: number; created_at: string; workspace_slug: string }[] = [];
 
 try {
-  const response = await fetchApi<any>("/api/admin/groups", {}, authToken);
-  workspaces = (response.items || []).map((w: any) => ({ id: w.id, name: w.name, slug: w.slug }));
+  workspaces = (await listAllWorkspaces<any>(authToken)).map((w: any) => ({ id: w.id, name: w.name, slug: w.slug }));
 } catch (e) {
   console.error("[admin/backups] Failed to load workspaces:", e);
 }
@@ -37,7 +37,7 @@ function fmtSize(bytes: number): string {
 }
 ---
 
-<AdminLayout crumb="admin.backups">
+<AdminLayout width="wide" crumb="admin.backups">
   <div class="toolbar">
     <div>
       <h2>Backups</h2>
@@ -54,13 +54,13 @@ function fmtSize(bytes: number): string {
     <section class="card">
       <div class="card-header">
         <h3>Create Backup</h3>
-        <p>Generate a ZIP bundle for any workspace — collections, entry types, entries, resources, assets, and site configuration. The backup is persisted on the server and appears in the list below.</p>
+        <p>Generate a ZIP bundle for any workspace: collections, entry types, entries, resources, assets, and site configuration. The backup is persisted on the server and appears in the list below.</p>
       </div>
       <div class="card-body">
         <div class="field">
           <label for="create-workspace">Workspace</label>
           <select id="create-workspace">
-            <option value="">— select a workspace —</option>
+            <option value="">Select a workspace</option>
             {workspaces.map(w => (
               <option value={w.id} data-slug={w.slug}>{w.name}</option>
             ))}
@@ -85,7 +85,7 @@ function fmtSize(bytes: number): string {
         <div class="field">
           <label for="key-workspace">Workspace</label>
           <select id="key-workspace">
-            <option value="">— select a workspace —</option>
+            <option value="">Select a workspace</option>
             {workspaces.map(w => (
               <option value={w.id} data-slug={w.slug}>{w.name}</option>
             ))}
@@ -164,7 +164,7 @@ function fmtSize(bytes: number): string {
         </svg>
         <div>
           <p class="note-headline">Content always imports into the selected workspace</p>
-          <p class="note-body">The workspace block inside the bundle is ignored — content lands in whichever workspace you choose below.</p>
+          <p class="note-body">The workspace block inside the bundle is ignored. Content lands in whichever workspace you choose below.</p>
         </div>
       </div>
       <div class="card-header">
@@ -175,7 +175,7 @@ function fmtSize(bytes: number): string {
         <div class="field">
           <label for="import-workspace">Target workspace</label>
           <select id="import-workspace">
-            <option value="">— select a workspace —</option>
+            <option value="">Select a workspace</option>
             {workspaces.map(w => (
               <option value={w.id}>{w.name}</option>
             ))}
@@ -239,17 +239,7 @@ function fmtSize(bytes: number): string {
     border-bottom: 1px solid var(--line);
   }
 
-  .toolbar h2 {
-    margin: 0;
-    font-size: 1.5rem;
-    font-weight: 600;
-  }
 
-  .toolbar p {
-    margin: 0.25rem 0 0;
-    color: var(--muted);
-    font-size: 0.875rem;
-  }
 
   .sections {
     display: grid;
@@ -394,8 +384,6 @@ function fmtSize(bytes: number): string {
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     border-bottom: 1px solid var(--line);
   }
 
@@ -438,7 +426,7 @@ function fmtSize(bytes: number): string {
 
   :global(.dl-link) {
     font-size: 0.8125rem;
-    color: var(--brand, #0066cc);
+    color: var(--accent);
     text-decoration: none;
   }
 
@@ -489,7 +477,7 @@ function fmtSize(bytes: number): string {
   }
 
   .drop-link {
-    color: var(--brand, #0066cc);
+    color: var(--accent);
     text-decoration: underline;
     cursor: pointer;
   }

@@ -1,17 +1,17 @@
 ---
 import FilterBar from "@/components/FilterBar.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
-import { getAuthToken } from "@/lib/api/client";
-import { type EntryRead, listEntries } from "@/lib/api/entries";
+import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { type EntryTypeRead, listEntryTypes } from "@/lib/api/entryTypes";
 import { canManageCurrentWorkspace } from "@/lib/api/workspaces";
+import { internalReason, lockReason } from "@/lib/entryTypeListing";
 
 const authToken = getAuthToken(Astro.cookies);
 // Everyone reads; creating, editing and deleting entry types is admin-only (if the role can't be read, let the API decide).
-const canManage = authToken ? await canManageCurrentWorkspace(authToken).catch(() => true) : true;
+const canManage = authToken ? await canManageCurrentWorkspace(authToken, Astro.locals).catch(() => true) : true;
 
 let entryTypes: EntryTypeRead[] = [];
-let entries: EntryRead[] = [];
+let entryCounts = new Map<string, number>();
 let error: string | null = null;
 
 if (!authToken) {
@@ -19,36 +19,42 @@ if (!authToken) {
   console.error("[EntryTypes] No auth token available");
 } else {
   try {
-    [entryTypes, entries] = await Promise.all([listEntryTypes(authToken), listEntries(authToken)]);
+    let byType: Record<string, number>;
+    [entryTypes, byType] = await Promise.all([
+      listEntryTypes(authToken, Astro.locals),
+      // Entries per type, counted as the list counts them (no Trash); a type with none is absent.
+      fetchApi<Record<string, number>>("/api/platform/entries/counts/by-type", { method: "GET" }, authToken),
+    ]);
+    entryCounts = new Map(Object.entries(byType));
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
     console.error("[EntryTypes] Failed to load:", error);
   }
 }
 
-// Count entries per type
-const entryCounts = new Map<string, number>();
-entries.forEach((entry) => {
-  const count = entryCounts.get(entry.entryTypeId) || 0;
-  entryCounts.set(entry.entryTypeId, count + 1);
-});
-
 // Sort by sortOrder (camelCase from SDK)
 const sortedTypes = entryTypes.sort((a, b) => a.sortOrder - b.sortOrder);
 const systemTypes = sortedTypes.filter((t) => t.isSystem);
 const customTypes = sortedTypes.filter((t) => !t.isSystem);
 
-function getRendering(type: EntryTypeRead) {
-  const rendering = type.renderingJson as Record<string, unknown> | undefined;
-  return {
-    renderer: rendering?.renderer as string | undefined,
-    package: rendering?.package as string | undefined,
-    version: rendering?.version as string | undefined,
-  };
+// How many fields the type's schema defines.
+function fieldCount(type: EntryTypeRead): number {
+  const fields = (type.schemaJson as { fields?: unknown } | undefined)?.fields;
+  return Array.isArray(fields) ? fields.length : 0;
+}
+
+// The rendering columns (rendered, renderer, package, version) made the table too wide for a desktop, so they are one
+// secondary line under the name; the edit page has the full settings.
+function renderLine(type: EntryTypeRead): string {
+  const rendering = (type.renderingJson ?? {}) as Record<string, unknown>;
+  const renderer = rendering.renderer as string | undefined;
+  const pkg = [rendering.package, rendering.version].filter(Boolean).join(" ");
+  const parts = [type.isRendered || renderer ? `Renders with ${renderer ?? "a renderer"}` : "", pkg];
+  return parts.filter(Boolean).join(" · ");
 }
 ---
 
-<AppLayout crumb="settings.entry-types">
+<AppLayout width="wide" crumb="settings.entry-types">
   {error ? (
     <div class="error-banner">
       <p><strong>Error loading entry types:</strong> {error}</p>
@@ -58,7 +64,7 @@ function getRendering(type: EntryTypeRead) {
     <>
       <div class="toolbar">
         <div>
-          <h2 style="margin:0;font-size:20px;">Entry Types</h2>
+          <h2>Entry Types</h2>
           <p style="margin:4px 0 0;color:var(--muted);">Define content types for your workspace.</p>
         </div>
         <div style="display:flex;gap:0.75rem;">
@@ -70,26 +76,21 @@ function getRendering(type: EntryTypeRead) {
       {systemTypes.length > 0 && (
         <section>
           <h3 style="margin:0 0 1rem;font-size:1rem;color:var(--muted);">System Types</h3>
-          <table class="table">
+          <table class="table types">
             <thead>
               <tr>
                 <th>Icon</th>
                 <th>Name</th>
                 <th>Type</th>
-                <th>Slug</th>
-                <th>Rendered</th>
-                <th>Renderer</th>
-                <th>Package</th>
-                <th>Version</th>
-                <th>Entries</th>
-                <th>Sort Order</th>
+                <th class="col-wide col-slug">Slug</th>
+                <th class="col-wide col-fields">Fields</th>
+                <th class="col-wide">Entries</th>
               </tr>
             </thead>
             <tbody>
               {systemTypes.map((type) => {
                 const count = entryCounts.get(type.id) || 0;
-                const { renderer, package: pkg, version } = getRendering(type);
-                return (
+                                return (
                   <tr class={`entry-type-row ${count === 0 ? 'empty-type' : ''}`}
                     data-system="true"
                     data-name={type.name.toLowerCase()}
@@ -102,21 +103,19 @@ function getRendering(type: EntryTypeRead) {
                         </span>
                       )}
                     </td>
-                    <td class="type-name"><strong>{type.name}</strong></td>
+                    <td class="type-name"><strong>{type.name}</strong>{internalReason(type) && <span class="internal-badge" title={internalReason(type) ?? ""}>Internal</span>}{lockReason(type) && <span class="internal-badge" title={lockReason(type) ?? ""}>Locked</span>}<small class="type-meta"><code class="meta-slug">{type.slug}</code>{renderLine(type) && <span class="meta-render">{renderLine(type)}</span>}</small></td>
                     <td><span class="system-badge">System</span></td>
-                    <td><code>{type.slug}</code></td>
-                    <td>{type.isRendered ? <span class="rendered-badge">Yes</span> : '—'}</td>
-                    <td>{renderer ? <code>{renderer}</code> : '—'}</td>
-                    <td>{pkg ? <code>{pkg}</code> : '—'}</td>
-                    <td>{version || '—'}</td>
-                    <td>
-                      {count === 0 ? (
+                    <td class="col-wide col-slug"><code class="slug" title={type.slug}>{type.slug}</code></td>
+                    <td class="col-wide col-fields">{fieldCount(type)}</td>
+                    <td class="col-wide">
+                      {internalReason(type) ? (
+                        <span class="empty-badge" title="Not counted here: its entries are kept out of the content lists">—</span>
+                      ) : count === 0 ? (
                         <span class="empty-badge">Empty</span>
                       ) : (
                         <span class="count-badge">{count}</span>
                       )}
                     </td>
-                    <td>{type.sortOrder}</td>
                   </tr>
                 );
               })}
@@ -136,27 +135,22 @@ function getRendering(type: EntryTypeRead) {
       ) : (
         <section>
           <h3 style="margin:2rem 0 1rem;font-size:1rem;color:var(--muted);">Custom Types</h3>
-          <table class="table">
+          <table class="table types">
             <thead>
               <tr>
                 <th>Icon</th>
                 <th>Name</th>
                 <th>Type</th>
-                <th>Slug</th>
-                <th>Rendered</th>
-                <th>Renderer</th>
-                <th>Package</th>
-                <th>Version</th>
-                <th>Entries</th>
-                <th>Sort Order</th>
-                <th>Actions</th>
+                <th class="col-wide col-slug">Slug</th>
+                <th class="col-wide col-fields">Fields</th>
+                <th class="col-wide">Entries</th>
+                <th class="col-wide">Actions</th>
               </tr>
             </thead>
             <tbody>
               {customTypes.map((type) => {
                 const count = entryCounts.get(type.id) || 0;
-                const { renderer, package: pkg, version } = getRendering(type);
-                return (
+                                return (
                   <tr class={`entry-type-row ${count === 0 ? 'empty-type' : ''}`}
                     data-system="false"
                     data-name={type.name.toLowerCase()}
@@ -169,22 +163,20 @@ function getRendering(type: EntryTypeRead) {
                         </span>
                       )}
                     </td>
-                    <td class="type-name"><strong>{type.name}</strong></td>
+                    <td class="type-name"><a class="row-link" href={`/workspace/entry-types/${type.id}`}><strong>{type.name}</strong></a>{internalReason(type) && <span class="internal-badge" title={internalReason(type) ?? ""}>Internal</span>}{lockReason(type) && <span class="internal-badge" title={lockReason(type) ?? ""}>Locked</span>}<small class="type-meta"><code class="meta-slug">{type.slug}</code>{renderLine(type) && <span class="meta-render">{renderLine(type)}</span>}</small></td>
                     <td><span class="custom-badge">Custom</span></td>
-                    <td><code>{type.slug}</code></td>
-                    <td>{type.isRendered ? <span class="rendered-badge">Yes</span> : '—'}</td>
-                    <td>{renderer ? <code>{renderer}</code> : '—'}</td>
-                    <td>{pkg ? <code>{pkg}</code> : '—'}</td>
-                    <td>{version || '—'}</td>
-                    <td>
-                      {count === 0 ? (
+                    <td class="col-wide col-slug"><code class="slug" title={type.slug}>{type.slug}</code></td>
+                    <td class="col-wide col-fields">{fieldCount(type)}</td>
+                    <td class="col-wide">
+                      {internalReason(type) ? (
+                        <span class="empty-badge" title="Not counted here: its entries are kept out of the content lists">—</span>
+                      ) : count === 0 ? (
                         <span class="empty-badge">Empty</span>
                       ) : (
                         <span class="count-badge">{count}</span>
                       )}
                     </td>
-                    <td>{type.sortOrder}</td>
-                    <td>
+                    <td class="col-wide">
                       <div class="actions">
                         <a href={`/workspace/entry-types/${type.id}`} class="button secondary small">{canManage ? "Edit" : "View"}</a>
                         {canManage && (
@@ -248,14 +240,6 @@ function getRendering(type: EntryTypeRead) {
     color: var(--color-error);
   }
 
-  .empty-state {
-    display: grid;
-    place-items: center;
-    gap: 1rem;
-    padding: 4rem 2rem;
-    text-align: center;
-  }
-
   .empty-title {
     margin: 0;
     font-size: 1.5rem;
@@ -271,6 +255,122 @@ function getRendering(type: EntryTypeRead) {
   .actions {
     display: flex;
     gap: 0.5rem;
+  }
+
+  /* A long name or slug wraps rather than stretching its cell. */
+  .types td {
+    overflow-wrap: anywhere;
+  }
+
+  /* The whole row of a custom type opens its editor: the name is the real link (keyboard, screen reader) and its
+     ::after stretches over the row as the tap target. The desktop Edit / Delete controls sit above it. */
+  .types tr {
+    position: relative;
+  }
+  .types .row-link {
+    color: inherit;
+    text-decoration: none;
+  }
+  .types .row-link::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  .types .row-link:focus-visible {
+    outline: none;
+  }
+  .types .row-link:focus-visible::after {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .types tr:has(.row-link):hover {
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+  .types .actions {
+    position: relative;
+  }
+  .types td .system-badge,
+  .types td .custom-badge {
+    white-space: nowrap;
+  }
+  .types .internal-badge {
+    display: inline-block;
+    margin-left: 0.5rem;
+    padding: 0 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: 0.7rem;
+    line-height: 1.6;
+    color: var(--muted);
+    cursor: help;
+    white-space: nowrap;
+  }
+
+  /* Six short columns fit a 768px+ table: the name takes the leftover width (and wraps a long name), the slug is cut
+     with an ellipsis (full text in its title) rather than broken letter by letter, and Edit / Delete never wrap. */
+  .types th:nth-child(2) {
+    width: 100%;
+  }
+  .types td .slug {
+    display: inline-block;
+    max-width: 12rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+  }
+  @media (min-width: 641px) {
+    .types td.type-name {
+      min-width: 13rem;
+      overflow-wrap: break-word;
+    }
+  }
+  .types .meta-slug {
+    display: none;
+  }
+  .types .meta-render {
+    display: block;
+  }
+  .types .type-meta {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+  .types th,
+  .types td:not(.type-name) {
+    white-space: nowrap;
+  }
+  .types .actions {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+  .types .actions form {
+    display: inline-flex;
+  }
+
+  /* Narrower desktops and tablets (the content box is only ~700px at 1024): Fields goes and Slug moves under the name. */
+  @media (max-width: 1100px) {
+    .types .col-fields,
+    .types .col-slug {
+      display: none;
+    }
+    .types .meta-slug {
+      display: inline-block;
+    }
+  }
+
+  /* Phones: compact rows with just the icon, name and kind, which fit without sideways scrolling (the eleven-column
+     table put Edit a thousand pixels off-screen); the rest is on the edit page. Tapping a row edits. */
+  @media (max-width: 640px) {
+    .types .col-wide,
+    .types .type-meta {
+      display: none;
+    }
+    .types td {
+      vertical-align: middle;
+    }
   }
 
   .button.small {
@@ -306,7 +406,7 @@ function getRendering(type: EntryTypeRead) {
   .count-badge {
     display: inline-block;
     padding: 4px 8px;
-    background: rgba(79, 156, 132, 0.1);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
     color: var(--accent);
     border: 1px solid var(--accent);
     border-radius: 4px;
@@ -323,19 +423,6 @@ function getRendering(type: EntryTypeRead) {
     border-radius: 4px;
     font-size: 12px;
     font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-  }
-
-  .rendered-badge {
-    display: inline-block;
-    padding: 4px 8px;
-    background: rgba(79, 156, 132, 0.1);
-    color: var(--accent);
-    border: 1px solid var(--accent);
-    border-radius: 4px;
-    font-size: 12px;
-    font-weight: 500;
   }
 
   .custom-badge {
@@ -347,7 +434,5 @@ function getRendering(type: EntryTypeRead) {
     border-radius: 4px;
     font-size: 12px;
     font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
   }
 </style>

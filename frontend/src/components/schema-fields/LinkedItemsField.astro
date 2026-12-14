@@ -1,0 +1,790 @@
+---
+/**
+ * LinkedItemsField: the `asset`, `asset-list`, `resource` and `resource-list` schema fields. The chosen items show as
+ * cards (an image asset with its thumbnail); "Choose…" opens a searchable list of the workspace's assets or resources,
+ * which the page loads and passes down (lib/linkedItems.ts has the pure parts). The hidden input posts the ids joined by
+ * commas; coerceDataJsonValue turns a list field's string back into an array.
+ *
+ * Another kind of form can use it as its file box (a guided setup's gallery): `name` gives the hidden input a form name of its own, and
+ * the field then says nothing about roles, since only an entry's save attaches under one. When an upload from the dialog is done the
+ * field sends `linked-field:uploaded` ({ id, file }, bubbling) before it takes the id, for a page that wants the file itself.
+ */
+import InlineVideo from "@/components/InlineVideo.astro";
+import PlayButton from "@/components/PlayButton.astro";
+import { DROP_LINE, RECORD_LABELS, acceptFamilies, matchesAccept, uploadChoices, uploadIntro } from "@/lib/assetAccept";
+import { type LinkedItem, canAdd, chosen, idsOf, serialize } from "@/lib/linkedItems";
+import Icon from "@/components/Icon.astro";
+
+export interface Props {
+  field: {
+    key: string;
+    label: string;
+    type: "asset" | "asset-list" | "resource" | "resource-list";
+    required?: boolean;
+    helpText?: string;
+    readOnly?: boolean;
+    min?: number | null;
+    max?: number | null;
+    minItems?: number | null;
+    maxItems?: number | null;
+    /** The attachment role the saved value becomes (services/entries/linked_fields.py); the key when unset. */
+    role?: string | null;
+    /** An asset field may take only some kinds of file, written like a file input's accept (application/pdf, audio/*, .html). */
+    accept?: string | null;
+    /** `text`: the chosen file is text (a script), shown read-only under the field with its line numbers, whatever its file type says. */
+    preview?: "text" | null;
+  };
+  value?: unknown;
+  error?: string;
+  items: LinkedItem[];
+  /** The hidden input's form name; `dataJson.<key>` (an entry's own field) unless given. */
+  name?: string;
+  /** False leaves out "Choose…": the field takes an upload (or a recording) only. */
+  pick?: boolean;
+  /** A field of the same form whose text names an upload: the dialog's Name box starts with it, and a recording is named from it
+   *  (a recording goes by the entry's `title` box when this is not given). */
+  nameFrom?: string;
+  /** Fields of the same form (`dataJson.<field>` inputs) whose text the recorder shows large to read from, as they stand when it opens. */
+  script?: { label: string; field: string }[];
+  /** A line of the page's own in the drop box, under the hint every upload surface shows for its accept ("Audio files only"). */
+  hint?: string;
+}
+
+const { field, value, error, items, name, pick = true, nameFrom, script, hint } = Astro.props;
+const own = name === undefined; // an entry's own field: its value is attached under a role when the entry is saved
+const isAsset = field.type.startsWith("asset");
+const multiple = field.type.endsWith("-list");
+const max = multiple ? (field.max ?? field.maxItems ?? null) : 1;
+const min = multiple ? (field.min ?? field.minItems ?? null) : null;
+const noun = isAsset ? "asset" : "resource";
+const ids = idsOf(value);
+const picked = chosen(ids, items);
+const inputId = `field-${field.key}`;
+const addable = canAdd(ids.length, multiple, max) && !field.readOnly;
+const newHref = isAsset ? "/workspace/assets/new" : "/workspace/resources/new";
+/** A chosen file or link opens on its own page, so the script, picture or link behind a field is one click away. */
+const openHref = (id: string) => `/workspace/${isAsset ? "assets" : "resources"}/${id}`;
+const role = (field as { role?: string | null }).role?.trim() || field.key;
+const accept = isAsset ? (field.accept ?? "").trim() : "";
+const offType = (item: LinkedItem) => !!accept && !matchesAccept(accept, item);
+// What the field offers comes from its accept alone, as on every upload surface (lib/assetAccept.ts uploadChoices): its upload button,
+// the drop zone's hint, and Record audio… / Record video… (components/AudioRecorder.astro, VideoRecorder.astro), shown once the page
+// has that recorder.
+const choices = uploadChoices(accept, multiple);
+const families = acceptFamilies(accept);
+const takesPictures = !families || families.includes("image"); // alt text is for a picture only
+const intro = uploadIntro(accept, own ? role : null);
+const otherTypes = accept ? items.filter((i) => offType(i) && !ids.includes(i.id)).length : 0;
+// A one-file field whose file is text (`preview: "text"`, a script) can be read here: loaded when the reader is first opened.
+const reader = isAsset && !multiple && field.preview === "text";
+---
+
+<div class="field-group li-field" data-linked-field data-label={field.label} data-multiple={multiple ? "1" : ""} data-max={max ?? ""} data-noun={noun} data-role={role} data-accept={accept || undefined} data-readonly={field.readOnly ? "1" : ""} data-name-from={nameFrom} data-script={script?.length ? JSON.stringify(script) : undefined}>
+  <label for={inputId}>
+    {field.label}
+    {field.required && <span class="required">*</span>}
+    {multiple && (min || max) && <span class="count-hint">({min ?? 0}{max ? `–${max}` : "+"} {noun}s)</span>}
+  </label>
+
+  {/* The players a card the script draws gets, from the same components as a server-drawn card, so there is one markup for each. */}
+  {isAsset && !field.readOnly && (
+    <>
+      <template data-linked-play><PlayButton label="Play" /></template>
+      <template data-linked-video><span class="li-video"><InlineVideo src="" label="" /></span></template>
+    </>
+  )}
+
+  <input type="hidden" id={inputId} name={name ?? `dataJson.${field.key}`} value={serialize(ids)} data-linked-value />
+
+  <ul class="li-chosen" data-linked-chosen>
+    {picked.map((item) => (
+      <li class="li-card" data-id={item.id}>
+        <span class="li-thumb">{item.imageUrl ? <img src={item.imageUrl} alt={item.alt || item.name} /> : item.audioUrl ? <PlayButton src={item.audioUrl} label={`Play ${item.name}`} /> : <Icon name={item.videoUrl ? "film" : isAsset ? "file-text" : "link"} />}</span>
+        <span class="li-text"><strong><a class="li-open" href={openHref(item.id)} target="_blank" rel="noopener" title={`Open ${item.name}`}>{item.name}</a></strong>{item.meta && <small>{item.meta}</small>}</span>
+        {!field.readOnly && <button type="button" class="li-remove" aria-label={`Remove ${item.name}`} data-linked-remove>×</button>}
+        {item.videoUrl && <span class="li-video"><InlineVideo src={item.videoUrl} label={item.name} poster={item.posterUrl} href={`${openHref(item.id)}/view`} /></span>}
+      </li>
+    ))}
+  </ul>
+
+  {field.readOnly && ids.length === 0 && <p class="field-help li-unfilled">Not filled in yet.</p>}
+
+  {reader && (
+    <details class="li-reader" data-linked-reader data-id={ids[0] ?? ""} hidden={!ids.length}>
+      <summary>Read the file <span class="li-reader-name" data-linked-reader-name>{picked[0]?.name ?? ""}</span></summary>
+      <p class="li-reader-status" data-linked-reader-status>Opening…</p>
+      <ol class="li-reader-lines" data-linked-reader-lines hidden></ol>
+      <p class="field-help li-reader-note">
+        Read only. To change the file, download it, edit it and upload it again. <a data-linked-reader-open href={ids[0] ? openHref(ids[0]) : "#"} target="_blank" rel="noopener">Open the file</a>
+      </p>
+    </details>
+  )}
+
+  {!field.readOnly && (
+    <div class="li-actions">
+    <details class="li-picker" data-linked-picker hidden={!pick}>
+      <summary class:list={["button", "secondary", "li-choose", { "li-hidden": !addable }]} data-linked-choose>Choose {multiple ? `${noun}s` : `an ${noun}`}…</summary>
+      <div class="li-panel">
+        <input type="search" class="li-search" placeholder={`Search ${noun}s…`} aria-label={`Search ${noun}s`} data-linked-search />
+        {otherTypes > 0 && (
+          <label class="li-showall"><input type="checkbox" data-linked-showall /> Also show other types of file ({otherTypes} hidden: this field takes {accept})</label>
+        )}
+        <ul class="li-options" data-linked-options>
+          {items.map((item) => (
+            <li class="li-card li-option" data-id={item.id} data-off={offType(item) ? "1" : undefined} data-name={item.name} data-meta={item.meta ?? ""} data-image={item.imageUrl ?? ""} data-audio={item.audioUrl ?? ""} data-video={item.videoUrl ?? ""} data-poster={item.posterUrl ?? ""} data-alt={item.alt ?? ""} hidden={ids.includes(item.id) || offType(item)}>
+              <span class="li-thumb">{item.imageUrl ? <img src={item.imageUrl} alt={item.alt || item.name} loading="lazy" /> : <Icon name={isAsset ? "file-text" : "link"} />}</span>
+              <span class="li-text"><strong>{item.name}</strong>{item.meta && <small>{item.meta}</small>}</span>
+              <button type="button" class="li-add" aria-label={`Add ${item.name}`} data-linked-add>+</button>
+            </li>
+          ))}
+          {items.length === 0 && <li class="li-empty">No {noun}s yet. <a href={newHref}>Add one</a>.</li>}
+        </ul>
+        <p class="li-none" data-linked-none hidden>Nothing matches.</p>
+      </div>
+    </details>
+    {isAsset && (
+      <button type="button" class:list={["button", "secondary", "li-upload-open", { "li-hidden": !addable }]} data-linked-upload-open>{choices.upload}…</button>
+    )}
+    {isAsset && choices.record.map((r) => (
+      <button type="button" class:list={["button", "secondary", "li-record-open", { "li-hidden": !addable }]} data-linked-record={r} hidden>{RECORD_LABELS[r]}</button>
+    ))}
+    </div>
+  )}
+
+  {isAsset && !field.readOnly && (
+    <dialog class="li-upload" data-linked-upload aria-labelledby={`${inputId}-upload-title`}>
+      <div class="li-upload-body">
+        <h3 id={`${inputId}-upload-title`}>Upload {field.label}</h3>
+        <p class="field-help">{intro}</p>
+        <div class="li-dropzone" data-linked-dropzone role="button" tabindex="0" aria-label={multiple ? "Choose files, or drop them here" : "Choose a file, or drop one here"}>
+          <input type="file" data-linked-upload-file accept={accept || undefined} multiple={multiple} hidden />
+          <div class="li-dropzone-empty" data-linked-dropzone-empty>
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="17 8 12 3 7 8"></polyline>
+              <line x1="12" y1="3" x2="12" y2="15"></line>
+            </svg>
+            <p><strong>{DROP_LINE}</strong></p>
+            <p class="field-help">{choices.hint}</p>
+            {hint && <p class="field-help">{hint}</p>}
+          </div>
+          <div class="li-upload-preview" data-linked-upload-preview hidden>
+            <img alt="" />
+            <p class="li-upload-filename" data-linked-upload-filename></p>
+            <div class="li-upload-preview-actions">
+              <button type="button" class="button secondary li-upload-again" data-linked-upload-again hidden>Crop or adjust again…</button>
+              <button type="button" class="button secondary" data-linked-upload-change>{multiple ? "Change files" : "Change file"}</button>
+            </div>
+          </div>
+        </div>
+        {choices.record.length > 0 && (
+          <div class="li-records">
+            {choices.record.map((r) => <button type="button" class="button secondary li-record" data-linked-record={r} hidden>{RECORD_LABELS[r]}</button>)}
+          </div>
+        )}
+        <label class="li-upload-keep" data-linked-upload-keep hidden><input type="checkbox" data-linked-upload-keep-on /> Also keep the original file (a second, full-size asset; the cropped picture is saved as a version made from it)</label>
+        <label class="li-upload-label">Name {multiple && <small>(one file; several are each named after their file)</small>}
+          <input type="text" data-linked-upload-name maxlength="200" />
+        </label>
+        <label class="li-upload-label" hidden={!takesPictures}>Alt text <small>(what the picture shows, for people who cannot see it)</small>
+          <input type="text" data-linked-upload-alt maxlength="500" />
+        </label>
+        <label class="li-upload-label">Description <small>(optional)</small>
+          <textarea rows="2" data-linked-upload-description></textarea>
+        </label>
+        <p class="field-error" data-linked-upload-error hidden></p>
+        <div class="li-upload-actions">
+          <button type="button" class="button secondary" data-linked-upload-cancel>Cancel</button>
+          <button type="button" class="button" data-linked-upload-go disabled>Upload and choose</button>
+        </div>
+      </div>
+    </dialog>
+  )}
+
+  {field.helpText && <p class="field-help">{field.helpText}</p>}
+  {own && (
+    <p class="field-help li-role-note">
+      Attached as <code>{role}</code>. The sidebar's {noun}s in that role are these same ones: give one the role there and it appears here; change its role there and it leaves.
+    </p>
+  )}
+  {error && <p class="field-error">{error}</p>}
+</div>
+
+<style is:global>
+  /* Global, scoped by the .li-field wrapper: the picker script adds cards after render, and Astro's scoped styles would miss them. */
+  .li-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
+  .li-field > label { font-weight: 600; font-size: 0.875rem; color: var(--ink); }
+  .li-field .required { color: var(--color-error); margin-left: 2px; }
+  .li-field .count-hint { font-weight: 400; color: var(--muted); margin-left: 6px; font-size: 0.8em; }
+  .li-field .li-chosen, .li-field .li-options { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .li-field .li-chosen:empty { display: none; }
+  .li-field .li-card { display: flex; align-items: center; min-width: 0; gap: 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+  .li-field .li-thumb { flex: 0 0 44px; width: 44px; height: 44px; border-radius: 6px; overflow: hidden; display: grid; place-items: center; background: var(--panel); font-size: 18px; }
+  .li-field .li-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  /* A video plays small on its own line under the name (InlineVideo.astro). */
+  .li-field .li-card:has(.li-video) { flex-wrap: wrap; }
+  .li-field .li-video { flex: 1 0 100%; min-width: 0; padding-left: 54px; }
+  .li-field .li-text { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .li-field .li-text strong { font-size: 0.875rem; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .li-field .li-text .li-open { color: inherit; text-decoration: none; }
+  .li-field .li-text .li-open:hover, .li-field .li-text .li-open:focus-visible { color: var(--accent); text-decoration: underline; }
+  .li-field .li-text small { color: var(--muted); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .li-field .li-remove, .li-field .li-add { flex: 0 0 auto; width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; display: grid; place-items: center; }
+  .li-field .li-remove:hover { color: var(--color-error); border-color: var(--color-error); }
+  .li-field .li-add:hover { color: var(--color-primary); border-color: var(--color-primary); }
+  .li-field .li-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
+  .li-field .li-picker { position: relative; }
+  .li-field .li-upload { border: 1px solid var(--line); border-radius: 12px; padding: 0; width: min(480px, calc(100vw - 32px)); background: var(--panel); color: var(--ink); }
+  .li-field .li-upload::backdrop { background: rgb(0 0 0 / 0.35); }
+  .li-field .li-upload-body { display: grid; gap: 12px; padding: 20px; }
+  /* The parts of the dialog that are off (no file yet: no preview, no "Crop again", no "keep the original"; a sound: no alt text) carry
+     `hidden`, and the display their own rules give them would show them anyway. */
+  .li-field .li-upload [hidden] { display: none; }
+  .li-field .li-upload-body h3 { margin: 0; font-size: 1.1rem; }
+  .li-field .li-upload-label { display: grid; gap: 4px; font-size: 0.875rem; font-weight: 600; }
+  .li-field .li-upload-label small { font-weight: 400; color: var(--muted); }
+  .li-field .li-upload-label input[type="text"], .li-field .li-upload-label textarea { font: inherit; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  .li-field .li-dropzone { border: 2px dashed var(--line); border-radius: var(--radius, 10px); padding: 1.25rem; text-align: center; cursor: pointer; transition: border-color 0.2s, background-color 0.2s; }
+  .li-field .li-dropzone:hover, .li-field .li-dropzone:focus-visible { border-color: var(--ink); background: var(--panel-2); outline: none; }
+  .li-field .li-dropzone.dragover { border-color: var(--accent, var(--accent)); background: var(--panel-2); }
+  .li-field .li-dropzone-empty svg { color: var(--muted); }
+  .li-field .li-dropzone-empty p { margin: 0.5rem 0 0; }
+  .li-field .li-upload-preview { display: grid; gap: 8px; justify-items: center; }
+  .li-field .li-upload-preview img { max-width: 100%; max-height: 180px; border-radius: 8px; display: block; }
+  .li-field .li-upload-preview img[hidden] { display: none; }
+  .li-field .li-upload-filename { margin: 0; font-size: 0.8125rem; color: var(--muted); word-break: break-all; }
+  .li-field .li-upload-preview-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .li-field .li-upload-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .li-field .li-records { display: flex; flex-wrap: wrap; gap: 8px; justify-self: start; }
+  .li-field .li-upload-keep { display: flex; gap: 8px; align-items: flex-start; font-size: 0.8125rem; color: var(--muted); }
+  .li-field .li-picker summary { list-style: none; display: inline-flex; width: max-content; cursor: pointer; }
+  .li-field .li-picker summary::-webkit-details-marker { display: none; }
+  .li-field .li-hidden { display: none !important; }
+  /* The page's .button sets a display of its own, which would otherwise beat the hidden attribute (a recorder not on this page). */
+  .li-field .li-actions [hidden] { display: none; }
+  .li-field .li-panel { margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .li-field .li-showall { display: flex; gap: 0.5rem; align-items: center; margin: 0.5rem 0; font-size: 0.8125rem; color: var(--muted); cursor: pointer; }
+  .li-field .li-search { width: 100%; box-sizing: border-box; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font-size: 0.875rem; }
+  .li-field .li-options { max-height: 280px; overflow: auto; }
+  .li-field .li-option[hidden] { display: none; }
+  .li-field .li-empty, .li-field .li-none { margin: 0; padding: 6px 2px; color: var(--muted); font-size: 0.8rem; }
+  .li-field .field-help, .li-field .field-error { margin: 0; font-size: 0.75rem; color: var(--muted); }
+  .li-role-note code { font-size: 0.7rem; padding: 0 0.25em; border-radius: 3px; background: var(--panel-2); }
+  .li-field .field-error { color: var(--color-error); }
+  .li-field .li-reader { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .li-field .li-reader[hidden] { display: none; }
+  .li-field .li-reader > summary { cursor: pointer; padding: 0.5rem 0.75rem; font-size: 0.875rem; font-weight: 600; color: var(--ink); display: flex; gap: 0.5rem; align-items: baseline; list-style: none; }
+  .li-field .li-reader > summary::-webkit-details-marker { display: none; }
+  .li-field .li-reader > summary::before { content: "▸"; color: var(--muted); }
+  .li-field .li-reader[open] > summary::before { content: "▾"; }
+  .li-field .li-reader-name { font-weight: 400; color: var(--muted); font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .li-field .li-reader-status { margin: 0 0.75rem 0.5rem; font-size: 0.8125rem; color: var(--muted); }
+  .li-field .li-reader-status[hidden], .li-field .li-reader-lines[hidden] { display: none; }
+  /* The lines: numbered by the list itself (1 is the file's first line, as the Fountain check counts), long lines wrapped. */
+  .li-field .li-reader-lines {
+    margin: 0 0.75rem 0.5rem; padding: 0.5rem 0.75rem 0.5rem calc(6ch + 1rem); max-height: 32em; overflow: auto; border: 1px solid var(--line);
+    border-radius: 6px; background: var(--bg); color: var(--ink); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.8125rem; line-height: 1.45; list-style: decimal outside;
+  }
+  .li-field .li-reader-lines li { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.45em; padding-left: 0.5ch; }
+  .li-field .li-reader-lines li::marker { color: var(--muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+  .li-field .li-reader-lines li.li-reader-hit { background: var(--panel-2); outline: 1px solid var(--accent, var(--line)); }
+  .li-field .li-reader-note { margin: 0 0.75rem 0.75rem; }
+  .li-field .li-reader-note a { color: var(--accent); text-decoration: underline; }
+</style>
+
+<script>
+  import { fetchApi as fetchJson, fetchApiBlob } from "@/lib/api/client";
+  import { lineFromHash, readerLines, tooBigToRead } from "@/lib/textReader";
+
+  // A file field's reader (`preview: "text"`): the file is fetched through the API (signed in, whatever storage it is in) the first time
+  // the reader opens, and drawn as text, never as HTML. Choosing another file or removing it starts it over.
+  document.querySelectorAll<HTMLDetailsElement>("[data-linked-reader]").forEach((reader) => {
+    const root = reader.closest<HTMLElement>("[data-linked-field]")!;
+    const input = root.querySelector<HTMLInputElement>("[data-linked-value]")!;
+    const status = reader.querySelector<HTMLElement>("[data-linked-reader-status]")!;
+    const list = reader.querySelector<HTMLOListElement>("[data-linked-reader-lines]")!;
+    const open = reader.querySelector<HTMLAnchorElement>("[data-linked-reader-open]")!;
+    let loaded = "";
+    let wanted: number | null = null;
+    const current = () => input.value.split(",").map((s) => s.trim()).filter(Boolean)[0] ?? "";
+    const say = (text: string) => {
+      status.textContent = text;
+      status.hidden = !text;
+    };
+    const show = () => {
+      if (wanted === null) return;
+      const li = list.children[wanted - 1] as HTMLElement | undefined;
+      list.querySelector(".li-reader-hit")?.classList.remove("li-reader-hit");
+      if (!li) return say(`The file has ${list.children.length} lines: there is no line ${wanted}.`);
+      li.classList.add("li-reader-hit");
+      li.scrollIntoView({ block: "center" });
+    };
+    const load = async (id: string) => {
+      loaded = id;
+      list.hidden = true;
+      list.replaceChildren();
+      say("Opening…");
+      try {
+        const asset = await fetchJson<{ fileSize?: number | null }>(`/api/platform/assets/${encodeURIComponent(id)}`);
+        const tooBig = tooBigToRead(asset.fileSize);
+        if (tooBig) return say(tooBig);
+        const lines = readerLines(await (await fetchApiBlob(`/api/platform/assets/${encodeURIComponent(id)}/content`)).arrayBuffer());
+        if (loaded !== id) return; // another file was chosen meanwhile
+        const items = lines.map((line) => {
+          const li = document.createElement("li");
+          li.textContent = line;
+          return li;
+        });
+        list.replaceChildren(...items);
+        list.hidden = false;
+        say("");
+        show();
+      } catch (e) {
+        loaded = "";
+        say(`The file could not be read here (${e instanceof Error ? e.message : "an error"}). Open the file instead.`);
+      }
+    };
+    const sync = () => {
+      const id = current();
+      reader.hidden = !id;
+      open.href = id ? `/workspace/assets/${id}` : "#";
+      const name = root.querySelector<HTMLElement>(`.li-card[data-id="${CSS.escape(id)}"] .li-open`)?.textContent ?? "";
+      const label = reader.querySelector<HTMLElement>("[data-linked-reader-name]");
+      if (label) label.textContent = name;
+      if (id !== loaded) {
+        loaded = "";
+        list.hidden = true;
+        list.replaceChildren();
+        if (reader.open && id) load(id);
+        else reader.open = false;
+      }
+    };
+    reader.addEventListener("toggle", () => {
+      if (reader.open && current() && loaded !== current()) load(current());
+    });
+    input.addEventListener("change", sync);
+    // `#L17` opens the reader at line 17 (the line a Fountain check finding names); the first reader on the page answers.
+    const goTo = () => {
+      const line = lineFromHash(location.hash);
+      if (line === null || reader !== document.querySelector("[data-linked-reader]:not([hidden])")) return;
+      wanted = line;
+      if (!reader.open) reader.open = true; // the toggle loads it, then shows the line
+      else if (loaded === current() && !list.hidden) show();
+    };
+    window.addEventListener("hashchange", goTo);
+    goTo();
+  });
+</script>
+
+<script>
+  import { iconSvg } from "@/lib/icons";
+  import { firstFrameSrc } from "@/lib/videoAsset";
+  import { fileFits, matchesAccept, wrongFileMessage } from "@/lib/assetAccept";
+  import { assetItem, canAdd, chosen, matches, nameFromFile, serialize, uploadSlug } from "@/lib/linkedItems";
+  import { fetchApi } from "@/lib/api/client";
+  import { uploadTooBig } from "@/lib/uploadLimit";
+  import { recordingFactsOf, uploadFields } from "@/lib/recording";
+  import { recorderFor, revealRecordButtons, scriptToRead } from "@/lib/recorderButtons";
+
+  // Each field keeps its ids in the hidden input; the cards and the option list are redrawn from it, so the page's own
+  // "unsaved changes" tracking (a change event on the input) keeps working.
+  document.querySelectorAll<HTMLElement>("[data-linked-field]").forEach((root) => {
+    const input = root.querySelector<HTMLInputElement>("[data-linked-value]")!;
+    const chosenEl = root.querySelector<HTMLUListElement>("[data-linked-chosen]")!;
+    const picker = root.querySelector<HTMLDetailsElement>("[data-linked-picker]");
+    if (root.dataset.readonly || !picker) return;
+    const choose = picker.querySelector<HTMLElement>("[data-linked-choose]")!;
+    const search = picker.querySelector<HTMLInputElement>("[data-linked-search]")!;
+    const options = Array.from(picker.querySelectorAll<HTMLLIElement>(".li-option"));
+    const none = picker.querySelector<HTMLElement>("[data-linked-none]")!;
+    const multiple = root.dataset.multiple === "1";
+    const max = root.dataset.max ? Number(root.dataset.max) : null;
+    const isAsset = root.dataset.noun === "asset";
+
+    const ids = () => input.value.split(",").map((s) => s.trim()).filter(Boolean);
+    const setIds = (next: string[]) => {
+      input.value = serialize(next);
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      refresh();
+    };
+
+    function card(option: HTMLLIElement): HTMLLIElement {
+      const li = document.createElement("li");
+      li.className = "li-card";
+      li.dataset.id = option.dataset.id!;
+      const thumb = document.createElement("span");
+      thumb.className = "li-thumb";
+      const { audio, video } = option.dataset;
+      if (option.dataset.image) {
+        const img = document.createElement("img");
+        img.src = option.dataset.image;
+        img.alt = option.dataset.alt || option.dataset.name || "";
+        thumb.append(img);
+      } else if (audio) {
+        thumb.append(playButton(audio, `Play ${option.dataset.name || ""}`));
+      } else {
+        thumb.innerHTML = iconSvg(video ? "film" : isAsset ? "file-text" : "link");
+      }
+      const text = document.createElement("span");
+      text.className = "li-text";
+      const name = document.createElement("strong");
+      const open = document.createElement("a");
+      open.className = "li-open";
+      open.href = `/workspace/${isAsset ? "assets" : "resources"}/${option.dataset.id}`;
+      open.target = "_blank";
+      open.rel = "noopener";
+      open.textContent = option.dataset.name || "";
+      open.title = `Open ${option.dataset.name || ""}`;
+      name.append(open);
+      text.append(name);
+      if (option.dataset.meta) {
+        const meta = document.createElement("small");
+        meta.textContent = option.dataset.meta;
+        text.append(meta);
+      }
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "li-remove";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", `Remove ${option.dataset.name || ""}`);
+      remove.dataset.linkedRemove = "";
+      li.append(thumb, text, remove);
+      if (video) li.append(videoPlayer(video, option.dataset.name || "", option.dataset.poster, `${open.pathname}/view`));
+      return li;
+    }
+
+    const fromTemplate = (selector: string) => root.querySelector<HTMLTemplateElement>(selector)!.content.firstElementChild!.cloneNode(true) as HTMLElement;
+    function playButton(src: string, label: string): HTMLElement {
+      const button = fromTemplate("[data-linked-play]");
+      button.dataset.src = src;
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      return button;
+    }
+    function videoPlayer(src: string, label: string, poster: string | undefined, href: string): HTMLElement {
+      const box = fromTemplate("[data-linked-video]");
+      const player = box.querySelector("video")!;
+      if (poster) player.poster = poster;
+      player.src = poster ? src : firstFrameSrc(src);
+      player.setAttribute("aria-label", `Video: ${label}`);
+      box.querySelector<HTMLAnchorElement>(".iv-open")!.href = href;
+      box.querySelector<HTMLAnchorElement>(".iv-fail a")!.href = src;
+      return box;
+    }
+
+    // A value set from outside (Apply JSON to Form) draws its cards. The picker's own changes arrive with the cards already drawn.
+    function redraw() {
+      const drawn = new Map(Array.from(chosenEl.querySelectorAll<HTMLLIElement>(".li-card"), (li) => [li.dataset.id!, li]));
+      if (ids().join() === [...drawn.keys()].join()) return;
+      chosenEl.replaceChildren(...ids().map((id) => drawn.get(id) ?? card(options.find((o) => o.dataset.id === id) ?? unlisted(id))));
+      refresh();
+    }
+
+    // An id the picker has no option for gets the placeholder the server draws, so it is seen and can be removed.
+    function unlisted(id: string): HTMLLIElement {
+      const [item] = chosen([id], []);
+      const li = document.createElement("li");
+      Object.assign(li.dataset, { id, name: item.name, meta: item.meta });
+      return li;
+    }
+
+    function refresh() {
+      const current = ids();
+      const showAll = !!picker.querySelector<HTMLInputElement>("[data-linked-showall]")?.checked;
+      options.forEach((o) => (o.hidden = current.includes(o.dataset.id!) || (o.dataset.off === "1" && !showAll) || !matches({ id: o.dataset.id!, name: o.dataset.name || "", meta: o.dataset.meta }, search.value)));
+      none.hidden = options.some((o) => !o.hidden) || options.length === 0;
+      choose.classList.toggle("li-hidden", !canAdd(current.length, multiple, max));
+      root.querySelectorAll(".li-actions [data-linked-upload-open], .li-actions [data-linked-record]").forEach((b) => b.classList.toggle("li-hidden", !canAdd(current.length, multiple, max)));
+      if (!canAdd(current.length, multiple, max)) picker.open = false;
+    }
+
+    chosenEl.addEventListener("click", (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-linked-remove]");
+      if (!btn) return;
+      const li = btn.closest<HTMLLIElement>(".li-card")!;
+      li.remove();
+      setIds(ids().filter((id) => id !== li.dataset.id));
+    });
+
+    picker.addEventListener("click", (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-linked-add]");
+      if (!btn) return;
+      const option = btn.closest<HTMLLIElement>(".li-option")!;
+      const current = ids();
+      if (!canAdd(current.length, multiple, max)) return;
+      chosenEl.append(card(option));
+      setIds([...current, option.dataset.id!]);
+      if (!multiple) picker.open = false;
+      search.value = "";
+    });
+
+    input.addEventListener("change", redraw);
+    search.addEventListener("input", refresh);
+    picker.querySelector("[data-linked-showall]")?.addEventListener("change", refresh);
+    picker.addEventListener("toggle", () => picker.open && search.focus());
+    // Enter in the search box, or in a box of the upload dialog, is not a request to save the form the field sits in.
+    root.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.target as HTMLElement).matches('input[type="search"], input[type="text"]')) e.preventDefault();
+    });
+    /** What the form's naming box holds now: the entry's title, or the box a page named (`nameFrom`). */
+    const named = () => root.closest("form")?.querySelector<HTMLInputElement>(`[name="${root.dataset.nameFrom || "title"}"]`)?.value.trim() || "";
+
+    // Upload from here: a dialog like the Upload page, without leaving the form. A raster picture goes through the page's cropper first
+    // (crop, rotate, brightness, contrast). The new asset becomes an option and is chosen at once; saving the entry attaches it in this
+    // field's role, as with any chosen asset.
+    const dialog = root.querySelector<HTMLDialogElement>("[data-linked-upload]");
+    const openUpload = root.querySelector<HTMLButtonElement>("[data-linked-upload-open]");
+    if (dialog && openUpload) {
+      const file = dialog.querySelector<HTMLInputElement>("[data-linked-upload-file]")!;
+      const name = dialog.querySelector<HTMLInputElement>("[data-linked-upload-name]")!;
+      const alt = dialog.querySelector<HTMLInputElement>("[data-linked-upload-alt]")!;
+      const description = dialog.querySelector<HTMLTextAreaElement>("[data-linked-upload-description]")!;
+      const preview = dialog.querySelector<HTMLElement>("[data-linked-upload-preview]")!;
+      const zone = dialog.querySelector<HTMLElement>("[data-linked-dropzone]")!;
+      const empty = dialog.querySelector<HTMLElement>("[data-linked-dropzone-empty]")!;
+      const filename = dialog.querySelector<HTMLElement>("[data-linked-upload-filename]")!;
+      const change = dialog.querySelector<HTMLButtonElement>("[data-linked-upload-change]")!;
+      const again = dialog.querySelector<HTMLButtonElement>("[data-linked-upload-again]")!;
+      const keep = dialog.querySelector<HTMLElement>("[data-linked-upload-keep]")!;
+      const keepOn = dialog.querySelector<HTMLInputElement>("[data-linked-upload-keep-on]")!;
+      const error = dialog.querySelector<HTMLElement>("[data-linked-upload-error]")!;
+      const go = dialog.querySelector<HTMLButtonElement>("[data-linked-upload-go]")!;
+      const cancel = dialog.querySelector<HTMLButtonElement>("[data-linked-upload-cancel]")!;
+      // What will be sent: each file as it will go up (the cropper's output, or the file as it came) and, when the cropper made something
+      // else of it, the file as picked. A single-asset field takes one file; a list field as many as it still has room for.
+      type Ready = { send: File; original: File | null };
+      let ready: Ready[] = [];
+      const reset = () => {
+        file.value = "";
+        name.value = "";
+        alt.value = "";
+        description.value = "";
+        preview.hidden = true;
+        empty.hidden = false;
+        again.hidden = true;
+        keep.hidden = true;
+        error.hidden = true;
+        go.disabled = true;
+        go.textContent = "Upload and choose";
+        ready = [];
+      };
+      const show = () => {
+        const first = ready[0];
+        if (!first) return;
+        const img = preview.querySelector("img")!;
+        const isImage = first.send.type.startsWith("image/");
+        if (isImage) img.src = URL.createObjectURL(first.send);
+        img.hidden = !isImage;
+        const kb = (f: File) => `${Math.max(1, Math.round(f.size / 1024))} KB`;
+        filename.textContent =
+          ready.length === 1
+            ? `${first.send.name} · ${first.send.type || "file"} · ${kb(first.send)}`
+            : `${ready.length} files: ${ready.map((r) => r.send.name).join(", ")}`;
+        empty.hidden = true;
+        preview.hidden = false;
+        again.hidden = !ready.some((r) => r.send.type.startsWith("image/") && r.send.type !== "image/svg+xml");
+        keep.hidden = !ready.some((r) => r.original);
+        go.disabled = false;
+        go.textContent = ready.length > 1 ? `Upload ${ready.length} and choose` : "Upload and choose";
+      };
+      type CropperClass = new () => { show: (f: File, ok: (b: Blob) => void, no?: () => void) => void };
+      /** One file through the cropper (a raster picture) or as it is; resolves with what to send. */
+      const prepare = (f: File): Promise<Ready> =>
+        new Promise((resolve) => {
+          // Looked up when needed: the cropper's own script (SchemaForm puts one on the page) may run after this one.
+          const Cropper = (window as unknown as { ImageCropper?: CropperClass }).ImageCropper;
+          if (!Cropper || !f.type.startsWith("image/") || f.type === "image/svg+xml") return resolve({ send: f, original: null });
+          try {
+            new Cropper().show(
+              f,
+              (blob) => {
+                const type = blob.type || "image/jpeg";
+                const ext = type === "image/png" ? ".png" : type === "image/webp" ? ".webp" : ".jpg";
+                resolve({ send: new File([blob], f.name.replace(/\.[a-z0-9]+$/i, "") + ext, { type }), original: f });
+              },
+              () => resolve({ send: f, original: null }),
+            );
+          } catch {
+            resolve({ send: f, original: null });
+          }
+        });
+      /** The chosen or dropped files, one after another through the cropper (a modal of its own over this dialog, so the dialog steps
+       * aside meanwhile), as many as the field has room for. */
+      const take = async (files: FileList | File[] | null | undefined, fromRecorder = false) => {
+        const room = multiple ? (max ? Math.max(0, max - ids().length) : Infinity) : 1;
+        const picked = [...(files ?? [])].slice(0, room);
+        // A file over what one upload can carry is refused now, with what to do, instead of "Uploading…" for minutes and then nothing. A
+        // picked or dropped file of the wrong type is refused with the message every upload surface uses (a recorder's take never is).
+        const accept = root.dataset.accept ?? "";
+        const why = (f: File) => uploadTooBig(f) ?? (fromRecorder || fileFits(accept, f) ? null : wrongFileMessage(accept, f.name));
+        const tooBig = picked.map(why).filter((m): m is string => !!m);
+        const list = picked.filter((f) => !why(f));
+        if (!list.length) {
+          if (tooBig.length) {
+            error.textContent = tooBig.join(" ");
+            error.hidden = false;
+            if (!dialog.open) dialog.showModal();
+          }
+          return;
+        }
+        if (list.length === 1 && !name.value.trim()) name.value = nameFromFile(list[0].name);
+        dialog.close();
+        const next: Ready[] = [];
+        for (const f of list) next.push(await prepare(f));
+        ready = next;
+        dialog.showModal();
+        show();
+        if (tooBig.length) {
+          error.textContent = tooBig.join(" ");
+          error.hidden = false;
+        }
+      };
+      const startUpload = () => {
+        reset();
+        if (root.dataset.nameFrom) name.value = named(); // named for what it is for (a card, the one being added), not for the file
+        picker.open = false;
+      };
+      openUpload.addEventListener("click", () => {
+        startUpload();
+        dialog.showModal();
+      });
+      dialog.addEventListener("dragover", (e) => e.preventDefault());
+      dialog.addEventListener("drop", (e) => e.preventDefault());
+      cancel.addEventListener("click", () => dialog.close());
+      zone.addEventListener("click", (e) => {
+        if ((e.target as HTMLElement).closest("button")) return;
+        file.click();
+      });
+      zone.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          file.click();
+        }
+      });
+      zone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        zone.classList.add("dragover");
+      });
+      zone.addEventListener("dragleave", (e) => {
+        if (!zone.contains(e.relatedTarget as Node)) zone.classList.remove("dragover");
+      });
+      zone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        zone.classList.remove("dragover");
+        const dropped = e.dataTransfer?.files;
+        if (dropped?.length) {
+          file.files = dropped; // so "Crop or adjust again" finds the files as they came
+          take(dropped);
+        }
+      });
+      change.addEventListener("click", () => file.click());
+      file.addEventListener("change", () => take(file.files));
+      // Record a take: the page's recorder (SchemaForm puts one on the page) opens over this dialog and hands back a File,
+      // which goes the way of a picked one, named after the entry when it has a title.
+      const takeLabel = () => `${named() || root.dataset.label || "Recording"} · take ${ids().length + 1}`;
+      const useRecording = (recorded: File | null, label: string) => {
+        if (!recorded) return;
+        if (!name.value.trim()) name.value = label;
+        file.value = ""; // "Change file" and the rest now mean the take, not an earlier pick
+        take([recorded], true);
+      };
+      // Record audio… / Record video… (beside Upload, and in the dialog under the drop zone): the page's recorder opens over the page
+      // or the dialog and hands back a File, which goes the way of a picked one, named after the entry when it has a title. Each button
+      // shows once its recorder is on the page (their scripts may run after this one).
+      const recordButtons = [...root.querySelectorAll<HTMLButtonElement>("[data-linked-record]")];
+      revealRecordButtons(recordButtons, (b) => b.dataset.linkedRecord);
+      recordButtons.forEach((button) =>
+        button.addEventListener("click", async () => {
+          const kind = button.dataset.linkedRecord;
+          const recorder = recorderFor(kind);
+          if (!recorder) return;
+          if (!dialog.contains(button)) startUpload(); // from beside Upload: the dialog starts afresh, as Upload's own button does
+          const label = takeLabel();
+          useRecording(await recorder.open({ suggestedName: label, ...scriptToRead(kind, root.dataset.script, root.closest("form")) }), label);
+        }),
+      );
+      again.addEventListener("click", () => take(file.files?.length ? file.files : ready.map((r) => r.original ?? r.send)));
+      type Made = { id: string; name: string; mimeType?: string | null; publicUrl?: string | null; altText?: string | null };
+      const send = (f: File, slug: string, title: string, metadata?: Record<string, unknown>) => {
+        const body = new FormData();
+        for (const [key, value] of uploadFields({ file: f, slug, name: title, altText: alt.value, description: description.value, metadata })) body.append(key, value);
+        return fetchApi<Made>("/api/platform/assets/upload", { method: "POST", body });
+      };
+      const taken = (e: unknown) => /exist|taken|duplicate|unique|409|conflict/i.test(e instanceof Error ? e.message : String(e));
+      /** One ready file up: its original first when kept (sent once, with a stamped slug), then the file with a nice slug, retried with a
+       * stamp when that one is taken. A recorded take carries its recording facts (device, format, length; a sound's peak). */
+      const uploadOne = async (r: Ready, title: string): Promise<Made> => {
+        const source = r.original && !keep.hidden && keepOn.checked ? await send(r.original, uploadSlug(`${title} original`), `${title} (original)`) : null;
+        const lineage = source ? { derived_from: source.id, derivation: "edited:cropper" } : null;
+        const recording = recordingFactsOf(r.send, [recorderFor("audio"), recorderFor("video")]);
+        const meta = lineage || recording ? { ...recording, ...lineage } : undefined;
+        try {
+          return await send(r.send, uploadSlug(title, ""), title, meta);
+        } catch (e) {
+          if (!taken(e)) throw e;
+          return send(r.send, uploadSlug(title), title, meta);
+        }
+      };
+      const chooseMade = (made: Made, sent: File) => {
+        const item = assetItem(made);
+        const option = document.createElement("li");
+        option.className = "li-card li-option";
+        option.dataset.id = item.id;
+        option.dataset.name = item.name;
+        option.dataset.meta = item.meta ?? "";
+        option.dataset.image = item.imageUrl ?? "";
+        option.dataset.audio = item.audioUrl ?? "";
+        option.dataset.video = item.videoUrl ?? "";
+        option.dataset.poster = item.posterUrl ?? "";
+        option.dataset.alt = item.alt ?? "";
+        if (!matchesAccept(root.dataset.accept, item)) option.dataset.off = "1";
+        option.hidden = true;
+        picker.querySelector("[data-linked-options]")!.append(option);
+        options.push(option);
+        // Told before the id is taken, so a page that wants the file (a sound's length) knows whose file the coming change is about.
+        root.dispatchEvent(new CustomEvent("linked-field:uploaded", { bubbles: true, detail: { id: item.id, file: sent } }));
+        const current = ids();
+        if (canAdd(current.length, multiple, max)) {
+          chosenEl.append(card(option));
+          setIds([...current, item.id]);
+        }
+      };
+      go.addEventListener("click", async () => {
+        if (!ready.length) return;
+        error.hidden = true;
+        go.disabled = true;
+        const failed: string[] = [];
+        for (const [i, r] of ready.entries()) {
+          go.textContent = ready.length > 1 ? `Uploading ${i + 1} of ${ready.length}…` : "Uploading…";
+          const title = ready.length === 1 ? name.value.trim() || nameFromFile(r.send.name) : nameFromFile(r.send.name);
+          try {
+            chooseMade(await uploadOne(r, title), r.send);
+          } catch (e) {
+            failed.push(`${r.send.name}: ${e instanceof Error ? e.message : "the upload failed"}`);
+          }
+        }
+        if (failed.length) {
+          error.textContent = failed.join(" · ");
+          error.hidden = false;
+          go.disabled = false;
+          go.textContent = "Try again";
+          ready = ready.filter((r) => failed.some((f) => f.startsWith(`${r.send.name}:`)));
+          return;
+        }
+        dialog.close();
+      });
+    }
+    // The entry editor's sidebar removed an attachment with this field's role: drop the id here too, or the next save
+    // would attach it again (the field owns its role; see services/entries/linked_fields.py).
+    root.addEventListener("linked-field:drop", (e) => {
+      const id = (e as CustomEvent<{ id: string }>).detail?.id;
+      if (!id || !ids().includes(id)) return;
+      chosenEl.querySelector(`.li-card[data-id="${CSS.escape(id)}"]`)?.remove();
+      setIds(ids().filter((x) => x !== id));
+    });
+    refresh();
+  });
+</script>

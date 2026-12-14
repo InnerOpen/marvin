@@ -16,6 +16,7 @@ from marvin.schemas.admin.about import (  # Pydantic schemas for response models
     AppStatistics,
     CheckAppConfig,
     EmbeddingsInfo,
+    FeatureStatusRead,
 )
 from marvin.services import platform_smtp
 from marvin.services.email.email_senders import email_ready
@@ -87,7 +88,16 @@ class AdminAboutController(BaseAdminController):
         # Platform-wide AI usage — no group filter, so it spans every account.
         from sqlalchemy import func
 
+        from marvin.db.models.groups.agents import WorkspaceAgentModel
         from marvin.db.models.groups.ai_executions import AIExecutionModel
+        from marvin.db.models.groups.automations import WorkspaceAutomationModel
+        from marvin.db.models.groups.incoming_webhooks import WorkspaceIncomingWebhookModel
+        from marvin.db.models.groups.workflow_approvals import APPROVAL_PENDING, WorkflowApprovalModel
+        from marvin.db.models.platform.entries import Entries
+        from marvin.db.models.platform.entry_types import EntryTypes
+        from marvin.db.models.platform.oauth import OAuthGrantModel
+        from marvin.schemas.platform.entries import TRASHED
+        from marvin.services.playbooks import PLAYBOOK_TYPE
 
         session = self.repos.session
         ai_ops = session.query(AIExecutionModel).count()
@@ -95,6 +105,13 @@ class AdminAboutController(BaseAdminController):
             func.coalesce(func.sum(AIExecutionModel.total_tokens), 0),
             func.coalesce(func.sum(AIExecutionModel.estimated_cost_usd), 0.0),
         ).one()
+
+        playbooks = (
+            session.query(func.count(Entries.id))
+            .join(EntryTypes, Entries.entry_type_id == EntryTypes.id)
+            .filter(EntryTypes.slug == PLAYBOOK_TYPE, Entries.status != TRASHED)
+            .scalar()
+        )
 
         # Utilize repositories to fetch counts
         return AppStatistics(
@@ -116,6 +133,17 @@ class AdminAboutController(BaseAdminController):
             total_ai_operations=ai_ops,
             total_ai_tokens=int(ai_tokens or 0),
             total_ai_cost_usd=float(ai_cost or 0.0),
+            # Automation, agents and connections
+            total_workflows=session.query(WorkspaceAutomationModel).count(),
+            enabled_workflows=session.query(WorkspaceAutomationModel).filter(WorkspaceAutomationModel.enabled.is_(True)).count(),
+            pending_approvals=session.query(WorkflowApprovalModel).filter(WorkflowApprovalModel.status == APPROVAL_PENDING).count(),
+            total_agents=session.query(WorkspaceAgentModel).count(),
+            total_playbooks=int(playbooks or 0),
+            total_integrations=self.repos.integrations.count_all(),
+            total_scheduled_tasks=self.repos.scheduled_tasks.count_all(),
+            total_incoming_webhooks=session.query(WorkspaceIncomingWebhookModel).count(),
+            total_form_submissions=self.repos.form_submissions.count_all(),
+            connected_apps=session.query(OAuthGrantModel).filter(OAuthGrantModel.revoked_at.is_(None)).count(),
         )
 
     @router.get("/roles-matrix", summary="Workspace role → capability matrix")
@@ -174,10 +202,7 @@ class AdminAboutController(BaseAdminController):
         # Get settings as dict, excluding sensitive fields
         # DB_PROVIDER is an internal provider object (holds raw connection fields); the useful,
         # safe view is DB_ENGINE + the masked DB_URL below, so keep the object itself out of the dump.
-        data = settings.model_dump(
-            exclude={"theme", "SECRET", "ENV_SECRETS", "_logger", "DB_PROVIDER"},
-            exclude_none=True,
-        )
+        data = settings.public_dump(exclude_none=True)
         # Surface a masked connection URL in place of the excluded provider object.
         data["DB_URL"] = settings.DB_URL_PUBLIC
 
@@ -195,6 +220,19 @@ class AdminAboutController(BaseAdminController):
 
         # Convert keys to camelCase (lowercase first since env vars are SCREAMING_SNAKE_CASE)
         return {camelize(key.lower()): value for key, value in data.items()}
+
+    @router.get("/features-status", response_model=list[FeatureStatusRead], summary="Features as they are in force (Admin)")
+    def get_features_status(self) -> list[FeatureStatusRead]:
+        """
+        Each feature's EFFECTIVE state, where it comes from and, when it is off, why.
+
+        `startup-info` is the raw settings dump (what the environment says). A feature an admin can switch in the UI
+        (remote MCP, the platform SMTP server) can differ from it, so the Features Status card reads this instead.
+        Accessible only by administrators.
+        """
+        from marvin.services.features_status import features_status_view
+
+        return [FeatureStatusRead(**row) for row in features_status_view(self.settings)]
 
     @router.get("/check", response_model=CheckAppConfig, summary="Check Application Configuration Status")
     def check_app_config(self) -> CheckAppConfig:

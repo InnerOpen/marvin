@@ -19,16 +19,19 @@ reaction depends on). `reaction_depth` is threaded so an automation's write-back
 """
 
 import re
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 
 from marvin.core.root_logger import get_logger
 from marvin.repos.repository_factory import AllRepositories
+from marvin.schemas.platform.entries import TRASH_KEY, TRASHED
 from marvin.services.event_bus_service.event_types import (
     Event,
     EventBusMessage,
     EventEntryCollectionData,
     EventEntryData,
+    EventEntryResourceData,
     EventOperation,
     EventScheduledPublishBlockedData,
     EventTypes,
@@ -53,6 +56,24 @@ DATA_VALUES_MAX = 25  # changed fields whose values ride along; the rest are nam
 DATA_NAMES_MAX = 100
 _SECRET_KEY = re.compile(r"pass(word|wd)|secret|token|api[_-]?key|credential|private[_-]?key|authorization|(^|[_-])auth([_-]|$)", re.IGNORECASE)
 
+# A worker job's life: the `job` entry's own `status` field (data.status), not the publish status. Each change of it is also one of these events,
+# so a workflow, webhook, email or notification can react to "a job started / ended / errored" without a condition on entry_updated.
+_JOB_EVENTS = {
+    "queued": (EventTypes.job_queued, "queued"),
+    "claimed": (EventTypes.job_claimed, "picked up"),
+    "running": (EventTypes.job_started, "started"),
+    "done": (EventTypes.job_done, "done"),
+    "failed": (EventTypes.job_failed, "failed"),
+}
+
+# A worker's liveness: Marvin's per-minute check (services/worker_health.py) sets `data.offline_since` on a worker whose heartbeat went quiet
+# and clears it when the heartbeat is back, so each change of it is the event.
+_WORKER_EVENTS = {True: (EventTypes.worker_offline, "went offline"), False: (EventTypes.worker_online, "is back online")}
+
+# The whole diff of a worker's routine check-in. Each dispatcher and runner rewrites it about once a minute, so sending
+# `entry_updated` for it buries the real edits. worker_health reads the field itself and needs no event.
+_HEARTBEAT_ONLY = [f"{DATA_DIFF_PREFIX}last_seen"]
+
 # The status-transition events: each one is a change of `status`, so its diff always names it.
 _TRANSITION_EVENTS = (
     EventTypes.entry_published,
@@ -62,11 +83,9 @@ _TRANSITION_EVENTS = (
     EventTypes.entry_trashed,
 )
 
-TRASHED = "trashed"
 # Where a trashed entry came from, kept in its metadata_json while it is in the Trash:
 # {previous_status, trashed_at (ISO, UTC), trashed_by (user id or null)}. Written on the way in, removed on
 # the way out, by whatever path changes the status (EntryService.update), so it can't go stale.
-TRASH_KEY = "trash"
 # Statuses a restore must not return an entry to: restoring never re-publishes by itself (nor does it
 # re-approve an entry that may be scheduled), and "processing" belongs to a run that is long gone.
 _RESTORE_AS_DRAFT = frozenset({"published", "processing", TRASHED})
@@ -113,6 +132,49 @@ def _diff(old, new) -> tuple[list[str], dict, dict]:
     return changed, before, after
 
 
+def _job_events(entry, type_slug: str | None, changed: list[str], *, created: bool = False) -> list[tuple]:
+    """(event type, message) for a `job` entry made queued, or whose `data.status` just changed; empty otherwise."""
+    if type_slug != "job":
+        return []
+    status = str(_data_of(entry).get("status") or "")
+    if status not in _JOB_EVENTS or (not created and "data.status" not in changed):
+        return []
+    event_type, said = _JOB_EVENTS[status]
+    return [(event_type, f"Job '{entry.title}' {said}")]
+
+
+def _worker_events(old, entry, type_slug: str | None, changed: list[str]) -> list[tuple]:
+    """(event type, message) for a `worker` entry whose `data.offline_since` was just set or cleared."""
+    if type_slug != "worker" or "data.offline_since" not in changed:
+        return []
+    offline = bool(_data_of(entry).get("offline_since"))
+    if offline == bool(_data_of(old).get("offline_since")):
+        return []
+    event_type, said = _WORKER_EVENTS[offline]
+    return [(event_type, f"Worker '{entry.title}' {said}")]
+
+
+def _status_events(old_status: str | None, entry) -> list[tuple]:
+    """(event type, message) for each transition a change of `status` is."""
+    if old_status == entry.status:
+        return []
+    found = []
+    if entry.status == "published":
+        found.append((EventTypes.entry_published, f"Entry '{entry.title}' published"))
+    elif old_status == "published":
+        found.append((EventTypes.entry_unpublished, f"Entry '{entry.title}' unpublished"))
+    # Leaving the Trash is a restore whatever the status it returns to (even Archived).
+    if old_status == TRASHED:
+        found.append((EventTypes.entry_restored, f"Entry '{entry.title}' restored from the Trash"))
+    elif entry.status == "archived":
+        found.append((EventTypes.entry_archived, f"Entry '{entry.title}' archived"))
+    elif entry.status == TRASHED:
+        found.append((EventTypes.entry_trashed, f"Entry '{entry.title}' moved to the Trash"))
+    elif old_status == "archived":
+        found.append((EventTypes.entry_restored, f"Entry '{entry.title}' restored from archive"))
+    return found
+
+
 def count_by_status(session, group_id) -> dict[str, int]:
     """`{status: n}` for every known status (zero-filled) plus `total` — the sidebar's inbox badge.
     `trashed` is counted on its own and left out of `total`: the Trash is out of sight.
@@ -123,13 +185,30 @@ def count_by_status(session, group_id) -> dict[str, int]:
 
     from marvin.db.models.platform import Entries
     from marvin.schemas.platform.entries import ENTRY_STATUSES
+    from marvin.services.entry_listing import only_listed
 
-    rows = session.query(Entries.status, func.count(Entries.id)).filter(Entries.group_id == group_id).group_by(Entries.status).all()
+    rows = (
+        only_listed(session, group_id, session.query(Entries.status, func.count(Entries.id)).filter(Entries.group_id == group_id))
+        .group_by(Entries.status)
+        .all()
+    )
     counts = dict.fromkeys(sorted(ENTRY_STATUSES), 0)
     for status_value, n in rows:
         counts[status_value] = int(n)
     counts["total"] = sum(n for k, n in counts.items() if k not in ("total", TRASHED))
     return counts
+
+
+def count_by_type(session, group_id) -> dict[str, int]:
+    """`{entry_type_id: n}` of the entries outside the Trash, internal types left out (as the entry list counts them) — what
+    the Content model page and the dashboard's empty-type nudge read. One grouped query."""
+    from sqlalchemy import func
+
+    from marvin.db.models.platform import Entries
+    from marvin.services.entry_listing import only_listed
+
+    base = session.query(Entries.entry_type_id, func.count(Entries.id)).filter(Entries.group_id == group_id, Entries.status != TRASHED)
+    return {str(type_id): int(n) for type_id, n in only_listed(session, group_id, base).group_by(Entries.entry_type_id).all()}
 
 
 def restore_status(entry) -> str:
@@ -179,9 +258,23 @@ class EntryService:
         """Create an entry and emit `entry_created` (at `reaction_depth`: a workflow's create chains at depth+1).
         `data_dict` should already carry created_by."""
         entry = self.repos.entries.create(data_dict)
+        entry = self._sync_linked_fields(entry)
+        if entry.status == "published":
+            self._require_publishable(entry, data_dict)
         names = self._names(entry)
         self._emit(entry, EventTypes.entry_created, EventOperation.create, f"Entry '{entry.title}' created", names, reaction_depth=reaction_depth)
+        for event_type, message in _job_events(entry, names[0], [], created=True):
+            self._emit(entry, event_type, EventOperation.create, message, names, reaction_depth=reaction_depth)
         return entry
+
+    def _require_publishable(self, entry, data_dict: dict) -> None:
+        """An entry created already published meets the same contract a publish does. Checked on the saved row (linked
+        fields attached), before any event; a refused one is removed again."""
+        try:
+            self._gate_publish(entry.id, SimpleNamespace(status=None), {"status": "published", "expire_at": data_dict.get("expire_at")})
+        except HTTPException:
+            self.repos.entries.delete(entry.id)
+            raise
 
     def update(self, entry_id, data, *, reaction_depth: int = 0):
         """Update an entry, emit `entry_updated`, then any status-transition events. Returns the
@@ -190,16 +283,55 @@ class EntryService:
         old = self.repos.entries.get_one(entry_id)
         if not old:
             return None
-        self._gate_publish(entry_id, old, data)
+        self._gate_publish(entry_id, old, data)  # first: a proposed Playbook change meets the contract too, before it replaces anything
+        if (data.get("status") if isinstance(data, dict) else getattr(data, "status", None)) == "published" and old.status != "published":
+            if (replaced := self._publish_playbook_change(old, reaction_depth)) is not None:
+                return replaced
         data = self._trash_bookkeeping(old, data)
         entry = self.repos.entries.update(entry_id, data)
+        entry = self._sync_linked_fields(entry, previous_data=getattr(old, "data_json", None))
         self._emit_updated_and_transitions(old, entry, "updated", reaction_depth)
         return entry
+
+    def _sync_linked_fields(self, entry, previous_data=None):
+        """An asset / resource field of the type's schema is a simple way to attach: what it names is attached with the
+        field's key as the role (services/entries/linked_fields.py). Runs after the write, so a payload that replaces the
+        attachments wholesale (the editor sends them all) does not undo it. ``previous_data`` (the entry's data before an
+        update) tells a removal — an id the field dropped — from an attachment made by hand, which the field adopts.
+        Returns the entry, re-read when it changed."""
+        from marvin.db.models.platform.entries import Entries
+        from marvin.services.entries.linked_fields import sync_linked_fields
+
+        orm = self.session.get(Entries, entry.id)
+        etype = self.repos.entry_types.get_one(entry.entry_type_id) if orm is not None and getattr(entry, "entry_type_id", None) else None
+        schema = getattr(etype, "content_schema", None)  # EntryTypeRead's name for schema_json
+        if orm is None or etype is None or not sync_linked_fields(self.session, orm, schema, previous_data):
+            return entry
+        return self.repos.entries.get_one(entry.id)
+
+    def _publish_playbook_change(self, old, reaction_depth: int):
+        """Publishing a proposed Playbook change (a draft whose ``replaces`` names a published Playbook) replaces that
+        Playbook's content instead: it keeps its identity, status and history (an ``entry_updated`` with the diff), and the
+        change is archived, its metadata recording what it replaced. Returns the updated Playbook, or None when ``old`` is
+        not such a change."""
+        from marvin.db.models.platform.entries import Entries
+        from marvin.services.playbooks import change_target, changed_data
+
+        orm = self.session.get(Entries, old.id)
+        target = change_target(self.session, orm) if orm is not None else None
+        if target is None:
+            return None
+        merged = changed_data(target.data_json, orm.data_json)
+        updated = self.update(target.id, {"data_json": merged}, reaction_depth=reaction_depth)
+        meta = {**(orm.metadata_json or {}), "replaced_playbook": str(target.id)}
+        self.update(old.id, {"status": "archived", "metadata_json": meta}, reaction_depth=reaction_depth)
+        return updated
 
     def _trash_bookkeeping(self, old, data):
         """Record where an entry came from as it enters the Trash (metadata_json.trash), and drop that
         record as it leaves. Entering also clears a scheduled publish, so the Publish Scheduled Entries
-        task can't put a trashed (or later restored) entry live. Returns `data` unchanged otherwise."""
+        task can't put a trashed (or later restored) entry live. Leaving gives back the slug a bulk delete moved aside,
+        when it is still free (_slug_back). Returns `data` unchanged otherwise."""
         from datetime import UTC, datetime
 
         pending = data if isinstance(data, dict) else data.model_dump(exclude_unset=True)
@@ -218,8 +350,23 @@ class EntryService:
                 "trashed_by": str(self.actor_id) if self.actor_id else None,
             }
             pending["publish_at"] = None
+        elif (slug := self._slug_back(old, pending)) is not None:
+            pending["slug"] = slug
         pending["metadata_json"] = meta
         return pending
+
+    def _slug_back(self, old, pending: dict) -> str | None:
+        """Leaving the Trash: the slug a bulk delete moved aside (metadata_json.trash.slug, services/entries/bulk_delete.py),
+        when the entry still carries the aside one, the caller names no other and no other entry has taken it since (an
+        import made again). None to leave the slug as it is."""
+        from marvin.db.models.platform.entries import Entries
+
+        record = (getattr(old, "metadata_json", None) or {}).get(TRASH_KEY)
+        original = record.get("slug") if isinstance(record, dict) else None
+        if not original or original == old.slug or pending.get("slug") not in (None, "", old.slug):
+            return None
+        taken = self.session.query(Entries.id).filter(Entries.group_id == self.group_id, Entries.slug == original, Entries.id != old.id).first()
+        return None if taken else str(original)
 
     def _gate_publish(self, entry_id, old, data) -> None:
         """Block an inbox/draft → published transition when the entry doesn't satisfy its type's
@@ -418,7 +565,6 @@ class EntryService:
         """Add an entry to a collection (idempotent). Returns ``"added"`` (newly added, emits
         `entry_added_to_collection`), ``"exists"`` (already a member — no-op, no event), or ``None``
         (entry or collection not found in this workspace)."""
-        import sqlalchemy as sa
 
         from marvin.db.models.platform.entry_collections import EntryCollections
 
@@ -437,8 +583,8 @@ class EntryService:
         if existing:
             return "exists"
 
-        max_sort = self.session.query(sa.func.max(EntryCollections.sort_order)).filter(EntryCollections.collection_id == collection.id).scalar()
-        self.session.add(EntryCollections(entry_id=entry.id, collection_id=collection.id, sort_order=(max_sort or -1) + 1))
+        position = self.repos.entries.next_sort_order(collection.id)
+        self.session.add(EntryCollections(entry_id=entry.id, collection_id=collection.id, sort_order=position))
         self.session.commit()
         self._emit(
             entry,
@@ -534,6 +680,9 @@ class EntryService:
             f"Resource '{resource.name}' attached to entry '{entry.title}'",
             self._names(entry),
             reaction_depth=reaction_depth,
+            data_cls=EventEntryResourceData,
+            resource_id=resource.id,
+            resource_name=resource.name,
         )
         return "attached"
 
@@ -561,6 +710,9 @@ class EntryService:
             f"Resource '{resource.name}' detached from entry '{entry.title}'",
             self._names(entry),
             reaction_depth=reaction_depth,
+            data_cls=EventEntryResourceData,
+            resource_id=resource.id,
+            resource_name=resource.name,
         )
         return "detached"
 
@@ -664,7 +816,7 @@ class EntryService:
     def _emit_asset_link(self, entry, asset, event_type, message: str, reaction_depth: int, role: str | None = None) -> None:
         """Dispatch an asset↔entry link event (EventAssetData, keyed to the entry so automations can
         react on $event.entry_id). Best-effort — never breaks the write."""
-        from marvin.services.event_bus_service.event_types import EventAssetData
+        from marvin.services.event_bus_service.event_types import EventAssetLinkData
 
         _, workspace_name, _ = self._names(entry)
         try:
@@ -672,7 +824,8 @@ class EntryService:
                 integration_id=self.integration_id,
                 group_id=self.group_id,
                 event_type=event_type,
-                document_data=EventAssetData(
+                document_data=EventAssetLinkData(
+                    entry_title=entry.title,
                     operation=EventOperation.update,
                     asset_id=asset.id,
                     slug=asset.slug,
@@ -696,18 +849,25 @@ class EntryService:
 
     # ── Emission ──────────────────────────────────────────────────────────────
     def _emit_updated_and_transitions(self, old, entry, verb: str, reaction_depth: int) -> None:
-        """Emit `entry_updated` first, then any status-transition events (published/unpublished/
-        archived/trashed/restored). Each carries the scalar diff (changed_fields/before/after). The
-        updated-then-published ordering is relied on by the embedding reaction — keep it.
+        """Emit `entry_updated` first, then the more specific events the change also is (job, worker, status
+        transitions). Each carries the scalar diff (changed_fields/before/after). The updated-then-published ordering is
+        relied on by the embedding reaction — keep it.
 
-        Wrapped in one correlation scope so `entry_updated` and its transition event share a chain id
+        `entry_updated` is always dispatched, for whatever reacts to it, but is marked as covered by the specific events
+        so the Event Log records the change once. Wrapped in one correlation scope so they all share a chain id
         (inheriting the ambient id when this runs inside an automation, minting one from the controller).
         """
         from marvin.services.event_bus_service.correlation import correlation_scope
 
         names = self._names(entry)
         diff = _diff(old, entry)
-        old_status = getattr(old, "status", None)
+        if names[0] == "worker" and diff[0] == _HEARTBEAT_ONLY:
+            return
+        specific = [
+            *_job_events(entry, names[0], diff[0]),
+            *_worker_events(old, entry, names[0], diff[0]),
+            *_status_events(getattr(old, "status", None), entry),
+        ]
         with correlation_scope():
             self._emit(
                 entry,
@@ -717,70 +877,10 @@ class EntryService:
                 names,
                 reaction_depth=reaction_depth,
                 diff=diff,
+                covered_by=tuple(event_type.name for event_type, _ in specific),
             )
-            if old_status == entry.status:
-                return
-            if entry.status == "published":
-                self._emit(
-                    entry,
-                    EventTypes.entry_published,
-                    EventOperation.update,
-                    f"Entry '{entry.title}' published",
-                    names,
-                    reaction_depth=reaction_depth,
-                    diff=diff,
-                )
-            elif old_status == "published":
-                self._emit(
-                    entry,
-                    EventTypes.entry_unpublished,
-                    EventOperation.update,
-                    f"Entry '{entry.title}' unpublished",
-                    names,
-                    reaction_depth=reaction_depth,
-                    diff=diff,
-                )
-            # Leaving the Trash is a restore whatever the status it returns to (even Archived).
-            if old_status == TRASHED:
-                self._emit(
-                    entry,
-                    EventTypes.entry_restored,
-                    EventOperation.update,
-                    f"Entry '{entry.title}' restored from the Trash",
-                    names,
-                    reaction_depth=reaction_depth,
-                    diff=diff,
-                )
-            elif entry.status == "archived":
-                self._emit(
-                    entry,
-                    EventTypes.entry_archived,
-                    EventOperation.update,
-                    f"Entry '{entry.title}' archived",
-                    names,
-                    reaction_depth=reaction_depth,
-                    diff=diff,
-                )
-            elif entry.status == TRASHED:
-                self._emit(
-                    entry,
-                    EventTypes.entry_trashed,
-                    EventOperation.update,
-                    f"Entry '{entry.title}' moved to the Trash",
-                    names,
-                    reaction_depth=reaction_depth,
-                    diff=diff,
-                )
-            elif old_status == "archived":
-                self._emit(
-                    entry,
-                    EventTypes.entry_restored,
-                    EventOperation.update,
-                    f"Entry '{entry.title}' restored from archive",
-                    names,
-                    reaction_depth=reaction_depth,
-                    diff=diff,
-                )
+            for event_type, message in specific:
+                self._emit(entry, event_type, EventOperation.update, message, names, reaction_depth=reaction_depth, diff=diff)
 
     def _names(self, entry) -> tuple[str | None, str | None, str | None]:
         """(entry_type_slug, workspace_name, author_name) for the event payload."""
@@ -809,6 +909,7 @@ class EntryService:
         names: tuple[str | None, str | None, str | None],
         *,
         reaction_depth: int = 0,
+        covered_by: tuple[str, ...] = (),
         diff: tuple[list[str], dict, dict] | None = None,
         data_cls=EventEntryData,
         **extra,
@@ -825,6 +926,7 @@ class EntryService:
                 entity_id=entry.id,
                 entity_type="entry",
                 reaction_depth=reaction_depth,
+                covered_by=covered_by,
             )
         except Exception as e:  # noqa: BLE001 — event dispatch is best-effort
             logger.error(f"Failed to dispatch {getattr(event_type, 'name', event_type)} event: {e}", exc_info=True)
@@ -837,6 +939,7 @@ class EntryService:
             operation=operation,
             entry_id=entry.id,
             entry_title=entry.title,
+            entry_slug=getattr(entry, "slug", None),
             entry_type=entry_type_slug,
             workspace_id=entry.group_id,
             workspace_name=workspace_name,

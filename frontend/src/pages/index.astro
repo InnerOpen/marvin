@@ -1,27 +1,40 @@
 ---
+import { statusBadge } from "@/lib/entryStatusBadge";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
+import { listedTypes, newMenuTypes } from "@/lib/entryTypeListing";
 import { listCollections } from "@/lib/api/collections";
-import { listEntries } from "@/lib/api/entries";
 import { listEntryTypes } from "@/lib/api/entryTypes";
+import { listWizards } from "@/lib/api/wizards";
 import { getSiteClients } from "@/lib/api/platform";
 import { listResources } from "@/lib/api/resources";
+import { listMetrics, type MetricSummary } from "@/lib/api/metrics";
+import { amountText } from "@/lib/metricText";
 import { FULL_CONTENT_ACCESS, getContentAccess } from "@/lib/api/workspaces";
 import type { APIClientRead, CollectionRead, EntryRead, EntryTypeRead, ResourceRead } from "@/lib/api/types";
 import { requireAuth } from "@/lib/auth";
 import { nullIfForbidden } from "@/lib/workspaceRole";
 import DashboardPanels from "@/components/DashboardPanels.astro";
+import { type DashboardData, relTime } from "@/lib/dashboard";
 import LocalTime from "@/components/LocalTime.astro";
 import { fetchApi } from "@/lib/api/client";
 import { entityHref, entityTypeLabel } from "@/lib/eventEntity";
+import Icon from "@/components/Icon.astro";
 
 // Require authentication
-await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname);
+await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 const authToken = getAuthToken(Astro.cookies);
 // Quick Create offers only what the caller's workspace role may create.
-const access = authToken ? await getContentAccess(authToken) : FULL_CONTENT_ACCESS;
+const access = authToken ? await getContentAccess(authToken, Astro.locals) : FULL_CONTENT_ACCESS;
 
-let entries: EntryRead[] = [];
+// The entry numbers come from counts and small queries, not from loading every entry.
+type EntryCounts = Partial<Record<"published" | "draft" | "total", number>>;
+type QueryResult = { entries: EntryRead[]; total: number };
+let entryCounts: EntryCounts = {};
+let countsByType: Record<string, number> = {};
+let staleDraftCount = 0;
+let recentWork: EntryRead[] = [];
+let lastPublishedEntry: EntryRead | undefined;
 let siteClients: APIClientRead[] = [];
 // API clients are admin-only; for everyone else the dashboard leaves them out instead of failing.
 let canSeeClients = true;
@@ -30,27 +43,46 @@ let entryTypes: EntryTypeRead[] = [];
 let resources: ResourceRead[] = [];
 // The workspace's counts and the live panels (/workspace used to show these; the two dashboards are one now).
 let stats: any = null;
-let dashboard: any = null;
+let dashboard: DashboardData | null = null;
+let guided: { slug: string; name: string; description: string; steps: number }[] = []; // the guided setups the workspace's packages bring
 let aiUsage: any = null; // this month and today against the workspace's AI limits
+let metricSummaries: MetricSummary[] = []; // each metric the workspace's workflows have recorded, added up (editors and above; empty otherwise)
 let error: string | null = null;
 
 if (!authToken) {
   error = "Authentication required";
 } else {
+  const query = (spec: Record<string, unknown>, limit: number) =>
+    fetchApi<QueryResult>("/api/platform/entries/query", { method: "POST", body: JSON.stringify({ spec, limit }) }, authToken).catch(
+      (): QueryResult => ({ entries: [], total: 0 }),
+    );
+  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   try {
     let clients: APIClientRead[] | null;
-    [entries, clients, collections, entryTypes, resources, stats, dashboard, aiUsage] = await Promise.all([
-      listEntries(authToken),
+    let stale: QueryResult, recent: QueryResult, lastPublished: QueryResult;
+    [entryCounts, countsByType, stale, recent, lastPublished, clients, collections, entryTypes, resources, stats, dashboard, aiUsage, guided] = await Promise.all([
+      fetchApi<EntryCounts>("/api/platform/entries/counts", { method: "GET" }, authToken).catch(() => ({})),
+      fetchApi<Record<string, number>>("/api/platform/entries/counts/by-type", { method: "GET" }, authToken).catch(() => ({})),
+      query({ status: "draft", updated_before: weekAgo }, 1),
+      query({ sort: { by: "updated_at", direction: "desc" } }, 5),
+      // Only published ones: on a descending sort Postgres puts the never-published (NULL) first.
+      query({ published_after: "1970-01-01T00:00:00Z", sort: { by: "published_at", direction: "desc" } }, 1),
       nullIfForbidden(getSiteClients(authToken)),
-      listCollections(authToken),
-      listEntryTypes(authToken),
+      listCollections(authToken, Astro.locals),
+      listEntryTypes(authToken, Astro.locals),
       listResources(authToken),
       fetchApi<any>("/api/platform/stats", { method: "GET" }, authToken).catch(() => null),
-      fetchApi<any>("/api/platform/stats/dashboard", { method: "GET" }, authToken).catch(() => null),
+      fetchApi<DashboardData>("/api/platform/stats/dashboard", { method: "GET" }, authToken).catch(() => null),
       fetchApi<any>("/api/groups/ai-settings/usage", { method: "GET" }, authToken).catch(() => null),
+      listWizards(authToken, undefined, Astro.locals).catch(() => []),
     ]);
+    staleDraftCount = stale.total;
+    recentWork = recent.entries;
+    lastPublishedEntry = lastPublished.entries[0];
     siteClients = clients ?? [];
+    metricSummaries = await listMetrics(authToken).catch(() => []);
     canSeeClients = clients !== null;
+    entryTypes = listedTypes(entryTypes); // not the internal ones (the Social auto-reply rules): Quick Create and the empty-type nudges skip them
   } catch (e) {
     error = e instanceof Error ? e.message : String(e);
     console.error("[Dashboard] Failed to load data:", error);
@@ -59,62 +91,28 @@ if (!authToken) {
 
 // Publishing Overview Stats
 const publishingStats = {
-  published: entries.filter((e) => e.status === "published").length,
-  draft: entries.filter((e) => e.status === "draft").length,
+  published: entryCounts.published ?? 0,
+  draft: entryCounts.draft ?? 0,
   activeClients: siteClients.filter((c) => c.enabled).length,
   totalClients: siteClients.length,
 };
 
 // Needs Attention - items requiring action
 const needsAttention = {
-  staleDrafts: entries.filter((e) => {
-    if (e.status !== "draft") return false;
-    const updated = e.updateAt ? new Date(e.updateAt) : null;
-    if (!updated) return true;
-    const daysSinceUpdate = (Date.now() - updated.getTime()) / (1000 * 60 * 60 * 24);
-    return daysSinceUpdate > 7;
-  }),
-  emptyEntryTypes: entryTypes.filter((et) => {
-    return !entries.some((e) => e.entryTypeId === et.id);
-  }),
-  emptyCollections: collections.filter((c) => {
-    return !c.isSmart && !entries.some((e) => e.collections?.includes(c.id));
-  }),
+  staleDrafts: staleDraftCount, // drafts not updated in 7+ days
+  // Counted as the list counts (no Trash): a type with none has no key.
+  emptyEntryTypes: entryTypes.filter((et) => !countsByType[et.id]),
+  // A smart collection fills itself. entryCount counts whatever the collection holds (entries, assets or resources).
+  // System collections (the Trash, the workflow ones) fill themselves: an empty one needs nothing.
+  emptyCollections: collections.filter((c: any) => !c.isSmart && !c.isSystem && (c.entryCount ?? 0) === 0),
   unusedClients: siteClients.filter((c) => !c.lastUsedAt && c.enabled),
 };
 
-// Recent Work - last 5 updated entries
-const recentWork = entries
-  .sort((a, b) => {
-    const dateA = a.updateAt ? new Date(a.updateAt).getTime() : 0;
-    const dateB = b.updateAt ? new Date(b.updateAt).getTime() : 0;
-    return dateB - dateA;
-  })
-  .slice(0, 5);
-
-// Publishing Activity
-const lastPublishedEntry = entries
-  .filter((e) => e.publishedAt)
-  .sort((a, b) => {
-    const dateA = a.publishedAt ? new Date(a.publishedAt).getTime() : 0;
-    const dateB = b.publishedAt ? new Date(b.publishedAt).getTime() : 0;
-    return dateB - dateA;
-  })[0];
+// Quick create: the types the New menu offers (their "Offer in the New menu" switch), its first six, with "More…" for the rest.
+const quickCreate = newMenuTypes(entryTypes, 6);
 
 // Recent Activity: the workspace's event log, newest first (the API already applies the AI-run visibility rule).
-const recentActivity: any[] = dashboard?.recentActivity ?? dashboard?.recent_activity ?? [];
-function relTime(iso?: string | null): string | null {
-  if (!iso) return null;
-  const secs = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
-  if (secs < 60) return "just now";
-  const mins = Math.floor(secs / 60);
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return days < 7 ? `${days}d ago` : null;
-}
-
+const recentActivity = dashboard?.recentActivity ?? [];
 // At a glance: the workspace's counts, each a link to its page.
 const glance: { label: string; value: number | string; href: string }[] = stats
   ? [
@@ -122,10 +120,10 @@ const glance: { label: string; value: number | string; href: string }[] = stats
       { label: "Assets", value: stats.assets ?? 0, href: "/workspace/assets" },
       { label: "Collections", value: stats.collections ?? 0, href: "/workspace/collections" },
       { label: "Members", value: stats.members ?? 0, href: "/workspace/members" },
-      { label: "Scheduled tasks", value: stats.scheduledTasks ?? stats.scheduled_tasks ?? 0, href: "/workspace/scheduled-tasks" },
+      { label: "Scheduled tasks", value: stats.scheduledTasks ?? 0, href: "/workspace/scheduled-tasks" },
       { label: "Webhooks", value: stats.webhooks ?? 0, href: "/automation/webhooks" },
-      { label: "AI runs this month", value: stats.aiExecutions ?? stats.ai_executions ?? 0, href: "/workspace/settings/ai-executions" },
-      { label: "RAG embeddings", value: stats.aiEmbeddings ?? stats.ai_embeddings ?? 0, href: "/workspace/settings/ai-ask" },
+      { label: "AI runs this month", value: stats.aiExecutions ?? 0, href: "/workspace/settings/ai-executions" },
+      { label: "RAG embeddings", value: stats.aiEmbeddings ?? 0, href: "/workspace/settings/ai-ask" },
     ]
   : [];
 
@@ -144,22 +142,6 @@ function formatRelativeTime(timestamp: string | null | undefined): string {
   if (diffDays < 365) return `${Math.floor(diffDays / 30)} months ago`;
   return `${Math.floor(diffDays / 365)} years ago`;
 }
-
-// Get status badge class
-function getStatusClass(status: string): string {
-  switch (status) {
-    case "published":
-      return "status-published";
-    case "draft":
-      return "status-draft";
-    case "needs_review":
-      return "status-review";
-    case "approved":
-      return "status-approved";
-    default:
-      return "status-inbox";
-  }
-}
 ---
 
 <AppLayout title="Dashboard">
@@ -170,45 +152,78 @@ function getStatusClass(status: string): string {
     </div>
   ) : (
     <div class="dashboard">
+      <div class="view-switch" role="group" aria-label="Dashboard view">
+        <span class="view-switch-label">View</span>
+        <button type="button" data-view="detailed" aria-pressed="true">Detailed</button>
+        <button type="button" data-view="simple" aria-pressed="false">Simple</button>
+      </div>
+      <script is:inline>
+        // Detailed is the whole dashboard; Simple keeps what is waiting, where you left off, Quick create and Recent work. Per browser, like the theme.
+        (function () {
+          var view = "detailed";
+          try { if (localStorage.getItem("dashboardView") === "simple") view = "simple"; } catch (e) {}
+          document.documentElement.dataset.dashboard = view;
+          document.querySelectorAll(".view-switch [data-view]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.view === view)); });
+          document.querySelectorAll(".view-switch [data-view]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              document.documentElement.dataset.dashboard = b.dataset.view;
+              document.querySelectorAll(".view-switch [data-view]").forEach(function (o) { o.setAttribute("aria-pressed", String(o === b)); });
+              try { localStorage.setItem("dashboardView", b.dataset.view); } catch (e) {}
+            });
+          });
+        })();
+      </script>
       <!-- One frame for the whole page: the live panels and this page's own sections share two column stacks
            (DashboardPanels), every section a panel with the same chrome, so nothing pairs off into uneven rows. -->
       <DashboardPanels dashboard={dashboard} aiUsage={aiUsage}>
         <Fragment slot="right-top">
           {(access.canAuthor || access.canEdit) && (
-            <section class="panel">
+            <section class="panel" data-simple>
               <div class="panel-head"><h3>Quick create</h3></div>
               <div class="quick-create-grid">
                 {entryTypes.length > 0 ? (
-                  access.canAuthor && entryTypes.slice(0, 6).map((type) => (
+                  access.canAuthor && quickCreate.shown.map((type) => (
                     <a href={`/workspace/entries/new?type=${type.id}`} class="quick-create-card">
                       <span class="quick-create-icon" style={type.color ? `color: ${type.color}` : undefined}>
-                        {type.icon || '▤'}
+                        {type.icon || <Icon name="file-text" />}
                       </span>
                       <span class="quick-create-label">{type.name}</span>
                     </a>
                   ))
                 ) : access.canManage && (
                   <a href="/workspace/entry-types" class="quick-create-card">
-                    <span class="quick-create-icon">◈</span>
+                    <span class="quick-create-icon"><Icon name="shapes" /></span>
                     <span class="quick-create-label">Create Entry Type</span>
+                  </a>
+                )}
+                {access.canAuthor && quickCreate.more && (
+                  <a href="/workspace/entries/new" class="quick-create-card">
+                    <span class="quick-create-icon" aria-hidden="true"><Icon name="ellipsis" /></span>
+                    <span class="quick-create-label">More…</span>
                   </a>
                 )}
                 {access.canEdit && (
                   <a href="/workspace/collections/new" class="quick-create-card">
-                    <span class="quick-create-icon">☰</span>
+                    <span class="quick-create-icon"><Icon name="library" /></span>
                     <span class="quick-create-label">New Collection</span>
                   </a>
                 )}
+                {guided.slice(0, 3).map((w) => (
+                  <a href={`/workspace/setups/${encodeURIComponent(w.slug)}`} class="quick-create-card" title={w.description || undefined}>
+                    <span class="quick-create-icon" aria-hidden="true"><Icon name="compass" /></span>
+                    <span class="quick-create-label">{w.name}</span>
+                  </a>
+                ))}
               </div>
             </section>
           )}
         </Fragment>
 
         <Fragment slot="left">
-          <section class="panel">
+          <section class="panel" data-simple>
             <div class="panel-head">
               <h3>Recent work</h3>
-              <a href="/workspace/entries" class="panel-link">All entries →</a>
+              <a href="/workspace/entries" class="panel-link">All entries</a>
             </div>
             {recentWork.length > 0 ? (
               <div class="recent-work-list">
@@ -225,8 +240,8 @@ function getStatusClass(status: string): string {
                               {entryType.name}
                             </span>
                           )}
-                          <span class={`status-badge ${getStatusClass(entry.status)}`}>
-                            {entry.status}
+                          <span class={`status-badge ${statusBadge(entry.status).cls}`}>
+                            {statusBadge(entry.status).label}
                           </span>
                         </div>
                       </div>
@@ -248,7 +263,7 @@ function getStatusClass(status: string): string {
           <section class="panel">
             <div class="panel-head">
               <h3>Publishing</h3>
-              {canSeeClients && <a href="/publishing/clients" class="panel-link">Clients →</a>}
+              {canSeeClients && <a href="/publishing/clients" class="panel-link">Clients</a>}
             </div>
             <div class="publishing-stats">
               <div class="pub-stat">
@@ -273,7 +288,7 @@ function getStatusClass(status: string): string {
             <div class="publishing-activity">
               {lastPublishedEntry ? (
                 <div class="activity-item">
-                  <div class="activity-icon">✓</div>
+                  <div class="activity-icon"><Icon name="circle-check" /></div>
                   <div class="activity-content">
                     <strong>Last Published</strong>
                     <a href={`/workspace/entries/${lastPublishedEntry.id}`}>{lastPublishedEntry.title}</a>
@@ -286,20 +301,20 @@ function getStatusClass(status: string): string {
 
               {!canSeeClients ? null : siteClients.length > 0 ? (
                 <div class="activity-item">
-                  <div class="activity-icon">⚡</div>
+                  <div class="activity-icon"><Icon name="app-window" /></div>
                   <div class="activity-content">
                     <strong>Site Clients</strong>
                     <span>{publishingStats.activeClients} of {publishingStats.totalClients} active</span>
-                    <a href="/publishing/clients" class="activity-link">Manage clients →</a>
+                    <a href="/publishing/clients" class="activity-link">Manage clients</a>
                   </div>
                 </div>
               ) : (
                 <div class="activity-item">
-                  <div class="activity-icon">⚡</div>
+                  <div class="activity-icon"><Icon name="app-window" /></div>
                   <div class="activity-content">
                     <strong>No Site Clients</strong>
                     <span>Create a client to publish externally</span>
-                    <a href="/publishing/clients/new" class="activity-link">Create client →</a>
+                    <a href="/publishing/clients/new" class="activity-link">Create client</a>
                   </div>
                 </div>
               )}
@@ -309,7 +324,7 @@ function getStatusClass(status: string): string {
           <section class="panel">
             <div class="panel-head">
               <h3>Recent activity</h3>
-              <a href="/automation/events" class="panel-link">Event log →</a>
+              <a href="/automation/events" class="panel-link">Event log</a>
             </div>
             {recentActivity.length === 0 ? (
               <div class="empty-state-small"><p>No recent activity yet.</p></div>
@@ -318,7 +333,7 @@ function getStatusClass(status: string): string {
                 {recentActivity.map((ev) => {
                   const entityLabel = entityTypeLabel(ev.entityType);
                   const entityLink = entityHref(ev.entityType, ev.entityId);
-                  const at = ev.occurredAt ?? ev.occurred_at;
+                  const at = ev.occurredAt;
                   return (
                     <li class="activity-row">
                       <span class="activity-dot" aria-hidden="true"></span>
@@ -349,25 +364,52 @@ function getStatusClass(status: string): string {
             </section>
           )}
 
-          {(needsAttention.staleDrafts.length > 0 ||
+          {metricSummaries.length > 0 && (
+            <section class="panel">
+              <div class="panel-head"><h3>Metrics</h3><a href="/automation/metrics" class="panel-link">All metrics</a></div>
+              <table class="metric-tally">
+                <thead>
+                  <tr><th scope="col">Metric</th><th scope="col">Recorded</th><th scope="col">Total</th><th scope="col">Last 30 days</th></tr>
+                </thead>
+                <tbody>
+                  {metricSummaries.map((m) => (
+                    <tr>
+                      <th scope="row"><code>{m.metric}</code></th>
+                      <td>{m.count}</td>
+                      {m.mixedUnits ? (
+                        <td colspan="2" title="Its observations name different units, so they are not added up.">mixed units</td>
+                      ) : (
+                        <>
+                          <td>{amountText(m.total, m.unit)}</td>
+                          <td>{amountText(m.recentTotal, m.unit)} <span class="muted">({m.recentCount})</span></td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
+
+          {(needsAttention.staleDrafts > 0 ||
             needsAttention.emptyEntryTypes.length > 0 ||
             needsAttention.emptyCollections.length > 0 ||
             needsAttention.unusedClients.length > 0) && (
             <section class="panel">
               <div class="panel-head"><h3>Housekeeping</h3></div>
               <div class="attention-grid">
-                {needsAttention.staleDrafts.length > 0 && (
+                {needsAttention.staleDrafts > 0 && (
                   <a href="/workspace/entries?status=draft" class="attention-card">
-                    <div class="attention-icon">📝</div>
+                    <div class="attention-icon"><Icon name="file-text" /></div>
                     <div class="attention-content">
-                      <strong>{needsAttention.staleDrafts.length} stale draft{needsAttention.staleDrafts.length === 1 ? '' : 's'}</strong>
+                      <strong>{needsAttention.staleDrafts} stale draft{needsAttention.staleDrafts === 1 ? '' : 's'}</strong>
                       <span>No updates in 7+ days</span>
                     </div>
                   </a>
                 )}
                 {needsAttention.emptyEntryTypes.length > 0 && (
                   <a href="/workspace/entry-types" class="attention-card">
-                    <div class="attention-icon">◈</div>
+                    <div class="attention-icon"><Icon name="shapes" /></div>
                     <div class="attention-content">
                       <strong>{needsAttention.emptyEntryTypes.length} empty entry type{needsAttention.emptyEntryTypes.length === 1 ? '' : 's'}</strong>
                       <span>No entries yet</span>
@@ -376,7 +418,7 @@ function getStatusClass(status: string): string {
                 )}
                 {needsAttention.emptyCollections.length > 0 && (
                   <a href="/workspace/collections" class="attention-card">
-                    <div class="attention-icon">☰</div>
+                    <div class="attention-icon"><Icon name="library" /></div>
                     <div class="attention-content">
                       <strong>{needsAttention.emptyCollections.length} empty collection{needsAttention.emptyCollections.length === 1 ? '' : 's'}</strong>
                       <span>Needs entries</span>
@@ -385,7 +427,7 @@ function getStatusClass(status: string): string {
                 )}
                 {needsAttention.unusedClients.length > 0 && (
                   <a href="/publishing/clients" class="attention-card">
-                    <div class="attention-icon">⚡</div>
+                    <div class="attention-icon"><Icon name="app-window" /></div>
                     <div class="attention-content">
                       <strong>{needsAttention.unusedClients.length} unused client{needsAttention.unusedClients.length === 1 ? '' : 's'}</strong>
                       <span>Never accessed</span>
@@ -400,6 +442,16 @@ function getStatusClass(status: string): string {
     </div>
   )}
 </AppLayout>
+
+<style is:global>
+  .view-switch { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 0 0 12px; font-size: 0.8125rem; color: var(--muted); }
+  .view-switch button { padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; }
+  .view-switch button[aria-pressed="true"] { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+  /* Simple: only the panels marked data-simple, in one column; the status dots and everything else go. */
+  html[data-dashboard="simple"] .dashboard .panel:not([data-simple]) { display: none; }
+  html[data-dashboard="simple"] .dashboard .pulse > :not(.pulse-columns) { display: none; }
+  html[data-dashboard="simple"] .dashboard .pulse-columns { grid-template-columns: minmax(0, 760px); }
+</style>
 
 <style>
   .error-banner {
@@ -564,32 +616,8 @@ function getStatusClass(status: string): string {
     border-radius: 4px;
     font-size: 11px;
     font-weight: 500;
-    text-transform: capitalize;
-  }
-
-  .status-published {
-    background: rgb(53 122 85 / 0.15);
-    color: var(--good);
-  }
-
-  .status-draft {
-    background: var(--panel-2);
-    color: var(--muted);
-  }
-
-  .status-review {
-    background: rgb(169 99 47 / 0.15);
-    color: var(--warn);
-  }
-
-  .status-approved {
-    background: rgb(47 111 115 / 0.15);
-    color: var(--accent-2);
-  }
-
-  .status-inbox {
-    background: rgb(169 77 63 / 0.15);
-    color: var(--accent);
+    color: var(--sc, var(--muted));
+    background: color-mix(in srgb, var(--sc, var(--muted)) 14%, transparent);
   }
 
   .recent-work-time {
@@ -729,11 +757,17 @@ function getStatusClass(status: string): string {
   }
   .activity-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
   .activity-msg { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
-  .activity-meta { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; color: var(--muted); text-decoration: none; }
+  .activity-meta { font-size: 11px; font-weight: 600; text-transform: capitalize; color: var(--muted); text-decoration: none; }
   a.activity-entity:hover { color: var(--accent); }
   .activity-when { flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
 
   /* At a glance: the workspace's counts as a compact list. */
+  .metric-tally { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .metric-tally th, .metric-tally td { padding: 6px 4px; text-align: right; border-top: 1px solid var(--line); }
+  .metric-tally thead th { border-top: 0; font-weight: 500; color: var(--muted); }
+  .metric-tally th:first-child, .metric-tally td:first-child { text-align: left; }
+  .metric-tally tbody th { font-weight: 400; }
+  .metric-tally .muted { color: var(--muted); }
   .glance-list {
     list-style: none;
     margin: 0;

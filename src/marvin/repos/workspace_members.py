@@ -47,26 +47,6 @@ class RepositoryWorkspaceMembers(RepositoryGeneric[WorkspaceMembershipRead, Work
         results = self.session.execute(stmt).scalars().all()
         return [WorkspaceMembershipRead.model_validate(member) for member in results]
 
-    def get_user_workspaces(self, user_id: UUID4) -> list[WorkspaceMembershipRead]:
-        """
-        Get all workspaces a user belongs to.
-
-        Args:
-            user_id: The user ID to query
-
-        Returns:
-            List of workspace memberships for the user
-        """
-        stmt = (
-            select(WorkspaceMembersModel)
-            .where(WorkspaceMembersModel.user_id == user_id)
-            .options(joinedload(WorkspaceMembersModel.workspace))
-            .order_by(WorkspaceMembersModel.created_at)
-        )
-
-        results = self.session.execute(stmt).scalars().all()
-        return [WorkspaceMembershipRead.model_validate(member) for member in results]
-
     def get_membership(self, user_id: UUID4, workspace_id: UUID4) -> WorkspaceMembershipRead | None:
         """
         Get a specific user's membership in a workspace.

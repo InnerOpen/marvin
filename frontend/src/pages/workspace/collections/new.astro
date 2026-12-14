@@ -3,11 +3,13 @@ import EmojiPicker from "@/components/EmojiPicker.astro";
 import SlugInput from "@/components/SlugInput.astro";
 import SmartCollectionFields from "@/components/SmartCollectionFields.astro";
 import CollectionVisibilityField from "@/components/CollectionVisibilityField.astro";
+import SaveErrorBanner from "@/components/SaveErrorBanner.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { createCollection } from "@/lib/api/collections";
 import type { CollectionCreate } from "@/lib/api/collections";
-import { IS_PUBLIC_FIELD, isPublicFromForm } from "@/lib/collectionForm";
+import { isPublicFromForm, newCollectionPayload } from "@/lib/collectionForm";
+import { describeSaveError, type SaveError } from "@/lib/saveError";
 import { getContentAccess } from "@/lib/api/workspaces";
 import { EDITORS_ONLY } from "@/lib/workspaceRole";
 
@@ -16,58 +18,37 @@ if (!authToken) {
   return Astro.redirect("/auth/login");
 }
 // Creating collections is EDITOR+ (the API answers others with 403).
-const access = await getContentAccess(authToken);
+const access = await getContentAccess(authToken, Astro.locals);
 
 // Handle form submission (server-side)
+let saveError: SaveError | null = null;
+let submitted: FormData | null = null;
 if (Astro.request.method === "POST") {
   try {
-    const formData = await Astro.request.formData();
-    const data: Record<string, any> = {};
-
-    formData.forEach((value, key) => {
-      if (value !== "" && key !== IS_PUBLIC_FIELD) {
-        // Handle checkbox
-        if (key === "is_smart") {
-          data[key] = value === "true";
-        }
-        // Handle JSON fields (smartRules = smart-collection rules; metadata = custom metadata)
-        else if (key === "smartRules" || key === "metadata") {
-          try {
-            data[key] = JSON.parse(value as string);
-          } catch (e) {
-            // Invalid JSON, skip it
-          }
-        }
-        // Handle number fields
-        else if (key === "sort_order") {
-          data[key] = parseInt(value as string, 10);
-        } else {
-          data[key] = value;
-        }
-      }
-    });
-
-    data[IS_PUBLIC_FIELD] = isPublicFromForm(formData);
-
+    submitted = await Astro.request.formData();
+    const data = newCollectionPayload(submitted);
     const collection = await createCollection(data as CollectionCreate, authToken);
     return Astro.redirect(`/workspace/collections/${collection.id}`);
   } catch (e) {
     console.error("[NewCollection] Failed to create collection:", e);
-    // Error will be shown below
+    saveError = describeSaveError(e);
   }
 }
+// A failed save re-renders the form with what was typed.
+const typed = (field: string, blank = "") => (submitted?.get(field) as string | null) ?? blank;
 ---
 
 <AppLayout restrictedNote={access.canEdit ? null : EDITORS_ONLY} title="Create Collection">
   <div class="toolbar">
     <div>
-      <h2 style="margin:0;font-size:20px;">New Collection</h2>
+      <h2>New Collection</h2>
       <p style="margin:4px 0 0;color:var(--muted);">Create a curated grouping of entries.</p>
     </div>
     <a class="button secondary" href="/workspace/collections">Cancel</a>
   </div>
 
   <section class="form-section">
+    {saveError && <SaveErrorBanner error={saveError} title="Not created" />}
     <form method="POST" class="form">
       <div class="form-group">
         <label for="name">Name *</label>
@@ -77,15 +58,16 @@ if (Astro.request.method === "POST") {
           name="name"
           required
           placeholder="e.g., Featured Projects, Recent Articles"
+          value={typed("name")}
         />
       </div>
 
-      <SlugInput nameFieldId="name" />
+      <SlugInput nameFieldId="name" value={typed("slug")} />
 
       <div class="form-row">
         <div class="form-group">
           <label for="icon">Icon</label>
-          <EmojiPicker inputId="icon" />
+          <EmojiPicker inputId="icon" value={typed("icon")} />
           <p class="form-help">Emoji or symbol</p>
         </div>
 
@@ -95,7 +77,7 @@ if (Astro.request.method === "POST") {
             type="color"
             id="color"
             name="color"
-            value="#a94d3f"
+            value={typed("color", "#a94d3f")}
           />
           <p class="form-help">Theme color</p>
         </div>
@@ -108,7 +90,7 @@ if (Astro.request.method === "POST") {
           name="description"
           rows="3"
           placeholder="Optional description of this collection"
-        ></textarea>
+        >{typed("description")}</textarea>
       </div>
 
       <div class="form-group">
@@ -117,15 +99,15 @@ if (Astro.request.method === "POST") {
           type="number"
           id="sort_order"
           name="sort_order"
-          value="0"
+          value={typed("sort_order", "0")}
           min="0"
         />
         <p class="form-help">Lower numbers appear first</p>
       </div>
 
-      <CollectionVisibilityField />
+      <CollectionVisibilityField checked={submitted ? isPublicFromForm(submitted) : true} />
 
-      <SmartCollectionFields />
+      <SmartCollectionFields checked={typed("is_smart") === "true"} targetType={typed("target_type", "entry")} text={typed("smartRules")} />
 
       <div class="form-group">
         <label for="metadata">Metadata (JSON)</label>
@@ -135,7 +117,7 @@ if (Astro.request.method === "POST") {
           rows="6"
           placeholder='&#123;"featured": true, "priority": 1&#125;'
           class="metadata-editor"
-        ></textarea>
+        >{typed("metadata")}</textarea>
         <p class="form-help">Custom metadata as JSON. Example: &#123;"featured": true, "priority": 1&#125;</p>
       </div>
 

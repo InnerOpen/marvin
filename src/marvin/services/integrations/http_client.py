@@ -18,6 +18,8 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 
+import requests
+
 from marvin.core.config import get_app_settings
 
 try:  # the SDK's Response when integrations are installed, so providers get exactly the type they import
@@ -111,21 +113,35 @@ class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
         return self.do_open(_PinnedHTTPSConnection, req, context=self._context)
 
 
-def _guard(url: str) -> None:
-    """The URL's shape: http(s) with a host. Whether the host is public is checked as it connects (``_public_address``)."""
+def _guard(url: str, allowed_hosts: frozenset[str] | None = None) -> None:
+    """The URL's shape: http(s) with a host (and, for a client built with ``allowed_hosts``, one of those hosts). Whether the
+    host is public is checked as it connects (``_public_address``)."""
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
         raise SsrfError(f"Only http(s) URLs are allowed (got {parsed.scheme!r}).")
     if not parsed.hostname:
         raise SsrfError("URL has no host.")
+    if allowed_hosts is not None and parsed.hostname.lower() not in allowed_hosts:
+        raise SsrfError(f"Refusing to call {parsed.hostname!r}: only {', '.join(sorted(allowed_hosts))} are allowed here.")
 
 
 class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """A redirect must stay http(s); its host is checked when it connects, like the first one."""
+    """A redirect must stay http(s) (and inside ``allowed_hosts`` when the client has them); its host is checked when it
+    connects, like the first one. ``Authorization`` does not follow to another host. With ``follow=False`` the 3xx is
+    the answer."""
+
+    def __init__(self, allowed_hosts: frozenset[str] | None = None, follow: bool = True):
+        self._allowed_hosts = allowed_hosts
+        self._follow = follow
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        _guard(newurl)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        if not self._follow:
+            return None  # urllib then raises the 3xx, which _send hands back as the response
+        _guard(newurl, self._allowed_hosts)
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is not None and requests.Session().should_strip_auth(req.full_url, newurl):
+            redirected.remove_header("Authorization")
+        return redirected
 
 
 RETRY_PAUSE_SECONDS = 2.0
@@ -152,14 +168,20 @@ def is_transient_network_error(exc: BaseException | None) -> bool:
 class MarvinHttpHelper:
     """Implements ``marvin_integration_sdk.http.HttpHelper``."""
 
-    def __init__(self, max_bytes: int | None = None) -> None:
+    def __init__(self, max_bytes: int | None = None, allowed_hosts: frozenset[str] | set[str] | None = None, follow_redirects: bool = True) -> None:
+        """``allowed_hosts`` narrows the client to those host names, for the first request and every redirect (a fetch from
+        one named service, such as the GitHub import)."""
+        self._allowed_hosts = frozenset(h.lower() for h in allowed_hosts) if allowed_hosts is not None else None
         self._opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({}), _GuardedRedirectHandler(), _PinnedHTTPHandler(), _PinnedHTTPSHandler()
+            urllib.request.ProxyHandler({}),
+            _GuardedRedirectHandler(self._allowed_hosts, follow_redirects),
+            _PinnedHTTPHandler(),
+            _PinnedHTTPSHandler(),
         )
         self._max_bytes = get_app_settings().INTEGRATION_HTTP_MAX_BYTES if max_bytes is None else max_bytes
 
     def _send(self, req: urllib.request.Request, timeout: float) -> Response:
-        _guard(req.full_url)
+        _guard(req.full_url, self._allowed_hosts)
         if not req.has_header("User-agent"):  # urllib stores header names capitalize()d
             req.add_header("User-Agent", USER_AGENT)
         try:
@@ -237,7 +259,15 @@ class MarvinHttpHelper:
         req = urllib.request.Request(url, method="DELETE", headers=headers or {})
         return self._send(req, timeout)
 
+    def request(self, method: str, url: str, *, data: bytes | None = None, headers: dict[str, str] | None = None, timeout: float = 15) -> Response:
+        """Any method with a ready body — a workflow's request step (services/automation/actions/request.py), which does
+        its own retrying. A GET or HEAD sends no body."""
+        method = method.upper()
+        body = None if method in ("GET", "HEAD") else (data or b"")
+        return self._send(urllib.request.Request(url, data=body, method=method, headers=headers or {}), timeout)
 
-def build_http() -> MarvinHttpHelper:
-    """Factory for the per-call http helper handed to providers."""
-    return MarvinHttpHelper()
+
+def build_http(max_bytes: int | None = None) -> MarvinHttpHelper:
+    """Factory for the per-call http helper handed to providers. ``max_bytes`` raises (or lowers) the response cap for this
+    call only: a `video.*` action downloads its clip (services/automation/actions/media.py: max_video_bytes)."""
+    return MarvinHttpHelper(max_bytes=max_bytes)

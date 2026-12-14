@@ -170,6 +170,47 @@ def test_find_entries_returns_groups_and_metadata(db_session, shop):
     assert out["groups"] == {"available": 5, "sold": 1} and out["count"] == 6 and out["returned"] == 2
 
 
+def _notes_about(db_session, gid, pointing: list[tuple[str, dict]]):
+    """Notes (another type) whose `work` field holds a work's slug: what referenced_by looks for."""
+    from marvin.db.models.platform import Entries, EntryTypes
+
+    note = EntryTypes(session=db_session, group_id=gid, name="Note", slug="note", schema_json={})
+    db_session.add(note)
+    db_session.flush()
+    for i, (status, data) in enumerate(pointing):
+        slug = f"n{i}-{gid.hex[:8]}"
+        db_session.add(Entries(session=db_session, group_id=gid, entry_type_id=note.id, title=f"n{i}", slug=slug, status=status, data_json=data))
+    db_session.commit()
+
+
+def test_referenced_by_keeps_the_entries_another_type_points_at(db_session, shop):
+    marker = shop.hex[:8]
+    _notes_about(
+        db_session,
+        shop,
+        [
+            ("draft", {"work": f"w0-{marker}", "kind": "praise"}),
+            ("draft", {"work": f"w0-{marker}", "kind": "doubt"}),  # two notes on one work: still one row
+            ("draft", {"work": f"w1-{marker}", "kind": "doubt"}),
+            ("trashed", {"work": f"w2-{marker}", "kind": "praise"}),  # the Trash points at nothing
+            ("draft", {"work": "", "kind": "praise"}),  # nothing in the field: never a NULL that empties NOT IN
+            ("draft", {"kind": "praise"}),
+        ],
+    )
+    by = {"entry_type": "note", "field": "work"}
+    assert sorted(_titles(run(db_session, shop, {"entry_type": "work", "referenced_by": by}))) == ["Between Lives", "Blue Hour"]
+    praised = run(db_session, shop, {"entry_type": "work", "referenced_by": {**by, "fields": {"kind": "praise"}}})
+    assert _titles(praised) == ["Blue Hour"] and praised.total == 1
+    without = run(db_session, shop, {"entry_type": "work", "not_referenced_by": by, "statuses": ["published"]})
+    assert sorted(_titles(without)) == ["Axis", "Gone", "Unpriced"]
+
+
+def test_a_referenced_by_that_is_not_one_selects_nothing(db_session, shop):
+    for bad in ({"entry_type": "note"}, "note", {"entry_type": "note", "field": "work", "fields": {"kind": ""}}):
+        result = run(db_session, shop, {"entry_type": "work", "not_referenced_by": bad})
+        assert result.rows == [] and "not_referenced_by" in (result.note or "")
+
+
 def test_spec_keys_are_exactly_what_the_query_reads():
     """SPEC_KEYS (and SPEC_KEY_NOTES, what the workflow authoring guide shows for each) are what a match or a
     drafted workflow's target is checked against, so they must name every key `build`/`run` read — and nothing
@@ -184,4 +225,79 @@ def test_spec_keys_are_exactly_what_the_query_reads():
     read |= set(re.findall(r'\("([a-z]+)", (?:Assets|Resources), ', source))
     read |= {f"{name}_{side}" for name in re.findall(r'\("([a-z]+)", Entries\.\w+_at\)', source) for side in ("after", "before")}
     read |= set(re.findall(r'\("([a-z]+)", Entries\.(?:metadata|data)_json\)', source))
+    read |= set(re.findall(r'\("([a-z_]+)", (?:True|False)\)', source))
     assert read == set(query.SPEC_KEYS) == set(query.SPEC_KEY_NOTES)
+
+
+def test_a_text_field_sorts_as_people_read_it_and_then_breaks_ties(db_session, shop):
+    # A story's lines: by their beat's slug (numbers inside as numbers: beat-1001 before beat-10001, not as text), then by their order.
+    from marvin.db.models.platform import Entries, EntryTypes
+
+    line = EntryTypes(session=db_session, group_id=shop, name="Line", slug="line", schema_json={})
+    db_session.add(line)
+    db_session.flush()
+    rows = [("c", "tin-beat-10001", 1), ("b", "tin-beat-1001", 2), ("a", "tin-beat-1001", 1), ("d", "tin-beat-10001", 10), ("e", "tin-beat-10001", 2)]
+    for title, beat, order in rows:
+        data = {"beat": beat, "order": order}
+        db_session.add(
+            Entries(session=db_session, group_id=shop, entry_type_id=line.id, title=title, slug=f"l-{title}-{shop.hex[:6]}", data_json=data)
+        )
+    db_session.add(Entries(session=db_session, group_id=shop, entry_type_id=line.id, title="z", slug=f"l-z-{shop.hex[:6]}", data_json={"order": 1}))
+    db_session.commit()
+
+    by_beat = run(db_session, shop, {"entry_type": "line", "sort": {"by": "beat", "then": "order"}})
+    assert _titles(by_beat) == ["a", "b", "c", "e", "d", "z"]  # 10 after 2; a line with no beat last
+    assert _titles(run(db_session, shop, {"entry_type": "line", "sort": {"by": "beat"}}))[:2] in (["a", "b"], ["b", "a"])
+    backwards = run(db_session, shop, {"entry_type": "line", "sort": {"by": "beat", "then": "order", "direction": "desc"}})
+    assert _titles(backwards) == ["d", "e", "c", "b", "a", "z"]
+
+
+def test_a_beat_inserted_after_04_sorts_after_04_not_beside_it(db_session, shop):
+    # Beat numbers are numbers with letters for an inserted beat (04a after 04): alike numbers keep to the text, read naturally.
+    from marvin.db.models.platform import Entries, EntryTypes
+
+    beat = EntryTypes(session=db_session, group_id=shop, name="Beat", slug="beat", schema_json={})
+    db_session.add(beat)
+    db_session.flush()
+    for i, number in enumerate(["05", "04b", "10", "04a", "04", "03"]):
+        db_session.add(
+            Entries(
+                session=db_session, group_id=shop, entry_type_id=beat.id, title=number, slug=f"b-{i}-{shop.hex[:6]}", data_json={"number": number}
+            )
+        )
+    db_session.commit()
+
+    assert _titles(run(db_session, shop, {"entry_type": "beat", "sort": {"by": "number"}})) == ["03", "04", "04a", "04b", "05", "10"]
+    assert _titles(run(db_session, shop, {"entry_type": "beat", "sort": {"by": "number", "direction": "desc"}})) == [
+        "10",
+        "05",
+        "04b",
+        "04a",
+        "04",
+        "03",
+    ]
+
+
+def test_a_field_sort_may_break_ties_by_the_order_they_were_made(db_session, shop):
+    # A story's takes: line by line in script order, a line's takes in the order recorded (created_at), never by title.
+    from datetime import UTC, datetime, timedelta
+
+    from marvin.db.models.platform import Entries, EntryTypes
+
+    take = EntryTypes(session=db_session, group_id=shop, name="Take", slug="take", schema_json={})
+    db_session.add(take)
+    db_session.flush()
+    start = datetime(2026, 11, 1, 12, 0, 0, tzinfo=UTC)
+    rows = [("z1", "tin-line-1002-1"), ("y1", "tin-line-1001-1"), ("x2", "tin-line-1002-1"), ("w2", "tin-line-1001-1"), ("v1", "tin-line-10001-1")]
+    for i, (title, line) in enumerate(rows):
+        entry = Entries(
+            session=db_session, group_id=shop, entry_type_id=take.id, title=title, slug=f"t-{title}-{shop.hex[:6]}", data_json={"line": line}
+        )
+        entry.created_at = start + timedelta(minutes=i)
+        db_session.add(entry)
+    db_session.commit()
+
+    by_line = run(db_session, shop, {"entry_type": "take", "sort": {"by": "line", "then": "created_at"}})
+    assert _titles(by_line) == ["y1", "w2", "z1", "x2", "v1"]
+    backwards = run(db_session, shop, {"entry_type": "take", "sort": {"by": "line", "then": "created_at", "direction": "desc"}})
+    assert _titles(backwards) == ["v1", "x2", "z1", "w2", "y1"]

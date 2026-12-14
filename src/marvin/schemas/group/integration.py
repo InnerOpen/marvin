@@ -94,6 +94,14 @@ class ProviderActionInfo(_MarvinModel):
     """This action's own error policy: {code: Handle.to_dict()} (SDK 0.5.0+)."""
 
 
+class ProviderSystemPlaybook(_MarvinModel):
+    """A system Playbook a provider gives every workspace (SDK 0.16.0 ``system_playbooks``)."""
+
+    name: str
+    description: str = ""
+    label: str = ""
+
+
 class IntegrationProviderInfo(_MarvinModel):
     """A provider catalog entry — what the 'add integration' screen renders from."""
 
@@ -110,6 +118,8 @@ class IntegrationProviderInfo(_MarvinModel):
     credentials: list[ProviderCredentialInfo] = Field(default_factory=list)
     emits: list[ProviderEventInfo] = Field(default_factory=list)
     actions: list[ProviderActionInfo] = Field(default_factory=list)
+    system_playbooks: list[ProviderSystemPlaybook] = Field(default_factory=list)
+    """System Playbooks this provider gives every workspace (read-only; never an Add item), as loaded now."""
     error_policy: dict | None = None
     """How the provider handles its errors — {"provider": {code: Handle}, "actions": {key: {code: Handle}}}
     (SDK 0.5.0+; None on an older SDK). Each Handle carries a human `summary`."""
@@ -320,3 +330,37 @@ class IntegrationHealthRow(_MarvinModel):
     open_alerts: int = 0
     alert_codes: list[str] = Field(default_factory=list)
     live_retries: int = 0
+
+
+class FootprintItem(_MarvinModel):
+    """One thing an integration's blueprint installed."""
+
+    id: UUID4
+    name: str
+    enabled: bool | None = None
+    """On/off; null for collections, which have no such switch."""
+
+
+class FootprintFieldChange(_MarvinModel):
+    """An entry type the integration's field blueprints changed."""
+
+    entry_type_slug: str
+    entry_type_name: str
+    label: str
+    """Ready to show, e.g. "Added fields to Newsletter Signup"."""
+
+
+class IntegrationFootprint(_MarvinModel):
+    """Everything an integration's blueprints installed in this workspace ("What it installed")."""
+
+    integration_id: UUID4
+    workflows: list[FootprintItem]
+    incoming_webhooks: list[FootprintItem]
+    outgoing_webhooks: list[FootprintItem]
+    scheduled_tasks: list[FootprintItem]
+    collections: list[FootprintItem]
+    playbooks: list[FootprintItem] = Field(default_factory=list)
+    """Playbooks this integration shipped and the workspace added. `enabled` means published (agents can use it)."""
+    field_changes: list[FootprintFieldChange]
+    total: int
+    """Rows across the six lists above (field changes edit existing types, so they aren't counted)."""

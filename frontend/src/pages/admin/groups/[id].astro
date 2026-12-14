@@ -35,7 +35,7 @@ const bytes = (n: number) =>
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 ---
 
-<AdminLayout crumb="admin.workspaces.workspace" title={group ? `Manage ${group.name}` : "Manage Workspace"}>
+<AdminLayout width="wide" crumb="admin.workspaces.workspace" title={group ? `Manage ${group.name}` : "Manage Workspace"}>
   {error ? (
     <div class="error-banner">
       <p><strong>Error loading workspace:</strong> {error}</p>
@@ -150,7 +150,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
                   {preview.backupIsRecent ? (
                     <>Last backup: <LocalTime iso={preview.lastBackupAt} />. That is recent enough.</>
                   ) : preview.lastBackupAt ? (
-                    <>Last backup: <LocalTime iso={preview.lastBackupAt} /> — older than {preview.backupMaxAgeHours} hours.</>
+                    <>Last backup: <LocalTime iso={preview.lastBackupAt} />, older than {preview.backupMaxAgeHours} hours.</>
                   ) : (
                     <>No backup of this workspace yet.</>
                   )}
@@ -183,7 +183,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
           )}
         </section>
 
-        <aside class="sidebar">
+        <aside class="side-col">
           <div class="panel">
             <h3>Info</h3>
             <dl class="info-list">
@@ -200,16 +200,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
               <dt>Total Members</dt>
               <dd>{members.length}</dd>
             </dl>
-          </div>
-
-          <div class="panel">
-            <h3>Quick Actions</h3>
-            <a href={`/workspace/members`} class="button secondary" style="width:100%;margin-bottom:0.5rem;">
-              View Members Page
-            </a>
-            <a href={`/workspace/invites`} class="button secondary" style="width:100%;">
-              Manage Invites
-            </a>
           </div>
         </aside>
       </div>
@@ -238,7 +228,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
     if (status) status.textContent = "Saving…";
     try {
       const saved = await renameWorkspace(id, String(data.get("name") ?? ""), String(data.get("slug") ?? ""));
-      if (status) status.textContent = `Saved — slug is now “${saved.slug}”.`;
+      if (status) status.textContent = `Saved. Slug is now “${saved.slug}”.`;
       window.location.reload();
     } catch (err) {
       if (status) status.textContent = `Error: ${adminErrorMessage(err)}`;
@@ -323,8 +313,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 </script>
 
 <style>
-  .danger-panel {
-    border-color: var(--color-error);
+  .panel.danger-panel {
+    border-color: var(--color-error); /* .panel (below) would otherwise win and drop the red edge */
   }
 
   .stakes {
@@ -404,22 +394,12 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    margin-bottom: 2rem;
-    padding-bottom: 1.5rem;
+    margin-bottom: 24px;
+    padding-bottom: 16px;
     border-bottom: 1px solid var(--line);
   }
 
-  .toolbar h2 {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-  }
 
-  .toolbar p {
-    margin: 8px 0 0;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .toolbar-actions {
     display: flex;
@@ -433,25 +413,25 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
   .layout-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 320px;
-    gap: 2rem;
+    gap: 20px;
   }
 
   .main-section {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 2rem;
+    gap: 20px;
   }
 
   .panel {
-    padding: 2rem;
+    padding: 20px 24px;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: var(--radius);
   }
 
   .panel h3 {
-    margin: 0 0 1.5rem;
-    font-size: 18px;
+    margin: 0 0 16px;
+    font-size: 16px;
     font-weight: 600;
   }
 
@@ -513,7 +493,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
     border-radius: 4px;
     font-size: 11px;
     font-weight: 600;
-    text-transform: uppercase;
+    text-transform: capitalize;
     color: var(--muted);
   }
 
@@ -532,10 +512,11 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
     background: var(--color-error-bg);
   }
 
-  .sidebar {
+  /* Not .sidebar: that is the app's navigation column in global.css (full-height, panel-coloured), which drew a strip here. */
+  .side-col {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.5rem;
+    gap: 20px;
     align-content: start;
   }
 
@@ -549,8 +530,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
     font-size: 11px;
     font-weight: 600;
     color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
   }
 
   .info-list dd {
@@ -565,7 +544,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
       grid-template-columns: minmax(0, 1fr);
     }
 
-    .sidebar {
+    .side-col {
       order: -1;
     }
   }

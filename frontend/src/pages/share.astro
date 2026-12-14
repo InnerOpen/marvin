@@ -14,7 +14,7 @@ import { bodyFieldOf, isShareId } from "@/lib/share";
 import { AUTHORS_ONLY } from "@/lib/workspaceRole";
 
 // Signed out → login → back here, the share id included.
-await requireAuth(Astro.cookies, Astro.redirect, `${Astro.url.pathname}${Astro.url.search}`);
+await requireAuth(Astro.cookies, Astro.redirect, `${Astro.url.pathname}${Astro.url.search}`, Astro.locals);
 const authToken = getAuthToken(Astro.cookies);
 
 const shareId = Astro.url.searchParams.get("id") ?? "";
@@ -31,7 +31,7 @@ let canAuthor = false;
 let canEdit = false;
 try {
   let access: Awaited<ReturnType<typeof getContentAccess>>;
-  [workspaces, entryTypes, access] = await Promise.all([listWorkspaces(authToken), listEntryTypes(authToken), getContentAccess(authToken)]);
+  [workspaces, entryTypes, access] = await Promise.all([listWorkspaces(authToken, Astro.locals), listEntryTypes(authToken, Astro.locals), getContentAccess(authToken, Astro.locals)]);
   ({ canAuthor, canEdit } = access);
 } catch (e) {
   console.error("[share] Failed to load the workspace:", e);
@@ -116,7 +116,7 @@ const here = `/share${isShareId(shareId) ? `?id=${shareId}` : ""}`;
     gap: 0.75rem;
   }
   .share-files :global(li) {
-    border: 1px solid var(--border, #e7e5e4);
+    border: 1px solid var(--line);
     border-radius: 8px;
     padding: 0.5rem;
     font-size: 0.8rem;
@@ -136,7 +136,7 @@ const here = `/share${isShareId(shareId) ? `?id=${shareId}` : ""}`;
     display: grid;
     place-items: center;
     font-size: 2rem;
-    background: var(--surface-2, #f5f5f4);
+    background: var(--panel-2);
     border-radius: 6px;
     margin-bottom: 0.35rem;
   }
@@ -168,6 +168,7 @@ const here = `/share${isShareId(shareId) ? `?id=${shareId}` : ""}`;
 </style>
 
 <script>
+  import { iconSvg } from "@/lib/icons";
   import { createSdkClient } from "@/lib/sdk";
   import { isRetryable } from "@/lib/uploadQueue";
   import { queueUpload } from "@/lib/uploadQueueClient";
@@ -265,7 +266,7 @@ const here = `/share${isShareId(shareId) ? `?id=${shareId}` : ""}`;
       } else {
         const doc = document.createElement("div");
         doc.className = "share-doc";
-        doc.textContent = kind === "pdf" ? "📄" : "📎";
+        doc.innerHTML = iconSvg(kind === "pdf" ? "file-text" : "file");
         li.append(doc);
       }
       li.append(`${file.name} · ${Math.max(1, Math.round(file.size / 1024))} KB`);
@@ -294,8 +295,8 @@ const here = `/share${isShareId(shareId) ? `?id=${shareId}` : ""}`;
       } catch (e) {
         if (keep && isRetryable(e, navigator.onLine) && (await queueUpload(file, fields, root.dataset.workspaceId ?? ""))) {
           kept += 1;
-          result(`${file.name}: no connection — kept on this device, it uploads when you're back online`);
-        } else result(`${file.name}: not added — ${errorText(e)}`);
+          result(`${file.name}: no connection. Kept on this device, it uploads when you're back online`);
+        } else result(`${file.name}: not added. ${errorText(e)}`);
       }
     }
     return { ids, kept };

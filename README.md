@@ -18,4 +18,4 @@ Requires Python 3.12 and [uv](https://docs.astral.sh/uv/); tasks run through [Ta
     task --list      # everything else (dev services, frontend, tests, docs)
     task docs        # serve the manual at http://127.0.0.1:8000/marvin/
 
-Releases are cut from `develop` by semantic-release (`1.0.0-rc.N`); see `CHANGELOG.md`.
+A push to `main` releases. `develop` prereleases (`1.0.0-rc.N`) are cut on demand by semantic-release; see `CHANGELOG.md`.

@@ -8,6 +8,17 @@ from pydantic import UUID4, ConfigDict, Field, StringConstraints, model_validato
 from marvin.schemas._marvin import _MarvinModel
 
 
+def _refuse_unrunnable_cron(self):
+    # A cron schedule the scheduler can't compute would be saved and then never run.
+    if self.schedule_type == "cron" and self.schedule_config is not None:
+        from marvin.services import cron
+
+        problem = cron.problem(self.schedule_config.get("cron_expression"), self.schedule_config.get("timezone"))
+        if problem:
+            raise ValueError(problem)
+    return self
+
+
 class ScheduledTaskCreate(_MarvinModel):
     """Schema for creating a new scheduled task."""
 
@@ -52,16 +63,7 @@ class ScheduledTaskCreate(_MarvinModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    @model_validator(mode="after")
-    def _cron_can_run(self):
-        # A cron schedule the scheduler can't compute would be saved and then never run.
-        if self.schedule_type == "cron" and self.schedule_config is not None:
-            from marvin.services import cron
-
-            problem = cron.problem(self.schedule_config.get("cron_expression"), self.schedule_config.get("timezone"))
-            if problem:
-                raise ValueError(problem)
-        return self
+    _cron_can_run = model_validator(mode="after")(_refuse_unrunnable_cron)
 
 
 class ScheduledTaskUpdate(_MarvinModel):
@@ -90,16 +92,7 @@ class ScheduledTaskUpdate(_MarvinModel):
 
     model_config = ConfigDict(from_attributes=True)
 
-    @model_validator(mode="after")
-    def _cron_can_run(self):
-        # A cron schedule the scheduler can't compute would be saved and then never run.
-        if self.schedule_type == "cron" and self.schedule_config is not None:
-            from marvin.services import cron
-
-            problem = cron.problem(self.schedule_config.get("cron_expression"), self.schedule_config.get("timezone"))
-            if problem:
-                raise ValueError(problem)
-        return self
+    _cron_can_run = model_validator(mode="after")(_refuse_unrunnable_cron)
 
 
 class ScheduledTaskSummary(_MarvinModel):
@@ -205,5 +198,49 @@ class ScheduledTaskExecutionLogRead(_MarvinModel):
 
     retry_attempt: int
     """Retry attempt number (0 = first attempt)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ScheduledTaskOverview(_MarvinModel):
+    """One row of the workspace Scheduled tasks page: a task of the workspace, or one of Marvin's own (`system`).
+
+    Everything the list shows and filters on, and nothing of how the task is configured (`task_config` stays with admins).
+    """
+
+    id: UUID4
+    name: str
+    slug: str
+    description: str | None = None
+    enabled: bool
+    schedule_type: str
+    schedule_config: dict
+    task_type: str
+    last_run_at: datetime | None = None
+    next_run_at: datetime | None = None
+    last_status: str | None = None
+    last_duration_ms: int | None = None
+    failure_count: int = 0
+    source_integration_id: UUID4 | None = None
+    source_blueprint: str | None = None
+    system: bool = False
+    """Marvin's own: a platform task (no workspace). Read-only here."""
+    attention: str | None = None
+    """Why it needs a look ("last_run_failed"), or null."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ScheduledTaskRunRead(_MarvinModel):
+    """One run in a task's history, as a workspace member sees it (the admin log keeps the traceback)."""
+
+    id: UUID4
+    task_id: UUID4
+    executed_at: datetime
+    status: str
+    duration_ms: int | None = None
+    error_message: str | None = None
+    output: str | None = None
+    retry_attempt: int = 0
 
     model_config = ConfigDict(from_attributes=True)

@@ -123,7 +123,7 @@ def test_a_failed_scheduled_task_says_what_went_wrong(db_session, world, monkeyp
         scheduled_task_executions=SimpleNamespace(log_execution=lambda **k: None),
         scheduled_tasks=SimpleNamespace(update_execution_state=lambda **k: None, update_next_run=lambda *a: None, _compute_next_run=lambda *a: None),
     )
-    triggering = SimpleNamespace(document_data=EventScheduledTaskData.from_model(task))
+    triggering = SimpleNamespace(document_data=EventScheduledTaskData.from_model(task), integration_id="scheduled_tasks")
     message = "the shop said no " + "x" * 600
 
     ScheduledTaskListener(world.gid)._handle_task_failure(

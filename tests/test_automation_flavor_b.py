@@ -355,13 +355,21 @@ class TestActionRegistry:
             "entry",
             "integration",
             "approval",
+            "alert",
+            "agent",
             "media",
             "collect",
             "fetch",
+            "request",
             "schema_check",
             "email",
             "metric",
             "snapshot",
+            "delete_entries",
+            "create_entries_from_template",
+            "apply_template",
+            "apply_picture_preset",
+            "automation_result",
             "wait",
             "repeat",
             "parallel",
@@ -372,7 +380,7 @@ class TestActionRegistry:
         from marvin.services.automation.actions import run_action
 
         with pytest.raises(AutomationActionError):
-            run_action(None, "G", {"kind": "does-not-exist"}, {"previous": {}})
+            run_action(None, "G", {"kind": "does-not-exist"}, {"previous": {}}, authorizer_role=4)
 
 
 # ── handler action allowlist (security) ───────────────────────────────────────
@@ -435,8 +443,8 @@ class _RoleSession:
         return self._user
 
 
-def _fake_user(*, admin=False, role=None, group_id="G"):
-    return SimpleNamespace(admin=admin, get_workspace_role=lambda gid: role if str(gid) == str(group_id) else None)
+def _fake_user(*, platform_role=None, role=None, group_id="G"):
+    return SimpleNamespace(platform_role=platform_role, get_workspace_role=lambda gid: role if str(gid) == str(group_id) else None)
 
 
 class TestResolveAuthorizerRole:
@@ -453,9 +461,10 @@ class TestResolveAuthorizerRole:
         assert resolve_authorizer_role(_RoleSession(user=None), "G", uuid4()) == 0
 
     def test_platform_admin_is_owner(self):
+        from marvin.db.models.users.roles import PlatformRole
         from marvin.services.automation.authz import ROLE_OWNER, resolve_authorizer_role
 
-        s = _RoleSession(user=_fake_user(admin=True))
+        s = _RoleSession(user=_fake_user(platform_role=PlatformRole.SUPER_ADMIN))
         assert resolve_authorizer_role(s, "G", uuid4()) == ROLE_OWNER
 
     def test_member_gets_their_role_value(self):
@@ -642,6 +651,21 @@ class TestDefinitionSchema:
 
         assert set(ACTION_MODELS) == set(available_kinds()), "an action executor exists without a matching definition model (or vice versa)"
 
+    def test_every_action_model_can_be_saved_as_a_top_level_step(self):
+        from typing import get_args
+
+        from marvin.schemas.group.automation_definition import ACTION_MODELS, Action
+
+        union = get_args(get_args(Action)[0])
+        assert set(union) == set(ACTION_MODELS.values()), "a step model is missing from the Action union, so saving it is refused"
+
+    def test_a_request_step_passes_the_save_gate(self):
+        from marvin.services.automation.validation import structural_issues
+
+        definition = {"trigger": {"type": "manual"}, "actions": [{"kind": "request", "url": "https://api.example.test/items"}]}
+
+        assert structural_issues(definition) == []
+
     def test_trigger_models_match_validation_catalog(self):
         from marvin.schemas.group.automation_definition import TRIGGER_MODELS
         from marvin.services.automation.validation import _TRIGGER_CONTEXT
@@ -678,6 +702,7 @@ class TestDryRun:
             raise AssertionError("EntryService must not be constructed during a dry run")
 
         monkeypatch.setattr(entries_mod, "EntryService", _boom)
+        monkeypatch.setattr("marvin.services.automation.actions.entry._require_admin_for_playbook", lambda *a: None)  # no session here
         eid = uuid4()
         out = run_entry_action(
             None, "G", {"kind": "entry", "op": "publish"}, {"event": {"entry_id": str(eid)}, "depth": 0}, authorizer_role=ROLE_AUTHOR, dry_run=True
@@ -1295,6 +1320,7 @@ class TestGeneralizedTriggers:
         monkeypatch.setattr(
             entries_mod, "EntryService", lambda *a, **k: SimpleNamespace(set_status=lambda i, st, reaction_depth=0: SimpleNamespace(id=i))
         )
+        monkeypatch.setattr(entry_mod, "_require_admin_for_playbook", lambda *a: None)  # no session here
         ctx = {"event": {}, "steps": {"lookup": {"output": {"body": {"id": "sub_1"}}}}, "depth": 0}
         out = entry_mod.run_entry_action(
             None,
@@ -1463,6 +1489,7 @@ class TestEntryAction:
 
         monkeypatch.setattr(entries_mod, "EntryService", SpySvc)
         monkeypatch.setattr(entry_action, "_is_trashed", lambda *a: False)  # no session here; not in the Trash
+        monkeypatch.setattr(entry_action, "_require_admin_for_playbook", lambda *a: None)  # nor is it a Playbook
         return calls
 
     def test_publish_sets_status_at_depth_plus_one(self, monkeypatch):

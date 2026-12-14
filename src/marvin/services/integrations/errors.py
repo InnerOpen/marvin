@@ -31,13 +31,11 @@ and neither alert event is a workflow trigger.
 """
 
 import dataclasses
-import inspect
 import json
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from functools import lru_cache
 from typing import Any
 from uuid import uuid4
 
@@ -189,24 +187,6 @@ def policies(provider) -> dict | None:
         return _policy_info(provider)
     except Exception:  # noqa: BLE001 — the catalog shows the provider without its table
         return None
-
-
-@lru_cache(maxsize=8)
-def _context_fields(context_cls) -> frozenset[str]:
-    if dataclasses.is_dataclass(context_cls):
-        return frozenset(f.name for f in dataclasses.fields(context_cls))
-    try:
-        return frozenset(inspect.signature(context_cls).parameters)
-    except (TypeError, ValueError):
-        return frozenset()
-
-
-def build_context(context_cls, *, resume: dict | None = None, idempotency_seed: str | None = None, **base):
-    """An IntegrationContext, with ``resume`` / ``idempotency_seed`` only when the installed SDK has
-    them (0.5.0+) — so a 0.4.0 provider keeps getting exactly the context it knows."""
-    supported = _context_fields(context_cls)
-    extra = {k: v for k, v in (("resume", resume), ("idempotency_seed", idempotency_seed)) if k in supported}
-    return context_cls(**base, **extra)
 
 
 def _retry_attempts(retry: dict) -> int:
@@ -603,6 +583,10 @@ def _snapshot(context: dict, run: dict) -> dict | None:
             "target_ref": run.get("target_ref"),
             "gated": bool(run.get("gated", True)),
             "trigger_kind": run.get("trigger_kind"),
+            # A run that a person approved stays approved when it resumes after a Wait or is retried: the steps after
+            # the Approval step (a social post, an approval-gated integration action) may still run.
+            **({"approved": True} if context.get("_approved") else {}),
+            **({"approval": context["_approval"]} if context.get("_approved") and context.get("_approval") else {}),
         }
     )
     return snap if len(json.dumps(snap)) <= MAX_SNAPSHOT_BYTES else None

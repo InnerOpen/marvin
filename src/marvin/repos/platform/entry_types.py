@@ -4,6 +4,7 @@ from typing import Any
 
 from fastapi import HTTPException, status
 from pydantic import UUID4, ValidationError
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from marvin.core.root_logger import get_logger
@@ -12,8 +13,37 @@ from marvin.repos.repository_generic import GroupRepositoryGeneric
 from marvin.schemas.platform import EntryTypeRead
 from marvin.schemas.platform.entry_type_rendering import KNOWN_CORE_RENDERERS, CapabilitiesDefinition, RenderingDefinition
 from marvin.schemas.platform.entry_type_schema import EntryTypeSchemaDefinition
+from marvin.services.entry_listing import is_listed_type, with_destination_default
+from marvin.services.locked_entry_types import lock_reason
 
 logger = get_logger(__name__)
+
+
+def follow_listing(session, row: EntryTypes, commit: bool = True) -> None:
+    """The type became internal (a form now sends its submissions to the Audience) or listed again: its entries' derived
+    data follows at once — smart-collection membership (the Inbox folder's count) and, going internal, the AI index —
+    instead of waiting for the nightly smart-collection resync (services/entry_listing.py). ``commit=False`` leaves the
+    transaction to the caller (a blueprint apply)."""
+    from marvin.services.ai.embeddings import purge_embeddings
+    from marvin.services.collections.smart_collections import sync_entry
+
+    entries = session.query(Entries).filter(Entries.entry_type_id == row.id).all()
+    for entry in entries:
+        sync_entry(session, entry.group_id, entry)
+        if not is_listed_type(row):
+            purge_embeddings(session, entry.group_id, "entry", entry.id)
+    if entries:
+        session.commit() if commit else session.flush()
+
+
+_COLUMN_NAMES = {
+    "content_schema": "schema_json",
+    "rendering": "rendering_json",
+    "capabilities": "capabilities_json",
+    "recipe": "recipe_json",
+    "templates": "templates_json",
+    "picture_presets": "picture_presets_json",
+}
 
 
 class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
@@ -84,10 +114,12 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
         )
         return query.filter(not_(and_(self.model.group_id.is_(None), shadowed_system)))
 
-    def page_all(self, pagination, override_schema=None, search=None):
+    def page_all(self, pagination, override_schema=None, *, internal=False):
         """Override to add custom group_id filtering for system types."""
         # Get the base query from parent
         eff_schema = override_schema or self.schema
+        if not internal:
+            self._refuse_unlisted_fields(pagination, eff_schema)
         pagination_params = pagination.model_copy(deep=True)
 
         base_query = self._query(override_schema=eff_schema, with_options=False)
@@ -95,12 +127,8 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
         # Apply custom group_id filter: workspace types OR system types
         base_query = self._apply_group_filter(base_query)
 
-        # Apply text search if provided
-        if search:
-            base_query = self.add_search_to_query(base_query, eff_schema, search)
-
         # Default ordering
-        if not pagination_params.order_by and not search:
+        if not pagination_params.order_by:
             pagination_params.order_by = "sort_order"
 
         # Apply pagination
@@ -128,14 +156,14 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
             items=schema_items,
         )
 
-    def get_one(self, match_value, match_key=None, override_schema=None):
+    def get_one(self, value, key=None, any_case=False, override_schema=None):
         """Override to include system types in lookup."""
         eff_schema = override_schema or self.schema
-        key = match_key or self.primary_key
+        column = getattr(self.model, key or self.primary_key)
 
         query = self._query(override_schema=eff_schema)
         query = self._apply_group_filter(query)
-        query = query.filter(getattr(self.model, key) == match_value)
+        query = query.filter(func.lower(column) == str(value).lower() if any_case else column == value)
 
         item = self.session.scalars(query).unique().one_or_none()
         return eff_schema.model_validate(item) if item else None
@@ -164,6 +192,13 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
 
         items = list(self.session.scalars(query).unique())
         return [eff_schema.model_validate(item) for item in items]
+
+    @staticmethod
+    def _rename_to_columns(data: dict) -> None:
+        """Pydantic field names to the columns that hold them."""
+        for field, column in _COLUMN_NAMES.items():
+            if field in data:
+                data[column] = data.pop(field)
 
     def _validate_schema_json(self, schema_json: dict | None) -> None:
         if schema_json is None:
@@ -223,6 +258,39 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
                 detail=f"Invalid recipe definition: {e}",
             ) from e
 
+    @staticmethod
+    def _checked_templates(templates, schema_json: dict | None, presets=None) -> list[dict] | None:
+        """The templates as stored (services/entries/templates.py), checked against the schema and the picture presets they will be stored
+        with; 400 naming the template and what is wrong (an unknown variable, a field the type doesn't have, a value that doesn't fit, a
+        picture preset the type doesn't have)."""
+        from marvin.services.entries.templates import TemplateError, check_templates
+
+        try:
+            return check_templates(templates, schema_json, presets)
+        except TemplateError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid templates: {e}") from e
+
+    @staticmethod
+    def _checked_presets(presets) -> list[dict] | None:
+        """The picture presets as stored (services/assets/picture_presets.py); 400 naming the preset and what is wrong."""
+        from marvin.services.assets.picture_presets import PresetError, check_presets
+
+        try:
+            return check_presets(presets)
+        except PresetError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid picture presets: {e}") from e
+
+    def _check_kept_templates(self, data_dict: dict, entry_type) -> None:
+        schema = data_dict["schema_json"] if "schema_json" in data_dict else entry_type.content_schema
+        if "picture_presets_json" in data_dict:
+            presets = data_dict["picture_presets_json"]
+        else:
+            presets = [p.model_dump(mode="json") for p in (entry_type.picture_presets or [])] if entry_type else None
+        if "templates_json" in data_dict:
+            data_dict["templates_json"] = self._checked_templates(data_dict["templates_json"], schema, presets)
+        elif entry_type is not None and entry_type.templates:
+            self._checked_templates([t.model_dump() for t in entry_type.templates], schema, presets)
+
     def _normalize_page_url_pattern(self, data_dict: dict) -> None:
         """Dict callers (seeding, blueprints) bypass the request schema, so normalize here too."""
         if "page_url_pattern" not in data_dict:
@@ -265,15 +333,7 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
             if data_dict.get(field) is None:
                 data_dict[field] = default
 
-        # Map Pydantic field names to DB column names
-        if "content_schema" in data_dict:
-            data_dict["schema_json"] = data_dict.pop("content_schema")
-        if "rendering" in data_dict:
-            data_dict["rendering_json"] = data_dict.pop("rendering")
-        if "capabilities" in data_dict:
-            data_dict["capabilities_json"] = data_dict.pop("capabilities")
-        if "recipe" in data_dict:
-            data_dict["recipe_json"] = data_dict.pop("recipe")
+        self._rename_to_columns(data_dict)
 
         # Validate JSON fields if provided
         if "schema_json" in data_dict:
@@ -282,9 +342,17 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
             self._validate_rendering_json(data_dict["rendering_json"])
         if "capabilities_json" in data_dict:
             self._validate_capabilities_json(data_dict["capabilities_json"])
+            if isinstance(data_dict["capabilities_json"], dict):  # a new form defaults to the Audience: unlisted
+                data_dict["capabilities_json"] = with_destination_default(None, data_dict["capabilities_json"])
         if "recipe_json" in data_dict:
             self._validate_recipe_json(data_dict["recipe_json"])
         self._validate_match_field(data_dict.get("schema_json"), data_dict.get("capabilities_json"))
+        if "picture_presets_json" in data_dict:
+            data_dict["picture_presets_json"] = self._checked_presets(data_dict["picture_presets_json"])
+        if "templates_json" in data_dict:
+            data_dict["templates_json"] = self._checked_templates(
+                data_dict["templates_json"], data_dict.get("schema_json"), data_dict.get("picture_presets_json")
+            )
         self._normalize_page_url_pattern(data_dict)
 
         warnings = self._check_renderer_warnings(data_dict)
@@ -294,9 +362,9 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
         return result
 
     def update(self, match_value: Any, new_data: Any, match_key: str | None = None) -> EntryTypeRead:
-        # Check if this is a system entry type
-        entry_type = self.get_one(match_value)
-        if entry_type and entry_type.is_system and entry_type.group_id is None:
+        entry_type = self._visible_or_404(match_value, match_key)
+        self._refuse_locked(entry_type)
+        if entry_type.is_system and entry_type.group_id is None:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="System entry types cannot be modified.",
@@ -308,15 +376,7 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
         # to avoid breaking references in entries and external integrations
         data_dict.pop("slug", None)
 
-        # Map Pydantic field names to DB column names
-        if "content_schema" in data_dict:
-            data_dict["schema_json"] = data_dict.pop("content_schema")
-        if "rendering" in data_dict:
-            data_dict["rendering_json"] = data_dict.pop("rendering")
-        if "capabilities" in data_dict:
-            data_dict["capabilities_json"] = data_dict.pop("capabilities")
-        if "recipe" in data_dict:
-            data_dict["recipe_json"] = data_dict.pop("recipe")
+        self._rename_to_columns(data_dict)
 
         # Validate JSON fields if provided
         if "schema_json" in data_dict:
@@ -325,28 +385,56 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
             self._validate_rendering_json(data_dict["rendering_json"])
         if "capabilities_json" in data_dict:
             self._validate_capabilities_json(data_dict["capabilities_json"])
+            if isinstance(data_dict["capabilities_json"], dict):  # changing a form's destination sets `listed` (a default)
+                data_dict["capabilities_json"] = with_destination_default(entry_type.capabilities, data_dict["capabilities_json"])
         if "recipe_json" in data_dict:
             self._validate_recipe_json(data_dict["recipe_json"])
         if "schema_json" in data_dict or "capabilities_json" in data_dict:
             # Either side may change alone, so check the pair as it will be stored.
             self._validate_match_field(
-                data_dict["schema_json"] if "schema_json" in data_dict else (entry_type.content_schema if entry_type else None),
-                data_dict["capabilities_json"] if "capabilities_json" in data_dict else (entry_type.capabilities if entry_type else None),
+                data_dict["schema_json"] if "schema_json" in data_dict else entry_type.content_schema,
+                data_dict["capabilities_json"] if "capabilities_json" in data_dict else entry_type.capabilities,
             )
+        if "picture_presets_json" in data_dict:
+            data_dict["picture_presets_json"] = self._checked_presets(data_dict["picture_presets_json"])
+        if "templates_json" in data_dict or (("schema_json" in data_dict or "picture_presets_json" in data_dict) and entry_type.templates):
+            # Any side may change alone (a field the templates fill can't be dropped, nor a preset one names), so check them as they will be stored.
+            self._check_kept_templates(data_dict, entry_type)
         self._normalize_page_url_pattern(data_dict)
 
         warnings = self._check_renderer_warnings(data_dict)
-        data_dict.pop("slug", None)
         data_dict.pop("group_id", None)
+        row = self._query_one(match_value=match_value, match_key=match_key)
+        was_listed = is_listed_type(row)
         result = super().update(match_value, data_dict, match_key=match_key)
+        if row is not None and is_listed_type(row) != was_listed:
+            self._follow_listing(row)
         if warnings:
             result.warnings = warnings
         return result
 
+    def _visible_or_404(self, value: Any, match_key: str | None) -> EntryTypeRead:
+        """The type being written, among those this workspace sees. The base write path finds rows without the
+        workspace filter (see `_filter_builder`), so another workspace's type must be stopped here."""
+        entry_type = self.get_one(value, match_key)
+        if entry_type is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Entry type not found.")
+        return entry_type
+
+    @staticmethod
+    def _refuse_locked(entry_type) -> None:
+        """A type a feature is built on (services/locked_entry_types.py) is never edited or deleted here."""
+        reason = entry_type and lock_reason(entry_type.slug, entry_type.group_id)
+        if reason:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=reason)
+
+    def _follow_listing(self, row: EntryTypes) -> None:
+        follow_listing(self.session, row)
+
     def delete(self, value: Any, match_key: str | None = None) -> EntryTypeRead:
-        # Check if this is a system entry type
-        entry_type = self.get_one(value)
-        if entry_type and entry_type.is_system and entry_type.group_id is None:
+        entry_type = self._visible_or_404(value, match_key)
+        self._refuse_locked(entry_type)
+        if entry_type.is_system and entry_type.group_id is None:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="System entry types cannot be deleted.",

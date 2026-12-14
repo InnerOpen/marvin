@@ -7,7 +7,6 @@ handling of unique name constraints with retries, and fetching groups
 by name or slug/ID.
 """
 
-from collections.abc import Iterable
 from typing import cast
 from uuid import UUID as PyUUID  # Alias UUID to avoid confusion with pydantic.UUID4
 
@@ -87,24 +86,6 @@ class RepositoryGroup(RepositoryGeneric[GroupRead, GroupsModel]):
                 # Modify name for the next attempt
                 current_name = f"{original_name} ({attempts})"
 
-    def create_many(self, data: Iterable[GroupCreate | dict]) -> list[GroupRead]:
-        """
-        Creates multiple groups, applying the specialized `create` logic for each.
-
-        This method iterates over the provided data and calls the overridden `create`
-        method for each item, ensuring that slug generation and name collision
-        handling are applied individually.
-
-        Args:
-            data (Iterable[GroupCreate | dict]): An iterable of group data.
-
-        Returns:
-            list[GroupRead]: A list of created group schemas.
-        """
-        # Since `create` has special logic (slug generation, retry),
-        # we call it for each item instead of using `super().create_many`.
-        return [self.create(new_group_data) for new_group_data in data]
-
     def update(self, match_value: str | int | UUID4, new_data: GroupUpdate | dict, match_key: str | None = None) -> GroupRead:
         """
         Updates an existing group, automatically regenerating the slug if the name changes.
@@ -132,54 +113,6 @@ class RepositoryGroup(RepositoryGeneric[GroupRead, GroupsModel]):
             raise TypeError("new_data must be of type GroupUpdate or dict")
 
         return super().update(match_value, data_dict, match_key=match_key)
-
-    def update_many(self, data: Iterable[GroupUpdate | dict]) -> list[GroupRead]:
-        """
-        Updates multiple groups, applying the specialized `update` logic for each.
-
-        This method iterates through the provided data, identifying each group by its 'id'
-        (if data is a dict) or `group.id` (if data is a Pydantic model), and calls
-        the overridden `update` method for each.
-
-        Args:
-            data (Iterable[GroupUpdate | dict]): An iterable of group update data.
-                                                 Each item must contain an 'id' or be a model
-                                                 with an `id` attribute.
-        Returns:
-            list[GroupRead]: A list of updated group schemas.
-        """
-        # Since `update` has special logic (slug generation),
-        # we call it for each item.
-        updated_groups = []
-        for group_data in data:
-            group_id = group_data.get("id") if isinstance(group_data, dict) else getattr(group_data, "id", None)
-            if group_id is None:
-                # Handle cases where ID is missing, e.g., skip or raise error
-                # For now, let's assume ID is present or `update` will handle it.
-                # Depending on `RepositoryGeneric.update`'s `match_key` this might fail.
-                # If `match_key` is not 'id', this needs adjustment.
-                # Assuming default `match_key` is 'id' for this example.
-                raise ValueError("Group ID not found for update_many operation.")  # Or log and continue
-
-            # The first argument to update is `match_value`. If the generic update uses 'id' as match_key:
-            updated_groups.append(self.update(group_id, group_data))
-        return updated_groups
-
-    def get_by_name(self, name: str) -> GroupRead | None:
-        """
-        Retrieves a group by its exact name.
-
-        Args:
-            name (str): The name of the group to retrieve.
-
-        Returns:
-            GroupRead | None: The group schema if found, otherwise None.
-        """
-        db_group = self.session.execute(select(self.model).filter_by(name=name)).scalars().one_or_none()
-
-        if db_group is None:
-            return None
-        return self.schema.model_validate(db_group)
 
     def get_by_slug_or_id(self, slug_or_id: str | PyUUID | UUID4) -> GroupRead | None:
         """

@@ -16,16 +16,30 @@ import Pwa from "@/components/Pwa.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { getEnvironmentLabel, withEnvironmentPrefix } from "@/lib/environmentLabel";
 import { sourceAllowed } from "@/lib/marvin/gate";
-import { navTitle, navTrail } from "@/lib/navTree";
+import { navTitle, navTrail, navUnder } from "@/lib/navTree";
 import { createSdkClient } from "@/lib/sdk";
 import { listAssetTypes } from "@/lib/api/assets";
 import { listCollections } from "@/lib/api/collections";
+import { nameWithin, placePackages, type PackagePlace } from "@/lib/collectionGroups";
+import { listPackagePlaces } from "@/lib/api/packages";
 import { listResourceTypes } from "@/lib/api/resources";
+import { listWizards } from "@/lib/api/wizards";
+import { listSidebarViews } from "@/lib/api/views";
+import type { SidebarViewLink } from "@/lib/viewLinks";
+import { getSummary as getAudienceSummary } from "@/lib/api/audience";
+import { getSummary as getSocialInboxSummary } from "@/lib/api/socialInbox";
 import { getTrashCounts } from "@/lib/api/trash";
 import { listEntryTypes } from "@/lib/api/entryTypes";
 import { getContentAccess } from "@/lib/api/workspaces";
+import { readCurrentWorkspace, readProfile } from "@/lib/api/self";
+import { getTheme } from "@/lib/api/theme";
 import { logoUrl } from "@/lib/integrationLogo";
+import { newMenuTypes } from "@/lib/entryTypeListing";
+import { isSubmissionsPath, showAudienceGroup, submissionsNav, subscribersNav } from "@/lib/audience";
+import { isSocialPath, socialNav } from "@/lib/socialSpace";
 import { ADMINS_ONLY } from "@/lib/workspaceRole";
+import Icon from "@/components/Icon.astro";
+import type { IconName } from "@/lib/icons";
 
 interface Props {
   /**
@@ -64,6 +78,11 @@ interface Props {
    * show this note in place of the page body. `adminOnly` is the same with ADMINS_ONLY.
    */
   restrictedNote?: string | null;
+  /**
+   * How wide the page body may grow: "page" 900px, "wide" 1200px (card grids, tables), "full" the whole window (logs).
+   * Defaults to "page" for pages under Settings and Automation in the menu (so long lines stay readable on a big screen), else "full".
+   */
+  width?: "page" | "wide" | "full";
 }
 
 const { crumb, crumbParams, crumbLabels, eyebrow = "Marvin Platform", entityType, entityId, entityLabel, adminOnly = false, restrictedNote = null } = Astro.props;
@@ -71,97 +90,96 @@ const title = Astro.props.title ?? (crumb ? navTitle(crumb) : "");
 const trail = crumb ? navTrail(crumb, { params: crumbParams, labels: crumbLabels }) : null;
 const blockedNote = adminOnly ? ADMINS_ONLY : restrictedNote;
 const path = Astro.url.pathname;
+// Settings and Automation pages are "page" wide by where they sit in the menu (their crumb), not their URL: Members,
+// Invitations, Entry Types, Tags and Publishing live outside /workspace/settings. The path test covers pages with no crumb.
+const underSettings = (crumb != null && (navUnder(crumb, "settings") || navUnder(crumb, "automation"))) || /^\/(workspace\/settings|automation)(\/|$)/.test(path);
+const width = Astro.props.width ?? (underSettings ? "page" : "full");
+// The layout's reads go out together, each with its own fallback, rather than one after another; they are awaited below,
+// after the menus' lists. Those the page, the middleware or the components below also make (who is signed in, their
+// workspaces, the current one, the entry types…) are this request's (`Astro.locals`, lib/requestCache.ts): one call each.
 // Non-production instances (backend ENVIRONMENT_LABEL) badge the header and prefix the tab title.
-const environmentLabel = await getEnvironmentLabel();
+const environmentLabelRead = getEnvironmentLabel();
 
 // Check if user is admin and get platform role
 const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
-let isAdmin = false;
-let isSuperAdmin = false;
-let currentUserId: string | null = null;
-try {
-  const currentUser = (await sdk.user.getProfile()) as any;
-  currentUserId = currentUser?.id ?? null;
-  isAdmin = currentUser?.admin === true;
-  isSuperAdmin = currentUser?.platformRole === "SUPER_ADMIN";
-
-  if (import.meta.env.DEV) {
-    console.debug("[AppLayout] User role check:", {
-      admin: isAdmin,
-      superAdmin: isSuperAdmin,
-      platformRole: currentUser?.platformRole,
-      workspaceMemberships: currentUser?.workspaceMemberships,
-    });
-    console.debug("[AppLayout] Full user object:", currentUser);
-  }
-} catch (e) {
-  // Not logged in or error
-}
+const profileRead = readProfile(authToken, Astro.locals).catch(() => null);
 
 // Entries badge: how many entries wait in `inbox` (agents and forms drop drafts there). Best-effort —
 // a failed count just hides the badge.
 // The installed app's icon adds the approvals waiting for you in any workspace (GET /api/self/push/badge).
-let inboxCount = 0;
-let appBadge = 0;
-if (authToken) {
-  try {
-    const badge = await fetchApi<{ inbox: number; count: number }>("/api/self/push/badge", {}, authToken);
-    inboxCount = Number(badge.inbox ?? 0);
-    appBadge = Number(badge.count ?? inboxCount);
-  } catch {
-    inboxCount = appBadge = 0;
-  }
-}
+const badgeRead = authToken ? fetchApi<{ inbox: number; count: number }>("/api/self/push/badge", {}, authToken).catch(() => null) : Promise.resolve(null);
 
+// The Social group under Audience, with how many comments are new. Drawn only when an enabled integration offers a `social.*`
+// capability (the summary's `show`); a member below EDITOR gets a 403 and no group. Best-effort, and asked alongside the Ask check below.
+const socialInbox = authToken ? getSocialInboxSummary(authToken, false, Astro.locals).catch(() => null) : Promise.resolve(null);
+// Submissions, beside it: one child per form that sends its submissions to the Audience (the default for a form), with how many wait.
+// Drawn only while such a form exists; a member below EDITOR gets a 403 and no fold.
+const audienceInbox = authToken ? getAudienceSummary(authToken).catch(() => null) : Promise.resolve(null);
 // Ask link: hidden while the workspace has the Ask page invocation source switched off. Best-effort — a
 // failed read keeps the link (the page explains itself).
-let askLinkShown = true;
+const askRead = authToken ? sdk.ai.settings.get().then((settings) => sourceAllowed((settings as any)?.invocationSources, "ask_page")).catch(() => true) : Promise.resolve(true);
+// What the components below read (the workspace switcher and Marvin: the current workspace; the theme switcher: the
+// theme), started now so it is waiting for them. Only what they would read anyway: the theme switcher isn't drawn embedded.
 if (authToken) {
-  try {
-    askLinkShown = sourceAllowed(((await sdk.ai.settings.get()) as any)?.invocationSources, "ask_page");
-  } catch {
-    askLinkShown = true;
-  }
+  readCurrentWorkspace(authToken, Astro.locals).catch(() => null);
+  if (Astro.url.searchParams.get("embed") !== "1") getTheme(authToken, Astro.locals).catch(() => null);
 }
 
 // The New menu: this workspace's entry types (the dashboard's Quick Create, in reach from every page). Best-effort.
 let newTypes: { id: string; name: string; icon?: string | null }[] = [];
+// More types are offered than the menu shows (lib/entryTypeListing newMenuTypes): a "More…" link to the New entry page's chooser.
+let moreNewTypes = false;
 let canAuthor = false;
 // The system collections (Inbox, Drafts, Needs Review, Approved — every workspace has them) are Gmail's folders, with
 // Published and Trash after them; a person's own collections fold under Content, like labels.
 let folders: { id: string; name: string; slug: string; icon: string | null; count: number }[] = [];
 let collections: {
-  id: string; name: string; icon: string | null; integrationId: string | null; integrationName: string | null;
+  id: string; name: string; icon: string | null; integrationId: string | null; integrationName: string | null; packageSlug: string | null;
   /** The installing integration's provider mark: its logo when it ships one, else its emoji (lib/integrationLogo.ts). */
   provider: string | null; providerIcon: string | null; providerHasLogo: boolean;
 }[] = [];
 // Assets and Resources fold open to their types in use, each with a count.
 let assetTypes: { type: string; count: number }[] = [];
 let resourceTypes: { type: string; count: number }[] = [];
+// The guided setups the workspace's packages bring (Add artwork, Narrate a story…): tiles in the New menu and Quick create when there are some; the sidebar link is always there (an empty page says how to get one).
+let guided: { slug: string; name: string }[] = [];
+// A package's views that ask for a sidebar link (a story's Timeline): at the top of the package's group, else under Guided setups.
+let viewLinks: SidebarViewLink[] = [];
+// Where each package is listed (under Collections, a section of its own, or not at all): the Packages page's "In the sidebar".
+let packagePlaces: PackagePlace[] = [];
 // The Trash row counts everything in it (entries, assets and resources), not just the entries its collection holds.
 let trashTotal: number | null = null;
 if (authToken) {
   try {
-    const [types, access, colls, aTypes, rTypes, trash] = await Promise.all([
-      listEntryTypes(authToken),
-      getContentAccess(authToken),
-      listCollections(authToken),
+    const [types, access, colls, aTypes, rTypes, trash, wizards, views, places] = await Promise.all([
+      listEntryTypes(authToken, Astro.locals),
+      getContentAccess(authToken, Astro.locals),
+      listCollections(authToken, Astro.locals),
       listAssetTypes(authToken).catch(() => []),
       listResourceTypes(authToken).catch(() => []),
       getTrashCounts(authToken).catch(() => null),
+      listWizards(authToken, undefined, Astro.locals).catch(() => []),
+      listSidebarViews(authToken, Astro.locals).catch(() => []),
+      // Without it every package is listed under Collections, the default.
+      listPackagePlaces(authToken, Astro.locals).catch(() => []),
     ]);
+    viewLinks = views;
+    packagePlaces = places;
+    guided = wizards.map((w) => ({ slug: w.slug, name: w.name }));
     trashTotal = trash?.total ?? null;
     assetTypes = aTypes;
     resourceTypes = rTypes;
     canAuthor = access.canAuthor;
-    newTypes = (types ?? []).slice(0, 8).map((t: any) => ({ id: t.id, name: t.name, icon: t.icon ?? null }));
+    const offered = newMenuTypes((types ?? []) as any[], 12);
+    newTypes = offered.shown.map((t: any) => ({ id: t.id, name: t.name, icon: t.icon ?? null }));
+    moreNewTypes = offered.more;
     const all = (colls ?? [])
       .slice()
       .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
       .map((c: any) => ({
         id: c.id, name: c.name, slug: c.slug, icon: c.icon ?? null, system: Boolean(c.isSystem), inSidebar: c.inSidebar !== false,
-        count: Number(c.entryCount ?? 0), integrationId: c.sourceIntegrationId ?? null, integrationName: c.sourceIntegrationName ?? null,
+        count: Number(c.entryCount ?? 0), integrationId: c.sourceIntegrationId ?? null, integrationName: c.sourceIntegrationName ?? null, packageSlug: c.sourcePackage ?? null,
         provider: c.sourceIntegrationProvider ?? null, providerIcon: c.sourceIntegrationIcon ?? null, providerHasLogo: Boolean(c.sourceIntegrationHasLogo),
       }));
     folders = all.filter((c) => c.system);
@@ -169,14 +187,42 @@ if (authToken) {
     collections = all.filter((c) => !c.system && c.inSidebar);
   } catch {
     newTypes = [];
+    moreNewTypes = false;
   }
 }
+const environmentLabel = await environmentLabelRead;
+let isSuperAdmin = false;
+let currentUserId: string | null = null;
+// Not logged in or error: the profile is null.
+const currentUser = (await profileRead) as any;
+if (currentUser) {
+  currentUserId = currentUser?.id ?? null;
+  isSuperAdmin = currentUser?.platformRole === "SUPER_ADMIN";
+}
+const badge = await badgeRead;
+const inboxCount = badge ? Number(badge.inbox ?? 0) : 0;
+const appBadge = badge ? Number(badge.count ?? inboxCount) : 0;
+const askLinkShown = await askRead;
+const socialSummary = await socialInbox;
+const socialGroup = socialNav(socialSummary);
+const onSocial = isSocialPath(Astro.url.pathname);
+const audienceSummary = await audienceInbox;
+const submissionsGroup = submissionsNav(audienceSummary);
+const subscribersItem = subscribersNav(audienceSummary);
+const onSubmissions = isSubmissionsPath(Astro.url.pathname);
+const showAudience = showAudienceGroup([socialGroup, submissionsGroup, subscribersItem]);
 const hasFolder = (slug: string) => folders.some((c) => c.slug === slug);
 
 // Collections an integration installed fold under that integration ("n8n › In flight, Failed"); a person's own stay
 // at the top. Inside its group a collection drops the "n8n: " its name repeats. A collection whose integration is
 // gone has no integration id any more and is listed with the person's own.
-const ownCollections = collections.filter((c) => !c.integrationId);
+// What a package brings folds into a group named for it under Collections ("Screenplay Studio": Timeline, Cast, Script...), or gets a
+// section of its own like Audience, or is left out: the package's choice (lib/collectionGroups.ts).
+const {
+  loose: ownCollections,
+  nested: nestedPackages,
+  sections: packageSections,
+} = placePackages(collections.filter((c) => !c.integrationId), viewLinks, packagePlaces);
 const integrationGroups = [
   ...collections
     .filter((c) => c.integrationId)
@@ -201,70 +247,56 @@ const ATTENTION = new Set(["inbox", "needs-review"]);
 // In the publish lifecycle's order — Published sits after Approved — then anything else a workspace has (Archive, Trash).
 const LIFECYCLE = ["inbox", "drafts", "needs-review", "approved", "published", "archive", "trash"];
 const rank = (slug: string) => (LIFECYCLE.includes(slug) ? LIFECYCLE.indexOf(slug) : LIFECYCLE.length);
-const folderRows = folders.map((c) => ({ slug: c.slug, href: `/workspace/collections/${c.id}`, label: c.name, icon: c.icon || "📁", count: c.count, attention: ATTENTION.has(c.slug) }));
-if (!hasFolder("published")) folderRows.push({ slug: "published", href: "/workspace/entries?status=published", label: "Published", icon: "✅", count: 0, attention: false });
-if (!hasFolder("trash") && !hasFolder("trashed")) folderRows.push({ slug: "trash", href: "/workspace/entries?status=trashed", label: "Trash", icon: "🗑", count: 0, attention: false });
+// The system folders' icons come from the server as emoji; the sidebar draws them as line icons like the rest of the app.
+const SYSTEM_FOLDER_ICONS: Record<string, IconName> = { inbox: "inbox", drafts: "pencil", "needs-review": "eye", approved: "circle-check", published: "globe", archive: "archive", trash: "trash-2" };
+const folderRows = folders.map((c) => ({ slug: c.slug, href: `/workspace/collections/${c.id}`, label: c.name, icon: SYSTEM_FOLDER_ICONS[c.slug] ? null : c.icon || null, fallback: SYSTEM_FOLDER_ICONS[c.slug] ?? ("folder" as IconName), count: c.count, attention: ATTENTION.has(c.slug) }));
+if (!hasFolder("published")) folderRows.push({ slug: "published", href: "/workspace/entries?status=published", label: "Published", icon: null, fallback: "globe", count: 0, attention: false });
+if (!hasFolder("trash") && !hasFolder("trashed")) folderRows.push({ slug: "trash", href: "/workspace/entries?status=trashed", label: "Trash", icon: null, fallback: "trash-2", count: 0, attention: false });
 for (const row of folderRows) if ((row.slug === "trash" || row.slug === "trashed") && trashTotal !== null) row.count = trashTotal;
 const ENTRY_FOLDERS = folderRows.sort((a, b) => rank(a.slug) - rank(b.slug));
 const here = Astro.url.pathname + Astro.url.search;
 const onEntries = Astro.url.pathname === "/workspace/entries" && !Astro.url.searchParams.get("status");
 const onCollections = Astro.url.pathname.startsWith("/workspace/collections") && !folders.some((c) => Astro.url.pathname === `/workspace/collections/${c.id}`);
+// A package's group under Collections is open on the page of one of its views or collections, and Collections with it.
+const inPackage = (g: (typeof nestedPackages)[number]) => g.views.some((v) => path === v.href) || g.items.some((c) => path === `/workspace/collections/${c.id}`);
+const collectionsOpen = onCollections || nestedPackages.some(inPackage);
 const ASSET_TYPE_LABELS: Record<string, string> = { image: "Images", svg: "SVGs", document: "Documents", video: "Videos", audio: "Audio", archive: "Archives", other: "Other" };
-const ASSET_TYPE_ICONS: Record<string, string> = { image: "🖼", svg: "✒️", document: "📄", video: "🎬", audio: "🎵", archive: "🗜", other: "📦" };
+const ASSET_TYPE_ICONS: Record<string, IconName> = { image: "image", svg: "pen-tool", document: "file-text", video: "film", audio: "music", archive: "file-archive", other: "file" };
 const typeLabel = (t: string) => t.charAt(0).toUpperCase() + t.slice(1).replace(/[-_]/g, " ");
 const onAssets = Astro.url.pathname.startsWith("/workspace/assets");
 const onResources = Astro.url.pathname.startsWith("/workspace/resources");
 const typeHere = Astro.url.searchParams.get("type");
 // Settings as a group of the hub's tabs, not one opaque link: the page's tab is marked, and the group stays open on
 // any settings page (elsewhere, a person's last choice — remembered on the device).
-const SETTINGS_TABS: { tab: string; label: string; icon: string; paths: string[]; badge?: number }[] = [
-  { tab: "general", label: "General", icon: "⚙", paths: ["/workspace/settings/general", "/workspace/settings/environment", "/workspace/settings/secrets", "/workspace/settings/backups"] },
-  { tab: "members", label: "Members", icon: "👥", paths: ["/workspace/members", "/workspace/invites"] },
-  { tab: "entry-types", label: "Content model", icon: "🧩", paths: ["/workspace/entry-types", "/workspace/tags"] },
-  { tab: "email", label: "Email", icon: "✉", paths: ["/workspace/settings/email"] },
-  { tab: "publishing", label: "Publishing", icon: "🚀", paths: ["/publishing", "/workspace/settings/submission-protection"] },
-  { tab: "automation", label: "Automation", icon: "⚡", paths: ["/automation", "/workspace/events", "/workspace/scheduled-tasks"], badge: Math.max(0, appBadge - inboxCount) },
-  { tab: "ai", label: "AI", icon: "✨", paths: ["/workspace/settings/ai-"] },
-  { tab: "integrations", label: "Integrations", icon: "🔌", paths: ["/workspace/settings/integrations"] },
+// `href`: a tab that is one page opens it directly; the others open the settings hub's section for the tab (`?tab=`).
+const SETTINGS_TABS: { tab: string; label: string; icon: IconName; paths: string[]; badge?: number; href?: string }[] = [
+  { tab: "general", label: "General", icon: "settings", paths: ["/workspace/settings/general", "/workspace/settings/environment", "/workspace/settings/secrets", "/workspace/settings/backups"] },
+  { tab: "members", label: "Members", icon: "users", paths: ["/workspace/members", "/workspace/invites"] },
+  { tab: "entry-types", label: "Content model", icon: "shapes", paths: ["/workspace/entry-types", "/workspace/tags"] },
+  { tab: "email", label: "Email", icon: "mail", paths: ["/workspace/settings/email"] },
+  { tab: "publishing", label: "Publishing", icon: "rocket", paths: ["/publishing", "/workspace/settings/submission-protection"] },
+  { tab: "automation", label: "Automation", icon: "zap", paths: ["/automation", "/workspace/events", "/workspace/scheduled-tasks"], badge: Math.max(0, appBadge - inboxCount) },
+  { tab: "ai", label: "AI", icon: "sparkles", paths: ["/workspace/settings/ai-"] },
+  // Only once a connected network works with Social (the summary's `show`), like the sidebar's Social group.
+  ...(socialSummary?.show ? [{ tab: "social", label: "Social", icon: "message-circle" as const, paths: ["/workspace/settings/social"] }] : []),
+  { tab: "integrations", label: "Integrations", icon: "plug", paths: ["/workspace/settings/integrations"] },
+  { tab: "workers", label: "Workers", icon: "cpu", paths: ["/workspace/settings/workers"], href: "/workspace/settings/workers" },
 ];
 const ASK_PATH = "/workspace/settings/ai-ask";
+// The Ask page opens in a docked panel from the top bar. Inside that panel it is loaded with ?embed=1, which drops the page chrome (sidebar,
+// top bar, floating widgets) so the chat fills the panel. The full page is still at ASK_PATH.
+const embed = Astro.url.searchParams.get("embed") === "1";
+const onAskPage = Astro.url.pathname === ASK_PATH;
+const askPanelShown = askLinkShown && !!authToken && !embed && !onAskPage;
 const activeTab = SETTINGS_TABS.find((t) => t.paths.some((p) => Astro.url.pathname.startsWith(p)) && Astro.url.pathname !== ASK_PATH)?.tab
   ?? (Astro.url.pathname === "/workspace/settings" ? Astro.url.searchParams.get("tab") || "general" : null);
 const onSettings = activeTab !== null;
-// Simplified navigation following 80% rule
-
-// Primary sidebar contains only daily-use features
-const navGroups = [
-  {
-    label: null,
-    items: [
-      { href: "/", label: "Dashboard", icon: "⌂" },
-      // Quick link to the agent chat; the page itself gates on AI being enabled.
-      ...(askLinkShown ? [{ href: ASK_PATH, label: "Ask", icon: "💬" }] : []),
-    ],
-  },
-];
-
-const finalNavGroups = [...navGroups];
-
-
-// Helper to check if path is active (exact or starts with for nested routes)
-function isActive(itemPath: string, currentPath: string): boolean {
-  if (itemPath === "/") {
-    return currentPath === "/";
-  }
-  // The Workspace "Settings" item lands on /workspace (dashboard) and owns the settings
-  // sections, but NOT sibling content routes like /workspace/entries or /workspace/assets.
-  if (itemPath === "/workspace") {
-    return currentPath === "/workspace" || (currentPath.startsWith("/workspace/settings") && currentPath !== ASK_PATH);
-  }
-  return currentPath === itemPath || currentPath.startsWith(`${itemPath}/`);
-}
 ---
 
 <!doctype html>
 <html lang="en">
   <head>
+    {embed && <base target="_top" />}
     <meta charset="UTF-8" />
     <ThemeInit />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -278,40 +310,41 @@ function isActive(itemPath: string, currentPath: string): boolean {
     data-entity-id={entityId}
     data-entity-label={entityLabel}
   >
-    <div class="app-shell">
+    <div class:list={["app-shell", embed && "embed"]}>
       <aside class="sidebar" id="app-sidebar" aria-label="Navigation">
         <div class="sidebar-header">
           <WorkspaceSwitcher isSuperAdmin={isSuperAdmin} />
         </div>
         {canAuthor && (
           <details class="nav-new">
-            <summary class="button nav-new-button">＋ New</summary>
+            <summary class="button nav-new-button"><Icon name="plus" /> New</summary>
             <nav class="nav nav-new-menu" aria-label="New">
               {newTypes.map((t) => (
-                <a href={`/workspace/entries/new?type=${t.id}`}><span aria-hidden="true">{t.icon || "📝"}</span><span>{t.name}</span></a>
+                <a href={`/workspace/entries/new?type=${t.id}`}><span aria-hidden="true">{t.icon || <Icon name="file-text" />}</span><span>{t.name}</span></a>
               ))}
-              <a href="/workspace/assets/new"><span aria-hidden="true">🖼</span><span>Upload files</span></a>
-              <a href="/workspace/collections/new"><span aria-hidden="true">📚</span><span>Collection</span></a>
+              {moreNewTypes && <a href="/workspace/entries/new"><span aria-hidden="true"><Icon name="ellipsis" /></span><span>More…</span></a>}
+              <a href="/workspace/assets/new"><span aria-hidden="true"><Icon name="upload" /></span><span>Upload files</span></a>
+              <a href="/workspace/collections/new"><span aria-hidden="true"><Icon name="library" /></span><span>Collection</span></a>
+              {guided.slice(0, 4).map((w) => (
+                <a href={`/workspace/setups/${encodeURIComponent(w.slug)}`}><span aria-hidden="true"><Icon name="compass" /></span><span>{w.name}</span></a>
+              ))}
             </nav>
           </details>
         )}
-        {finalNavGroups.slice(0, 1).map((group) => (
-          <div class="nav-group">
-            <nav class="nav" aria-label="Primary">
-              {group.items.map((item) => (
-                <a href={item.href} aria-current={isActive(item.href, path) ? "page" : undefined}>
-                  <span aria-hidden="true">{item.icon}</span><span>{item.label}</span>
-                </a>
-              ))}
-            </nav>
-          </div>
-        ))}
+        <div class="nav-group">
+          <nav class="nav" aria-label="Primary">
+            {/* Ask lives in the top bar (a docked panel), not here. */}
+            <a href="/" aria-current={path === "/" ? "page" : undefined}>
+              <span aria-hidden="true"><Icon name="house" /></span><span>Dashboard</span>
+            </a>
+          </nav>
+        </div>
         <div class="nav-group">
           <a class="nav-group-label nav-group-link" href="/workspace/entries" aria-current={onEntries ? "page" : undefined}>Entries</a>
           <nav class="nav" aria-label="Entries">
             {ENTRY_FOLDERS.map((f) => (
               <a href={f.href} aria-current={here === f.href || path === f.href ? "page" : undefined}>
-                <span aria-hidden="true">{f.icon}</span>
+                <span aria-hidden="true">{f.icon || <Icon name={f.fallback} />}</span>
                 <span>{f.label}</span>
                 {(f.count ?? 0) > 0 && <span class:list={["nav-count", { attention: f.attention }]} aria-label={`${f.count} ${f.slug === "trash" || f.slug === "trashed" ? "in the Trash" : "entries"}`}>{(f.count ?? 0) > 999 ? "999+" : f.count}</span>}
               </a>
@@ -321,87 +354,156 @@ function isActive(itemPath: string, currentPath: string): boolean {
         <div class="nav-group">
           <div class="nav-group-label">Content</div>
           <nav class="nav" aria-label="Content">
-            <a href="/workspace/entries" aria-current={onEntries ? "page" : undefined}><span aria-hidden="true">📄</span><span>All entries</span></a>
-            <details class="nav-fold" open={onCollections}>
+            <a href="/workspace/entries" aria-current={onEntries ? "page" : undefined}><span aria-hidden="true"><Icon name="file-text" /></span><span>All entries</span></a>
+            <details class="nav-fold" open={collectionsOpen}>
               <summary class="nav-fold-row" aria-current={onCollections ? "page" : undefined}>
-                <span aria-hidden="true">📚</span><span>Collections</span><span class="nav-chevron" aria-hidden="true">›</span>
+                <span aria-hidden="true"><Icon name="library" /></span><span>Collections</span><span class="nav-chevron" aria-hidden="true">›</span>
               </summary>
               <div class="nav nav-fold-items">
                 {ownCollections.map((c) => (
-                  <a href={`/workspace/collections/${c.id}`} aria-current={path === `/workspace/collections/${c.id}` ? "page" : undefined}><span aria-hidden="true">{c.icon || "📁"}</span><span>{c.name}</span></a>
+                  <a href={`/workspace/collections/${c.id}`} aria-current={path === `/workspace/collections/${c.id}` ? "page" : undefined}><span aria-hidden="true">{c.icon || <Icon name="folder" />}</span><span>{c.name}</span></a>
+                ))}
+                {nestedPackages.map((g) => (
+                  <details class="nav-fold nav-subfold" open={inPackage(g)}>
+                    <summary class="nav-fold-row"><span aria-hidden="true"><Icon name="package" /></span><span>{g.name}</span><span class="nav-chevron" aria-hidden="true">›</span></summary>
+                    <div class="nav nav-fold-items">
+                      {g.views.map((v) => (
+                        <a href={v.href} aria-current={path === v.href ? "page" : undefined}><span aria-hidden="true">{v.icon || <Icon name="chart-gantt" />}</span><span>{v.label}</span></a>
+                      ))}
+                      {g.items.map((c) => (
+                        <a href={`/workspace/collections/${c.id}`} aria-current={path === `/workspace/collections/${c.id}` ? "page" : undefined}><span aria-hidden="true">{c.icon || <Icon name="folder" />}</span><span>{nameWithin(c.name, g.name)}</span></a>
+                      ))}
+                    </div>
+                  </details>
                 ))}
                 {integrationGroups.map((g) => (
                   <details class="nav-fold nav-subfold" open={g.items.some((c) => path === `/workspace/collections/${c.id}`)}>
                     <summary class="nav-fold-row">
                       {g.mark.slug && g.mark.hasLogo ? (
-                        <span class="int-mark nav-int-mark" data-emoji={g.mark.icon || "🔌"}><img class="int-mark-img" src={logoUrl(g.mark.slug)} alt="" decoding="async" /></span>
+                        <span class="int-mark nav-int-mark" data-emoji={g.mark.icon || ""} data-fallback-icon="plug"><img class="int-mark-img" src={logoUrl(g.mark.slug)} alt="" decoding="async" /></span>
                       ) : (
-                        <span aria-hidden="true">{g.mark.icon || "🔌"}</span>
+                        <span aria-hidden="true">{g.mark.icon || <Icon name="plug" />}</span>
                       )}
                       <span>{g.name}</span><span class="nav-chevron" aria-hidden="true">›</span></summary>
                     <div class="nav nav-fold-items">
                       {g.items.map((c) => (
-                        <a href={`/workspace/collections/${c.id}`} aria-current={path === `/workspace/collections/${c.id}` ? "page" : undefined}><span aria-hidden="true">{c.icon || "📁"}</span><span>{withinGroup(c.name, g.name)}</span></a>
+                        <a href={`/workspace/collections/${c.id}`} aria-current={path === `/workspace/collections/${c.id}` ? "page" : undefined}><span aria-hidden="true">{c.icon || <Icon name="folder" />}</span><span>{withinGroup(c.name, g.name)}</span></a>
                       ))}
                     </div>
                   </details>
                 ))}
-                <a href="/workspace/collections" class="nav-fold-all"><span aria-hidden="true">📚</span><span>All collections</span></a>
+                <a href="/workspace/collections" class="nav-fold-all"><span aria-hidden="true"><Icon name="library" /></span><span>All collections</span></a>
               </div>
             </details>
             <details class="nav-fold" open={onAssets}>
               <summary class="nav-fold-row" aria-current={onAssets && !typeHere ? "page" : undefined}>
-                <span aria-hidden="true">🖼</span><span>Assets</span><span class="nav-chevron" aria-hidden="true">›</span>
+                <span aria-hidden="true"><Icon name="image" /></span><span>Assets</span><span class="nav-chevron" aria-hidden="true">›</span>
               </summary>
               <div class="nav nav-fold-items">
                 {assetTypes.map((t) => (
                   <a href={`/workspace/assets?type=${encodeURIComponent(t.type)}`} aria-current={onAssets && typeHere === t.type ? "page" : undefined}>
-                    <span aria-hidden="true">{ASSET_TYPE_ICONS[t.type] ?? "📦"}</span><span>{ASSET_TYPE_LABELS[t.type] ?? typeLabel(t.type)}</span>
+                    <span aria-hidden="true"><Icon name={ASSET_TYPE_ICONS[t.type] ?? "file"} /></span><span>{ASSET_TYPE_LABELS[t.type] ?? typeLabel(t.type)}</span>
                     <span class="nav-count">{t.count > 999 ? "999+" : t.count}</span>
                   </a>
                 ))}
-                <a href="/workspace/assets" class="nav-fold-all"><span aria-hidden="true">🖼</span><span>All assets</span></a>
+                <a href="/workspace/assets" class="nav-fold-all"><span aria-hidden="true"><Icon name="image" /></span><span>All assets</span></a>
               </div>
             </details>
             <details class="nav-fold" open={onResources}>
               <summary class="nav-fold-row" aria-current={onResources && !typeHere ? "page" : undefined}>
-                <span aria-hidden="true">🔗</span><span>Resources</span><span class="nav-chevron" aria-hidden="true">›</span>
+                <span aria-hidden="true"><Icon name="link" /></span><span>Resources</span><span class="nav-chevron" aria-hidden="true">›</span>
               </summary>
               <div class="nav nav-fold-items">
                 {resourceTypes.map((t) => (
                   <a href={`/workspace/resources?type=${encodeURIComponent(t.type)}`} aria-current={onResources && typeHere === t.type ? "page" : undefined}>
-                    <span aria-hidden="true">🔗</span><span>{typeLabel(t.type)}</span>
+                    <span aria-hidden="true"><Icon name="link" /></span><span>{typeLabel(t.type)}</span>
                     <span class="nav-count">{t.count > 999 ? "999+" : t.count}</span>
                   </a>
                 ))}
-                <a href="/workspace/resources" class="nav-fold-all"><span aria-hidden="true">🔗</span><span>All resources</span></a>
+                <a href="/workspace/resources" class="nav-fold-all"><span aria-hidden="true"><Icon name="link" /></span><span>All resources</span></a>
               </div>
             </details>
+            <a href="/workspace/setups" aria-current={path.startsWith("/workspace/setups") ? "page" : undefined}>
+              <span aria-hidden="true"><Icon name="compass" /></span><span>Guided setups</span>{guided.length > 0 && <span class="nav-count">{guided.length}</span>}
+            </a>
           </nav>
         </div>
-        {finalNavGroups.slice(1).map((group) => (
+        {packageSections.map((g) => (
           <div class="nav-group">
-            {group.label && (
-              <div class="nav-group-label">{group.label}</div>
-            )}
-            <nav class="nav" aria-label={group.label || "Primary"}>
-              {group.items.map((item) => (
-                <a href={item.href} aria-current={isActive(item.href, path) ? "page" : undefined}>
-                  <span aria-hidden="true">{item.icon}</span>
-                  <span>{item.label}</span>
-                </a>
+            <div class="nav-group-label">{g.name}</div>
+            <nav class="nav" aria-label={g.name}>
+              {g.views.map((v) => (
+                <a href={v.href} aria-current={path === v.href ? "page" : undefined}><span aria-hidden="true">{v.icon || <Icon name="chart-gantt" />}</span><span>{v.label}</span></a>
+              ))}
+              {g.items.map((c) => (
+                <a href={`/workspace/collections/${c.id}`} aria-current={path === `/workspace/collections/${c.id}` ? "page" : undefined}><span aria-hidden="true">{c.icon || <Icon name="folder" />}</span><span>{nameWithin(c.name, g.name)}</span></a>
               ))}
             </nav>
           </div>
         ))}
+        {showAudience && (
+          <div class="nav-group">
+            <div class="nav-group-label">Audience</div>
+            <nav class="nav" aria-label="Audience">
+              {socialGroup && (
+              <details class="nav-fold" open={onSocial}>
+                <summary class="nav-fold-row">
+                  <span aria-hidden="true"><Icon name="message-circle" /></span><span>{socialGroup!.label}</span>
+                  {socialGroup!.badge && <span class="nav-count attention" aria-label={`${socialGroup!.badge} new`}>{socialGroup!.badge}</span>}
+                  <span class="nav-chevron" aria-hidden="true">›</span></summary>
+                <div class="nav nav-fold-items">
+                  {socialGroup!.children.map((c) => (
+                    <a href={c.href} aria-current={path === c.href ? "page" : c.provider && path.startsWith(`${c.href}/`) ? "page" : undefined}>
+                      {c.provider ? (
+                        <span class="int-mark nav-int-mark" data-fallback-icon="message-circle"><img class="int-mark-img" src={logoUrl(c.provider)} alt="" decoding="async" /></span>
+                      ) : (
+                        <span aria-hidden="true"><Icon name="inbox" /></span>
+                      )}
+                      <span>{c.label}</span>
+                      {c.badge && <span class="nav-count attention" aria-label={c.badgeLabel}>{c.badge}</span>}
+                    </a>
+                  ))}
+                </div>
+              </details>
+              )}
+              {submissionsGroup && (
+              <details class="nav-fold" open={onSubmissions}>
+                <summary class="nav-fold-row" data-aud-total>
+                  <span aria-hidden="true"><Icon name="mail" /></span><span>{submissionsGroup!.label}</span>
+                  {submissionsGroup!.badge && <span class="nav-count attention" aria-label={submissionsGroup!.badgeLabel}>{submissionsGroup!.badge}</span>}
+                  <span class="nav-chevron" aria-hidden="true">›</span></summary>
+                <div class="nav nav-fold-items">
+                  {submissionsGroup!.children.map((c) => (
+                    <a href={c.href} data-aud-form={c.slug} aria-current={path === c.href ? "page" : undefined}>
+                      <span aria-hidden="true">{c.icon || <Icon name="mail" />}</span>
+                      <span>{c.label}</span>
+                      {c.badge && <span class="nav-count attention" aria-label={c.badgeLabel}>{c.badge}</span>}
+                    </a>
+                  ))}
+                  {submissionsGroup!.children.length > 1 && (
+                    <a href={submissionsGroup!.href} class="nav-fold-all" aria-current={path === submissionsGroup!.href ? "page" : undefined}><span aria-hidden="true"><Icon name="mail" /></span><span>All submissions</span></a>
+                  )}
+                </div>
+              </details>
+              )}
+              {subscribersItem && (
+                <a href={subscribersItem.href} data-aud-subscribers aria-current={path === subscribersItem.href ? "page" : undefined}>
+                  <span aria-hidden="true"><Icon name="mailbox" /></span>
+                  <span>{subscribersItem.label}</span>
+                  {subscribersItem.badge && <span class="nav-count attention" aria-label={subscribersItem.badgeLabel}>{subscribersItem.badge}</span>}
+                </a>
+              )}
+            </nav>
+          </div>
+        )}
         <details class="nav-group nav-settings" id="nav-settings" open={onSettings} data-forced={onSettings ? "1" : undefined}>
           <summary class="nav-settings-row">
-            <span aria-hidden="true">⚙</span><span>Settings</span><span class="nav-chevron" aria-hidden="true">›</span>
+            <span aria-hidden="true"><Icon name="settings" /></span><span>Settings</span><span class="nav-chevron" aria-hidden="true">›</span>
           </summary>
           <nav class="nav" aria-label="Settings">
             {SETTINGS_TABS.map((t) => (
-              <a href={`/workspace/settings?tab=${t.tab}`} aria-current={activeTab === t.tab ? "page" : undefined}>
-                <span aria-hidden="true">{t.icon}</span>
+              <a href={t.href ?? `/workspace/settings?tab=${t.tab}`} aria-current={activeTab === t.tab ? "page" : undefined}>
+                <span aria-hidden="true"><Icon name={t.icon} /></span>
                 <span>{t.label}</span>
                 {(t.badge ?? 0) > 0 && <span class="nav-badge" aria-label={`${t.badge} waiting for you`}>{(t.badge ?? 0) > 99 ? "99+" : t.badge}</span>}
               </a>
@@ -411,7 +513,7 @@ function isActive(itemPath: string, currentPath: string): boolean {
         {isSuperAdmin && (
           <div class="nav-group nav-group-admin">
             <div class="nav-group-label">Administration</div>
-            <nav class="nav" aria-label="Administration"><a href="/admin" aria-current={path.startsWith("/admin") ? "page" : undefined}><span aria-hidden="true">🛠</span><span>Admin Settings</span></a></nav>
+            <nav class="nav" aria-label="Administration"><a href="/admin" aria-current={path.startsWith("/admin") ? "page" : undefined}><span aria-hidden="true"><Icon name="shield" /></span><span>Admin Settings</span></a></nav>
           </div>
         )}
         <script>
@@ -438,13 +540,18 @@ function isActive(itemPath: string, currentPath: string): boolean {
           </div>
           <div class="topbar-actions">
             {authToken && <ActivityToaster userId={currentUserId} askPage={askLinkShown} platformFeed={isSuperAdmin} />}
-            <a class="button secondary topbar-profile" href="/user/profile" aria-current={path.startsWith("/user/") ? "page" : undefined} title="Profile"><span aria-hidden="true">👤</span><span class="topbar-profile-label">Profile</span></a>
+            {askPanelShown && (
+              <button type="button" class="button secondary topbar-ask" id="ask-toggle" aria-controls="ask-panel" aria-expanded="false" title="Ask">
+                <span aria-hidden="true"><Icon name="message-square" /></span><span class="topbar-ask-label">Ask</span>
+              </button>
+            )}
+            <a class="button secondary topbar-profile" href="/user/profile" aria-current={path.startsWith("/user/") ? "page" : undefined} title="Profile"><span aria-hidden="true"><Icon name="user" /></span><span class="topbar-profile-label">Profile</span></a>
             <form method="POST" action="/api/auth/logout" style="display:inline;">
               <button type="submit" class="button secondary">Logout</button>
             </form>
           </div>
         </header>
-        <section class="content">
+        <section class:list={["content", width !== "full" && `width-${width}`]}>
           {blockedNote ? (
             <div class="alert alert-info" role="status">{blockedNote}</div>
           ) : (
@@ -452,12 +559,45 @@ function isActive(itemPath: string, currentPath: string): boolean {
           )}
         </section>
       </main>
-      <ThemeSwitcher />
-      <Marvin />
-      <UploadQueue />
+      {askPanelShown && (
+        <aside class="ask-panel" id="ask-panel" aria-label="Ask" hidden>
+          <div class="ask-panel-head">
+            <strong>Ask</strong>
+            <span class="ask-panel-actions">
+              <a class="ask-panel-link" href={ASK_PATH} title="Open Ask as a full page">Full page ↗</a>
+              <button type="button" class="ask-panel-close" id="ask-close" aria-label="Close Ask" title="Close">✕</button>
+            </span>
+          </div>
+          <iframe class="ask-frame" id="ask-frame" title="Ask" data-src={`${ASK_PATH}?embed=1`}></iframe>
+        </aside>
+      )}
+      {!embed && <ThemeSwitcher />}
+      {!embed && <Marvin />}
+      {!embed && <UploadQueue />}
     </div>
 
-    <UpdateBanner />
+    {!embed && <UpdateBanner />}
     <LocalTimeScript />
+    {askPanelShown && (
+      <script>
+        const shell = document.querySelector<HTMLElement>(".app-shell");
+        const panel = document.getElementById("ask-panel") as HTMLElement | null;
+        const frame = document.getElementById("ask-frame") as HTMLIFrameElement | null;
+        const toggle = document.getElementById("ask-toggle") as HTMLButtonElement | null;
+        const KEY = "ask.panel.open";
+        function setOpen(open: boolean) {
+          if (!panel || !frame || !toggle || !shell) return;
+          if (open && !frame.getAttribute("src")) frame.setAttribute("src", frame.dataset.src || ""); // load the chat only when first opened
+          panel.hidden = !open;
+          shell.classList.toggle("ask-open", open);
+          toggle.setAttribute("aria-expanded", String(open));
+          try { sessionStorage.setItem(KEY, open ? "1" : "0"); } catch { /* storage off */ }
+        }
+        toggle?.addEventListener("click", () => setOpen(panel?.hidden ?? true));
+        document.getElementById("ask-close")?.addEventListener("click", () => { setOpen(false); toggle?.focus(); });
+        document.addEventListener("keydown", (e) => { if (e.key === "Escape" && panel && !panel.hidden) { setOpen(false); toggle?.focus(); } });
+        try { if (sessionStorage.getItem(KEY) === "1") setOpen(true); } catch { /* storage off */ } // stays open as you move between pages
+      </script>
+    )}
   </body>
 </html>

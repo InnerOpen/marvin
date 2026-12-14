@@ -4,12 +4,13 @@
 // Capabilities live in @/lib/marvin/capabilities — adding a skill needs no change here.
 import { getAuthToken } from "@/lib/api/client";
 import { getCurrentWorkspace } from "@/lib/api/workspaces";
+import Icon from "@/components/Icon.astro";
 
 // The workspace this page was rendered for: the bubble keeps its threads and transcript per workspace.
 let workspaceId = "";
 const authToken = getAuthToken(Astro.cookies);
 try {
-  if (authToken) workspaceId = (await getCurrentWorkspace(authToken))?.id ?? "";
+  if (authToken) workspaceId = (await getCurrentWorkspace(authToken, Astro.locals))?.id ?? "";
 } catch {
   // Unscoped storage still works for a single workspace; it only risks a stale thread after a switch.
 }
@@ -21,7 +22,10 @@ try {
   <div id="marvin-panel" class="marvin-panel" role="dialog" aria-label="Ask Marvin">
     <div class="marvin-head">
       <div class="marvin-id">
-        <span class="marvin-name">Marvin</span>
+        <div class="marvin-name-row">
+          <span class="marvin-name">Marvin</span>
+          <span id="marvin-battery" class="marvin-battery-slot"></span>
+        </div>
         <span id="marvin-sub" class="marvin-sub">here to help, allegedly</span>
       </div>
       <button id="marvin-clear" class="marvin-clear" aria-label="Clear conversation" title="Clear conversation" hidden>Clear</button>
@@ -41,23 +45,27 @@ try {
     </div>
     <div id="marvin-log" class="marvin-log"></div>
     <div id="marvin-attachments" class="marvin-attachments" hidden></div>
-    <p id="marvin-offline" class="marvin-offline" hidden>You're offline — your draft is kept for when you're back.</p>
+    <p id="marvin-offline" class="marvin-offline" hidden>You're offline. Your draft is kept for when you're back.</p>
     <form id="marvin-form" class="marvin-form">
       <input id="marvin-file" type="file" multiple hidden />
       <button id="marvin-attach" class="marvin-tool" type="button" aria-label="Attach files"
-        title="Attach files — or paste or drop them here" hidden>📎</button>
+        title="Attach files, or paste or drop them here" hidden><Icon name="paperclip" /></button>
       <textarea id="marvin-input" class="marvin-input" rows="1" autocomplete="off"
         placeholder="Ask Marvin…  (try /help)"></textarea>
-      <button id="marvin-mic" class="marvin-tool" type="button" aria-label="Speak" title="Speak" hidden>🎙</button>
-      <button id="marvin-send" type="submit" class="marvin-send" aria-label="Send">➤</button>
+      <button id="marvin-mic" class="marvin-tool" type="button" aria-label="Speak" title="Speak" hidden><Icon name="mic" /></button>
+      <button id="marvin-send" type="submit" class="marvin-send" aria-label="Send"><Icon name="send" /></button>
     </form>
   </div>
 </div>
 
 <script>
+  import { iconSvg } from '@/lib/icons';
   import { fetchApi } from '@/lib/api/client';
-  import { resolveCapability, helpHtml, esc, setPendingRegister, resumePendingRun, onRunProgress, getActiveAgent, setActiveAgent, getSessionTone, setSessionTone, TONE_EVENT, setAskPageAllowed, resumeBubbleRun, parkedCardFor, type MarvinResult } from '@/lib/marvin/capabilities';
-  import { type ApprovalCard, approvalCardHtml, decisionsFrom } from '@/lib/approvals';
+  import { batteryHtml, type MoodLines, type MoodState, moodVoice, restState } from '@/lib/marvin/mood';
+  import { getMood } from '@/lib/api/aiBubble';
+  import { escapeHtml as esc } from '@/lib/html';
+  import { resolveCapability, helpHtml, setPendingRegister, resumePendingRun, onRunProgress, getActiveAgent, setActiveAgent, getSessionTone, setSessionTone, TONE_EVENT, setAskPageAllowed, resumeBubbleRun, parkedCardFor, type MarvinResult } from '@/lib/marvin/capabilities';
+  import { type ApprovalCard, approvalCardHtml, decisionsFrom } from '@/lib/askApprovals';
   import { OPEN_BUBBLE_EVENT } from '@/lib/activity/toast';
   import { createCast, sameStates, type Cast } from '@/lib/marvin/cast';
   import { createCharacter, dragDirection, type Character, type CharacterEvent, type CharacterStates } from '@/lib/marvin/character';
@@ -137,20 +145,45 @@ try {
 
     // Who the bubble speaks as: the active agent where it has a voice of its own (a library character's name and
     // lines, or its own — the AI settings' agentVoices), else the workspace's assistant.
-    let workspaceVoice: { name: string; lines: any } = { name: 'Marvin', lines: null };
-    let agentVoices: Record<string, { name: string; bubbleLines?: any }> = {};
+    let workspaceVoice: { name: string; lines: any; mood: MoodLines | null } = { name: 'Marvin', lines: null, mood: null };
+    let agentVoices: Record<string, { name: string; bubbleLines?: any; mood?: MoodLines | null }> = {};
     let speaker = '';
+    // The Social Battery (lib/marvin/mood.ts): how the active agent feels about this person, asked for when the panel opens
+    // and refreshed from each reply. Off (null) unless the workspace switched it on.
+    let moodEnabled = false;
+    let moodState: MoodState | null = null;
+    let moodStates: CharacterStates | null = null;
 
     function readVoices(settings: any) {
-      workspaceVoice = { name: (settings?.assistantName || '').trim() || 'Marvin', lines: settings?.bubbleLines };
+      workspaceVoice = { name: (settings?.assistantName || '').trim() || 'Marvin', lines: settings?.bubbleLines, mood: settings?.mood ?? null };
       agentVoices = settings?.agentVoices ?? {};
+      moodEnabled = settings?.moodEnabled === true;
+      if (!moodEnabled) moodState = null;
+    }
+
+    async function refreshMood() {
+      if (!moodEnabled) { moodState = null; renderBattery(); return; }
+      try {
+        const read = await getMood(getActiveAgent() ?? 'marvin');
+        moodState = read.enabled ? { level: read.level ?? null, band: read.band ?? 'neutral', visible: read.visible !== false } : null;
+      } catch {
+        moodState = null; // the help goes on without the game
+      }
+      applyVoice();
+      renderBattery();
+    }
+
+    function renderBattery() {
+      const own = agentVoices[getActiveAgent() ?? ''];
+      document.getElementById('marvin-battery')!.innerHTML = batteryHtml(moodState, own?.name || workspaceVoice.name);
     }
 
     function applyVoice() {
       const own = agentVoices[getActiveAgent() ?? ''];
       const name = own?.name || workspaceVoice.name;
       voice = own ? voiceFor(name, own.bubbleLines) : voiceFor(name, workspaceVoice.lines);
-      const key = `${name}\n${JSON.stringify(own?.bubbleLines ?? workspaceVoice.lines ?? null)}`;
+      voice = moodVoice(voice, own ? own.mood ?? null : workspaceVoice.mood, moodState?.band);
+      const key = `${name}\n${moodState?.band ?? ''}\n${JSON.stringify(own?.bubbleLines ?? workspaceVoice.lines ?? null)}`;
       if (key === speaker) return;
       speaker = key;
       document.querySelector('#marvin-root .marvin-name')!.textContent = name;
@@ -221,6 +254,7 @@ try {
     function finish(event: CharacterEvent) {
       if (cast?.settle(event, getActiveAgent())) showCast();
       cue(event);
+      if (event === 'rest' && restState(moodState?.band, moodStates) === 'waiting') character?.dispatch('parked'); // a low mood slumps
       if (tuck && (event === 'reply' || event === 'parked')) root.classList.add('tuck-pulse'); // an answer is waiting
     }
 
@@ -231,7 +265,7 @@ try {
     }
 
     function showIcon() {
-      character?.stop(); character = null;
+      character?.stop(); character = null; moodStates = null;
       toggle.classList.remove('has-character');
       document.getElementById('marvin-icon')!.textContent = '🤖';
       applyIcon(workspaceIcon);
@@ -259,6 +293,7 @@ try {
         if (view instanceof HTMLCanvasElement) drawStill(view, src, giveUp);
         else if (view.getAttribute('src') !== src) view.src = src;
       };
+      moodStates = states;
       character = createCharacter(states, {
         render: ({ src }) => show(src),
         reducedMotion,
@@ -330,7 +365,10 @@ try {
       transcript.push({ who: 'marvin', html, ...(executionId ? { executionId } : {}), ...(approval ? { approval } : {}) });
       saveTranscript();
     }
-    const commitResult = (node: HTMLElement, res: MarvinResult) => commitReply(node, res.html, res.executionId, res.approval);
+    const commitResult = (node: HTMLElement, res: MarvinResult) => {
+      commitReply(node, res.html, res.executionId, res.approval);
+      if (res.mood !== undefined) { moodState = res.mood; applyVoice(); renderBattery(); }
+    };
 
     function thinkingHtml() {
       return `<span class="mv-thinking">${esc(pick(voice.emotes) + ' ' + pick(voice.thinking))}</span>`;
@@ -415,7 +453,7 @@ try {
     contextClear.addEventListener('click', () => {
       setContextSuppressed(true);
       contextBar.setAttribute('hidden', '');
-      addMsg('marvin', "Fine — I'll ignore this page and answer about the whole workspace.", false);
+      addMsg('marvin', "Fine, I'll ignore this page and answer about the whole workspace.", false);
     });
 
     renderContext();
@@ -462,7 +500,9 @@ try {
       taglineTimer = window.setInterval(rotateTagline, 7000); // cycle like a login fortune
       if (!greeted) {
         greeted = true;
-        greet();
+        void refreshMood().then(greet); // the greeting comes from the mood's own lines when it has them
+      } else {
+        void refreshMood(); // a restored conversation skips the greeting, never the battery (a phone restores one on every reload)
       }
       cue('open');
       void checkUploadAccess();
@@ -721,7 +761,7 @@ try {
     function renderAttachments() {
       const list = attached();
       const rows = list.map((a) =>
-        `<span class="mv-file" title="${esc(a.name)}">${attachmentIcon(a.mimeType)} <span class="mv-file-name">${esc(a.name)}</span>` +
+        `<span class="mv-file" title="${esc(a.name)}">${iconSvg(attachmentIcon(a.mimeType))} <span class="mv-file-name">${esc(a.name)}</span>` +
         `<button type="button" class="mv-file-x" data-remove="${esc(a.id)}" aria-label="Remove ${esc(a.name)}">×</button></span>`);
       if (uploading) rows.push(`<span class="mv-file uploading">Uploading ${uploading === 1 ? 'a file' : `${uploading} files`}…</span>`);
       chips.innerHTML = rows.join('');
@@ -738,10 +778,10 @@ try {
 
     async function attachFiles(files: File[]) {
       if (!canAttach || !files.length) return;
-      if (!navigator.onLine) { addMsg('marvin', esc("You're offline — attach it when you're back."), false); return; }
+      if (!navigator.onLine) { addMsg('marvin', esc("You're offline. Attach it when you're back."), false); return; }
       const agent = getActiveAgent();
       const room = roomFor(attached()) - uploading;
-      if (files.length > room) addMsg('marvin', esc(`${MAX_ATTACHMENTS} files at most per conversation — remove one to attach another.`), false);
+      if (files.length > room) addMsg('marvin', esc(`${MAX_ATTACHMENTS} files at most per conversation. Remove one to attach another.`), false);
       const batch = files.slice(0, Math.max(0, room));
       uploading += batch.length;
       renderAttachments();
@@ -757,7 +797,7 @@ try {
           saveAttachments(sessionStorage, ATTACH_KEY, agent, withAttachment(loadAttachments(sessionStorage, ATTACH_KEY, agent), item));
         } catch (err: any) {
           const denied = err?.statusCode === 403 || /\b403\b|forbidden|role or higher/i.test(String(err?.message));
-          addMsg('marvin', esc(denied ? "You can't upload files in this workspace — that takes the Author role or higher."
+          addMsg('marvin', esc(denied ? "You can't upload files in this workspace. That takes the Author role or higher."
             : `Couldn't attach ${file.name}: ${err?.message || 'the upload failed'}`), false);
         } finally {
           uploading -= 1;
@@ -809,7 +849,7 @@ try {
       read: () => input.value,
       write: (text) => { input.value = text; autosize(); },
       onState: (listening) => {
-        micBtn.textContent = listening ? '■' : '🎙';
+        micBtn.innerHTML = iconSvg(listening ? 'square' : 'mic');
         micBtn.classList.toggle('listening', listening);
         micBtn.title = listening ? 'Stop listening' : 'Speak';
         micBtn.setAttribute('aria-label', micBtn.title);
@@ -941,7 +981,7 @@ try {
 
       if (help) { addMsg('marvin', helpHtml()); return; }
       if (!cap) {
-        addMsg('marvin', "I don't know that command. Try <code>/help</code> — not that it'll lift the mood.");
+        addMsg('marvin', "I don't know that command. Try <code>/help</code>, not that it'll lift the mood.");
         return;
       }
       if (!arg && !cap.noArg) { addMsg('marvin', "You'll have to give me something to work with."); return; }
@@ -973,7 +1013,7 @@ try {
       const fresh = list.filter((a) => !a.sent);
       if (!fresh.length) return '';
       saveAttachments(sessionStorage, ATTACH_KEY, getActiveAgent(), list.map((a) => ({ ...a, sent: true })));
-      return `<div class="mv-attach">📎 ${fresh.map((a) => esc(a.name)).join(', ')}</div>`;
+      return `<div class="mv-attach">${iconSvg('paperclip')} ${fresh.map((a) => esc(a.name)).join(', ')}</div>`;
     }
   }
 </script>
@@ -1055,8 +1095,14 @@ try {
     padding: 12px 14px; border-bottom: 1px solid var(--line); background: var(--bg);
   }
   .marvin-id { display: flex; flex-direction: column; }
+  .marvin-name-row { display: flex; align-items: baseline; gap: 6px; } /* the battery sits to the right of the name, not under it */
   .marvin-name { font-weight: 600; font-size: 15px; color: var(--ink); }
   .marvin-sub { font-size: 11px; color: var(--muted); }
+  .marvin-battery-slot:empty { display: none; }
+  /* The battery is drawn by the script into the slot, so its rules are :global like the log's. */
+  .marvin-battery-slot :global(.marvin-battery) { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); cursor: help; white-space: nowrap; }
+  .marvin-battery-slot :global(.marvin-battery.mood-low) { color: var(--color-error, #c0392b); }
+  .marvin-battery-slot :global(.marvin-battery.mood-high) { color: var(--color-success, #2e7d32); }
   .marvin-clear {
     margin-left: auto; margin-right: 4px;
     background: none; border: none; cursor: pointer;
@@ -1099,7 +1145,7 @@ try {
   .marvin-attachments[hidden] { display: none; }
   .marvin-attachments :global(.mv-file) {
     display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
-    font-size: 12px; padding: 2px 4px 2px 8px; border-radius: 999px;
+    font-size: 12px; padding: 2px 4px 2px 8px; border-radius: 6px;
     border: 1px solid var(--line); background: var(--panel); color: var(--ink);
   }
   .marvin-attachments :global(.mv-file.uploading) { color: var(--muted); font-style: italic; padding-right: 8px; }
@@ -1181,6 +1227,7 @@ try {
   }
   .marvin-log :global(.mv-sources a), .marvin-log :global(.mv-answer a) { color: var(--accent); text-decoration: none; }
   .marvin-log :global(.mv-sources a:hover) { text-decoration: underline; }
+  .marvin-log :global(.playbook-used) { font-weight: 600; }
   .marvin-log :global(.mv-continue) { padding: 4px 10px; border: 1px solid var(--accent); border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
   .marvin-log :global(.mv-continue:disabled) { opacity: 0.5; cursor: default; }
   .marvin-log :global(.mv-ref-reason) { color: var(--muted); }
@@ -1191,8 +1238,8 @@ try {
   }
   .marvin-log :global(.mv-tools-group) { margin: 8px 0; }
   .marvin-log :global(.mv-tools-head) {
-    display: block; font-size: 11px; font-weight: 600; text-transform: uppercase;
-    letter-spacing: 0.04em; color: var(--muted); margin-bottom: 2px;
+    display: block; font-size: 11px; font-weight: 600;
+ color: var(--muted); margin-bottom: 2px;
   }
   .marvin-log :global(.mv-tools ul) { margin: 0; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; }
   .marvin-log :global(.mv-tools li) { display: flex; gap: 6px; align-items: baseline; font-size: 12px; }
@@ -1208,13 +1255,15 @@ try {
   .marvin-log :global(.mv-approval-list label) { display: flex; gap: 6px; align-items: baseline; font-size: 13px; cursor: pointer; }
   .marvin-log :global(.mv-approval-args) { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .marvin-log :global(.mv-approval-via) { margin: 6px 0 4px; }
+  .marvin-log :global(.mv-approval-bulk) { margin: 2px 0 0 22px; font-size: 12px; overflow-wrap: anywhere; }
+  .marvin-log :global(.mv-approval-bulk span) { color: var(--muted); }
   .marvin-log :global(.mv-chip) {
-    display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px;
+    display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 6px;
     border: 1px solid var(--line); background: var(--panel); color: var(--muted);
   }
   .marvin-log :global(.mv-approval-actions) { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
   .marvin-log :global(.mv-btn) {
-    font-size: 12px; padding: 5px 10px; border-radius: 999px; cursor: pointer;
+    font-size: 12px; padding: 5px 10px; border-radius: 6px; cursor: pointer;
     border: 1px solid var(--accent); background: var(--accent); color: #fff;
   }
   .marvin-log :global(.mv-btn.secondary) { background: none; color: var(--ink); border-color: var(--line); }

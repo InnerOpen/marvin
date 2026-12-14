@@ -46,6 +46,8 @@ def get_payload_example(event_type: str) -> dict:
             "workspaceId": "<workspace-uuid>",
             "workspaceName": "My Workspace",
             "inviteeEmail": "user@example.com",
+            "username": "jane.smith",
+            "userFullName": "Jane Smith",
         },
         # --- Workspace events ---
         "workspace_created": {
@@ -123,6 +125,7 @@ def get_payload_example(event_type: str) -> dict:
             "operation": "update",
             "entryId": "<entry-uuid>",
             "entryTitle": "My Blog Post",
+            "entrySlug": "my-blog-post",
             "entryType": "post",
             "workspaceId": "<workspace-uuid>",
             "workspaceName": "My Workspace",
@@ -172,6 +175,47 @@ def get_payload_example(event_type: str) -> dict:
             "workspaceName": "My Workspace",
             "authorId": "<user-uuid>",
             "authorName": "Jane Smith",
+        },
+        # --- Worker job events (a `job` entry changing status; the entry is the job) ---
+        **{
+            _job_event: {
+                "documentType": "entry",
+                "operation": "update",
+                "entryId": "<entry-uuid>",
+                "entryTitle": "Audio cut: The Last Onion",
+                "entryType": "job",
+                "workspaceId": "<workspace-uuid>",
+                "workspaceName": "My Workspace",
+                "changedFields": ["data.status"],
+                "before": {"data": {"status": "running"}},
+                "after": {"data": {"status": _job_status}},
+            }
+            for _job_event, _job_status in (
+                ("job_queued", "queued"),
+                ("job_claimed", "claimed"),
+                ("job_started", "running"),
+                ("job_done", "done"),
+                ("job_failed", "failed"),
+            )
+        },
+        # --- Worker liveness (a `worker` entry, the dispatcher's or runner's heartbeat, going quiet or coming back) ---
+        **{
+            _worker_event: {
+                "documentType": "entry",
+                "operation": "update",
+                "entryId": "<entry-uuid>",
+                "entryTitle": "Dispatcher on desktop",
+                "entryType": "worker",
+                "workspaceId": "<workspace-uuid>",
+                "workspaceName": "My Workspace",
+                "changedFields": ["data.offline_since"],
+                "before": {"data": {"offline_since": _before}},
+                "after": {"data": {"offline_since": _after}},
+            }
+            for _worker_event, _before, _after in (
+                ("worker_offline", "", "2026-01-01T12:00:00+00:00"),
+                ("worker_online", "2026-01-01T12:00:00+00:00", ""),
+            )
         },
         "entry_scheduled_publish_blocked": {
             "documentType": "entry",
@@ -638,6 +682,29 @@ def get_payload_example(event_type: str) -> dict:
             "resources": 1,
             "days": 30,
             "trashCollectionId": "<collection-uuid>",
+        },
+        "entries_bulk_deleted": {
+            "documentType": "generic",
+            "operation": "delete",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "mode": "trash",
+            "total": 1889,
+            "byType": {"beat": 600, "speech-line": 770, "sound": 310},
+            "description": "what the import made for “The Last Onion”",
+            "complete": True,
+        },
+        "entry_template_applied": {
+            "documentType": "generic",
+            "operation": "create",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "entryType": "artwork",
+            "template": "ornament",
+            "templateName": "Ornament",
+            "created": 20,
+            "updated": 0,
+            "entryIds": ["<entry-uuid>"],
         },
         "trash_emptied": {
             "documentType": "generic",

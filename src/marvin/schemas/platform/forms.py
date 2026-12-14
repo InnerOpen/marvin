@@ -40,6 +40,18 @@ class FormSchemaDefinition(_MarvinModel):
     fields: list[FormFieldDefinition]
 
 
+def _check_status(value: str | None) -> str | None:
+    if value is not None and value not in FORM_STATUSES:
+        raise ValueError(f"status must be one of: {', '.join(sorted(FORM_STATUSES))}")
+    return value
+
+
+def _check_form_schema(value: dict | None) -> dict | None:
+    if value:
+        FormSchemaDefinition.model_validate(value)
+    return value
+
+
 class FormCreate(_MarvinModel):
     """Schema for creating a form."""
 
@@ -51,19 +63,9 @@ class FormCreate(_MarvinModel):
     settings_json: dict | None = Field(default=None, serialization_alias="settingsJson")
     metadata_json: dict | None = Field(default=None, serialization_alias="metadataJson")
 
-    @field_validator("status")
-    @classmethod
-    def validate_status(cls, value: str) -> str:
-        if value not in FORM_STATUSES:
-            raise ValueError(f"status must be one of: {', '.join(sorted(FORM_STATUSES))}")
-        return value
+    validate_status = field_validator("status")(_check_status)
 
-    @field_validator("form_schema")
-    @classmethod
-    def validate_schema(cls, value: dict) -> dict:
-        if value:
-            FormSchemaDefinition.model_validate(value)
-        return value
+    validate_schema = field_validator("form_schema")(_check_form_schema)
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -79,19 +81,9 @@ class FormUpdate(_MarvinModel):
     settings_json: dict | None = Field(default=None, serialization_alias="settingsJson")
     metadata_json: dict | None = Field(default=None, serialization_alias="metadataJson")
 
-    @field_validator("status")
-    @classmethod
-    def validate_status(cls, value: str | None) -> str | None:
-        if value is not None and value not in FORM_STATUSES:
-            raise ValueError(f"status must be one of: {', '.join(sorted(FORM_STATUSES))}")
-        return value
+    validate_status = field_validator("status")(_check_status)
 
-    @field_validator("form_schema")
-    @classmethod
-    def validate_schema(cls, value: dict | None) -> dict | None:
-        if value:
-            FormSchemaDefinition.model_validate(value)
-        return value
+    validate_schema = field_validator("form_schema")(_check_form_schema)
 
     model_config = ConfigDict(from_attributes=True)
 

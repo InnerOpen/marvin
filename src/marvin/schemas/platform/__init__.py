@@ -8,7 +8,6 @@ from .api_clients import (
     APIClientWithToken,
 )
 from .assets import (
-    AssetCreate,
     AssetCreateInternal,
     AssetPlacement,
     AssetRead,
@@ -30,12 +29,24 @@ from .collections import (
 from .entries import (
     AssetAttachment,
     CollectionAttachment,
+    EntryBulkDeleteJob,
+    EntryBulkDeletePreview,
+    EntryBulkDeleteRequest,
+    EntryBulkDeleteType,
     EntryCreate,
     EntryQueryRequest,
     EntryQueryResult,
     EntryRead,
     EntryUpdate,
     ResourceAttachment,
+)
+from .entry_templates import (
+    EntriesApplyTemplateRequest,
+    EntriesFromTemplateRequest,
+    EntryTemplate,
+    EntryTemplatePicture,
+    EntryTemplateResult,
+    EntryTemplateRow,
 )
 from .entry_types import (
     EntryTypeCreate,
@@ -66,7 +77,6 @@ from .tags import (
 )
 
 # isort: split
-# CODE_GEN_ID: PLATFORM_SCHEMA_IMPORTS
 # END: PLATFORM_SCHEMA_IMPORTS
 
 __all__ = [
@@ -75,7 +85,6 @@ __all__ = [
     "APIClientSummary",
     "APIClientUpdate",
     "APIClientWithToken",
-    "AssetCreate",
     "AssetCreateInternal",
     "AssetPlacement",
     "AssetRead",
@@ -93,6 +102,16 @@ __all__ = [
     "UpdateEntryCollectionRequest",
     "AssetAttachment",
     "EntryAssetRead",
+    "EntryBulkDeleteJob",
+    "EntryBulkDeletePreview",
+    "EntryBulkDeleteRequest",
+    "EntryBulkDeleteType",
+    "EntriesApplyTemplateRequest",
+    "EntriesFromTemplateRequest",
+    "EntryTemplate",
+    "EntryTemplatePicture",
+    "EntryTemplateResult",
+    "EntryTemplateRow",
     "EntryCreate",
     "EntryQueryRequest",
     "EntryQueryResult",
@@ -119,7 +138,6 @@ __all__ = [
     "TagRead",
     "TagSummary",
     "TagUpdate",
-    # CODE_GEN_ID: PLATFORM_SCHEMA_ALL
     # END: PLATFORM_SCHEMA_ALL
 ]
 

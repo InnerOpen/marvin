@@ -51,7 +51,7 @@ function summary(sv: any): { text: string; cls: string } {
       </label>
     </div>
     <div class="info-banner info-banner-warn" style="margin-top:16px">
-      These are third-party servers — their tools run with the agent's access. Register only servers
+      These are third-party servers. Their tools run with the agent's access. Register only servers
       you trust, and choose exactly which tools it can use. HTTP and SSE only.
     </div>
   </div>
@@ -97,7 +97,7 @@ function summary(sv: any): { text: string; cls: string } {
     <div class="section-title"><h3>Your servers</h3></div>
 
     <div id="empty-note" class="empty" style={servers.length ? "display:none" : ""}>
-      No servers yet — add one above to give the agent new tools.
+      No servers yet. Add one above to give the agent new tools.
     </div>
 
     <div id="server-list">
@@ -165,8 +165,6 @@ function summary(sv: any): { text: string; cls: string } {
 <style>
   /* ── App kit (mirrors ai-workflow.astro so this page matches settings) ── */
   .page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1px solid var(--line); gap: 16px; }
-  .page-header h2 { margin: 0 0 6px; font-size: 22px; font-weight: 600; }
-  .page-header p { margin: 0; color: var(--muted); font-size: 14px; }
   .alert { padding: 14px 16px; margin-bottom: 20px; border-radius: var(--radius); background: var(--color-error-bg); color: var(--color-error); border: 1px solid var(--color-error); font-size: 14px; }
   .section-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; margin-bottom: 16px; transition: opacity 0.2s; }
   .section-card > .section-title { margin-bottom: 16px; }
@@ -180,7 +178,7 @@ function summary(sv: any): { text: string; cls: string } {
   .toggle-thumb { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: white; border-radius: 50%; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
   .toggle-input:checked + .toggle-track .toggle-thumb { transform: translateX(18px); }
   .toggle-text { font-size: 14px; font-weight: 500; color: var(--ink); min-width: 24px; }
-  .info-banner { background: rgba(79,156,132,0.08); border: 1px solid rgba(79,156,132,0.25); border-radius: var(--radius); padding: 12px 16px; font-size: 13px; color: var(--ink); }
+  .info-banner { background: color-mix(in srgb, var(--accent) 8%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: var(--radius); padding: 12px 16px; font-size: 13px; color: var(--ink); }
   .info-banner-warn { background: rgba(234,179,8,0.08); border-color: rgba(234,179,8,0.3); }
   .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
   .form-field { display: grid; gap: 8px; align-content: start; }
@@ -205,11 +203,10 @@ function summary(sv: any): { text: string; cls: string } {
   .server-meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
   .server-actions { display: flex; gap: 8px; }
   .pill { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
-  .pill.on { color: var(--accent); border-color: var(--accent); background: rgba(234,88,12,0.06); }
   .pill.warn { color: #a16207; border-color: rgba(234,179,8,0.45); background: rgba(234,179,8,0.1); }
   .tools { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
   /* The tool rows are injected via innerHTML, so scoped styles won't attach — use :global(). */
-  .tools :global(.tools-head) { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); padding: 10px 14px; background: var(--panel-2); }
+  .tools :global(.tools-head) { font-size: 12px; font-weight: 600; color: var(--muted); padding: 10px 14px; background: var(--panel-2); }
   .tools :global(.tool-row) { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-top: 1px solid var(--line); }
   .tools :global(.tool-row input) { margin-top: 2px; accent-color: var(--accent); flex-shrink: 0; }
   .tools :global(.tool-row code) { font-size: 13px; }
@@ -227,6 +224,7 @@ function summary(sv: any): { text: string; cls: string } {
 </style>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import {
     createMcpServer,
     updateMcpServer,
@@ -235,8 +233,6 @@ function summary(sv: any): { text: string; cls: string } {
     setExternalMcpEnabled,
   } from "@/lib/api/aiMcpServers";
 
-  const esc = (s: unknown) =>
-    String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
   function status(el: Element | null, msg: string, kind: "" | "success" | "error" = "") {
     if (!el) return;

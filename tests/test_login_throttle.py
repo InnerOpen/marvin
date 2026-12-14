@@ -164,3 +164,14 @@ def test_a_successful_sign_in_is_stamped_and_listed_on_the_admin_overview(client
     stamped = db_session.query(Users.last_login_at).filter_by(id=user["id"]).scalar()
     assert stamped is not None and abs(stamped.replace(tzinfo=UTC) - datetime.now(UTC)) < timedelta(minutes=1)
     assert overview(db_session).sign_ins[0].user_id == str(user["id"])  # the newest sign-in comes first
+
+
+def test_the_refusal_event_is_published_although_the_request_is_refused(client, user, ip, monkeypatch):
+    from marvin.services.event_bus_service.event_bus_service import EventBusService
+
+    published = []
+    monkeypatch.setattr(EventBusService, "_publish_event", lambda self, *args, **kwargs: published.append(args))
+
+    assert _fail(client, user["username"], ip, 5) == [401] * 5
+
+    assert len(published) == 1

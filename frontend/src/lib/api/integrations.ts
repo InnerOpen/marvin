@@ -17,6 +17,7 @@ import type {
 import type { InputOption } from "../integrationOptions";
 import type { ErrorOverrides, ErrorPolicyInfo, PolicyHandle } from "../integrationPolicy";
 import { createSdkClient } from "../sdk";
+import type { IntegrationFootprint } from "../integrationFootprint";
 import { fetchApi } from "./client";
 
 export type {
@@ -63,6 +64,8 @@ export type ProviderInfo = Omit<IntegrationProviderInfo, "actions"> & {
   emits?: ProviderEventInfo[];
   /** How the provider handles its errors (SDK 0.5.0+; null on an older SDK). */
   errorPolicy?: ErrorPolicyInfo | null;
+  /** System Playbooks the provider gives every workspace (read-only; never an Add item). */
+  systemPlaybooks?: { name: string; description?: string; label?: string }[];
 };
 
 /** An open alert on a connection: it needs attention. One per error code, counted. */
@@ -105,6 +108,11 @@ export async function updateIntegration(id: string, data: IntegrationUpdate, aut
 
 export async function deleteIntegration(id: string, authToken?: string): Promise<void> {
   return createSdkClient(authToken).integrations.delete(id);
+}
+
+/** What this integration's blueprints installed here (EDITOR+). */
+export async function getIntegrationFootprint(id: string, authToken?: string): Promise<IntegrationFootprint> {
+  return fetchApi(`/api/groups/integrations/${encodeURIComponent(id)}/footprint`, {}, authToken);
 }
 
 export async function checkIntegration(id: string, authToken?: string): Promise<IntegrationCheckResult> {

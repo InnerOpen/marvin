@@ -82,7 +82,7 @@ describe("previewSections", () => {
 
   test("says a drop tone leaves the character out", () => {
     const p = previewSections(preview({ persona: "drop", character: "", rule: "" }));
-    assert.equal(p.characterNote, "Not used — this tone drops the character.");
+    assert.equal(p.characterNote, "Not used. This tone drops the character.");
   });
 
   test("says when there is no persona to add", () => {

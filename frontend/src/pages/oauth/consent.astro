@@ -17,7 +17,7 @@ type ConsentView = {
   status: string; pinned: boolean; clientName: string; redirectHost: string; wantsWrite: boolean; consentNonce: string | null; workspaces: Workspace[];
 };
 
-const user = await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname + Astro.url.search);
+const user = await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname + Astro.url.search, Astro.locals);
 const authToken = getAuthToken(Astro.cookies);
 const ref = Astro.url.searchParams.get("req") ?? "";
 Astro.response.headers.set("X-Frame-Options", "DENY");
@@ -86,7 +86,7 @@ const who = user.fullName || user.username;
         <>
         <form method="post" class="consent-form">
           <p class="consent-lead">
-            <strong>{view.clientName}</strong> <span class="muted">(as it calls itself)</span> wants to use Marvin as
+            <strong>{view.clientName}</strong> <span class="muted">(as it calls itself)</span> wants to use Marvin as{" "}
             <strong>{who}</strong>.
           </p>
           <p class="consent-dest">After you approve, you go back to <strong>{view.redirectHost}</strong>.</p>
@@ -100,7 +100,7 @@ const who = user.fullName || user.username;
             <select name="workspace" required>
               {view.workspaces.map((w) => (
                 <option value={w.id} disabled={!w.mcpAllowed} selected={w.id === first?.id}>
-                  {w.name}{w.mcpAllowed ? "" : " — AI from external MCP hosts is off here"}
+                  {w.name}{w.mcpAllowed ? "" : " (AI from external MCP hosts is off here)"}
                 </option>
               ))}
             </select>

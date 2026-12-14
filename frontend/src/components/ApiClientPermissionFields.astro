@@ -46,7 +46,7 @@ const unlisted = unlistedGrantedKeys(permissions);
             <input type="checkbox" name="permission" value={key} checked />
             <div>
               <strong><code>{key}</code></strong>
-              <small>Not checked by the publishing API — untick to remove it</small>
+              <small>Not checked by the publishing API. Untick to remove it</small>
             </div>
           </label>
         ))}
@@ -89,8 +89,7 @@ const unlisted = unlistedGrantedKeys(permissions);
     margin-bottom: 8px;
     font-size: 12px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
+    text-transform: capitalize;
     color: var(--muted);
   }
 

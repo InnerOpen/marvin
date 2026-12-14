@@ -28,6 +28,10 @@ OPERATIONS = "Operations"
 connection needing attention, a webhook that couldn't deliver, a scheduled task that failed."""
 
 
+SOCIAL = "Social"
+"""The builder's heading for events that arrive from a connected social network (a new comment, reply or mention)."""
+
+
 @dataclass
 class EventVariable:
     slug: str
@@ -96,9 +100,11 @@ COMMON_VARS = [
     EventVariable("message_body", "Optional description passed when the event was dispatched", "", type="string"),
     EventVariable("event_type", "Machine-readable event name", "entry_published", type="string"),
     EventVariable("timestamp", "ISO 8601 timestamp of when the event fired", "2026-07-16T10:00:00Z", type="datetime"),
-    EventVariable("email_address", "Email address from the event (invitee, recipient, etc.)", "user@example.com", type="email"),
     EventVariable("button_link", "Primary URL from the event (invitation link, reset link, etc.)", "https://...", type="url"),
 ]
+
+# Only on the events whose payload carries an email: offering it elsewhere made a "send to" field that never sends.
+_EMAIL_ADDRESS = EventVariable("email_address", "Email address from the event (the invitee or the user)", "user@example.com", type="email")
 
 # A backup target's run (backup_completed / backup_failed): never a credential.
 _BACKUP_VARS = [
@@ -152,6 +158,7 @@ CATALOG: list[CatalogEntry] = [
         + [
             EventVariable("inviter_name", "Name of the person who sent the invite", "Jane Smith", type="name"),
             EventVariable("recipient_email", "Email address of the invited user", "user@example.com", type="email"),
+            _EMAIL_ADDRESS,
         ],
     ),
     CatalogEntry(
@@ -164,6 +171,7 @@ CATALOG: list[CatalogEntry] = [
         + [
             EventVariable("username", "Username of the new member", "jsmith", type="username"),
             EventVariable("first_name", "First name of the new member", "Jane", type="name"),
+            _EMAIL_ADDRESS,
         ],
     ),
     CatalogEntry(
@@ -230,6 +238,7 @@ CATALOG: list[CatalogEntry] = [
             EventVariable("username", "Username of the new user", "jsmith", type="username"),
             EventVariable("first_name", "First name", "Jane", type="name"),
             EventVariable("login_url", "Link to log in", "https://...", type="url"),
+            _EMAIL_ADDRESS,
         ],
     ),
     CatalogEntry(
@@ -260,7 +269,6 @@ CATALOG: list[CatalogEntry] = [
         sent_by=["Asking for a password reset link"],
         variables=[
             EventVariable("username", "Username requesting the reset", "jsmith", type="username"),
-            EventVariable("expiry_hours", "Hours until the link expires", "24", type="count"),
         ],
     ),
     CatalogEntry(
@@ -384,6 +392,90 @@ CATALOG: list[CatalogEntry] = [
         ],
     ),
     CatalogEntry(
+        event_type="job_queued",
+        name="Job Queued",
+        description="A job was queued and is waiting for a worker.",
+        category="Workers",
+        triggerable=True,
+        sent_by=["A `job` entry being made (or put back) with status queued: a workflow's Create entry step, the app, the API, the CLI"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("entry_title", "Title of the job", "Audio cut: The Last Onion", type="title"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="job_claimed",
+        name="Job Picked Up",
+        description="A worker picked a queued job up.",
+        category="Workers",
+        triggerable=True,
+        sent_by=["A runner or dispatcher claiming a queued job (the job's status becomes claimed)"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("entry_title", "Title of the job", "Audio cut: The Last Onion", type="title"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="job_started",
+        name="Job Started",
+        description="A worker started running a job.",
+        category="Workers",
+        triggerable=True,
+        sent_by=["A worker beginning a job (the job's status becomes running)"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("entry_title", "Title of the job", "Audio cut: The Last Onion", type="title"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="job_done",
+        name="Job Done",
+        description="A job ended successfully.",
+        category="Workers",
+        triggerable=True,
+        sent_by=["A worker finishing a job (the job's status becomes done; its result is on the job)"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("entry_title", "Title of the job", "Audio cut: The Last Onion", type="title"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="job_failed",
+        name="Job Failed",
+        description="A job ended in error.",
+        category="Workers",
+        triggerable=True,
+        sent_by=["A worker, or a dispatcher whose container died, failing a job (the job's status becomes failed; the reason is on the job's log)"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("entry_title", "Title of the job", "Audio cut: The Last Onion", type="title"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="worker_offline",
+        name="Worker Offline",
+        description="A worker (a dispatcher or runner) stopped reporting: its heartbeat is more than three minutes old.",
+        category="Workers",
+        triggerable=True,
+        sent_by=["Marvin's per-minute worker check, when a `worker` record's last_seen goes stale (once per outage)"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("entry_title", "Name of the worker", "Dispatcher on desktop", type="title"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="worker_online",
+        name="Worker Online",
+        description="A worker that had gone quiet reported in again.",
+        category="Workers",
+        triggerable=True,
+        sent_by=["Marvin's per-minute worker check, when a worker that was offline has a fresh heartbeat"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("entry_title", "Name of the worker", "Dispatcher on desktop", type="title"),
+        ],
+    ),
+    CatalogEntry(
         event_type="entry_published",
         name="Entry Published",
         description="A content entry was published.",
@@ -398,7 +490,6 @@ CATALOG: list[CatalogEntry] = [
             EventVariable("entry_title", "Title of the published entry", "My Post", type="title"),
             EventVariable("entry_slug", "URL slug of the entry", "my-post", type="slug"),
             EventVariable("author_name", "Author's display name", "Jane Smith", type="name"),
-            EventVariable("entry_url", "Public URL of the entry", "https://...", type="url"),
         ],
     ),
     CatalogEntry(
@@ -787,6 +878,46 @@ CATALOG: list[CatalogEntry] = [
             EventVariable("how", "emptied (Empty trash) or auto_empty", "emptied"),
         ],
     ),
+    CatalogEntry(
+        event_type="entries_bulk_deleted",
+        name="Entries Deleted in Bulk",
+        description=(
+            "Many entries chosen by a search were moved to the Trash (mode: trash) or deleted for good (mode: permanent) in one "
+            "go: a bulk delete from the API or a workflow's Delete entries in bulk step. Says how many went and of which types; "
+            "the entries send no entry_trashed or entry_deleted of their own."
+        ),
+        category="Content",
+        triggerable=True,
+        sent_by=["Bulk delete (API: POST /entries/bulk-delete)", "A workflow's Delete entries in bulk step"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("total", "How many entries went", "1889", type="count"),
+            EventVariable("mode", "trash (restorable) or permanent", "trash"),
+            EventVariable("description", "What the entries were", "what the import made for “The Last Onion”"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="entry_template_applied",
+        name="Entries Made from a Template",
+        description=(
+            "A template made entries from pictures and/or filled existing entries, in one go: from the API, a workflow's "
+            "Create entries from a template or Apply a template step, or an assistant. Says how many were made and filled; "
+            "the entries send no entry_created or entry_updated of their own."
+        ),
+        category="Content",
+        triggerable=True,
+        sent_by=[
+            "Entries from a template (API: POST /entries/from-template, /entries/apply-template)",
+            "A workflow's Create entries from a template or Apply a template step",
+        ],
+        variables=COMMON_VARS
+        + [
+            EventVariable("template", "The template's slug", "ornament"),
+            EventVariable("entry_type", "The entry type's slug", "artwork"),
+            EventVariable("created", "How many entries were made", "20", type="count"),
+            EventVariable("updated", "How many existing entries were filled", "0", type="count"),
+        ],
+    ),
     # ── Assets ──────────────────────────────────────────────────────────────
     CatalogEntry(
         event_type="asset_uploaded",
@@ -903,7 +1034,6 @@ CATALOG: list[CatalogEntry] = [
         variables=COMMON_VARS
         + [
             EventVariable("form_name", "Name of the form", "Contact Form", type="name"),
-            EventVariable("submitter_email", "Email of the submitter (if provided)", "user@example.com", type="email"),
             EventVariable("duplicate", "True when the submitter was already on file and their entry was updated", "false"),
             EventVariable("existing_entry_id", "The entry the submission matched by the type's match field (if any)", "<entry-uuid>"),
             EventVariable("previous_status", "The matched entry's status before this submission (if any)", "published"),
@@ -1084,7 +1214,6 @@ CATALOG: list[CatalogEntry] = [
         variables=COMMON_VARS
         + [
             EventVariable("site_url", "URL of the deployed site", "https://mysite.com", type="url"),
-            EventVariable("duration", "How long the deployment took", "45s", type="duration"),
         ],
     ),
     CatalogEntry(
@@ -1121,7 +1250,6 @@ CATALOG: list[CatalogEntry] = [
         variables=COMMON_VARS
         + [
             EventVariable("site_url", "URL of the deployed site", "https://mysite.com", type="url"),
-            EventVariable("duration", "How long the build took", "45s", type="duration"),
         ],
     ),
     CatalogEntry(
@@ -1221,6 +1349,36 @@ CATALOG: list[CatalogEntry] = [
             EventVariable("reason", "The agent's stated reason", "turn on publish announcements", type="string"),
         ],
     ),
+    CatalogEntry(
+        event_type="social_comment_received",
+        name="Social Comment Received",
+        description="A new comment, reply or mention arrived on a connected social network (Instagram, a Facebook Page, "
+        "Bluesky, Mastodon…). Sent once per item, by the Social engagement scheduled task's poll, never for the account's own.",
+        category="Connect",
+        sent_by=["The Social engagement scheduled task, once for each new comment, reply or mention on a connected network"],
+        triggerable=True,
+        trigger_group=SOCIAL,
+        variables=COMMON_VARS
+        + [
+            EventVariable("id", "The item's id on its network (the comment_id of social.reply, .like, .hide…)", "17895695668004550"),
+            EventVariable("kind", "comment, reply or mention", "comment"),
+            EventVariable("text", "What was written", "What is the price?"),
+            EventVariable("author", "Who wrote it: author.id, author.handle, author.name", "{handle: alice, name: Alice}", type="object"),
+            EventVariable("post_id", "The post it is on, on its network", "17841400000000000"),
+            EventVariable("post_url", "The post's address", "https://www.instagram.com/p/abc/"),
+            EventVariable("created_at", "When it was written (ISO 8601, UTC)", "2026-10-20T11:42:00Z", type="datetime"),
+            EventVariable("url", "The item's own address", "https://www.instagram.com/p/abc/c/1789/"),
+            EventVariable("network", "The network's name", "instagram"),
+            EventVariable("integration", "The connection's slug: what a step's `integration` names (${event.integration})", "ig"),
+            EventVariable("integration_id", "The connection's id", "<integration-uuid>"),
+            EventVariable(
+                "bucket",
+                "What it needs, when sorted on arrival: keyword (hit a rule's keyword) or support (emoji, tags, a few words of "
+                "praise); empty while unsorted. One of keyword, lead, question, feedback, support, noise",
+                "keyword",
+            ),
+        ],
+    ),
     # ── Connect: Webhooks ─────────────────────────────────────────────────────
     CatalogEntry(
         event_type="incoming_webhook",
@@ -1233,6 +1391,21 @@ CATALOG: list[CatalogEntry] = [
         + [
             EventVariable("webhook_slug", "Slug of the incoming webhook that fired", "stripe-payments", type="string"),
             EventVariable("webhook_name", "Name of the incoming webhook", "Stripe Payments", type="name"),
+            EventVariable("source_ip", "IP address the request came from", "203.0.113.7", type="string"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="incoming_webhook_verified",
+        name="Incoming Webhook Verified",
+        description="A sender checked one of the workspace's incoming webhook URLs before delivering (a GET with a challenge "
+        "and the verify token it was given) and Marvin answered it. Deliveries are separate (Incoming Webhook Received); "
+        "senders repeat checks now and then.",
+        category="Connect",
+        sent_by=["A sender's verification request to an incoming webhook URL"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("webhook_slug", "Slug of the incoming webhook that was checked", "instagram-inbox", type="string"),
+            EventVariable("webhook_name", "Name of the incoming webhook", "Instagram inbox", type="name"),
             EventVariable("source_ip", "IP address the request came from", "203.0.113.7", type="string"),
         ],
     ),
@@ -1645,7 +1818,6 @@ CATALOG: list[CatalogEntry] = [
         variables=COMMON_VARS
         + [
             EventVariable("task_name", "Name of the task", "Daily Cleanup", type="name"),
-            EventVariable("duration_ms", "How long it took (ms)", "1234", type="duration"),
         ],
     ),
     CatalogEntry(
@@ -1753,6 +1925,23 @@ CATALOG: list[CatalogEntry] = [
             EventVariable("message", "What the approvers are asked", "Publish “Spring menu”?"),
             EventVariable("entry_id", "The entry the run acts on, if any", "8b1d…", type="string"),
             EventVariable("expires_at", "When it expires (the run then goes on as expired)", "2026-10-14T12:00:00"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="workflow_alert",
+        name="Workflow Alert",
+        description="A workflow's Send an alert step: the bell shows it (with its details behind More), and Settings → Automation → "
+        "Notifications sends it where “Sent by a workflow” alerts go.",
+        category="Automation",
+        sent_by=["A workflow's Send an alert step"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("automation_name", "The workflow's name", "Low stock check", type="name"),
+            EventVariable("automation_slug", "The workflow's slug", "low-stock-check"),
+            EventVariable("title", "The alert's title", "Stock low: Brass lantern", type="title"),
+            EventVariable("message", "What it says up front", "Only 2 left."),
+            EventVariable("details", "The longer part, shown when it is expanded", "Ordered 14 this week…"),
+            EventVariable("link", "Where it points", "/automation/workflows"),
         ],
     ),
     CatalogEntry(
@@ -2472,6 +2661,17 @@ def workflow_reads(event_type: str) -> dict | None:
     }
 
 
+def social_fields(event_type: str) -> dict[str, dict[str, str]]:
+    """What a workflow reads of a social event as `${event.<field>}` (and in a condition as `event.<field>`): each field of
+    its payload with its type and meaning, `author.*` among them. Empty for any other event. tests/test_social_comment_trigger.py
+    holds each one to the payload model that really sends it."""
+    entry = CATALOG_BY_TYPE.get(event_type)
+    if entry is None or not entry.triggerable or entry.trigger_group != SOCIAL:
+        return {}
+    common = {v.slug for v in COMMON_VARS}
+    return {v.slug: {"type": v.type, "description": v.description} for v in entry.variables if v.slug not in common}
+
+
 def offered_emittable() -> list[str]:
     """What the builder's Emit event step offers, in catalog order: emittable events that are also subscribable
     (an event nothing else sends isn't offered, though the step still accepts it)."""
@@ -2484,6 +2684,7 @@ CATEGORIES = [
     "Authentication",
     "Workspaces",
     "Content",
+    "Workers",
     "Assets",
     "Forms",
     "Publishing",

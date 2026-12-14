@@ -89,7 +89,7 @@ def _health(session, now: datetime) -> list[HealthDot]:
                 dots.append(dot)
         except Exception:  # noqa: BLE001 — a dot that can't be read is left out, never the page
             session.rollback()
-            logger.debug("overview health dot failed", exc_info=True)
+            logger.warning("overview health dot failed", exc_info=True)
 
     def backups():
         from marvin.services.backup_health import all_targets
@@ -154,7 +154,7 @@ def _health(session, now: datetime) -> list[HealthDot]:
         return HealthDot("price_feed", "Price feed stale" if stale else "Price feed fresh", WARN if stale else OK, "/admin/ai-pricing")
 
     def push():
-        ready = bool(settings.VAPID_PUBLIC_KEY and settings.VAPID_PRIVATE_KEY)
+        ready = bool(settings.WEB_PUSH_ENABLED)  # the rule sending uses: both keys and a usable subject
         return HealthDot("push", "Push ready" if ready else "Push off", OK if ready else OFF, "/admin/site-settings")
 
     def ui_address():
@@ -210,7 +210,7 @@ def _workspaces(session, now: datetime) -> list[WorkspaceRow]:
                 setattr(rows[gid], attr, round(float(value), 4) if attr == "ai_spend_month" else value)
         except Exception:  # noqa: BLE001 — a column that can't be read stays empty
             session.rollback()
-            logger.debug("overview workspace column %s failed", attr, exc_info=True)
+            logger.warning("overview workspace column %s failed", attr, exc_info=True)
     try:
         from marvin.db.models.users.workspace_members import WorkspaceMembers
 
@@ -219,6 +219,7 @@ def _workspaces(session, now: datetime) -> list[WorkspaceRow]:
             rows[gid].members = n
     except Exception:  # noqa: BLE001
         session.rollback()
+        logger.warning("overview workspace members failed", exc_info=True)
     try:
         from marvin.services.ai.budget import limits_for
 
@@ -226,6 +227,7 @@ def _workspaces(session, now: datetime) -> list[WorkspaceRow]:
             rows[gid].ai_limit_month = limits_for(cfg).month_usd
     except Exception:  # noqa: BLE001
         session.rollback()
+        logger.warning("overview AI limits failed", exc_info=True)
     return sorted(rows.values(), key=lambda r: r.last_activity or datetime.min.replace(tzinfo=UTC), reverse=True)
 
 

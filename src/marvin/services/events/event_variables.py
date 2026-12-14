@@ -2,7 +2,19 @@
 
 from fastapi.encoders import jsonable_encoder
 
-from marvin.services.event_bus_service.event_types import Event
+from marvin.services.event_bus_service.event_types import EMPTY_BODY, Event
+
+# The names the event catalog offers for a field its payload calls something else: (offered, field, the id that says
+# which kind of payload the field is on, for a field name several kinds share).
+_ALIASES = (
+    ("asset_name", "name", "asset_id"),
+    ("client_name", "api_client_name", None),
+    ("client_slug", "api_client_slug", None),
+    ("created_by", "created_by_name", None),
+    ("new_role", "role", None),
+    ("recipient_email", "invitee_email", None),
+    ("resource_url", "url", "resource_id"),
+)
 
 
 def enrich_variables(variables: dict, group_id=None) -> dict:
@@ -52,6 +64,13 @@ def build_event_variables(event: Event) -> dict:
                 for key, value in raw["payload"].items():
                     variables.setdefault(key, value)
 
+    for offered, name, marker in _ALIASES:
+        if name in variables and (marker is None or marker in variables):
+            variables.setdefault(offered, variables[name])
+    if "username" in variables:  # the first word of the person's name, else their username: never a blank greeting
+        words = str(variables.get("user_full_name") or "").split()
+        variables.setdefault("first_name", words[0] if words else variables["username"])
+
     variables["event_type"] = event.event_type.name
     variables["timestamp"] = event.timestamp.isoformat() if event.timestamp else ""
     variables["workspace_id"] = str(event.workspace_id)
@@ -63,7 +82,7 @@ def build_event_variables(event: Event) -> dict:
     # Include the event bus message title and body — useful as email subject/body
     if event.message:
         variables["message_title"] = event.message.title or ""
-        variables["message_body"] = event.message.body or ""
+        variables["message_body"] = "" if event.message.body == EMPTY_BODY else event.message.body or ""
 
     # Convenience alias — whichever email field is in the event
     variables["email_address"] = variables.get("invitee_email") or variables.get("recipient_email") or variables.get("email") or ""
