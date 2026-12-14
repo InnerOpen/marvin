@@ -34,3 +34,36 @@ def test_creating_a_published_entry_that_is_incomplete_is_refused_and_leaves_not
         db_session.query(EntryTypes).filter_by(group_id=gid).delete()
         db_session.query(Groups).filter_by(id=gid).delete()
         db_session.commit()
+
+
+def test_a_record_that_cannot_be_published_is_skipped_and_the_rest_are_stored(monkeypatch):
+    from types import SimpleNamespace
+
+    from marvin.services.entries.entry_service import EntryService
+    from marvin.services.scheduled_tasks.handlers.integrations import _persist_records
+
+    stored = []
+
+    def create(self, data):
+        if data["slug"] == "bad":
+            raise HTTPException(status_code=422, detail="incomplete")
+        stored.append(data["slug"])
+
+    monkeypatch.setattr(EntryService, "__init__", lambda self, *a, **k: None)
+    monkeypatch.setattr(EntryService, "create", create)
+
+    class _Query:
+        def __init__(self, found):
+            self.found = found
+
+        def filter_by(self, **kw):
+            return self
+
+        def first(self):
+            return self.found
+
+    session = SimpleNamespace(query=lambda model: _Query(SimpleNamespace(id=1) if getattr(model, "__name__", "") == "EntryTypes" else None))
+    outputs = {"records_entry_type": "log", "status": "published", "slug_field": "slug"}
+
+    assert _persist_records(session, "g", outputs, [{"slug": "bad"}, {"slug": "good"}]) == 1
+    assert stored == ["good"]

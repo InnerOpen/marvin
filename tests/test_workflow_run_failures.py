@@ -1,5 +1,6 @@
 """A workflow run that fails says so: its error is kept, and a step that cannot do its job does not report success."""
 
+import importlib
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -103,11 +104,21 @@ def test_the_resync_step_resyncs_its_own_workspace(db_session, monkeypatch):
         db_session.commit()
 
 
-def test_run_history_names_capability_steps_and_item_targets(db_session):
-    from marvin.services.automation.recorder import _action_label
+def test_run_history_names_capability_steps_and_item_targets(monkeypatch):
+    from marvin.services.automation.recorder import ExecutionRecorder, _action_label
 
     capability = {"kind": "integration", "integration": "slack", "capability": "notify"}
     assert _action_label(capability) == "slack.notify"
+
+    rows = []
+    session = SimpleNamespace(add=rows.append, commit=lambda: None, rollback=lambda: None)
+    models = importlib.import_module("marvin.db.models.groups.automation_executions")
+    monkeypatch.setattr(models, "AutomationActionExecutionModel", lambda **kw: SimpleNamespace(**kw))
+    asset = {"id": str(uuid4()), "entity": "asset"}
+    ExecutionRecorder(session, uuid4()).action(
+        uuid4(), target_index=0, target_ref=asset, action_index=0, action=capability, status="success", error=None, duration_ms=1
+    )
+    assert [(row.target_entity_type, row.target_entity_id) for row in rows] == [("asset", asset["id"])]
 
 
 def test_one_failing_resume_does_not_stop_the_expiry_sweep(monkeypatch):

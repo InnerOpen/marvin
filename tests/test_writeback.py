@@ -62,3 +62,13 @@ def test_draft_update_stages_on_published():
 
 def test_automatic_applies_even_on_published():
     assert _call("published", "allow-automatic-update") == "applied"
+
+
+def test_a_write_back_that_fails_says_so():
+    ctrl = MagicMock()
+    ctrl.group_id = "g1"
+    ctrl.session.get.return_value = MagicMock(status="draft", group_id="g1")
+    ctrl._approval_mode.return_value = "allow-automatic-update"
+    ctrl.repos.entries.apply_fields.side_effect = ValueError("refused")
+
+    assert AIOperationsController._write_back(ctrl, _operation({"summary": "summary"}), "entry", "e1", {"summary": "s"}, "x") == "failed"
