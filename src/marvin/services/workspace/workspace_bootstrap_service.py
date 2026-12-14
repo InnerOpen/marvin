@@ -120,16 +120,11 @@ class WorkspaceBootstrapService:
             if admin_user.id == creator_id:
                 continue
 
-            try:
-                repos.workspace_members.add_member(
-                    user_id=admin_user.id,
-                    workspace_id=workspace.id,
-                    role=WorkspaceRole.ADMIN,
-                )
-            except Exception:
-                # Skip if already a member (shouldn't happen, but be defensive)
-                repos.session.rollback()
-                continue
+            repos.workspace_members.add_member(
+                user_id=admin_user.id,
+                workspace_id=workspace.id,
+                role=WorkspaceRole.ADMIN,
+            )
 
         # Flush changes but don't commit (caller will commit)
         repos.session.flush()

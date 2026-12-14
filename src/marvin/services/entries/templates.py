@@ -104,7 +104,7 @@ def _check_value(parsed, key: str, value) -> str | None:
     if field_schema is None or value is None:
         return None
     try:
-        ContentValidator()._validate_field(field_schema, value)
+        ContentValidator().validate_field(field_schema, value)
     except ContentValidationError as e:
         return e.message
     return None

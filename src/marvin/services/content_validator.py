@@ -140,9 +140,9 @@ class ContentValidator(BaseService):
                 continue
 
             # Validate based on field type
-            self._validate_field(field_schema, field_value)
+            self.validate_field(field_schema, field_value)
 
-    def _validate_field(self, field_schema: FieldSchema, value: Any) -> None:
+    def validate_field(self, field_schema: FieldSchema, value: Any) -> None:
         """Validate a single field value against its schema.
 
         Args:
@@ -450,12 +450,8 @@ class ContentValidator(BaseService):
                     raise ContentValidationError(field_key, f"Must be no more than {field_def.validation['max']}")
 
         elif field_def.type == "checkbox":
-            if not isinstance(value, bool):
-                # Accept "true"/"false" strings
-                if isinstance(value, str):
-                    value = value.lower() in ("true", "1", "yes")
-                else:
-                    raise ContentValidationError(field_key, "Expected boolean")
+            if not isinstance(value, bool | str):  # a form post's checkbox arrives as text; any text is taken as sent
+                raise ContentValidationError(field_key, "Expected boolean")
 
         elif field_def.type in ("select", "radio"):
             if not isinstance(value, str):
