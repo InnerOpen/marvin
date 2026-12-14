@@ -108,3 +108,29 @@ def test_run_history_names_capability_steps_and_item_targets(db_session):
 
     capability = {"kind": "integration", "integration": "slack", "capability": "notify"}
     assert _action_label(capability) == "slack.notify"
+
+
+def test_one_failing_resume_does_not_stop_the_expiry_sweep(monkeypatch):
+    from marvin.services.automation import approvals
+
+    class _Query:
+        def filter(self, *a):
+            return self
+
+        def limit(self, n):
+            return self
+
+        def all(self):
+            return [SimpleNamespace(id=1), SimpleNamespace(id=2)]
+
+    settled = []
+
+    def settle(session, row, status, **kw):
+        if row.id == 1:
+            raise RuntimeError("resume broke")
+        settled.append(row.id)
+
+    monkeypatch.setattr(approvals, "settle", settle)
+    session = SimpleNamespace(query=lambda model: _Query(), rollback=lambda: None)
+
+    assert approvals.expire_due(session) == 1 and settled == [2]

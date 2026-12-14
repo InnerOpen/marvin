@@ -15,7 +15,11 @@ is best-effort: a recorder failure is swallowed so it can never break an automat
 import json
 from datetime import UTC, datetime
 
+from marvin.core.root_logger import get_logger
+
 from .summary import step_target
+
+logger = get_logger(__name__)
 
 __all__ = ["NullRecorder", "CollectingRecorder", "ExecutionRecorder"]
 
@@ -181,6 +185,7 @@ class ExecutionRecorder:
             return row.id
         except Exception:
             self.session.rollback()
+            logger.warning("run history: could not record the start of a run", exc_info=True)
             return None
 
     def action(
@@ -224,6 +229,7 @@ class ExecutionRecorder:
             self.session.commit()
         except Exception:
             self.session.rollback()
+            logger.warning("run history: could not record a step", exc_info=True)
 
     def finish(
         self, exec_id, *, status: str, error: str | None = None, targets_run: int = 0, steps_ok: int = 0, steps_failed: int = 0, handled: bool = False
@@ -253,3 +259,4 @@ class ExecutionRecorder:
             self.session.commit()
         except Exception:
             self.session.rollback()
+            logger.warning("run history: could not record the end of a run", exc_info=True)

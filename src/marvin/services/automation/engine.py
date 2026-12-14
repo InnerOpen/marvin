@@ -19,6 +19,7 @@ from time import monotonic, sleep
 from typing import Any
 from uuid import uuid4
 
+from marvin.core.root_logger import get_logger
 from marvin.services.event_bus_service.correlation import correlation_scope, current_correlation_id, workflows_running
 
 from .actions import AutomationActionError, IntegrationStepError
@@ -28,6 +29,8 @@ from .authz import resolve_authorizer_role
 from .matcher import explain, matches
 from .recorder import CollectingRecorder, NullRecorder
 from .summary import collapse, failed_step, handlings, run_handled, run_message, step_summary, trigger_ref
+
+_log = get_logger(__name__)
 
 MAX_ACTIONS = 10  # per-automation guardrail against a runaway pipeline
 MAX_ACTIONS_CAP = 25  # the most a workspace may raise it to (Settings → General → Workflows)
@@ -818,7 +821,7 @@ def _announce(session, group_id, automation, ok: bool, depth: int, user_id, cont
             reaction_depth=depth + 1,
         )
     except Exception:
-        pass
+        _log.warning("could not announce the workflow's run; chained and on-error workflows will not see it", exc_info=True)
 
 
 def _announce_start(group_id, automation, run_id, trigger: str, *, target_count: int | None, depth: int, user_id, context: dict) -> None:
@@ -852,7 +855,7 @@ def _announce_start(group_id, automation, run_id, trigger: str, *, target_count:
             reaction_depth=depth + 1,
         )
     except Exception:
-        pass
+        _log.warning("could not announce the workflow's start", exc_info=True)
 
 
 @dataclass

@@ -549,11 +549,16 @@ def expire_due(session, *, logger=None, now: datetime | None = None) -> int:
     )
     done = 0
     for row in due:
+        row_id = row.id  # read now: a rollback expires the rows
         try:
             settle(session, row, "expired", logger=logger)
             done += 1
         except ApprovalError:
             continue  # decided meanwhile
+        except Exception as e:  # noqa: BLE001 — one run's failure mustn't stop the others being settled
+            session.rollback()
+            if logger:
+                logger.error(f"expiring approval {row_id} failed: {e}", exc_info=True)
     return done
 
 
