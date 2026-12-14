@@ -1774,26 +1774,16 @@ class WorkspaceSeedLoader:
             self.logger.info(f"Owner invitation token should be created manually for: {owner_email}")
             return
 
-        # Create an owner-level invitation token with unlimited uses
+        # An owner invitation, good for one sign-up
         token_data = InviteTokenSave(
             token=url_safe_token(),
             group_id=self.repos.group_id,
-            uses_left=-1,  # Unlimited uses for owner
+            uses_left=1,
             workspace_role="OWNER",
         )
 
         created_token = self.repos.group_invite_tokens.create(token_data)
-        self.logger.info(f"Created owner invitation token for {owner_email}: {created_token.token}")
-
-        # Construct registration URL
         registration_url = f"{settings.BASE_URL}/register?token={created_token.token}"
-
-        # ALWAYS display the registration URL in logs (in case email fails)
-        self.logger.info("=" * 80)
-        self.logger.info(f"OWNER INVITATION LINK: {registration_url}")
-        self.logger.info(f"Recipient: {owner_email}")
-        self.logger.info(f"Token: {created_token.token}")
-        self.logger.info("=" * 80)
 
         # Send invitation email
         try:
@@ -1806,9 +1796,9 @@ class WorkspaceSeedLoader:
 
             if success:
                 self.logger.info(f"✓ Owner invitation email sent to {owner_email}")
-            else:
-                self.logger.warning(f"✗ Failed to send owner invitation email to {owner_email}")
-                self.logger.warning("Please share the registration link manually (see above)")
+                return
+            self.logger.warning(f"✗ Failed to send owner invitation email to {owner_email}")
         except Exception as e:
             self.logger.error(f"✗ Error sending owner invitation email: {e}")
-            self.logger.warning("Please share the registration link manually (see above)")
+        # Logged only when the email didn't go out: the link grants OWNER, and this is then the one way to get it.
+        self.logger.warning(f"Please share the registration link with {owner_email} yourself: {registration_url}")
