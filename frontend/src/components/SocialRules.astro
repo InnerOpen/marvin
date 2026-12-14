@@ -45,13 +45,13 @@ const data = JSON.stringify({ network, rules: ordered, can }).replace(/</g, "\\u
 </dialog>
 
 <script>
+  import { badgeHtml, byId as $, wireDialogClose } from "@/lib/rowList";
   import { escapeHtml as esc } from "@/lib/html";
   import * as api from "@/lib/api/socialInbox";
   import { ruleEditorHref } from "@/lib/entryBack";
   import { errorMessage } from "@/lib/socialInbox";
   import { publishAction, type Rule, ruleBadges, ruleReplyLine, ruleScope, ruleTitle } from "@/lib/socialSpace";
 
-  const $ = (id: string): any => document.getElementById(id);
 
   const init = JSON.parse($("sr-data").textContent || "{}");
   const slug: string = init.network.slug;
@@ -59,8 +59,6 @@ const data = JSON.stringify({ network, rules: ordered, can }).replace(/</g, "\\u
   let rules: Rule[] = init.rules ?? [];
   let openId: string | null = null;
 
-  const badge = (b: { label: string; tone: string; title?: string }) =>
-    `<span class="si-badge ${esc(b.tone)}"${b.title ? ` title="${esc(b.title)}"` : ""}>${esc(b.label)}</span>`;
 
   function rowHtml(rule: Rule): string {
     return `<li><button type="button" class="si-row sr-row${rule.published ? "" : " sr-draft"}" data-id="${esc(rule.id)}" aria-haspopup="dialog">
@@ -68,7 +66,7 @@ const data = JSON.stringify({ network, rules: ordered, can }).replace(/</g, "\\u
         <span class="si-line"><strong class="si-author">${esc(ruleTitle(rule))}</strong></span>
         <span class="si-text">${esc(ruleReplyLine(rule))}</span>
       </span>
-      <span class="si-meta"><span class="sr-scope">${esc(ruleScope(rule, slug))}</span><span class="si-badges">${ruleBadges(rule).map(badge).join("")}</span></span>
+      <span class="si-meta"><span class="sr-scope">${esc(ruleScope(rule, slug))}</span><span class="si-badges">${ruleBadges(rule).map(badgeHtml).join("")}</span></span>
     </button></li>`;
   }
 
@@ -85,7 +83,7 @@ const data = JSON.stringify({ network, rules: ordered, can }).replace(/</g, "\\u
     const action = publishAction(rule, can);
     const line = (label: string, value: string) => `<dt>${esc(label)}</dt><dd>${esc(value)}</dd>`;
     return `
-      <div class="si-badges sr-d-badges">${ruleBadges(rule).map(badge).join("")}</div>
+      <div class="si-badges sr-d-badges">${ruleBadges(rule).map(badgeHtml).join("")}</div>
       <dl class="sr-facts">
         ${line("Keywords", rule.keywords.join(", ") || "none yet")}
         ${line("Reply", rule.reply || "not written yet")}
@@ -115,10 +113,7 @@ const data = JSON.stringify({ network, rules: ordered, can }).replace(/</g, "\\u
     show(rule);
     dialog.showModal();
   });
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog || (event.target as HTMLElement).closest("[data-close]")) dialog.close();
-  });
-  dialog.addEventListener("close", () => (openId = null));
+  wireDialogClose(dialog, () => (openId = null));
 
   body.addEventListener("click", async (event: Event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-publish]");

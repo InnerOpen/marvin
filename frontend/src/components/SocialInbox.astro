@@ -101,6 +101,7 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
 </dialog>
 
 <script>
+  import { byId as $, badgeHtml, wireFilters, wireShowMore, appendNew, wireDialogClose } from "@/lib/rowList";
   import { escapeHtml as esc } from "@/lib/html";
   import * as api from "@/lib/api/socialInbox";
   import { installLogoFallback, markHtml } from "@/lib/integrationLogo";
@@ -136,7 +137,6 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
     errorMessage,
   } from "@/lib/socialInbox";
 
-  const $ = (id: string): any => document.getElementById(id);
 
   const init = JSON.parse($("si-data").textContent || "{}");
   const summary: InboxSummary | null = init.summary ?? null;
@@ -150,8 +150,6 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
   let newCount: number = init.list?.new ?? summary?.new ?? 0;
   let openId: string | null = null;
 
-  const badge = (b: { label: string; tone: string; title?: string }) =>
-    `<span class="si-badge ${esc(b.tone)}"${b.title ? ` title="${esc(b.title)}"` : ""}>${esc(b.label)}</span>`;
 
   // The logo is served under the plugin's slug: the integration's provider, else the network the item names (the same word).
   const providerOf = (integration: string, fallback: string) => summary?.integrations.find((n) => n.slug === integration)?.provider ?? fallback;
@@ -159,11 +157,11 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
 
   function badgesHtml(item: InboxItem): string {
     const replied = replyBadge(item.reply);
-    const repliedHtml = replied ? badge(replied) : "";
-    const status = item.status === "replied" && replied ? "" : badge(statusBadge(item.status));
+    const repliedHtml = replied ? badgeHtml(replied) : "";
+    const status = item.status === "replied" && replied ? "" : badgeHtml(statusBadge(item.status));
     const held = heldBadge(item);
     const bucket = bucketBadge(item);
-    return `${bucket ? badge(bucket) : ""}${status}${repliedHtml}${held ? badge(held) : ""}`;
+    return `${bucket ? badgeHtml(bucket) : ""}${status}${repliedHtml}${held ? badgeHtml(held) : ""}`;
   }
 
   function rowHtml(item: InboxItem): string {
@@ -197,28 +195,21 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
 
   // ── filters: a change goes to the URL, so a view can be bookmarked ───────────────────────────────────────────────
   const form = $("si-filters") as HTMLFormElement | null;
-  form?.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const f = Object.fromEntries(new FormData(form).entries()) as Record<string, string>;
-    location.href = `${basePath}${filtersToQuery({ integration: network ? "" : (f.integration ?? ""), kind: f.kind ?? "", status: f.status ?? "", q: f.q ?? "", bucket: f.bucket ?? "" })}`;
-  });
-  form?.querySelectorAll("select").forEach((select) => select.addEventListener("change", () => form.requestSubmit()));
+  wireFilters(form, (f) => `${basePath}${filtersToQuery({ integration: network ? "" : (f.integration ?? ""), kind: f.kind ?? "", status: f.status ?? "", q: f.q ?? "", bucket: f.bucket ?? "" })}`);
 
-  $("si-more").addEventListener("click", async () => {
-    const button = $("si-more") as HTMLButtonElement;
-    button.disabled = true;
-    try {
-      const more = await api.listItems(filters, items.length);
-      items = [...items, ...more.items.filter((m) => !items.some((i) => i.id === m.id))];
-      total = more.total;
-      newCount = more.new;
-      render();
-    } catch (e) {
-      $("si-count").textContent = errorMessage(e);
-    } finally {
-      button.disabled = false;
-    }
-  });
+  wireShowMore(
+    $("si-more"),
+    async () => {
+    const more = await api.listItems(filters, items.length);
+    items = appendNew(items, more.items);
+    total = more.total;
+    newCount = more.new;
+    render();
+    },
+    (e) => {
+    $("si-count").textContent = errorMessage(e);
+    },
+  );
 
   $("si-mark-all").addEventListener("click", async () => {
     const button = $("si-mark-all") as HTMLButtonElement;
@@ -375,12 +366,7 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
     }
   });
 
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog || (event.target as HTMLElement).closest("[data-close]")) dialog.close();
-  });
-  dialog.addEventListener("close", () => {
-    openId = null;
-  });
+  wireDialogClose(dialog, () => (openId = null));
 
   body.addEventListener("click", async (event: Event) => {
     const target = event.target as HTMLElement;

@@ -84,6 +84,7 @@ const data = JSON.stringify({ summary: counts, list, filters }).replace(/</g, "\
 </div>
 
 <script>
+  import { byId as $, badgeHtml, wireFilters, wireShowMore, appendNew } from "@/lib/rowList";
   import { escapeHtml as esc } from "@/lib/html";
   import * as api from "@/lib/api/automationResults";
   import {
@@ -108,7 +109,6 @@ const data = JSON.stringify({ summary: counts, list, filters }).replace(/</g, "\
   import { installLogoFallback, markHtml } from "@/lib/integrationLogo";
   import { errorMessage, timeAgo } from "@/lib/socialInbox";
 
-  const $ = (id: string): any => document.getElementById(id);
 
   const init = JSON.parse($("ar-data").textContent || "{}");
   let counts: ResultsSummary | null = init.summary ?? null;
@@ -117,8 +117,6 @@ const data = JSON.stringify({ summary: counts, list, filters }).replace(/</g, "\
   let total: number = init.list?.total ?? 0;
   const openIds = new Set<string>(); // rows expanded in place, like a log
 
-  const badge = (b: { label: string; tone: string; title?: string }) =>
-    `<span class="si-badge ${esc(b.tone)}"${b.title ? ` title="${esc(b.title)}"` : ""}>${esc(b.label)}</span>`;
   // The connection's own mark when its provider ships a logo (the image falls back to a plug if it can't load).
   const mark = (provider: string) => (provider ? markHtml({ slug: provider, fallbackIcon: "plug", hasLogo: true }) : iconSvg("plug"));
 
@@ -131,7 +129,7 @@ const data = JSON.stringify({ summary: counts, list, filters }).replace(/</g, "\
         <span class="si-line"><strong class="si-author">${esc(r.title)}</strong>${r.connection ? `<span class="si-kind ar-conn">${esc(r.connection)}${r.target ? ` · ${esc(r.target)}` : ""}</span>` : ""}</span>
         <span class="si-text">${esc(r.text)}</span>
       </span>
-      <span class="si-meta"><time datetime="${esc(r.at)}" title="${esc(new Date(r.at).toLocaleString())}">${esc(timeAgo(r.at))}</time><span class="si-badges">${badge(r.badge)}</span></span>
+      <span class="si-meta"><time datetime="${esc(r.at)}" title="${esc(new Date(r.at).toLocaleString())}">${esc(timeAgo(r.at))}</time><span class="si-badges">${badgeHtml(r.badge)}</span></span>
     </button><div class="ar-detail"${isOpen ? "" : " hidden"}>${isOpen ? detailHtml(item) : ""}</div></li>`;
   }
 
@@ -152,33 +150,26 @@ const data = JSON.stringify({ summary: counts, list, filters }).replace(/</g, "\
 
   // ── filters: a change goes to the URL, so a view can be bookmarked ───────────────────────────────────────────────
   const filterForm = $("ar-filters") as HTMLFormElement | null;
-  filterForm?.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const f = Object.fromEntries(new FormData(filterForm).entries()) as Record<string, string>;
-    location.href = `${RESULTS_PATH}${filtersToQuery({
+  wireFilters(filterForm, (f) => `${RESULTS_PATH}${filtersToQuery({
       status: (f.status ?? "") as Filters["status"],
       connection: f.connection ?? "",
       entry: f.entry ?? "",
       q: f.q ?? "",
-    })}`;
-  });
-  filterForm?.querySelectorAll("select").forEach((el) => el.addEventListener("change", () => filterForm.requestSubmit()));
+    })}`);
 
-  $("ar-more").addEventListener("click", async () => {
-    const button = $("ar-more") as HTMLButtonElement;
-    button.disabled = true;
-    try {
-      const more = await api.listResults(apiQuery(filters, items.length));
-      items = [...items, ...more.items.filter((m) => !items.some((i) => i.id === m.id))];
-      total = more.total;
-      render();
-    } catch (e) {
-      $("ar-count").hidden = false;
-      $("ar-count").textContent = errorMessage(e);
-    } finally {
-      button.disabled = false;
-    }
-  });
+  wireShowMore(
+    $("ar-more"),
+    async () => {
+    const more = await api.listResults(apiQuery(filters, items.length));
+    items = appendNew(items, more.items);
+    total = more.total;
+    render();
+    },
+    (e) => {
+    $("ar-count").hidden = false;
+    $("ar-count").textContent = errorMessage(e);
+    },
+  );
 
   // ── the tiles follow a retry or a dismiss (they were drawn when the page loaded) ──────────────────────────────────
   async function refreshCounts() {
