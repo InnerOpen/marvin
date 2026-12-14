@@ -6,6 +6,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- version list -->
 
+## v1.1.1 (2026-12-14)
+
+### Bug Fixes
+
+- **forms**: A form's captcha secret is shown only to workspace admins (B6-15)
+  ([`de85f14`](https://github.com/InnerOpen/marvin/commit/de85f1402d46f3dd2308c52ba5c1d17d4e738074))
+
+
 ## v1.1.0 (2026-12-14)
 
 ### Bug Fixes
