@@ -1,24 +1,10 @@
 // A guided setup when the entries query fails: the step says so. It never goes on as if the list were empty, which dropped what was typed.
-// The real modules run, against a fake API; the hooks do the two things the Vite build does and plain `node` does not: resolve an
-// extensionless import, and give `import.meta.env`.
+// The real modules run, against a fake API.
 
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
 import { test } from "node:test";
 
-registerHooks({
-  resolve(specifier, context, nextResolve) {
-    const local = specifier.startsWith("./") || specifier.startsWith("../") || specifier.startsWith("@/");
-    if (!local || /\.(ts|mjs|js|json)$/.test(specifier) || !context.parentURL?.includes("/src/")) return nextResolve(specifier, context);
-    const target = specifier.startsWith("@/") ? new URL(`../${specifier.slice(2)}`, import.meta.url).href : specifier;
-    return nextResolve(`${target}.ts`, context);
-  },
-  load(url, context, nextLoad) {
-    const loaded = nextLoad(url, context);
-    if (!url.includes("/src/") || !url.endsWith(".ts")) return loaded;
-    return { ...loaded, source: String(loaded.source).replaceAll("import.meta.env", "({})") };
-  },
-});
+import "./testHooks.mjs";
 
 const { findEntries, findAssets, approvalCards } = await import("./wizardApi.ts");
 const { runStep } = await import("./wizardActions.ts");

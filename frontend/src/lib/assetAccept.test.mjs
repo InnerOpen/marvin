@@ -5,7 +5,7 @@ import {
   acceptTokens,
   acceptsVideo,
   fileFits,
-  kindOfAccept,
+  fileNoun,
   matchesAccept,
   recordsAudio,
   uploadChoices,
@@ -37,15 +37,30 @@ test("several tokens: any one is enough", () => {
   assert.deepEqual(acceptTokens(" Audio/* , .MP3 ,, "), ["audio/*", ".mp3"]);
 });
 
-test("a field's kind of file comes from its accept: one family is that kind, anything else is any", () => {
-  assert.equal(kindOfAccept("audio/*"), "audio");
-  assert.equal(kindOfAccept("image/png,image/jpeg"), "image");
-  assert.equal(kindOfAccept("video/mp4,video/webm"), "video");
-  assert.equal(kindOfAccept("audio/*,video/*"), "any"); // a transcript's source: a sound or a video
-  assert.equal(kindOfAccept(".fountain,text/plain"), "any");
-  assert.equal(kindOfAccept("video/mp4,image/gif"), "any"); // an overlay: a video or a picture
-  assert.equal(kindOfAccept(""), "any");
-  assert.equal(kindOfAccept(null), "any");
+test("a type/* accept also takes a file its name says is one: browsers give some no type, and call a recorded .webm a video", () => {
+  assert.equal(matchesAccept("audio/*", { mimeType: "video/webm", name: "take.webm" }), true);
+  assert.equal(matchesAccept("audio/*", { mimeType: "", name: "take.wav" }), true);
+  assert.equal(matchesAccept("image/*", { mimeType: "", name: "face.HEIC" }), true);
+  assert.equal(matchesAccept("video/*", { mimeType: "", name: "clip.webm" }), true);
+  assert.equal(matchesAccept("video/*", { mimeType: "audio/webm", name: "take.webm" }), false);
+  assert.equal(matchesAccept("audio/*", { mimeType: "image/png", name: "face.png" }), false);
+  assert.equal(fileFits("audio/*", { type: "video/webm", name: "take.webm" }), true);
+});
+
+test("an asset kept under a typed name goes by its file's address", () => {
+  const take = { mimeType: "video/webm", name: "Line 3", publicUrl: "https://cdn.example/a/line-3-abc.webm?v=2" };
+  assert.equal(matchesAccept("audio/*", take), true);
+  assert.equal(matchesAccept("image/*", take), false);
+  assert.equal(matchesAccept(".pdf", { name: "Notes", publicUrl: "/notes.pdf" }), true);
+});
+
+test("a guided setup names what a box takes by its one kind, else it is a file", () => {
+  assert.equal(fileNoun("audio/*"), "sound");
+  assert.equal(fileNoun(".MP3,.m4a"), "sound");
+  assert.equal(fileNoun("image/png, image/jpeg"), "picture");
+  assert.equal(fileNoun("video/*"), "file");
+  assert.equal(fileNoun("audio/*,image/*"), "file");
+  assert.equal(fileNoun(undefined), "file");
 });
 
 test("the upload dialog of a sound field talks about audio files, not pictures or the cropper", () => {

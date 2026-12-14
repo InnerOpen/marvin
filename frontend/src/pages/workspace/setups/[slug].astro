@@ -16,10 +16,9 @@ import WizardSeeAlso from "@/components/WizardSeeAlso.astro";
 import SchemaForm from "@/components/SchemaForm.astro";
 import SchemaFormField from "@/components/SchemaFormField.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
-import { acceptKind } from "@/lib/acceptKind";
 import { getAuthToken } from "@/lib/api/client";
 import { type MarvinAsset, getAssets } from "@/lib/api/platform";
-import { acceptsVideo, kindOfAccept, matchesAccept, recordsAudio, uploadChoices } from "@/lib/assetAccept";
+import { acceptFamilies, acceptsVideo, fileNoun, matchesAccept, recordsAudio, uploadChoices } from "@/lib/assetAccept";
 import { assetItems } from "@/lib/linkedItems";
 import { type RefOption, withCurrent } from "@/lib/refFields";
 import { refOptionsFor } from "@/lib/refFieldsApi";
@@ -485,14 +484,13 @@ const chooser = def && typeof step?.entry === "string" ? (def.steps.find((s) => 
 // A column heading is the field's label without its explanation in brackets (the full label stays as the hover text).
 const shortLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, "") || label;
 const uploadAccept = step?.kind === "gallery" && step.upload ? galleryAccept(step, galleryFields) : null;
-const uploadNoun = { audio: "sound", image: "picture", file: "file" }[acceptKind(uploadAccept)];
+const uploadNoun = fileNoun(uploadAccept);
 // A sound can be recorded instead of picked (the drop zone's Record button): the recorder is on the page once, when the step takes one.
 // A gallery's add form may hold a file box of its own (`add.file`): it takes recordings too.
 const lengthField: string | undefined = step?.upload?.seconds ?? step?.add?.file?.seconds; // where a card's sound length lives
 const addAccept = step?.kind === "gallery" && step.add?.file ? galleryAccept({ upload: step.add.file } as any, galleryFields) : null;
 // A file box (a card action's `file`, the add form's `add.file`) is the control an entry's asset field has: choose one of the workspace's
 // assets that fit its accept, where the step offers them, or upload one (drop it, or record a sound) in a dialog.
-const fileNoun = (accept: string | null | undefined) => ({ audio: "sound", image: "picture", file: "file" })[acceptKind(accept)];
 const assetsFor = (accept: string) => assetItems(pickerAssets.filter((a) => matchesAccept(accept, a)));
 // One box for each card action that takes a file, shared by every card (a story has dozens of cards and the list is long): the card's
 // button opens it under that card.
@@ -501,7 +499,6 @@ const cardFiles = (step?.kind === "gallery" ? ((step.card_actions ?? []) as { la
 );
 // The page has the recorder once when a box takes a sound, and the cropper when one takes a picture, as an entry's page does.
 const boxAccepts = [...cardFiles.map((c) => c.accept), ...(addAccept ? [addAccept] : [])];
-const boxKinds = boxAccepts.map(kindOfAccept);
 // The drop zones (FileDrop) on the page: an upload step's, a gallery's upload form's, a choose step's "start from a file" (`create.upload`).
 const createUpload = step?.kind === "choose" ? (step.create?.upload as { accept?: string } | undefined) : undefined;
 const dropAccepts: string[] = [
@@ -511,7 +508,7 @@ const dropAccepts: string[] = [
 ];
 // Each recorder is on the page when a zone or box offers it (lib/assetAccept.ts uploadChoices: by its accept alone).
 const takesRecording = [...dropAccepts, ...boxAccepts].some(recordsAudio);
-const takesPicture = boxKinds.some((k) => k === "image" || k === "any");
+const takesPicture = boxAccepts.some((a) => acceptFamilies(a)?.includes("image") ?? true);
 const takesVideo = [...dropAccepts, ...boxAccepts].some(acceptsVideo);
 const galleryUploadLabel = uploadChoices(uploadAccept).upload;
 // The add form's save buttons, and how its file box can be filled: a button that needs the file says what it is waiting for.

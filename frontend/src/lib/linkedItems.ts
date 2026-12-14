@@ -16,8 +16,9 @@ export interface LinkedItem {
   videoUrl?: string | null;
   posterUrl?: string | null;
   alt?: string | null;
-  /** An asset's file type, for a field that takes only some kinds (lib/assetAccept.ts). */
+  /** An asset's file type and address, for a field that takes only some kinds (lib/assetAccept.ts matchesAccept). */
   mimeType?: string | null;
+  publicUrl?: string | null;
 }
 
 /** The ids a stored value names: one id, a list, or the comma-separated string an older form saved. */
@@ -60,7 +61,7 @@ export function assetItem(a: PickedAsset, siblings?: unknown): LinkedItem {
   const video = isVideoAsset(a) ? (a.publicUrl as string) : null;
   const audio = !video && (a.mimeType ?? "").startsWith("audio/") && a.publicUrl ? a.publicUrl : null;
   const poster = video ? videoPosterOf(a, Array.isArray(siblings) ? siblings : []) : null;
-  return { id: a.id, name: a.name, meta: a.mimeType ?? null, imageUrl: image, audioUrl: audio, videoUrl: video, posterUrl: poster, alt: a.altText ?? null, mimeType: a.mimeType ?? null };
+  return { id: a.id, name: a.name, meta: a.mimeType ?? null, imageUrl: image, audioUrl: audio, videoUrl: video, posterUrl: poster, alt: a.altText ?? null, mimeType: a.mimeType ?? null, publicUrl: a.publicUrl ?? null };
 }
 
 /** A list of assets as the picker shows them, each video's poster looked up among the others. */
