@@ -376,7 +376,7 @@ class EmailService(BaseService):
 
         return "\n".join(html_parts)
 
-    def _send_db_template(self, recipient_address: str, db_template, variables: dict) -> bool:
+    def _send_db_template(self, recipient_address: str, db_template, variables: dict, require_vars: bool = True) -> bool:
         """Send email using database template.
 
         Supports two modes (custom_html takes priority):
@@ -394,7 +394,7 @@ class EmailService(BaseService):
             bool: True if email sent successfully
         """
         try:
-            subject, html_content = self.render_db_template(db_template, variables)
+            subject, html_content = self.render_db_template(db_template, variables, require_vars=require_vars)
         except ValueError:
             raise  # Missing-required-variable errors propagate to the caller.
         except Exception as e:
@@ -413,7 +413,7 @@ class EmailService(BaseService):
             self.logger.error(f"Failed to send email '{subject}' to {recipient_address}.")
         return success
 
-    def render_db_template(self, db_template, variables: dict) -> tuple[str, str]:
+    def render_db_template(self, db_template, variables: dict, require_vars: bool = True) -> tuple[str, str]:
         """Render a DB email template to ``(subject, html_content)``.
 
         Supports two modes (custom_html takes priority):
@@ -421,13 +421,13 @@ class EmailService(BaseService):
         2. body_markdown: Markdown → HTML, placed in the email layout with the workspace's brand (`render`).
 
         {{SLUG}} workspace secrets/variables are resolved before Jinja2 rendering.
-        Raises ValueError if the template is missing required variables.
+        Raises ValueError if the template is missing required variables (not with ``require_vars=False``, a test send).
         """
         from marvin.services.email.system_templates import validate_template_content
 
         # Validate required variables first so ValueError propagates to the caller.
         has_custom_html = bool(db_template.custom_html and db_template.custom_html.strip())
-        if not has_custom_html:
+        if require_vars and not has_custom_html:
             content_fields = {
                 "subject": db_template.subject or "",
                 "body_markdown": db_template.body_markdown or "",
