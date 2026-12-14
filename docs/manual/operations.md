@@ -94,7 +94,7 @@ Integration providers call outside services through Marvin's HTTP client. A resp
 
 ## Addresses a workspace can set
 
-A workspace admin chooses the **base URL** of an AI provider and the URL of an external MCP server, and Marvin's server is what connects to it. With `PRODUCTION` on, it connects only to an `http(s)` address that resolves to public addresses: not to localhost, a private or link-local network, or a cloud metadata address. Outgoing webhooks are held to the same test of what is public. With `PRODUCTION` off nothing is restricted.
+A workspace admin chooses the **base URL** of an AI provider and the URL of an external MCP server, and Marvin's server is what connects to it. With `PRODUCTION` on, it connects only to an `http(s)` address that resolves to public addresses: not to localhost or to a private or link-local network, where most cloud providers put their metadata service. Outgoing webhooks are held to the same test of what is public. That test counts the shared range `100.64.0.0/10` (carrier-grade NAT, Tailscale, Alibaba Cloud's metadata service) as public. With `PRODUCTION` off nothing is restricted.
 
 A server you run on a private network (Ollama in the same cluster or Compose project, a self-hosted OpenAI-compatible server, an internal MCP server, a private endpoint of a hosted service) has to be allowed with `AI_ALLOWED_PRIVATE_HOSTS`, a comma-separated list of:
 
@@ -111,7 +111,7 @@ The address is checked when a provider or server is saved and again every time i
 
 The platform's own settings (`OLLAMA_BASE_URL`, `OPENAI_BASE_URL` and the other `<SLUG>_BASE_URL`s) are never restricted: workspaces in platform credential mode need no entry. A workspace's own provider that names the same private server does.
 
-This check is not a network boundary. The library that connects looks the name up again, and the OpenAI and Anthropic libraries follow redirects, so a server you don't control can still send a request elsewhere. Where workspace admins are not trusted with your network, also restrict the backend's outgoing traffic (a Kubernetes NetworkPolicy or a firewall).
+This check is not a network boundary. Where workspace admins are not trusted with your network, also restrict the backend's outgoing traffic (a Kubernetes NetworkPolicy or a firewall).
 
 ## Storage
 
