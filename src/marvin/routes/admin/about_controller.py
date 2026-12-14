@@ -202,10 +202,7 @@ class AdminAboutController(BaseAdminController):
         # Get settings as dict, excluding sensitive fields
         # DB_PROVIDER is an internal provider object (holds raw connection fields); the useful,
         # safe view is DB_ENGINE + the masked DB_URL below, so keep the object itself out of the dump.
-        data = settings.model_dump(
-            exclude={"theme", "SECRET", "ENV_SECRETS", "_logger", "DB_PROVIDER"},
-            exclude_none=True,
-        )
+        data = settings.public_dump(exclude_none=True)
         # Surface a masked connection URL in place of the excluded provider object.
         data["DB_URL"] = settings.DB_URL_PUBLIC
 
