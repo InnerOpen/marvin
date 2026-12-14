@@ -10,8 +10,6 @@ from fastapi import Response, status  # Added APIRouter for router instantiation
 from pydantic import BaseModel  # For defining response models
 
 # Marvin core components and base controller
-from marvin.core.config import get_app_settings
-
 # from marvin.core.settings.static import APP_VERSION # APP_VERSION import is unused in this file
 from marvin.routes._base import BaseAPIRouter, BasePublicController, controller
 
@@ -64,12 +62,9 @@ class HealthController(BasePublicController):
         Returns:
             HealthCheck: A Pydantic model indicating the health status (typically "OK").
         """
-        _ = get_app_settings()  # Access settings, though not directly used in response here, ensures config loads.
-
-        # Set Cache-Control header to allow public caching for 1 week (604800 seconds).
-        # This can reduce load if the health check is called very frequently.
-        # 604600 is slightly less than 7 days. Standard 7 days = 604800.
-        resp.headers["Cache-Control"] = "public, max-age=604800"  # Corrected max-age
+        # Never cached: a stored "OK" would outlive the instance it came from. (The docstring above is published in
+        # the OpenAPI document and is left as it was, so the generated SDK types don't change.)
+        resp.headers["Cache-Control"] = "no-store"
 
         # Return the health status
         return HealthCheck(status="OK")

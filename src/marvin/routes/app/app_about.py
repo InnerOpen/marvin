@@ -6,9 +6,10 @@ It provides endpoints to retrieve general application details (like version),
 startup configuration information, and theme settings.
 """
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
 
 from marvin.core.config import get_app_settings
+from marvin.core.dependencies import get_current_superuser
 from marvin.core.settings.static import APP_VERSION  # Current application version
 from marvin.routes._base import UserAPIRouter  # Base router for authenticated user endpoints
 from marvin.schemas.app import AppInfo, AppTheme, LoginInfo  # Pydantic response models
@@ -36,7 +37,7 @@ def get_login_info() -> LoginInfo:
     )
 
 
-@public_router.post("/clear-cache", summary="Clear Settings Cache")
+@public_router.post("/clear-cache", summary="Clear Settings Cache", dependencies=[Depends(get_current_superuser)])
 def clear_settings_cache() -> dict:
     """Clear the LRU cache for app settings (useful for development)."""
     get_app_settings.cache_clear()
