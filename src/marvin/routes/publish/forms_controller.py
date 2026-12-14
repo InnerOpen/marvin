@@ -12,6 +12,7 @@ from marvin.db.db_setup import generate_session
 from marvin.db.models.platform.entry_types import EntryTypes
 from marvin.db.models.platform.form_submissions import FormSubmissions
 from marvin.db.models.platform.forms import Forms
+from marvin.repos.all_repositories import get_repositories
 from marvin.schemas.platform.entry_type_rendering import CapabilitiesDefinition, SubmissionConfig
 from marvin.schemas.platform.entry_type_schema import EntryTypeSchemaDefinition
 from marvin.schemas.platform.forms import FormSchemaDefinition
@@ -463,13 +464,9 @@ async def submit_form(
             submitted_at=datetime.now(UTC),
         )
         session.add(submission)
-        session.commit()
+        # The count goes up in SQL, in the submission's own transaction: submissions arriving together all count.
+        get_repositories(session, group_id=group.id).forms.increment_submission_count(form.id)
         submission_id = submission.id
-
-        # Update form stats
-        form.submissions_count += 1
-        form.last_submission_at = datetime.now(UTC)
-        session.commit()
 
     # Notify subscribers (e.g. an admin email via EmailEventListener). Runs in the background so a
     # notification failure never fails the visitor's submission; the honeypot path returned earlier,
