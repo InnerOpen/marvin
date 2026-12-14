@@ -7,7 +7,7 @@ special handling for a demo mode where default user modifications are restricted
 """
 
 from pydantic import UUID4  # For type hinting UUIDs
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 
 from marvin.core.config import get_app_settings  # Access application settings like IS_DEMO
 from marvin.schemas.user.user import PrivateUser, UserCreate, UserUpdate  # Pydantic schemas for User
@@ -153,9 +153,11 @@ class RepositoryUsers(GroupRepositoryGeneric[PrivateUser, UsersModel]):
         else:
             update_data = dict(new_data)
 
-        # Apply updates to the model instance
+        # Only real columns are written: a whole PrivateUser also carries read-only and relationship fields (`group`,
+        # `group_slug`, `workspace_memberships`) that SQLAlchemy cannot take back.
+        columns = {attr.key for attr in inspect(self.model).column_attrs}
         for key, value in update_data.items():
-            if hasattr(entry, key):
+            if key in columns:
                 setattr(entry, key, value)
 
         self.session.commit()
