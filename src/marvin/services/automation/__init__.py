@@ -5,6 +5,6 @@ listener (`AutomationReactionListener`) rather than a hardcoded reaction class. 
 the pure engine pieces:
 
 - `matcher`  — condition evaluation + `$event.*`/`$previous.*` interpolation (no I/O).
-- `runner`   — execute one action (a `generate-summary`-style operation) against a workspace.
+- `runner`   — execute one ``operation`` action (an AI operation such as `generate-summary`) against a workspace.
 - `engine`   — glue: for a matched event, run an automation's action pipeline in order.
 """

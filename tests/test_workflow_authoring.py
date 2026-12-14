@@ -135,6 +135,16 @@ def test_guide_lists_marvins_real_vocabulary(ws):
     assert "${steps.<id>.output.<key>}" in guide["actions"]["step_id"] and "steps" in guide["templates"]["namespaces"]
 
 
+def test_guide_gives_this_workspaces_step_limit(ws, monkeypatch):
+    from marvin.services.automation import engine
+
+    monkeypatch.setattr(engine, "workflow_max_steps", lambda session, gid: 17)
+    assert _tool(ws, "workflow_authoring_guide", {})["start"].startswith(
+        "A workflow (automation) is a trigger, optional conditions and up to 17 steps"
+    )
+    assert _tool(ws, "workflow_authoring_guide", {"section": "actions"})["actions"]["max_steps"] == 17
+
+
 def test_guide_names_this_workspaces_references(ws):
     work = authoring_guide(ws.session, ws.gid, "workspace")["workspace"]
     assert "featured" in work["collections"]
