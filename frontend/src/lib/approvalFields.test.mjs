@@ -3,25 +3,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { boxRows, changedFields, choiceLabel, fieldsFromForm, unchanged } from "./workflowApprovals.ts";
+import { boxRows, changedBoxes, choiceLabel, fieldsFromForm } from "./workflowApprovals.ts";
 
-const PROMPT = { name: "prompt", label: "Prompt", value: "  A knife on a board.\nClose up.\n" };
-
-describe("changedFields", () => {
-  test("a box left alone is not sent, so the text as asked goes on byte for byte", () => {
-    assert.deepEqual(changedFields([PROMPT], { prompt: PROMPT.value }), {});
+describe("changedBoxes", () => {
+  const box = (name, value, defaultValue) => ({ dataset: { approvalField: name }, value, defaultValue });
+  test("sends only the boxes changed", () => {
+    const card = { querySelectorAll: () => [box("prompt", "A cleaver.", "A knife."), box("tone", "dry", "dry")] };
+    assert.deepEqual(changedBoxes(card), { prompt: "A cleaver." });
   });
-  test("a form's \\r\\n and the one leading line break a text box drops are not changes", () => {
-    assert.equal(unchanged(PROMPT, "  A knife on a board.\r\nClose up.\r\n"), true);
-    assert.equal(unchanged({ ...PROMPT, value: "\nLine" }, "Line"), true);
-  });
-  test("a changed box is sent with \\n line ends, and names the card has no box for are dropped", () => {
-    assert.deepEqual(changedFields([PROMPT], { prompt: "A cleaver.\r\nSlow.", tone: "x" }), {
-      prompt: "A cleaver.\nSlow.",
-    });
-  });
-  test("a card without boxes sends none", () => {
-    assert.deepEqual(changedFields(null, { prompt: "x" }), {});
+  test("no card sends none", () => {
+    assert.deepEqual(changedBoxes(null), {});
   });
 });
 

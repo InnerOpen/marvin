@@ -11,7 +11,7 @@ import LocalTime from "@/components/LocalTime.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { listApprovals, type WorkflowApproval } from "@/lib/api/workflowApprovals";
-import { deciderLabel, decisionLabel, firstLine, isAudioUrl, isVideoUrl } from "@/lib/workflowApprovals";
+import { deciderLabel, decisionLabel, firstLine, mediaKind } from "@/lib/workflowApprovals";
 import { captionResultsHtml } from "@/lib/captionCheck";
 import { isForbidden } from "@/lib/workspaceRole";
 
@@ -44,9 +44,9 @@ try {
       <article class="approval" data-id={a.id} data-approval-card={a.id}>
         <p class="ask"><MessageText message={a.message} /></p>
         {a.detail && <details class="ask-detail"><summary>Show the details</summary><p><MessageText message={a.detail} /></p></details>}
-        {a.imageUrl && (isAudioUrl(a.imageUrl)
+        {a.imageUrl && (mediaKind(a.imageUrl) === "audio"
           ? <audio class="preview-audio" src={a.imageUrl} controls preload="metadata" />
-          : isVideoUrl(a.imageUrl)
+          : mediaKind(a.imageUrl) === "video"
           ? <video class="preview" src={a.imageUrl} controls playsinline preload="metadata" />
           : <a href={a.imageUrl} target="_blank" rel="noopener"><img class="preview" src={a.imageUrl} alt="" loading="lazy" /></a>)}
         <ApprovalCost estimate={a.estimate} limit={a.spendLimit} />
@@ -109,9 +109,9 @@ try {
             <div class="chip-detail">
               <p class="ask"><MessageText message={a.message} /></p>
               {a.detail && <details class="ask-detail"><summary>Show the details</summary><p><MessageText message={a.detail} /></p></details>}
-              {a.imageUrl && (isAudioUrl(a.imageUrl)
+              {a.imageUrl && (mediaKind(a.imageUrl) === "audio"
                 ? <audio class="preview-audio" src={a.imageUrl} controls preload="none" />
-                : isVideoUrl(a.imageUrl)
+                : mediaKind(a.imageUrl) === "video"
                 ? <video class="preview" src={a.imageUrl} controls playsinline preload="none" />
                 : <a href={a.imageUrl} target="_blank" rel="noopener"><img class="preview" src={a.imageUrl} alt="" loading="lazy" /></a>)}
               {a.note && <p class="note-text">{a.note}</p>}
@@ -136,6 +136,7 @@ try {
 
 <script>
   import { decideApproval } from "@/lib/api/workflowApprovals";
+  import { changedBoxes } from "@/lib/workflowApprovals";
 
   document.querySelectorAll<HTMLButtonElement>(".js-decide").forEach((btn) =>
     btn.addEventListener("click", async () => {
@@ -152,9 +153,7 @@ try {
       result.hidden = false;
       try {
         const note = card.querySelector<HTMLInputElement>(".note")!.value.trim();
-        // Only the boxes changed: one left alone goes on as it was asked.
-        const boxes = Array.from(card.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>("[data-approval-field]"));
-        const fields = Object.fromEntries(boxes.filter((b) => b.value !== b.defaultValue).map((b) => [b.dataset.approvalField!, b.value]));
+        const fields = changedBoxes(card);
         const out = await decideApproval(card.dataset.id!, btn.dataset.decision as "approve" | "deny", note, btn.dataset.choice ?? null, fields);
         result.textContent =
           out.status === "stale"

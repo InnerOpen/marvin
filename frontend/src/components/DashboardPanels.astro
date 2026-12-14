@@ -9,7 +9,8 @@ import MessageText from "@/components/MessageText.astro";
  * of pairing off into rows of uneven height. Slotted sections use the same `.panel` chrome (global here).
  */
 import LocalTime from "@/components/LocalTime.astro";
-import { isAudioUrl, isVideoUrl } from "@/lib/workflowApprovals";
+import { DASHBOARD_LINKS } from "@/lib/automationResults";
+import { mediaKind } from "@/lib/workflowApprovals";
 import { unpricedNotice } from "@/lib/aiUsage";
 import { dashboardLine } from "@/lib/automationAttention";
 import { type DashboardData, relTime } from "@/lib/dashboard";
@@ -204,9 +205,9 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
             {approvals.map((a) => (
               <li class="approval" data-id={a.id}>
                 <p class="approval-ask"><MessageText message={a.message} /></p>
-                {(a.imageUrl) && (isAudioUrl(a.imageUrl)
+                {(a.imageUrl) && (mediaKind(a.imageUrl) === "audio"
                   ? <audio class="approval-audio" src={a.imageUrl} controls preload="metadata" />
-                  : isVideoUrl(a.imageUrl)
+                  : mediaKind(a.imageUrl) === "video"
                   ? <video class="approval-pic" src={a.imageUrl} controls playsinline preload="metadata" />
                   : <a href={a.imageUrl} target="_blank" rel="noopener"><img class="approval-pic" src={a.imageUrl} alt="" loading="lazy" /></a>)}
                 <p class="approval-meta">
@@ -257,15 +258,15 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
               </a></li>
             )}
             {resultsFailed > 0 && (
-              <li><a href="/automation/results?status=failed" class="attention-item">
+              <li><a href={DASHBOARD_LINKS.failed.href} class="attention-item">
                 <span class="attention-count danger">{resultsFailed}</span>
-                <span class="attention-label">Hand-offs that failed</span>
+                <span class="attention-label">{DASHBOARD_LINKS.failed.label}</span>
               </a></li>
             )}
             {resultsNoReply > 0 && (
-              <li><a href="/automation/results?status=no_reply" class="attention-item">
+              <li><a href={DASHBOARD_LINKS.noReply.href} class="attention-item">
                 <span class="attention-count warn">{resultsNoReply}</span>
-                <span class="attention-label">Hand-offs with no reply</span>
+                <span class="attention-label">{DASHBOARD_LINKS.noReply.label}</span>
               </a></li>
             )}
             {automationLine && (
