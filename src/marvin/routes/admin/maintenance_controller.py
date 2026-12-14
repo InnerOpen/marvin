@@ -94,7 +94,7 @@ class AdminMaintenanceController(BaseAdminController):
             temp_dir_size=fs_stats.pretty_size(fs_stats.get_dir_size(dirs.TEMP_DIR)),
             backups_dir_size=fs_stats.pretty_size(fs_stats.get_dir_size(dirs.BACKUP_DIR)),
             seeds_dir_size=fs_stats.pretty_size(fs_stats.get_dir_size(dirs.SEED_DIR)),
-            plugin_dir_size=fs_stats.pretty_size(fs_stats.get_dir_size(dirs.PLUGIN_DIR)),
+            plugin_dir_size=fs_stats.pretty_size(0),  # plugins are installed packages, not a directory
         )
 
     @router.get("/stats", response_model=SystemStats, summary="Get System Statistics")

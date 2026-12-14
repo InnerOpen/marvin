@@ -14,22 +14,19 @@ class AppDirectories:
 
     Attributes:
         DATA_DIR (Path): The main data directory.
-        PLUGIN_DIR (Path): The directory for plugins.
         BACKUP_DIR (Path): The directory for backups.
         SEED_DIR (Path): The directory for seed data.
         TEMP_DIR (Path): The directory for temporary files.
     """
 
-    def __init__(self, data_dir: Path, plugin_dir: Path) -> None:
+    def __init__(self, data_dir: Path) -> None:
         """
         Initializes the AppDirectories instance and ensures directories exist.
 
         Args:
             data_dir (Path): The root data directory for the application.
-            plugin_dir (Path): The root plugin directory for the application.
         """
         self.DATA_DIR = data_dir
-        self.PLUGIN_DIR = plugin_dir
         self.BACKUP_DIR = data_dir.joinpath("backups")
         self.TEMPLATE_DIR = data_dir.joinpath("templates")
         self.SEED_DIR = data_dir.joinpath("seeds")
@@ -48,6 +45,6 @@ class AppDirectories:
 
         Creates the directories if they don't already exist.
         """
-        required_dirs = [self.BACKUP_DIR, self.PLUGIN_DIR, self.TEMPLATE_DIR, self.SEED_DIR, self.ASSETS_DIR, self.TEMP_DIR]
+        required_dirs = [self.BACKUP_DIR, self.TEMPLATE_DIR, self.SEED_DIR, self.ASSETS_DIR, self.TEMP_DIR]
         for dir_path in required_dirs:
             dir_path.mkdir(parents=True, exist_ok=True)
