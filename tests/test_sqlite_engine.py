@@ -112,6 +112,34 @@ def test_an_existing_install_with_no_database_is_refused(tmp_path, monkeypatch):
     assert (tmp_path / ".secret").read_text() == "an-earlier-run"  # nothing was touched
 
 
+@pytest.mark.parametrize("moved", [False, True], ids=["data dir", "DB_SQLITE_PATH"])
+def test_loading_the_settings_twice_on_a_fresh_install_is_not_refused(tmp_path, monkeypatch, moved):
+    """docker/start.sh reads the settings to find the frontend port, then the server reads them again. The first read
+    writes `.secret` and opens no database, which must not make the second take the install for one that lost it."""
+    data_dir = tmp_path / "data"
+    database = tmp_path / "elsewhere" / "m.db" if moved else data_dir / "marvin.db"
+    env = {"DB_SQLITE_PATH": str(database)} if moved else {}
+
+    _settings(data_dir, monkeypatch, **env)
+    assert _settings(data_dir, monkeypatch, **env).DB_URL == f"sqlite:///{database}"
+    assert (data_dir / ".secret").exists() and database.exists()
+
+
+def test_a_refused_start_leaves_no_database_so_the_next_one_is_refused_too(tmp_path, monkeypatch):
+    (tmp_path / ".secret").write_text("an-earlier-run")
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="no database"):
+            _settings(tmp_path, monkeypatch)
+    assert not (tmp_path / "marvin.db").exists()
+
+
+def test_a_postgres_install_that_loses_its_settings_is_refused(tmp_path, monkeypatch):
+    _settings(tmp_path, monkeypatch, POSTGRES_SERVER="db.example")
+    assert (tmp_path / ".secret").exists() and not (tmp_path / "marvin.db").exists()
+    with pytest.raises(RuntimeError, match="no database"):
+        _settings(tmp_path, monkeypatch)
+
+
 def test_the_guard_passes_when_the_database_is_there_or_the_engine_was_chosen(tmp_path, monkeypatch):
     (tmp_path / ".secret").write_text("an-earlier-run")
     _settings(tmp_path, monkeypatch, DB_ENGINE="sqlite")  # explicit: the operator meant it
