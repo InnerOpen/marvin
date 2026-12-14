@@ -576,6 +576,16 @@ class AppSettings(BaseSettings):
     SECRET_BACKEND: str = "database"
     """Secret storage backend: 'database' | 'disk' | 'env' | 'vault' | 'bitwarden'. Default: database"""
 
+    @field_validator("SECRET_BACKEND", mode="before")
+    @classmethod
+    def known_secret_backend(cls, v: str | None) -> str:
+        """One spelling for every reader, and a mistyped name stops the start instead of storing secrets elsewhere."""
+        name = str(v or "").strip().lower() or "database"
+        known = ("database", "disk", "env", "vault", "bitwarden")
+        if name not in known:
+            raise ValueError(f"SECRET_BACKEND={v!r}: use one of {', '.join(known)}")
+        return name
+
     SECRETS_DIR: Path | None = None
     """Directory for disk backend secret files. Defaults to {DATA_DIR}/secrets/"""
 

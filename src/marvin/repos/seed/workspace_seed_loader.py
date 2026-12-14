@@ -999,21 +999,14 @@ class WorkspaceSeedLoader:
         return get_stored_backup_key(self.repos.session, self.repos.group_id)
 
     def _store_secret_value(self, row, slug: str, value: str) -> None:
-        """Persist a decrypted secret value using the configured backend (mirrors the secrets API)."""
-        from marvin.core.config import get_app_settings
+        """Persist a decrypted secret value using the configured backend (mirrors the secrets API). The row must
+        already be flushed: the database backend writes into it."""
+        from marvin.services.secrets import get_secret_backend
 
-        if get_app_settings().SECRET_BACKEND == "database":
-            from marvin.services.secrets.backends.database import _get_fernet
-
-            row.encrypted_value = _get_fernet().encrypt(value.encode()).decode()
-        else:
-            row.encrypted_value = "_backend_managed_"
-            try:
-                from marvin.services.secrets import get_secret_backend
-
-                get_secret_backend().set(slug, value, self.repos.group_id)
-            except Exception as e:
-                self.logger.error(f"Failed to store secret '{slug}' in backend: {e}")
+        try:
+            get_secret_backend().set(slug, value, self.repos.group_id, self.repos.session)
+        except Exception as e:
+            self.logger.error(f"Failed to store secret '{slug}' in backend: {e}")
 
     def _import_secrets(self, secrets_data: list[dict[str, Any]]) -> int:
         """Recreate workspace secrets, decrypting values with the backup key when available.
@@ -1055,14 +1048,13 @@ class WorkspaceSeedLoader:
                 )
                 row.name = s.get("name", slug)
                 row.description = s.get("description")
+                if not existing:
+                    self.repos.session.add(row)
+                    self.repos.session.flush()
                 if value is not None:
                     self._store_secret_value(row, slug, value)
                 else:
                     shells += 1
-                    if not existing:
-                        row.encrypted_value = "_backend_managed_"
-                if not existing:
-                    self.repos.session.add(row)
                 self.repos.session.commit()
                 count += 1
                 self.logger.info(f"Imported secret: {slug}{'' if value is not None else ' (no value — needs re-entry)'}")
