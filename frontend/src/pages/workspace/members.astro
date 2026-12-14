@@ -4,9 +4,10 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import type { WorkspaceRole } from "@/lib/api/types";
 import { listWorkspaceMembers, type WorkspaceMemberRead } from "@/lib/api/workspaceMembers";
-import { getCurrentWorkspace } from "@/lib/api/workspaces";
+import { canManageCurrentWorkspace, getCurrentWorkspace } from "@/lib/api/workspaces";
 import { requireAuth } from "@/lib/auth";
 import { createSdkClient } from "@/lib/sdk";
+import { nullIfForbidden } from "@/lib/workspaceRole";
 import Icon from "@/components/Icon.astro";
 
 const currentUser = await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
@@ -18,19 +19,22 @@ let workspace = null;
 let members: WorkspaceMemberRead[] = [];
 let inviteTokens: any[] = [];
 let error: string | null = null;
-let currentUserRole: WorkspaceRole | null = null;
+// A platform super admin manages members without being one.
+let canManage = false;
 let currentUserId: string | null = null;
+// The member list is ADMIN+: its 403 shows the admins-only note.
+let adminOnly = false;
 
 try {
   workspace = await getCurrentWorkspace(authToken, Astro.locals);
 
   if (workspace) {
-    members = await listWorkspaceMembers(workspace.id, authToken);
+    const listed = await nullIfForbidden(listWorkspaceMembers(workspace.id, authToken));
+    adminOnly = listed === null;
+    members = listed ?? [];
 
-    // Use authenticated user info to find their role
     currentUserId = currentUser.id;
-    const currentMembership = members.find((m) => m.userId === currentUser.id);
-    currentUserRole = currentMembership?.workspaceRole || null;
+    canManage = await canManageCurrentWorkspace(authToken, Astro.locals);
 
     // Fetch invite tokens for this workspace
     try {
@@ -63,14 +67,11 @@ const roleDescriptions: Record<WorkspaceRole, string> = {
   VIEWER: "Read-only access",
 };
 
-// Check if current user can manage members
-const canManage = currentUserRole === "OWNER" || currentUserRole === "ADMIN";
-
 // Count owners to detect if someone is the last owner
 const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
 ---
 
-<AppLayout crumb="settings.members">
+<AppLayout crumb="settings.members" adminOnly={adminOnly}>
   <div data-workspace-id={workspace?.id} data-can-manage={canManage ? 'true' : 'false'} style="display:none;"></div>
 
   <div class="toolbar">

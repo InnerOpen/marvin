@@ -3,9 +3,8 @@ import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import type { WorkspaceRole } from "@/lib/api/types";
 import { getWorkspaceTrashSettings, type TrashAutoEmpty } from "@/lib/api/trash";
-import { listWorkspaceMembers } from "@/lib/api/workspaceMembers";
 import { getWorkspacePreferences } from "@/lib/api/workspaceSettings";
-import { getCurrentWorkspace } from "@/lib/api/workspaces";
+import { canManageCurrentWorkspace, getCurrentWorkspace, listWorkspaces } from "@/lib/api/workspaces";
 import { navHref } from "@/lib/navTree";
 import { requireAuth } from "@/lib/auth";
 import { AUTO_EMPTY_CHOICES, autoEmptyLabel } from "@/lib/trash";
@@ -17,6 +16,7 @@ let workspace = null;
 let preferences = null;
 let error: string | null = null;
 let currentUserRole: WorkspaceRole | null = null;
+let canManage = false;
 let isPlatformAdmin = false;
 let trashSettings: TrashAutoEmpty | null = null;
 
@@ -32,23 +32,16 @@ try {
     }
     trashSettings = await getWorkspaceTrashSettings(workspace.id, authToken).catch(() => null);
 
-    // Get current user's role and admin status
-    const members = await listWorkspaceMembers(workspace.id, authToken);
-    const currentMembership = members.find(
-      (m) => (m as any).userId === currentUser.id || (m as any).user_id === currentUser.id,
-    );
-    currentUserRole = (currentMembership as any)?.workspaceRole || (currentMembership as any)?.workspace_role || null;
+    // From the caller's own memberships: the member list is ADMIN+.
+    canManage = await canManageCurrentWorkspace(authToken, Astro.locals);
+    const own = (await listWorkspaces(authToken, Astro.locals)).find((w) => w.isActive)?.role as WorkspaceRole | undefined;
     isPlatformAdmin = currentUser.platformRole === "SUPER_ADMIN";
-    if (!currentUserRole && isPlatformAdmin) {
-      currentUserRole = "ADMIN" as WorkspaceRole;
-    }
+    currentUserRole = own ?? (isPlatformAdmin ? "ADMIN" : null);
   }
 } catch (e) {
   console.error("[settings] Error loading:", e);
   error = e instanceof Error ? e.message : String(e);
 }
-
-const canManage = currentUserRole && (currentUserRole === "OWNER" || currentUserRole === "ADMIN");
 
 const urlParams = Astro.url.searchParams;
 const success = urlParams.get("success") === "1";
