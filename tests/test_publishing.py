@@ -14,36 +14,31 @@ class TestPublishingAPI:
         """Test that workspace info endpoint requires authentication."""
         response = client.get("/api/publish/test-workspace")
 
-        # Should return 401 or 403 (unauthorized/forbidden) without API key
-        assert response.status_code in [401, 403]
+        assert response.status_code == 401
 
     def test_entries_list_requires_authentication(self, client: TestClient):
         """Test that entries list endpoint requires authentication."""
         response = client.get("/api/publish/test-workspace/entries")
 
-        # Should return 401 or 403 (unauthorized/forbidden) without API key
-        assert response.status_code in [401, 403]
+        assert response.status_code == 401
 
     def test_entry_detail_requires_authentication(self, client: TestClient):
         """Test that entry detail endpoint requires authentication."""
         response = client.get("/api/publish/test-workspace/entries/test-entry")
 
-        # Should return 401 or 403 (unauthorized/forbidden) without API key
-        assert response.status_code in [401, 403]
+        assert response.status_code == 401
 
     def test_collections_list_requires_authentication(self, client: TestClient):
         """Test that collections list endpoint requires authentication."""
         response = client.get("/api/publish/test-workspace/collections")
 
-        # Should return 401 or 403 (unauthorized/forbidden) without API key
-        assert response.status_code in [401, 403]
+        assert response.status_code == 401
 
     def test_collection_detail_requires_authentication(self, client: TestClient):
         """Test that collection detail endpoint requires authentication."""
         response = client.get("/api/publish/test-workspace/collections/test-collection")
 
-        # Should return 401 or 403 (unauthorized/forbidden) without API key
-        assert response.status_code in [401, 403]
+        assert response.status_code == 401
 
     def test_assets_and_resources_lists_are_gone(self, client: TestClient):
         """Entries carry their assets and resources, so the publishing API has no list endpoints for them."""
@@ -58,27 +53,7 @@ class TestPublishingAPI:
             headers={"Authorization": "Bearer invalid-token"},
         )
 
-        # Should return 401 (invalid token) or 404 (workspace not found)
-        assert response.status_code in [401, 403, 404]
-
-
-class TestPublishingPerformance:
-    """Tests for publishing API performance (N+1 query prevention)."""
-
-    def test_collections_list_no_n_plus_1(self, client: TestClient):
-        """
-        Test that collections list endpoint doesn't have N+1 queries.
-
-        This test verifies the fix for Issue #2 (collection entry count N+1).
-        We can't easily test query count without database instrumentation,
-        but we can verify the endpoint returns consistent data.
-        """
-        # This test would require:
-        # 1. Authentication with valid API key
-        # 2. Test data (collections with entries)
-        # 3. Query count instrumentation
-        # For now, just verify the endpoint structure is correct
-        pass
+        assert response.status_code == 401
 
 
 class TestPublishedEntryDataNormalization:

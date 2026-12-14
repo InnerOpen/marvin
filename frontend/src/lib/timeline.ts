@@ -1673,9 +1673,6 @@ function wordCuesOf(item: Item, held: readonly StoredCue[], rowBySlug: ReadonlyM
   return reach;
 }
 
-/** An item that comes in at a word of a piece already laid (`spine.starts_during`), as the render places it (marvin_pull: _starts_during): at the
- * start of the word after `word` words. Undefined for any other item, and for one whose piece is not laid before it (left out, or not there): that
- * one is an ordinary item. A piece with no take is placed by its text, where the render would play the item as one of its own. */
 /** How long a clip whose length is not known yet is drawn (marked as a guess), as long as the render holds a beat whose clip cannot be read. */
 export const CLIP_GUESS_SECONDS = 4;
 /** An `end` this little past the file's length is its end (rounded timings), as the render reads it (clip.py TRIM_SLACK). */
@@ -1755,6 +1752,9 @@ export function clipOf(row: Row, spec: ClipSpec | undefined, rec?: Row): ItemCli
   };
 }
 
+/** An item that comes in at a word of a piece already laid (`spine.starts_during`), as the render places it (marvin_pull: _starts_during): at the
+ * start of the word after `word` words. Undefined for any other item, and for one whose piece is not laid before it (left out, or not there): that
+ * one is an ordinary item. A piece with no take is placed by its text, where the render would play the item as one of its own. */
 function overlayOf(row: Row, spine: SpineSpec, said: Map<string, Piece>): Item["overlay"] {
   const during = field(row, spine.starts_during);
   if (!during || typeof during !== "object") return undefined;
@@ -1778,7 +1778,6 @@ function groupRows(spine: SpineSpec, rows: Rows): { id: string | null; slug: str
   return out;
 }
 
-/** Pixels per second so the whole timeline fills `width`, never so few that an item falls under its minimum card. */
 /** A stretch of an item where its lane is quiet: what the renderer adds around the pieces, or the whole item when nothing is timed. */
 export interface Quiet {
   id: string;

@@ -11,7 +11,6 @@ It includes functions for:
 
 import secrets
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import jwt
 from sqlalchemy.orm.session import Session
@@ -80,33 +79,6 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None) -> s
     to_encode["exp"] = expire
     to_encode["iss"] = ISS
     return jwt.encode(to_encode, settings.SECRET, algorithm=JWT_ALGORITHM)
-
-
-def validate_file_path(file_path: Path, allowed_base: Path) -> Path:
-    """
-    Validates that a file path is within an allowed base directory and doesn't contain path traversal.
-
-    Args:
-        file_path (Path): The file path to validate.
-        allowed_base (Path): The base directory that file_path must be within.
-
-    Returns:
-        Path: The resolved absolute path if valid.
-
-    Raises:
-        ValueError: If the path is outside the allowed directory or contains traversal attempts.
-    """
-    # Resolve to absolute paths
-    abs_path = file_path.resolve()
-    abs_base = allowed_base.resolve()
-
-    # Check if path is within allowed base directory
-    try:
-        abs_path.relative_to(abs_base)
-    except ValueError:
-        raise ValueError(f"Path {file_path} is outside allowed directory {allowed_base}") from None
-
-    return abs_path
 
 
 def hash_password(password: str) -> str:

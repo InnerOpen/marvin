@@ -9,6 +9,7 @@ from marvin.db.models.groups import Groups
 from marvin.db.models.groups.webhooks import GroupWebhooksModel
 from marvin.services.event_bus_service.event_bus_listener import WebhookEventListener
 from marvin.services.event_bus_service.event_types import WebhookMode
+from marvin.services.event_bus_service.publisher import WebhookPublisher
 from marvin.services.scheduler.tasks import post_webhooks
 
 NOON = datetime(2026, 5, 10, 12, 0, tzinfo=UTC)
@@ -79,3 +80,30 @@ def test_a_rerun_of_one_workspace_leaves_the_schedulers_cursor(workspace, monkey
     post_webhooks.post_group_webhooks(start_dt=NOON, group_id=workspace)
 
     assert saved == []
+
+
+STATS = {
+    WebhookMode.generic: None,
+    WebhookMode.user: {"total_members": 0, "new_members_since_last_run": 0},
+    WebhookMode.entries: {
+        "total_entries": 0,
+        "published_entries": 0,
+        "draft_entries": 0,
+        "new_entries_since_last_run": 0,
+        "published_since_last_run": 0,
+    },
+}
+
+
+@pytest.mark.parametrize("mode", STATS, ids=lambda mode: mode.value)
+def test_a_scheduled_send_carries_the_stats_of_its_type(db_session, workspace, monkeypatch, mode):
+    sent = []
+    monkeypatch.setattr(WebhookPublisher, "publish", lambda self, event, urls, **kwargs: sent.append(kwargs["payload_override"]))
+    _hook(db_session, workspace, NOON, mode)
+
+    post_webhooks.post_group_webhooks(start_dt=NOON, group_id=workspace)
+
+    (payload,) = sent
+    assert payload["webhookType"] == mode.value
+    assert payload["workspaceId"] == str(workspace)
+    assert payload.get("documentData") == STATS[mode]

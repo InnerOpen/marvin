@@ -99,8 +99,8 @@ export function mediaKind(url: string | null | undefined): "audio" | "video" | "
 /**
  * An approval's boxes (`fields`: the prompt a paid step will send, shown so it can be changed before approving). What a
  * card sends when it is decided: only the boxes a person changed, so one left alone is sent as it was asked, byte for
- * byte. Shared by Automation → Approvals and a guided setup's cards; free of the DOM so it runs under `node --test`
- * (approvalFields.test.mjs).
+ * byte. Shared by Automation → Approvals and a guided setup's cards; only `changedBoxes` reads the DOM, so the rest runs
+ * under `node --test` (approvalFields.test.mjs).
  */
 
 export interface ApprovalField {
@@ -119,24 +119,10 @@ export interface ApprovalField {
 /** Line ends as one `\n` (a form posts `\r\n`). */
 const normal = (text: string): string => text.replace(/\r\n?/g, "\n");
 
-/** Whether `text` is the box's text as asked. A text box drops one leading line break, and a form posts `\r\n`: neither is a change. */
-export function unchanged(field: ApprovalField, text: string): boolean {
-  const asked = normal(field.value ?? "");
-  const now = normal(text);
-  return now === asked || `\n${now}` === asked;
-}
-
-/** The boxes to send: {name: text} for each one changed (`given`: what the boxes hold now). Unknown names are left out. */
-export function changedFields(
-  fields: readonly ApprovalField[] | null | undefined,
-  given: Record<string, string>,
-): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const field of fields ?? []) {
-    const text = given[field.name];
-    if (typeof text === "string" && !unchanged(field, text)) out[field.name] = normal(text);
-  }
-  return out;
+/** The boxes a person changed on a card, {name: text}: one left alone is not sent, so it goes on as it was asked. */
+export function changedBoxes(card: ParentNode | null | undefined): Record<string, string> {
+  const boxes = Array.from(card?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-approval-field]") ?? []);
+  return Object.fromEntries(boxes.filter((b) => b.value !== b.defaultValue).map((b) => [b.dataset.approvalField!, b.value]));
 }
 
 /** The form field a box is posted as on a guided setup's card. */

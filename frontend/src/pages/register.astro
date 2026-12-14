@@ -7,6 +7,7 @@ import type { UserRegistration } from "@/lib/api/auth";
 import { register } from "@/lib/api/auth";
 import { getCookieName } from "@/lib/api/config";
 import { getEnvironmentLabel, withEnvironmentPrefix } from "@/lib/environmentLabel";
+import { signIn } from "@/lib/signIn";
 import Icon from "@/components/Icon.astro";
 
 // Non-production instances (backend ENVIRONMENT_LABEL) prefix the tab title.
@@ -23,8 +24,7 @@ if (existingAuth && !token) {
 }
 
 let registrationError: string | null = null;
-let registeredUsername: string | null = null;
-let registeredPassword: string | null = null;
+let signedInTo: string | null = null;
 
 // Handle form submission (server-side)
 if (Astro.request.method === "POST") {
@@ -52,15 +52,15 @@ if (Astro.request.method === "POST") {
       };
 
       await register(data);
-      // Store credentials for auto-login
-      registeredUsername = data.username;
-      registeredPassword = password;
+      // Sign the new account in here, so its password is never written back into a page.
+      signedInTo = await signIn(Astro, data.username, password, "/workspace");
     }
   } catch (e) {
     registrationError = e instanceof Error ? e.message : "Registration failed";
     console.error("[Register] Failed:", registrationError);
   }
 }
+if (signedInTo) return Astro.redirect(signedInTo, 303);
 ---
 
 <!doctype html>
@@ -172,13 +172,6 @@ if (Astro.request.method === "POST") {
           </div>
         )}
 
-        {registeredUsername && registeredPassword && (
-          <>
-            <input type="hidden" id="registered-username" value={registeredUsername} />
-            <input type="hidden" id="registered-password" value={registeredPassword} />
-          </>
-        )}
-
         <button type="submit" class="button primary full-width">
           Create Account
         </button>
@@ -193,33 +186,6 @@ if (Astro.request.method === "POST") {
   </div>
   </body>
 </html>
-
-<script>
-  // If registration was successful, auto-login
-  const registeredUsername = document.getElementById('registered-username') as HTMLInputElement;
-  const registeredPassword = document.getElementById('registered-password') as HTMLInputElement;
-
-  if (registeredUsername && registeredPassword) {
-    // Registration successful - now log in via form POST (sets cookies correctly)
-    const loginForm = document.createElement('form');
-    loginForm.method = 'POST';
-    loginForm.action = '/api/auth/login?return=/workspace';
-    loginForm.style.display = 'none';
-
-    const usernameInput = document.createElement('input');
-    usernameInput.name = 'username';
-    usernameInput.value = registeredUsername.value;
-    loginForm.appendChild(usernameInput);
-
-    const passwordInput = document.createElement('input');
-    passwordInput.name = 'password';
-    passwordInput.value = registeredPassword.value;
-    loginForm.appendChild(passwordInput);
-
-    document.body.appendChild(loginForm);
-    loginForm.submit();
-  }
-</script>
 
 <style>
   .register-page {

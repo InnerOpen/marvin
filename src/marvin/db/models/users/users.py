@@ -13,7 +13,6 @@ import enum
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
 
-from pydantic import ConfigDict
 from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, orm, select
 from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -253,23 +252,22 @@ class Users(SqlAlchemyBase, BaseMixins):
         "PushSubscriptionModel", back_populates="user", cascade="all, delete, delete-orphan", passive_deletes=True
     )
 
-    model_config = ConfigDict(
-        arbitrary_types_allowed=True,
-        # Fields to exclude from Pydantic model serialization by default for security or verbosity.
-        exclude={
-            "password",  # Never serialize password hashes.
-            "admin",  # Admin status might be exposed via other means if needed.
-            "is_superuser",  # Superuser status should be controlled via specific schemas.
-            "can_manage",  # Permissions might be part of a dedicated permissions endpoint.
+    # Keyword arguments ``auto_init`` does not assign (``__init__`` sets what it needs itself). Not a serialization setting.
+    __auto_init_exclude__ = frozenset(
+        {
+            "password",
+            "admin",
+            "is_superuser",
+            "can_manage",
             "can_invite",
-            "group",  # Group details might be fetched separately or via a nested schema.
-            "tokens",  # Tokens should generally not be listed directly with user details.
-            "password_reset_tokens",  # These are internal and should not be serialized.
-            "push_subscriptions",  # Self-service only (/api/self/push).
-            "locked_at",  # Internal security detail.
-            "login_attemps",  # Internal security detail.
-            "cache_key",  # Internal detail.
-        },
+            "group",
+            "tokens",
+            "password_reset_tokens",
+            "push_subscriptions",
+            "locked_at",
+            "login_attemps",
+            "cache_key",
+        }
     )
 
     @hybrid_property
@@ -282,10 +280,6 @@ class Users(SqlAlchemyBase, BaseMixins):
         For multi-workspace support, iterate workspace_memberships instead.
         """
         return self.group.slug if self.group else None
-
-    def is_platform_admin(self) -> bool:
-        """Check if user is a platform administrator (SUPER_ADMIN)."""
-        return self.platform_role == PlatformRole.SUPER_ADMIN
 
     def get_workspace_role(self, group_id: str) -> "WorkspaceRole | None":
         """
@@ -364,56 +358,6 @@ class Users(SqlAlchemyBase, BaseMixins):
             self.username = full_name
 
         # Set permissions based on kwargs (e.g., admin status)
-        self._set_permissions(**kwargs)
-
-    @auto_init()  # auto_init might re-apply some fields from kwargs if not careful.
-    def update(
-        self,
-        session: Session,
-        full_name: str | None = None,
-        email: str | None = None,
-        group: str | None = None,
-        username: str | None = None,
-        **kwargs,
-    ) -> None:
-        """
-        Updates attributes of an existing User instance.
-
-        The `auto_init` decorator assists in setting attributes from `kwargs`.
-        This method specifically handles updates to core fields like name, email, group, and username.
-
-        Args:
-            session (Session): The SQLAlchemy session.
-            full_name (str | None, optional): New full name.
-            email (str | None, optional): New email address.
-            group (str | None, optional): Name of the new group to assign the user to.
-            username (str | None, optional): New username.
-            **kwargs: Additional attributes to update, processed by `auto_init`.
-        """
-        # Attributes directly passed are set. kwargs might override them if auto_init runs after these lines.
-        # However, auto_init wraps this, so these explicit assignments happen within the wrapped function.
-        # It's generally safer for auto_init to handle fields passed in kwargs.
-        # Fields explicitly in signature are for clarity or specific logic.
-
-        if username is not None:
-            self.username = username
-        if full_name is not None:
-            self.full_name = full_name
-        if email is not None:
-            self.email = email
-
-        if group:
-            from marvin.db.models.groups import Groups  # Local import
-
-            queried_group = session.execute(select(Groups).filter(Groups.name == group)).scalars().one_or_none()
-            if queried_group is None:
-                raise ValueError(f"Group '{group}' does not exist; cannot update user's group.")
-            self.group = queried_group
-
-        # Fallback for username if it ends up None and full_name is available
-        if self.username is None and self.full_name:
-            self.username = self.full_name
-
         self._set_permissions(**kwargs)
 
     def update_password(self, password: str) -> None:

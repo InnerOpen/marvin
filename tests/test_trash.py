@@ -29,6 +29,7 @@ from marvin.services.ai.tools.base import ToolContext
 from marvin.services.ai.tools.categories import CATEGORY_BY_ID, category_of
 from marvin.services.entries import EntryService
 from marvin.services.entries import trash as T
+from tests.scheduler_registration import hourly_callbacks
 
 
 class _SpyBus:
@@ -327,14 +328,10 @@ def test_auto_empty_never_touches_restored_entries_or_ones_without_a_trashed_at(
     assert _row(ws, restored).status == "draft" and _row(ws, undated) is not None
 
 
-def test_auto_empty_task_is_registered_hourly():
-    import inspect
+def test_auto_empty_task_is_registered_hourly(monkeypatch):
+    from marvin.services.scheduler import tasks as scheduler_tasks
 
-    from marvin.app import start_scheduler
-
-    source = inspect.getsource(start_scheduler)
-    hourly = source[source.index("register_hourly(") :]
-    assert "scheduler_tasks.empty_expired_trash" in hourly[: hourly.index(")")]
+    assert scheduler_tasks.empty_expired_trash in hourly_callbacks(monkeypatch)
 
 
 def test_workspace_override_only_takes_the_offered_choices():

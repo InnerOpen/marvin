@@ -14,7 +14,7 @@ template the workspace is held to.
 
 from typing import Annotated, Literal
 
-from pydantic import UUID4, Field, StringConstraints, field_validator, model_validator
+from pydantic import UUID4, Field, PrivateAttr, StringConstraints, field_validator, model_validator
 
 from marvin.schemas._marvin import _MarvinModel
 
@@ -270,3 +270,15 @@ class BlueprintApplyResult(_MarvinModel):
 
     name: str = ""
     """The created object's name, after parameter substitution."""
+
+    # Why nothing changed, for code that must not read it out of ``detail``'s wording (packages.py). Not part of the API.
+    _left: Literal["exists", "current"] | None = PrivateAttr(default=None)
+
+    @property
+    def left(self) -> Literal["exists", "current"] | None:
+        """``exists``: what is here was left as it is. ``current``: it already matches. None: neither."""
+        return self._left
+
+    def leave(self, why: Literal["exists", "current"], detail: str) -> None:
+        self._left = why
+        self.detail = detail

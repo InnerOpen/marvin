@@ -50,8 +50,7 @@ class PasswordResetModel(SqlAlchemyBase, BaseMixins):
         index=True,
         doc="The securely generated password reset token string. Indexed for quick lookups.",
     )
-    # Consider adding an `expires_at: Mapped[datetime]` column for token expiry.
-    # Consider adding a `used: Mapped[bool]` column to mark token as used.
+    # Expiry is counted from ``created_at`` (password_reset_service.reset_token_expired); a used token is deleted.
 
     def __init__(self, user_id: GUID, token: str, **_) -> None:
         """

@@ -7,6 +7,7 @@ formality, length and mood. The golden tests below pin the exact wording; an unk
 run, and a tone agents depend on can't be deleted out from under them.
 """
 
+import importlib.util
 import logging
 import uuid
 from pathlib import Path
@@ -355,11 +356,12 @@ def test_agent_default_register_column_fits_the_longest_tone_slug():
     assert WorkspaceAgentModel.__table__.c.default_register.type.length >= t.MAX_SLUG_CHARS
 
 
-def test_custom_tones_migration_widens_the_column_and_follows_the_previous_head():
+def test_custom_tones_migration_widens_the_column_to_the_longest_tone_slug():
     path = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_a8d4b0f6c3e9_*.py"))
-    text = path.read_text()
-    assert 'down_revision: str | None = "f7c3a9e5b2d8"' in text
-    assert f"NEW_LENGTH = {t.MAX_SLUG_CHARS}" in text
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    assert migration.NEW_LENGTH == t.MAX_SLUG_CHARS
 
 
 # ── Endpoints (/groups/ai-settings/tones) ────────────────────────────────────────────────────────

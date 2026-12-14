@@ -14,12 +14,6 @@ from marvin.core.security import hash_password, url_safe_token  # Security utili
 from marvin.db.models.users.users import AuthMethod  # Enum for authentication methods
 from marvin.repos.all_repositories import AllRepositories, get_repositories  # Central repository access
 from marvin.schemas.user.password import PasswordResetToken as PasswordResetTokenSchema  # Pydantic schema
-
-# Note: PasswordResetTokenSchema is used for `generate_reset_token` return and `save_token`.
-# It contains `email` and `token`. The DB model `PasswordResetModel` might store `user_id` and `token`.
-# This could imply a slight mismatch or that `PasswordResetTokenSchema` is also used for DB creation payload.
-# For DB creation, a schema like `SavePasswordResetToken` (with user_id, token) is used in other files.
-# Let's assume `PasswordResetTokenSchema` is flexible enough or that the repo handles it.
 from marvin.services import BaseService  # Base service class
 
 
@@ -97,20 +91,7 @@ class PasswordResetService(BaseService):
         # Generate a cryptographically secure URL-safe token
         token_string = url_safe_token()
 
-        # Prepare data for storing the token in the database.
-        # The DB model `PasswordResetModel` likely stores `user_id` and `token`.
-        # The `PasswordResetTokenSchema` (which includes `email` and `token`) might be
-        # what `self.db.tokens_pw_reset.create` expects if it handles the user lookup by email,
-        # or if it's adapted to take `user_id` from the `user` object.
-        # Assuming `create` can handle a schema that includes `user_id` and `token`.
-        # A more explicit schema like `SavePasswordResetToken(user_id=user.id, token=token_string)`
-        # would be clearer if that's what the repository expects.
-        # The original code used `PasswordResetToken(user_id=user.id, token=token)`.
-        # Let's assume PasswordResetToken Pydantic model used for creation can take user_id.
-        # However, PasswordResetToken as defined inherits email and adds token.
-        # This implies PasswordResetToken is more for response.
-        # Using a dict for clarity or a dedicated Create schema.
-        from marvin.schemas.user.password import SavePasswordResetToken  # Ensure this schema is appropriate
+        from marvin.schemas.user.password import SavePasswordResetToken
 
         token_save_data = SavePasswordResetToken(user_id=user.id, token=token_string)
         # One live link per user: a new request replaces any earlier one (and an old email stops working).
@@ -234,15 +215,9 @@ class PasswordResetService(BaseService):
         # `update_password` is a method on RepositoryUsers.
         updated_user_schema = self.db.users.update_password(user_to_update.id, hashed_new_password)
 
-        # Verify if the password update was successful (optional, if repo method confirms)
-        # The original code `if new_user.password != password_hash:` is problematic as
-        # `updated_user_schema.password` (from UserRead/PrivateUser) would still be the hashed one.
-        # A better check is if the update operation itself succeeded, or if a re-fetch and verify is needed.
-        # For now, assuming `update_password` raises on failure or returns a clear status.
-        # If `update_password` returns the updated user schema:
-        if updated_user_schema.password != hashed_new_password:  # This check may not be reliable if schema hides password
+        # Confirm the stored hash is the new one
+        if updated_user_schema.password != hashed_new_password:
             self.logger.error(f"Password update failed for user {user_to_update.username} despite repository indicating success.")
-            # This indicates an internal logic issue if reached.
             raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "Password update confirmation failed.")
 
         # Delete the used password reset token from the database

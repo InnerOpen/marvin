@@ -51,6 +51,8 @@ const { timeline, links = {} } = Astro.props;
 </style>
 
 <script>
+  import { rowAt } from "@/lib/audioTimeline";
+
   // One timeline per page is all there is, but each is wired on its own so a second works too.
   function wire(root: HTMLElement) {
     const player = root.querySelector<HTMLAudioElement>(".at-player");
@@ -62,14 +64,10 @@ const { timeline, links = {} } = Astro.props;
       player.currentTime = Number(seek.dataset.seek);
       void player.play().catch(() => {});
     });
+    const times = rows.map((row) => ({ start: Number(row.dataset.start), end: row.dataset.end === "" ? null : Number(row.dataset.end) }));
     player.addEventListener("timeupdate", () => {
-      let current: HTMLElement | null = null;
-      for (const row of rows) {
-        const start = Number(row.dataset.start);
-        const end = row.dataset.end === "" ? Infinity : Number(row.dataset.end);
-        if (start <= player.currentTime && player.currentTime < end) current = row; // the later row wins an overlap
-      }
-      for (const row of rows) row.dataset.playing = String(row === current);
+      const current = rowAt(times, player.currentTime);
+      rows.forEach((row, i) => (row.dataset.playing = String(i === current)));
     });
   }
   document.querySelectorAll<HTMLElement>(".audio-timeline").forEach(wire);

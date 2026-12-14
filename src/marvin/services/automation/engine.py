@@ -6,7 +6,7 @@ match context (event + the referenced entry), evaluates trigger + conditions, an
 automation's action pipeline in order — threading ``$previous`` between steps.
 
 Actions dispatch through the action-executor registry (`actions.run_action`) — one executor per
-`kind` (operation/emit_event/handler/webhook). The dispatcher is injected (default = the registry) so
+step `kind` (`actions/`). The dispatcher is injected (default = the registry) so
 the engine is unit-testable without real executors.
 """
 

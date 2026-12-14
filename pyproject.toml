@@ -19,7 +19,7 @@ dependencies = [
     "jsonschema>=4.26,<5",  # the schema_check workflow step (also AI-operation answers); was only a transitive dependency of mcp
     # The plugin contract (integrations, storage, AI providers): pinned to a commit, since it isn't on PyPI. A
     # direct reference, so no installer ever looks the name up on an index. Bump it with the SDK.
-    "marvin-integration-sdk @ git+https://github.com/InnerOpen/marvin-integration-sdk@v0.21.0",
+    "marvin-integration-sdk @ git+https://github.com/InnerOpen/marvin-integration-sdk@v0.22.0",
     "mcp[cli]>=1.30.0,<2",  # 2.x replaced the low-level Server API the remote MCP server is built on
     "numpy>=2.2.6",
     "pillow>=11.1.0",
@@ -42,7 +42,6 @@ dependencies = [
     "sqlalchemy-ext>=0.2",
     "sqlalchemy-orm>=1.2.10",
     "starlette>=0.46.2",
-    "text-unidecode>=1.3",
     "types-python-dateutil>=2.9.0.20250516",
     "types-requests>=2.32.0.20250515",
     "unicode>=2.9",
@@ -65,7 +64,6 @@ allow-direct-references = true  # the git tag pins (SDK, plugins)
 [dependency-groups]
 dev = [
     "coverage>=7.8.0",
-    "freezegun>=1.5.1",
     # The Taskfile runner (`task ...`): a developer tool, so the images (`uv sync --no-dev`) don't ship its Go binary.
     "go-task-bin>=3.43.3",
     # "materialx>=1.39.3",  # Disabled: CMake build fails with version 4.3.4
@@ -73,7 +71,6 @@ dev = [
     "mkdocs-material>=9.6.14",
     "moto[s3]>=5",
     "mypy>=1.15.0",
-    "pylint>=3.3.7",
     "pytest>=8.3.5",
     "pytest-cov>=6.0.0",
     "pytest-xdist>=3.8.0",
@@ -94,15 +91,15 @@ ldap = ["python-ldap>=3.4.5"]
 plugins = [
     "marvin-integration-apprise @ git+https://github.com/InnerOpen/marvin-integration-apprise@v0.3.2",
     "marvin-integration-slack @ git+https://github.com/InnerOpen/marvin-integration-slack@v0.5.2",
-    "marvin-integration-openai-images @ git+https://github.com/InnerOpen/marvin-integration-openai-images@v0.6.2",
+    "marvin-integration-openai-images @ git+https://github.com/InnerOpen/marvin-integration-openai-images@v0.7.0",
     "marvin-integration-elevenlabs @ git+https://github.com/InnerOpen/marvin-integration-elevenlabs@v0.4.1",
     "marvin-integration-instagram @ git+https://github.com/InnerOpen/marvin-integration-instagram@v0.13.0",
     "marvin-integration-facebook @ git+https://github.com/InnerOpen/marvin-integration-facebook@v0.7.0",
-    "marvin-integration-bluesky @ git+https://github.com/InnerOpen/marvin-integration-bluesky@v0.6.0",
+    "marvin-integration-bluesky @ git+https://github.com/InnerOpen/marvin-integration-bluesky@v0.6.1",
     "marvin-integration-mastodon @ git+https://github.com/InnerOpen/marvin-integration-mastodon@v0.6.0",
     "marvin-integration-square @ git+https://github.com/InnerOpen/marvin-integration-square@v0.8.2",
     "marvin-integration-cloudflare-pages @ git+https://github.com/InnerOpen/marvin-integration-cloudflare-pages@v0.6.0",
-    "marvin-integration-buttondown @ git+https://github.com/InnerOpen/marvin-integration-buttondown@v0.10.0",
+    "marvin-integration-buttondown @ git+https://github.com/InnerOpen/marvin-integration-buttondown@v0.10.1",
     "marvin-integration-n8n @ git+https://github.com/InnerOpen/marvin-integration-n8n@v0.4.1",
     "marvin-storage-s3 @ git+https://github.com/InnerOpen/marvin-storage-s3@v0.5.0",
     # The AI providers: core ships none (slice 5). Same slugs as the old built-ins, so saved settings carry over.
@@ -120,12 +117,11 @@ bitwarden = ["bitwarden-sdk>=1.0.0"]
 # Every plugin builds against the one SDK commit Marvin pins above: their own pyproject points the SDK at a
 # sibling checkout (or another commit) for local development, which uv would otherwise follow.
 override-dependencies = [
-    "marvin-integration-sdk @ git+https://github.com/InnerOpen/marvin-integration-sdk@v0.21.0",
+    "marvin-integration-sdk @ git+https://github.com/InnerOpen/marvin-integration-sdk@v0.22.0",
 ]
 
 [tool.pytest.ini_options]
 addopts = "-ra -q"
-asyncio_default_fixture_loop_scope = "function"
 minversion = "6.0"
 python_classes = 'Test*'
 python_files = 'test_*'
@@ -200,7 +196,6 @@ select = [
 "src/marvin/alembic/versions/*" = ["E501", "I001"]
 "ldap_provider.py" = ["UP032"]
 "tests/conftest.py" = ["E402"]
-"tests/utils/routes/__init__.py" = ["F401"]
 # Standalone CLI utilities: writing to stdout is their output, not a debug leftover, and
 # imports necessarily follow the sys.path.insert that makes `marvin` importable at all (E402).
 "scripts/*" = ["T201", "E402", "E501"]

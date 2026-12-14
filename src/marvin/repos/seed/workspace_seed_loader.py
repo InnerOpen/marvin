@@ -488,7 +488,7 @@ class WorkspaceSeedLoader:
             GroupRead: The workspace/group
         """
         from marvin.schemas.group.group import GroupCreate
-        from marvin.services.group.group_service import GroupService
+        from marvin.services.group.group_service import create_group
 
         # Check if workspace exists by slug (if provided) or by name
         existing_groups = None
@@ -512,7 +512,7 @@ class WorkspaceSeedLoader:
             slug=data.get("slug"),  # Optional, will be auto-generated if not provided
         )
 
-        workspace = GroupService.create_group(self.repos, group_create)
+        workspace = create_group(self.repos, group_create)
         self.logger.info(f"Created workspace: {workspace.name} ({workspace.slug})")
         return workspace
 

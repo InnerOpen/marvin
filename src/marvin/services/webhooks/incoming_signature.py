@@ -327,8 +327,3 @@ def verify_request(
         return any(hmac.compare_digest(c.lower(), expected) for c in candidates)
     expected = base64.b64encode(digest).decode("ascii")
     return any(hmac.compare_digest(c, expected) for c in candidates)
-
-
-def verify_signature(raw_body: bytes, header_value: str | None, key: str | None) -> bool:
-    """The original scheme on its own: `sha256=<hex>` (prefix optional, case-insensitive hex) of the raw body."""
-    return verify_request(PRESETS[DEFAULT_SCHEME], raw_body, {DEFAULT_SIGNATURE_HEADER: header_value or ""}, key)

@@ -183,7 +183,7 @@ def db_is_at_head(alembic_cfg: config.Config) -> bool:
     if not url:
         raise ValueError("No database url found")
 
-    connectable = engine.create_engine(url)  # Note: global `engine` is used here
+    connectable = engine.create_engine(url)
     directory = script.ScriptDirectory.from_config(alembic_cfg)
     with connectable.connect() as connection:
         context = migration.MigrationContext.configure(
@@ -262,7 +262,7 @@ def main() -> None:
 
         db = get_repositories(session, group_id=None)
 
-        if db.users.get_all():
+        if db.users.count_all():
             logger.debug("Main Databse exists")
         else:
             logger.info("Main Database contains no users initializing...")

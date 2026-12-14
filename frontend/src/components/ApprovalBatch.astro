@@ -39,6 +39,7 @@ const groups = batchGroups(cards);
 <script>
   import { decideMany } from "@/lib/api/workflowApprovals";
   import { type BatchCard, batchItems, batchLabel, combinedEstimate } from "@/lib/approvalBatch";
+  import { changedBoxes } from "@/lib/workflowApprovals";
 
   document.querySelectorAll<HTMLElement>("[data-approval-batch]").forEach((bar) => {
     const slug = bar.dataset.approvalBatch ?? "";
@@ -57,12 +58,7 @@ const groups = batchGroups(cards);
       const line = combinedEstimate(cards.filter((c) => ids.includes(c.id)));
       if (cost) cost.textContent = line ? ` Likely cost: ${line}.` : "";
     };
-    // A card's boxes as its person changed them (a box left alone goes on as asked).
-    const changed = (id: string): Record<string, string> => {
-      const card = document.querySelector(`[data-approval-card="${CSS.escape(id)}"]`);
-      const boxes = Array.from(card?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-approval-field]") ?? []);
-      return Object.fromEntries(boxes.filter((b) => b.value !== b.defaultValue).map((b) => [b.dataset.approvalField!, b.value]));
-    };
+    const changed = (id: string) => changedBoxes(document.querySelector(`[data-approval-card="${CSS.escape(id)}"]`));
     ticks().forEach((t) => t.addEventListener("change", sync));
     buttons.forEach((b) =>
       b.addEventListener("click", async () => {

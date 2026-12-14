@@ -43,19 +43,6 @@ jobs:
         ports:
           - 5432:5432
 
-      redis:
-        image: redis:7-alpine
-        credentials:  # logged in: Docker Hub's anonymous pull limit is shared by every job on the runner
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 6379:6379
-
     env:
       # The backend runs on the job's Postgres service (the engine production runs).
       DB_ENGINE: postgres
@@ -64,7 +51,6 @@ jobs:
       POSTGRES_USER: marvin
       POSTGRES_PASSWORD: marvin
       POSTGRES_DB: marvin_cli_test
-      REDIS_URL: redis://localhost:6379/0
       MARVIN_API_URL: http://localhost:8080
 
     steps:
@@ -104,14 +90,6 @@ jobs:
         working-directory: marvin
         run: |
           pip install -e ".[dev]"
-
-      # The SQLite file lives in <BASE_DIR>/dev/data, and BASE_DIR resolves to the repo's src/
-      # directory. Nothing under src/dev/data is tracked, so a fresh checkout doesn't have it, and
-      # the code that creates it (AppDirectories) only runs when the app starts — one step below.
-      # Without this, alembic fails with "unable to open database file".
-      - name: Create SQLite data directory
-        working-directory: marvin
-        run: mkdir -p src/dev/data
 
       - name: Run Alembic migrations
         working-directory: marvin/src/marvin

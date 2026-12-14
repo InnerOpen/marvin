@@ -18,12 +18,6 @@ from sqlalchemy.exc import IntegrityError  # Database integrity errors
 from marvin.core.config import get_app_settings  # Access application settings
 from marvin.core.exceptions import (  # Core application exceptions
     MissingClaimException,
-    NoEntryFound,
-    PermissionDenied,
-    RateLimitError,
-    SlugError,
-    UserLockedOut,
-    VideoDownloadError,
 )
 from marvin.core.root_logger import get_logger  # Application logger
 from marvin.services.storage.workspace import WorkspaceStorageUnavailable  # a workspace bucket refusing uploads (503)
@@ -116,13 +110,7 @@ def register_debug_handler(app: FastAPI) -> Callable | None:
 
 
 _EXCEPTION_HANDLER_MAP: dict[type[Exception], tuple[int, int, str]] = {
-    PermissionDenied: (status.HTTP_403_FORBIDDEN, logging.WARNING, "You do not have permission to perform this action"),
-    NoEntryFound: (status.HTTP_404_NOT_FOUND, logging.INFO, "The requested resource was not found"),
-    SlugError: (status.HTTP_409_CONFLICT, logging.WARNING, "A resource with this slug already exists"),
-    RateLimitError: (status.HTTP_429_TOO_MANY_REQUESTS, logging.WARNING, "Rate limit exceeded. Please try again later"),
-    UserLockedOut: (status.HTTP_423_LOCKED, logging.WARNING, "User account is locked"),
     MissingClaimException: (status.HTTP_401_UNAUTHORIZED, logging.WARNING, "Required authentication claim is missing"),
-    VideoDownloadError: (status.HTTP_500_INTERNAL_SERVER_ERROR, logging.ERROR, "Failed to download video"),
     WorkspaceStorageUnavailable: (status.HTTP_503_SERVICE_UNAVAILABLE, logging.WARNING, "This workspace's storage can't take uploads right now"),
 }
 

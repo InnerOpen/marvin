@@ -36,7 +36,7 @@ from marvin.db.models.groups.webhooks import GroupWebhooksModel  # , Method # Me
 from marvin.repos.repository_factory import AllRepositories  # Central repository access
 from marvin.schemas.group.webhook import WebhookRead  # Schema for reading webhook configurations
 from marvin.services.publish_visibility import is_publishable_type, item_served_to_sites, item_visible_to_sites  # What the publishing API serves
-from marvin.services.webhooks.all_webhooks import AllWebhooks, get_webhooks  # For accessing webhook runners
+from marvin.services.webhooks.stats import SCHEDULED_STATS
 
 from .event_types import (  # Core event system types
     Event,
@@ -80,8 +80,6 @@ class EventListenerBase(ABC):
     """Optional pre-existing SQLAlchemy session."""
     _repos: AllRepositories | None = None
     """Optional pre-existing AllRepositories instance."""
-    _webhooks: AllWebhooks | None = None  # Added for WebhookEventListener consistency
-    """Optional pre-existing AllWebhooks instance."""
 
     def __init__(self, group_id: UUID4, publisher: PublisherLike) -> None:
         """
@@ -100,7 +98,6 @@ class EventListenerBase(ABC):
         # Initialize private attributes for lazy loading of resources
         self._session = None
         self._repos = None
-        self._webhooks = None  # Initialize webhooks attribute
 
     @property
     def logger(self) -> Logger:
@@ -195,30 +192,6 @@ class EventListenerBase(ABC):
         else:
             # If a repositories instance already exists, yield it
             yield self._repos
-
-    @contextlib.contextmanager
-    def ensure_webhooks(self, group_id: UUID4) -> Generator[AllWebhooks, None, None]:
-        """
-        Ensures an `AllWebhooks` instance is available within a context.
-
-        Uses `ensure_session` to get a database session and then provides an
-        `AllWebhooks` instance initialized for the given `group_id`.
-        If `self._webhooks` was pre-configured, it's used directly.
-
-        Args:
-            group_id (UUID4): The group ID for which to get webhook runners.
-
-        Yields:
-            Generator[AllWebhooks, None, None]: The `AllWebhooks` instance.
-        """
-        if self._webhooks is None:
-            # If no webhooks instance exists, create one within an ensured session context
-            with self.ensure_session() as current_session:
-                self._webhooks = get_webhooks(current_session, group_id=group_id)
-                yield self._webhooks
-                self._webhooks = None  # Clear after use if temporary
-        else:
-            yield self._webhooks
 
 
 def _resolve_webhook_headers(webhook_config: "WebhookRead", group_id) -> dict[str, str] | None:
@@ -389,13 +362,12 @@ class WebhookEventListener(EventListenerBase):
             webhook_type_name = webhook_config.webhook_type.value if webhook_config.webhook_type else "generic"
 
             if webhook_event_data.operation == EventOperation.info:
-                with self.ensure_webhooks(self.group_id) as webhook_runners:
-                    handler = webhook_runners.get_webhook_handler(webhook_type_name)
-                    if handler:
+                if stats := SCHEDULED_STATS.get(webhook_type_name):
+                    with self.ensure_session() as session:
                         try:
-                            handler_data = handler.info(webhook_config, context)
+                            handler_data = stats(session, webhook_config, self.group_id)
                         except Exception as e:
-                            self.logger.error(f"Error calling .info() for webhook {webhook_config.name} (type={webhook_type_name}): {e}")
+                            self.logger.error(f"Error reading stats for webhook {webhook_config.name} (type={webhook_type_name}): {e}")
 
             # Mirror event-driven shape: context at top level, stats in data
             clean_payload: dict = {

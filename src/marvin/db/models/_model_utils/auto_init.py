@@ -6,16 +6,14 @@ arguments passed to the `__init__` method. It intelligently handles simple
 attributes (mapped columns) and relationships (one-to-many, many-to-one,
 many-to-many), allowing for nested data initialization.
 
-Configuration for the behavior of `auto_init` can be provided via a
-`model_config` attribute on the SQLAlchemy model class, using fields
-defined in `AutoInitConfig`.
+A model lists the keyword arguments it must not assign in `__auto_init_exclude__`
+(default: `id`). The set replaces the default, it does not add to it.
 """
 
 from collections.abc import Callable
 from functools import wraps
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import MANYTOMANY, MANYTOONE, ONETOMANY, Session
 from sqlalchemy.orm.mapper import Mapper
@@ -26,113 +24,15 @@ from .. import SqlAlchemyBase
 from .helpers import safe_call
 
 
-def _default_exclusion() -> set[str]:
-    """
-    Returns the default set of attributes to exclude from auto-initialization.
-    By default, excludes the 'id' attribute.
-    """
-    return {"id"}
-
-
-class AutoInitConfig(BaseModel):
-    """
-    Configuration class for the `auto_init` decorator.
-
-    This Pydantic model defines settings that can be specified in a SQLAlchemy
-    model's `model_config` to customize the behavior of `auto_init`.
-
-    Attributes:
-        get_attr (str | None): The attribute name to use for looking up existing
-            related instances. If None, the primary key of the related class is used.
-            Defaults to None.
-        exclude (set): A set of attribute names to exclude from automatic
-            initialization. Defaults to `{"id"}`.
-    """
-
-    get_attr: str | None = None
-    exclude: set = Field(default_factory=_default_exclusion)
-    # auto_create: bool = False # Potential future feature
-
-
-def _get_config(model_cls: type[SqlAlchemyBase]) -> AutoInitConfig:
-    """
-    Retrieves the `AutoInitConfig` for a given SQLAlchemy model class.
-
-    It looks for a `model_config` attribute (expected to be a Pydantic ConfigDict)
-    on the model class and merges its values with the default `AutoInitConfig`.
-
-    Args:
-        model_cls (type[SqlAlchemyBase]): The SQLAlchemy model class.
-
-    Returns:
-        AutoInitConfig: The resolved configuration for auto-initialization.
-    """
-    cfg = AutoInitConfig()
-    cfg_keys = cfg.model_fields.keys()  # Use model_fields for Pydantic v2
-
-    # Get the config from the class's model_config attribute
-    try:
-        # In Pydantic v2, model_config is a dict, not an attribute of the class itself.
-        # Accessing it directly might be tricky if it's not a standard Pydantic model.
-        # Assuming model_cls might have a Pydantic-style ConfigDict.
-        class_model_config: ConfigDict | None = getattr(model_cls, "model_config", None)
-        if class_model_config:
-            for attr_name, value in class_model_config.items():
-                if attr_name in cfg_keys:
-                    setattr(cfg, attr_name, value)
-    except AttributeError:
-        # No model_config found on the class, use default AutoInitConfig
-        pass
-
-    return cfg
+def _excluded(model_cls: type[SqlAlchemyBase]) -> set[str] | frozenset[str]:
+    """The keyword arguments `auto_init` never assigns on this model."""
+    return getattr(model_cls, "__auto_init_exclude__", frozenset({"id"}))
 
 
 def get_lookup_attr(relation_cls: type[SqlAlchemyBase]) -> str:
-    """
-    Determines the attribute name to use for looking up instances of a related class.
-
-    It first checks the `AutoInitConfig` for `get_attr`. If not specified,
-    it defaults to the name of the first primary key column of the related class.
-    If that also fails, it defaults to "id".
-
-    Args:
-        relation_cls (type[SqlAlchemyBase]): The SQLAlchemy model class of the related objects.
-
-    Returns:
-        str: The attribute name to use for lookups.
-    """
-    cfg = _get_config(relation_cls)
-
-    try:
-        lookup_attribute = cfg.get_attr
-        if lookup_attribute is None:
-            # Get the name of the first primary key column
-            pk_columns = relation_cls.__table__.primary_key.columns
-            lookup_attribute = pk_columns.keys()[0] if pk_columns else "id"
-    except Exception:
-        lookup_attribute = "id"  # Fallback
-    return lookup_attribute
-
-
-def handle_many_to_many(session: Session, get_attr: str, relation_cls: type[SqlAlchemyBase], all_elements: list[dict]) -> list[SqlAlchemyBase]:
-    """
-    Handles the initialization or update of objects in a many-to-many relationship.
-
-    This function is essentially a proxy to `handle_one_to_many_list` as the logic
-    for finding existing elements or preparing new ones is similar for list-based
-    relationships.
-
-    Args:
-        session (Session): The active SQLAlchemy session.
-        get_attr (str): The attribute name used to look up existing related instances.
-        relation_cls (type[SqlAlchemyBase]): The class of the related objects.
-        all_elements (list[dict]): A list of dictionaries, where each dictionary
-            contains data for a related object.
-
-    Returns:
-        list[SqlAlchemyBase]: A list of initialized or updated SQLAlchemy model instances.
-    """
-    return handle_one_to_many_list(session, get_attr, relation_cls, all_elements)
+    """The attribute a related instance is looked up by: the name of its first primary key column."""
+    pk_columns = relation_cls.__table__.primary_key.columns.keys()
+    return pk_columns[0] if pk_columns else "id"
 
 
 def handle_one_to_many_list(
@@ -162,7 +62,7 @@ def handle_one_to_many_list(
     """
     elems_to_create_data: list[dict] = []
     final_elements_list: list[SqlAlchemyBase] = []
-    cfg = _get_config(relation_cls)
+    exclude = _excluded(relation_cls)
 
     for elem_data in all_elements:
         existing_elem: SqlAlchemyBase | None = None
@@ -180,7 +80,7 @@ def handle_one_to_many_list(
         if existing_elem:
             if isinstance(elem_data, dict):  # Update if full data provided
                 for key, value in elem_data.items():
-                    if key not in cfg.exclude:  # Respect exclusions
+                    if key not in exclude:  # Respect exclusions
                         setattr(existing_elem, key, value)
             final_elements_list.append(existing_elem)
         elif isinstance(elem_data, dict):  # Prepare for creation if not found and data is dict
@@ -203,8 +103,7 @@ def auto_init():  # sourcery no-metrics
     many-to-one, many-to-many), allowing for nested initialization of related
     objects.
 
-    The behavior can be customized via `AutoInitConfig` settings in the model's
-    `model_config`. A `session` keyword argument is required during model
+    A model's `__auto_init_exclude__` names the arguments to skip. A `session` keyword argument is required during model
     instantiation when using this decorator.
 
     Example:
@@ -239,16 +138,15 @@ def auto_init():  # sourcery no-metrics
                 - For one-to-many list relationships, it calls `handle_one_to_many_list`.
                 - For simple one-to-many (non-list), it initializes the related object.
                 - For many-to-one, it fetches or initializes the related object based on provided ID or data.
-                - For many-to-many, it calls `handle_many_to_many`.
+                - For many-to-many, it calls `handle_one_to_many_list`.
             - Requires a `session` keyword argument for database operations.
-            - Attributes listed in `exclude` (from `AutoInitConfig`) are skipped.
+            - Attributes listed in `__auto_init_exclude__` are skipped.
 
             Inspired by a solution for nested Pydantic models in FastAPI:
             Ref: https://github.com/tiangolo/fastapi/issues/2194
             """
             cls = self.__class__
-            current_config = _get_config(cls)
-            exclude = current_config.exclude
+            exclude = _excluded(cls)
 
             alchemy_mapper: Mapper = self.__mapper__
             model_columns: ColumnCollection = alchemy_mapper.columns
@@ -310,7 +208,7 @@ def auto_init():  # sourcery no-metrics
                             pass
 
                     elif relation_dir == MANYTOMANY:
-                        instances = handle_many_to_many(session, get_attr, relation_cls, val)
+                        instances = handle_one_to_many_list(session, get_attr, relation_cls, val)
                         setattr(self, key, instances)
 
             return init_method(self, *args, **kwargs)

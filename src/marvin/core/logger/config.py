@@ -41,21 +41,6 @@ def _log_config(path: pathlib.Path, subsitutions: dict[str, str] | None = None) 
     return json_data
 
 
-def log_config() -> dict[str, str]:
-    """
-    Returns the current logging configuration.
-
-    Raises:
-        ValueError: If the logger has not been configured yet.
-
-    Returns:
-        dict[str, str]: The current logging configuration.
-    """
-    if __conf is None:
-        raise ValueError("Logger not configured, must call configured_logger_first")
-    return __conf
-
-
 def configured_logger(
     *,
     mode: str,
