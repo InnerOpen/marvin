@@ -390,6 +390,20 @@ describe("subscriber filters", () => {
     assert.deepEqual(parseSubscriberFilters(new URLSearchParams(text.slice(1))), f);
   });
 
+  test("a day is the same window on the server, which draws page 1, and in the browser, which asks for more", () => {
+    const zone = process.env.TZ;
+    try {
+      for (const tz of ["UTC", "America/New_York", "Pacific/Auckland"]) {
+        process.env.TZ = tz;
+        assert.equal(dayBound("2026-10-01", false), "2026-10-01T00:00:00.000Z", tz);
+        assert.equal(dayBound("2026-10-01", true), "2026-10-01T23:59:59.999Z", tz);
+      }
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+
   test("the API query pages, and turns a day into the start and end of that day", () => {
     const q = new URLSearchParams(subscriberApiQuery({ form: "news", status: "problem", q: "x", from: "2026-10-01", to: "2026-10-02" }, 50, 25));
     assert.equal(q.get("form"), "news");
