@@ -45,14 +45,13 @@ const data = JSON.stringify({ network, rules: ordered, can }).replace(/</g, "\\u
 </dialog>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import * as api from "@/lib/api/socialInbox";
   import { ruleEditorHref } from "@/lib/entryBack";
   import { errorMessage } from "@/lib/socialInbox";
   import { publishAction, type Rule, ruleBadges, ruleReplyLine, ruleScope, ruleTitle } from "@/lib/socialSpace";
 
   const $ = (id: string): any => document.getElementById(id);
-  const esc = (s: unknown) =>
-    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
   const init = JSON.parse($("sr-data").textContent || "{}");
   const slug: string = init.network.slug;

@@ -84,6 +84,7 @@ const data = JSON.stringify({ summary: counts, list, filters }).replace(/</g, "\
 </div>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import * as api from "@/lib/api/automationResults";
   import {
     actionButtons,
@@ -108,8 +109,6 @@ const data = JSON.stringify({ summary: counts, list, filters }).replace(/</g, "\
   import { errorMessage, timeAgo } from "@/lib/socialInbox";
 
   const $ = (id: string): any => document.getElementById(id);
-  const esc = (s: unknown) =>
-    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
   const init = JSON.parse($("ar-data").textContent || "{}");
   let counts: ResultsSummary | null = init.summary ?? null;

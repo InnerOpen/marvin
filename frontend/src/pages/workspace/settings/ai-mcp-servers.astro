@@ -224,6 +224,7 @@ function summary(sv: any): { text: string; cls: string } {
 </style>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import {
     createMcpServer,
     updateMcpServer,
@@ -232,8 +233,6 @@ function summary(sv: any): { text: string; cls: string } {
     setExternalMcpEnabled,
   } from "@/lib/api/aiMcpServers";
 
-  const esc = (s: unknown) =>
-    String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
   function status(el: Element | null, msg: string, kind: "" | "success" | "error" = "") {
     if (!el) return;

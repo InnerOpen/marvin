@@ -4,6 +4,7 @@
 import type { Choice, ListAdapter } from "./organizedList.ts";
 import { menuHtml, switchHtml } from "./organizedListHtml.ts";
 import { timeAgo } from "./socialInbox.ts";
+import { escapeHtml as esc } from "./html.ts";
 
 /** A workflow as the list API returns it (camelCase), as far as the list needs. */
 export interface WorkflowRow {
@@ -112,11 +113,6 @@ export function workflowAdapter(names: NameLookup, packageNames: Record<string, 
   };
 }
 
-const esc = (s: unknown): string =>
-  String(s ?? "").replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
-  );
 
 const RUN_OUTCOMES: Record<string, string> = {
   success: "succeeded",

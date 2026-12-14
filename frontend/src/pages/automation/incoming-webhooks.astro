@@ -143,6 +143,7 @@ const hookBase = `${getBrowserApiBaseUrl()}/api/hooks`;
 </AppLayout>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import { fetchApi } from "@/lib/api/client";
   import { attentionReason, incomingWebhookAdapter } from "@/lib/incomingWebhookList";
   import { mountOrganizedList } from "@/lib/organizedListView";
@@ -154,8 +155,6 @@ const hookBase = `${getBrowserApiBaseUrl()}/api/hooks`;
   // with its payload, kept for the event log's retention (90 days by default).
   const DELIVERIES_SHOWN = 10;
   const $ = (id: string): any => document.getElementById(id);
-  const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 
   const hookBase = (document.querySelector(".iw-page") as HTMLElement).dataset.hookBase || "";
   let webhooks: any[] = JSON.parse($("iw-list-data").textContent || "[]");

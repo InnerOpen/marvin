@@ -101,6 +101,7 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
 </dialog>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import * as api from "@/lib/api/socialInbox";
   import { installLogoFallback, markHtml } from "@/lib/integrationLogo";
   import {
@@ -136,8 +137,6 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
   } from "@/lib/socialInbox";
 
   const $ = (id: string): any => document.getElementById(id);
-  const esc = (s: unknown) =>
-    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
   const init = JSON.parse($("si-data").textContent || "{}");
   const summary: InboxSummary | null = init.summary ?? null;

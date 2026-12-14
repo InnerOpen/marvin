@@ -4,6 +4,7 @@
 
 import type { Choice, ListAdapter } from "./organizedList.ts";
 import { menuHtml, switchHtml } from "./organizedListHtml.ts";
+import { escapeHtml as esc } from "./html.ts";
 
 /** A webhook as the list API returns it (camelCase), as far as the list needs. */
 export interface WebhookRow {
@@ -55,11 +56,6 @@ export function attentionReason(w: WebhookRow): string {
   return w.attention ? (ATTENTION_REASONS[w.attention] ?? "Needs a look") : "";
 }
 
-const esc = (s: unknown): string =>
-  String(s ?? "").replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
-  );
 
 export function attentionHtml(w: WebhookRow): string {
   const why = attentionReason(w);

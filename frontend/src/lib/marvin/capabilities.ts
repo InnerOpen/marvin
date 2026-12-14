@@ -49,6 +49,7 @@ import {
 import { usedHtml } from "@/lib/marvin/playbooksUsed";
 import { referralsHtml } from "@/lib/marvin/referrals";
 import { findTone } from "@/lib/tones";
+import { escapeHtml as esc } from "../html.ts";
 
 export interface MarvinResult {
   /** Safe HTML for Marvin's reply. Escape ALL dynamic content with esc(). */
@@ -101,15 +102,6 @@ function takeRegister(): MarvinRegister | undefined {
   return r;
 }
 
-/** Escape untrusted text before putting it in innerHTML (attributes, inline chips, etc.). */
-export function esc(s: unknown): string {
-  return String(s ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 /**
  * Render Marvin's answer (markdown from the model) to sanitized HTML for innerHTML.

@@ -9,6 +9,7 @@
  */
 
 import { previewSections, type TonePreview } from "./tones.ts";
+import { escapeHtml as esc } from "./html.ts";
 
 /** One labelled piece of the prompt, in prompt order. */
 interface PromptPart {
@@ -61,11 +62,6 @@ export interface AgentPromptPreview {
 
 const PERSONA_HREF = "/workspace/settings/ai-workflow#persona-section";
 
-const esc = (s: unknown) =>
-  String(s ?? "").replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
-  );
 
 /**
  * The Character, tone and "which wins" parts of a tone preview. `toneLabel` says which tone this is where it is

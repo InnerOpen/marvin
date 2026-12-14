@@ -9,6 +9,7 @@
 
 import type { Thread } from "@/lib/api/aiAgents";
 import { parseUtc } from "./localDatetime.ts";
+import { escapeHtml } from "./html.ts";
 
 export type ThreadGroup = {
   thread: Thread;
@@ -59,9 +60,6 @@ export function handOffNote(t: Thread): string | null {
 /** The shortest search the server runs (services/ai/threads.py SEARCH_MIN_CHARS). */
 export const SEARCH_MIN_CHARS = 2;
 
-/** Text made safe for innerHTML. Exported so other DOM-free modules reuse it instead of keeping their own copy. */
-export const escapeHtml = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
 /** ``text`` as HTML with every case-insensitive occurrence of ``needle`` wrapped in <mark> — the rest escaped. */
 export function highlight(text: string, needle: string): string {

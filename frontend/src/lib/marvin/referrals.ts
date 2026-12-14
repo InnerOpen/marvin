@@ -2,6 +2,8 @@
 // the request the referring agent wrote (which entry, which assets…), so a read-only agent's "this needs a change"
 // reaches one that can make it in one click. Pure, so `npm test` covers it (referrals.test.mjs).
 
+import { escapeHtml as esc } from "../html.ts";
+
 /** What the referring agent found, for the receiving one to act on without asking again: ids and slugs, a short note. */
 interface ReferralContext {
   entry?: string | null;
@@ -36,8 +38,6 @@ export function referralQuestion(r: BubbleReferral): string {
   return `${question}\n\nHanded over with: ${parts.join("; ")}.${needs} Check each before acting.`;
 }
 
-const esc = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 export function referralsHtml(referrals: BubbleReferral[] | null | undefined): string {
   return (referrals ?? [])

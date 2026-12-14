@@ -159,6 +159,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
 </AppLayout>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import { formatTimestamp } from "@/lib/localDatetime";
     import { iconSvg } from "@/lib/icons";
   import {
@@ -232,8 +233,6 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     const reindexBtn = $<HTMLButtonElement>("reindex-btn");
     const reindexStatus = $<HTMLElement>("reindex-status");
 
-    const esc = (s: unknown) =>
-      String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     const setStatus = (msg: string, kind: "" | "error" | "success" = "") => {
       statusEl.textContent = msg;
       statusEl.className = `status ${kind}`.trim();

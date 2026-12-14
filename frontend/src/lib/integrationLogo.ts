@@ -10,6 +10,7 @@
  */
 
 import { type IconName, iconSvg } from "./icons.ts";
+import { escapeHtml as esc } from "./html.ts";
 
 export interface MarkSource {
   slug: string;
@@ -29,12 +30,6 @@ export function aiLogoUrl(slug: string): string {
   return `/api/ai/provider-types/${encodeURIComponent(slug)}/logo`;
 }
 
-function esc(s: unknown): string {
-  return String(s ?? "").replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
-  );
-}
 
 /** The mark as an HTML string (for client-rendered UI). Empty when there is no logo, emoji or fallback icon. */
 export function markHtml(p: MarkSource | null | undefined): string {

@@ -4,6 +4,7 @@
 import type { Choice, ListAdapter } from "./organizedList.ts";
 import { menuHtml, switchHtml } from "./organizedListHtml.ts";
 import { timeAgo } from "./socialInbox.ts";
+import { escapeHtml as esc } from "./html.ts";
 
 /** A task as `GET /api/platform/scheduled-tasks/overview` returns it (camelCase), as far as the list needs. */
 export interface ScheduledTaskRow {
@@ -47,11 +48,6 @@ export const SCHEDULE_OPTIONS: Choice[] = [
   { value: "other", label: "Other" },
 ];
 
-const esc = (s: unknown): string =>
-  String(s ?? "").replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
-  );
 
 const pick = (config: Record<string, any> | null | undefined, camel: string, snake: string) => config?.[camel] ?? config?.[snake];
 

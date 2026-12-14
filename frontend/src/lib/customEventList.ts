@@ -5,12 +5,8 @@
 import type { CustomEvent } from "./api/customEvents.ts";
 import type { Choice, ListAdapter } from "./organizedList.ts";
 import { menuHtml } from "./organizedListHtml.ts";
+import { escapeHtml as esc } from "./html.ts";
 
-const esc = (s: unknown): string =>
-  String(s ?? "").replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
-  );
 
 export type SenderGroup = "workflow" | "webhook" | "none";
 

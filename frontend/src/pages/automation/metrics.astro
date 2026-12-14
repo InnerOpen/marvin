@@ -61,12 +61,11 @@ const data = JSON.stringify({ metrics, observations, canRemove }).replace(/</g, 
 </AppLayout>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import { deleteObservation, listObservations, type MetricObservation } from "@/lib/api/metrics";
   import { amountText } from "@/lib/metricText";
 
   const $ = (id: string): any => document.getElementById(id);
-  const esc = (s: unknown) =>
-    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
   const init = JSON.parse($("mt-data").textContent || "{}");
   const canRemove: boolean = Boolean(init.canRemove);

@@ -644,6 +644,7 @@ function statusMeta(status: string): { text: string; cls: string } {
 </AppLayout>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   // ?category=<cat>: bring the focused group (the catalog's, where a new one is added) into view.
   (document.querySelector(".cat-group.is-focused[id^='add-']") ?? document.querySelector(".cat-group.is-focused"))?.scrollIntoView({
     block: "start",
@@ -708,12 +709,6 @@ function statusMeta(status: string): { text: string; cls: string } {
   }
 
   // ---- open / build the add panel ----
-  function esc(s: unknown): string {
-    return String(s ?? "").replace(
-      /[&<>"']/g,
-      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string),
-    );
-  }
 
   function fieldHtml(o: {
     kind: "credential" | "config";

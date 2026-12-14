@@ -48,13 +48,12 @@ const data = JSON.stringify({ network, list, filter }).replace(/</g, "\\u003c");
 </dialog>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import * as api from "@/lib/api/socialInbox";
   import { authorLabel, errorMessage, excerpt, type InboxItem, timeAgo } from "@/lib/socialInbox";
   import { repliesQuery, type ReplyFilter, replyRow } from "@/lib/socialSpace";
 
   const $ = (id: string): any => document.getElementById(id);
-  const esc = (s: unknown) =>
-    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
   const init = JSON.parse($("sp-data").textContent || "{}");
   const slug: string = init.network.slug;

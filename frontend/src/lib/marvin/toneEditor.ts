@@ -12,12 +12,8 @@
 import { type ToneInput, previewTone, saveTones } from "@/lib/api/aiTones";
 import { promptPreviewHtml, promptPreviewMessage, tonePreviewView } from "@/lib/promptPreview";
 import { PERSONA_RULES, type PersonaRule, type Tone, type TonesState } from "@/lib/tones";
+import { escapeHtml as esc } from "../html.ts";
 
-const esc = (s: unknown) =>
-  String(s ?? "").replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
-  );
 
 const ruleLabel = (rule: PersonaRule) => PERSONA_RULES.find((r) => r.value === rule)?.label ?? rule;
 const EXCERPT_CHARS = 140;

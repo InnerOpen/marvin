@@ -104,6 +104,7 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
 </dialog>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import { iconSvg } from "@/lib/icons";
   import * as api from "@/lib/api/audience";
   import {
@@ -127,8 +128,6 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
   import { errorMessage, newBadgeText, timeAgo } from "@/lib/socialInbox";
 
   const $ = (id: string): any => document.getElementById(id);
-  const esc = (s: unknown) =>
-    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
   const init = JSON.parse($("as-data").textContent || "{}");
   let summary: AudienceSummary | null = init.summary ?? null;

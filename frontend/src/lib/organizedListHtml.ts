@@ -4,12 +4,8 @@
 
 import { markHtml } from "./integrationLogo.ts";
 import { countsText, type Integrations, type Section } from "./organizedList.ts";
+import { escapeHtml as esc } from "./html.ts";
 
-const esc = (s: unknown): string =>
-  String(s ?? "").replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
-  );
 
 export interface SectionsOptions<T> {
   /** Singular noun for the counts: "workflow". */

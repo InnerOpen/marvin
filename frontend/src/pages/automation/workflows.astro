@@ -297,6 +297,7 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
 </AppLayout>
 
 <script>
+  import { escapeHtml as esc } from "@/lib/html";
   import WORKFLOW_LABELS from "@/lib/workflowLabels.json";
   import {
     createAutomation,
@@ -337,8 +338,6 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
   const PACKAGE_NAMES: Record<string, string> = read("wf-package-names") || {};
 
   const $ = (id: string) => document.getElementById(id)!;
-  const esc = (s: unknown) =>
-    String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 
   const builder = $("wf-builder");
   const guided = $("wf-guided");
