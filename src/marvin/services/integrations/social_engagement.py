@@ -25,8 +25,10 @@ items with a live reply for 180 days, and the answer window is at most 90 days, 
 **The narrow approval path.** A workflow's ``social.reply`` needs an Approval step; a published rule *is* the approval of
 its text, so the engine sends without one — through exactly one door, ``_Network.call``:
 
-* only ``social.comments``, ``social.reply`` and ``social.like`` can pass through it (``ENGINE_CAPABILITIES``): message,
-  repost and delete are unreachable from here;
+* only ``social.comments``, ``social.reply``, ``social.like`` and ``social.message`` can pass through it
+  (``ENGINE_CAPABILITIES``): repost, hide and delete are unreachable from here;
+* a ``social.message`` goes only as approved (``_rule_approves_message``): it answers a direct message a published rule
+  matched, to its author, in that rule's words; anything else is refused;
 * a ``social.reply`` is routed as approved only when ``_rule_approves`` says so: the call carries a ``SocialRule`` that is
   published (checked against the entry again at the moment of sending) and the text is that rule's reply, verbatim — never
   a templated or computed text;
