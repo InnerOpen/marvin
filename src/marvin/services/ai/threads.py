@@ -9,12 +9,12 @@ controller's `_bounded_history`, which reads `role`/`content` off whatever rows 
 from __future__ import annotations
 
 import json
-import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, aliased
 
+from marvin.core.coerce import as_uuid
 from marvin.db.models.groups.ai_threads import THREAD_STATUS_AWAITING, THREAD_STATUS_OPEN, AIThreadMessageModel, AIThreadModel
 
 # Keep a stored tool result useful for reopening a thread without letting one search hit balloon
@@ -37,22 +37,13 @@ def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)
 
 
-def _uuid(value) -> uuid.UUID | None:
-    if isinstance(value, uuid.UUID):
-        return value
-    try:
-        return uuid.UUID(str(value))
-    except (ValueError, TypeError, AttributeError):
-        return None
-
-
 def _visible(query, user_id, see_all: bool):
     return query if see_all else query.filter(AIThreadModel.created_by == user_id)
 
 
 def resolve_thread(session: Session, group_id, thread_id, user_id, *, see_all: bool = False, agent_slug: str | None = None) -> AIThreadModel:
     """Load a thread the caller may use; `agent_slug` (when given) must match the thread's agent."""
-    tid = _uuid(thread_id)
+    tid = as_uuid(thread_id)
     if tid is None:
         raise ThreadNotFound(str(thread_id))
     row = _visible(session.query(AIThreadModel).filter_by(id=tid, group_id=group_id), user_id, see_all).first()
@@ -72,10 +63,10 @@ def create_thread(
         agent_slug=agent_slug,
         title=title_from(first_message),
         entity_type=entity_type,
-        entity_id=_uuid(entity_id),
+        entity_id=as_uuid(entity_id),
         created_by=user_id,
         status=THREAD_STATUS_OPEN,
-        parent_thread_id=_uuid(parent_thread_id),
+        parent_thread_id=as_uuid(parent_thread_id),
     )
     session.add(thread)
     session.flush()
@@ -243,7 +234,7 @@ def append_turn(
         content=content or "",
         steps_json=steps_json,
         meta_json=meta or None,
-        execution_id=_uuid(execution_id),
+        execution_id=as_uuid(execution_id),
     )
     thread.messages.append(row)
     session.flush()

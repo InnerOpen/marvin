@@ -33,6 +33,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from marvin.core.coerce import naive_utc
 from marvin.db.models.groups.ai_mood import MOOD_START, AIMoodMeterModel
 
 LOW, NEUTRAL, HIGH = "low", "neutral", "high"
@@ -113,10 +114,6 @@ def _clamp(level: float) -> int:
     return int(max(0, min(100, round(level))))
 
 
-def _naive(when: datetime) -> datetime:
-    return when.astimezone(UTC).replace(tzinfo=None) if when.tzinfo else when
-
-
 def _normal(text: str) -> str:
     return " ".join(_TAG.sub(" ", (text or "").lower()).split())
 
@@ -144,11 +141,11 @@ def drifted(level: int, last_seen: datetime | None, now: datetime, settings: dic
     Returns the new level and the signals that explain it."""
     if last_seen is None:
         return level, []
-    gap = _naive(now) - _naive(last_seen)
+    gap = naive_utc(now) - naive_utc(last_seen)
     signals: list[tuple[str, int]] = []
     value = float(level)
     if settings["memory"] == "daily":
-        if _naive(now).date() != _naive(last_seen).date() and value != MOOD_START:
+        if naive_utc(now).date() != naive_utc(last_seen).date() and value != MOOD_START:
             signals.append(("new_day", MOOD_START - int(value)))
             value = MOOD_START
     elif gap > timedelta(0):
@@ -180,7 +177,7 @@ def message_signals(text: str, state: dict, now: datetime, settings: dict, names
     if not (thanked or praised) and len(low) >= REPEAT_MIN_CHARS and _fingerprint(text) in (state.get("texts") or []):
         signals.append(("repeat", -DRAIN_REPEAT))
     stamps = [datetime.fromisoformat(s) for s in state.get("messages") or [] if isinstance(s, str)]
-    at = _naive(now)
+    at = naive_utc(now)
     if sum(1 for s in stamps if at - s <= RAPID_WINDOW) + 1 >= RAPID_COUNT:
         signals.append(("rapid_fire", -DRAIN_RAPID))
     if sum(1 for s in stamps if at - s <= LONG_WINDOW) + 1 >= LONG_COUNT:
@@ -209,7 +206,7 @@ def score(
     Writes and commits the meter (a reply that then fails still happened to the character). Never raises past the
     caller's session: a failure here is the meter's alone (the caller catches and goes on without a mood)."""
     now = now or datetime.now(UTC)
-    at = _naive(now)
+    at = naive_utc(now)
     row = _row(session, group_id, user_id, agent_slug)
     if row is None:
         row = AIMoodMeterModel(session=session, group_id=group_id, user_id=user_id, agent_slug=agent_slug, level=MOOD_START)
@@ -242,7 +239,7 @@ def reset(session, group_id, user_id, agent_slug: str, *, now: datetime | None =
         return
     row.level, row.band_since, row.state = MOOD_START, None, None
     row.last_seen_at = None
-    row.reset_at = _naive(now or datetime.now(UTC))
+    row.reset_at = naive_utc(now or datetime.now(UTC))
     session.commit()
 
 

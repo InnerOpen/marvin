@@ -10,11 +10,9 @@ and the task's runs.
 
 from datetime import UTC, datetime, timedelta
 
+from marvin.core.coerce import as_aware
+
 QUIET_WINDOW = timedelta(minutes=10)
-
-
-def _aware(value: datetime) -> datetime:
-    return value if value.tzinfo else value.replace(tzinfo=UTC)  # SQLite hands datetimes back naive; all are UTC
 
 
 def failing_since(session, task_id, prior_failures: int, now: datetime) -> datetime:
@@ -31,7 +29,7 @@ def failing_since(session, task_id, prior_failures: int, now: datetime) -> datet
         .limit(prior_failures)
         .all()
     )
-    return min((_aware(r[0]) for r in rows if r[0]), default=now)
+    return min((as_aware(r[0]) for r in rows if r[0]), default=now)
 
 
 def defer_alert(session, task, exc: BaseException | None, now: datetime | None = None) -> bool:
@@ -43,7 +41,7 @@ def defer_alert(session, task, exc: BaseException | None, now: datetime | None =
         return False
     now = now or datetime.now(UTC)
     next_run = ScheduledTasksRepository.upcoming_run(getattr(task, "schedule_type", None), getattr(task, "schedule_config", None))
-    if next_run is None or _aware(next_run) - now > QUIET_WINDOW:
+    if next_run is None or as_aware(next_run) - now > QUIET_WINDOW:
         return False  # nothing retries it soon: say so now
     since = failing_since(session, getattr(task, "id", None), getattr(task, "failure_count", 0) or 0, now)
     return now - since < QUIET_WINDOW

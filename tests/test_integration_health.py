@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from pytest import fixture
 
 from marvin.app import app
+from marvin.core.coerce import as_aware
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
 from marvin.services.integrations import INTEGRATIONS_AVAILABLE, errors, health
@@ -352,7 +353,7 @@ def test_retry_now_makes_a_pending_retry_due_without_running_it(db_session, ws):
 
     db_session.refresh(row)
     assert row.status == "pending" and row.attempt == 1  # nothing ran: the sweep picks it up
-    assert abs(errors._aware(row.next_attempt_at) - _now()) < NOW_SLACK  # was _now() + 10 minutes
+    assert abs(as_aware(row.next_attempt_at) - _now()) < NOW_SLACK  # was _now() + 10 minutes
     assert read.status == "pending" and abs(read.next_attempt_at - _now()) < NOW_SLACK
     # …and the sweep's claim takes it on its next tick (about a minute on).
     claimed = errors.claim_next(db_session, now=_now() + timedelta(minutes=1))
@@ -363,7 +364,7 @@ def test_retry_now_unparks_a_retry_waiting_for_recovery(db_session, ws):
     row = _retry(db_session, ws, status="parked")
     health.retry_now(db_session, ws.gid, row.id)
     db_session.refresh(row)
-    assert row.status == "pending" and abs(errors._aware(row.next_attempt_at) - _now()) < NOW_SLACK
+    assert row.status == "pending" and abs(as_aware(row.next_attempt_at) - _now()) < NOW_SLACK
 
 
 def test_retry_now_refuses_a_running_retry_and_leaves_its_lease_alone(db_session, ws):
@@ -374,7 +375,7 @@ def test_retry_now_refuses_a_running_retry_and_leaves_its_lease_alone(db_session
         health.retry_now(db_session, ws.gid, row.id)
 
     db_session.refresh(row)
-    assert row.status == "running" and row.attempt == 1 and abs((errors._aware(row.lease_until) - lease).total_seconds()) < 1
+    assert row.status == "running" and row.attempt == 1 and abs((as_aware(row.lease_until) - lease).total_seconds()) < 1
 
 
 def test_retry_now_refuses_a_finished_retry_and_another_workspaces(db_session, ws, other):

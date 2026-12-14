@@ -1516,9 +1516,9 @@ class AIOperationsController(BaseUserController):
 
     @staticmethod
     def _uuid_or_none(value):
-        from marvin.services.ai.threads import _uuid
+        from marvin.core.coerce import as_uuid
 
-        return _uuid(value)
+        return as_uuid(value)
 
     # ── Thread helpers ─────────────────────────────────────────────────
 

@@ -11,6 +11,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session, selectinload
 
+from marvin.core.coerce import as_uuid
 from marvin.db.models.platform import Assets, Resources
 from marvin.schemas.publishing import PublishedAssetRead, PublishedResourceSummary
 from marvin.services.assets.scope import LIBRARY
@@ -66,24 +67,13 @@ def _link_fields(entry) -> list[tuple[str, str, bool]]:
     return found
 
 
-def _as_id(value) -> UUID | None:
-    if isinstance(value, UUID):
-        return value
-    if isinstance(value, str):
-        try:
-            return UUID(value.strip())
-        except ValueError:
-            return None
-    return None
-
-
 def linked_ids(entry, kind: str) -> set[UUID]:
     """The ids of the assets (``kind`` "asset") or resources the entry's link fields hold, whatever their state."""
     ids: set[UUID] = set()
     for key, field_kind, is_list in _link_fields(entry):
         if field_kind == kind:
             value = entry.data_json[key]
-            ids.update(i for i in map(_as_id, value if is_list and isinstance(value, list) else [value]) if i)
+            ids.update(i for i in map(as_uuid, value if is_list and isinstance(value, list) else [value]) if i)
     return ids
 
 
@@ -95,7 +85,7 @@ def resolve_entry_links(session: Session, group_id, entries) -> dict:
     for entry in entries:
         for key, kind, is_list in plan[entry.id]:
             value = entry.data_json[key]
-            wanted[kind].update(i for i in map(_as_id, value if is_list and isinstance(value, list) else [value]) if i)
+            wanted[kind].update(i for i in map(as_uuid, value if is_list and isinstance(value, list) else [value]) if i)
 
     served: dict[str, dict[UUID, dict]] = {"asset": {}, "resource": {}}
     if wanted["asset"]:
@@ -122,7 +112,7 @@ def resolve_entry_links(session: Session, group_id, entries) -> dict:
             value = data[key]
 
             def one(item, lookup=served[kind]):
-                found = _as_id(item)
+                found = as_uuid(item)
                 return lookup.get(found) if found else item  # an id that isn't served is None; a non-id passes through
 
             if is_list and isinstance(value, list):

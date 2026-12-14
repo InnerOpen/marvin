@@ -13,6 +13,8 @@ which checks that the Playbook is published, so the asset tools must not read a 
 
 from typing import Any
 
+from marvin.core.coerce import uuids
+
 LIBRARY = "library"
 ASK = "ask"
 PLAYBOOK = "playbook"
@@ -65,18 +67,6 @@ def move_to_library(session, group_id, asset_ids, *, actor_id=None, event_bus=No
     return rows
 
 
-def _uuids(ids) -> list:
-    import uuid
-
-    out = []
-    for i in ids:
-        try:
-            out.append(uuid.UUID(str(i)))
-        except ValueError:
-            continue
-    return out
-
-
 def _attachment_ids(meta) -> set[str]:
     return {str(a.get("id")) for a in ((meta or {}).get("attachments") or []) if isinstance(a, dict) and a.get("id")}
 
@@ -104,7 +94,7 @@ def trash_thread_files(session, group_id, thread, *, actor_id=None, event_bus=No
     )
     for (meta,) in elsewhere:
         ids -= _attachment_ids(meta)
-    asks = session.query(Assets.id).filter(Assets.group_id == group_id, Assets.id.in_(_uuids(ids)), Assets.scope == ASK, Assets.trashed_at.is_(None))
+    asks = session.query(Assets.id).filter(Assets.group_id == group_id, Assets.id.in_(uuids(ids)), Assets.scope == ASK, Assets.trashed_at.is_(None))
     trashed = []
     for (asset_id,) in asks.all():
         trash.trash(session, group_id, trash.ASSET, asset_id, actor_id=actor_id, event_bus=event_bus)

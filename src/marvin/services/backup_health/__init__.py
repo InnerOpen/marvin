@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any
 
 import sqlalchemy as sa
 
+from marvin.core.coerce import naive_utc, to_utc
 from marvin.db.models.platform.backup_runs import (
     STATUS_FAILED,
     STATUS_MISSED,
@@ -60,16 +61,6 @@ def overdue_window(interval: timedelta) -> timedelta:
     """How long after a successful run's start the next one may take: one interval, plus one more for a
     short one (hourly → 2 h) or two hours for a long one (daily → 26 h), plus GRACE."""
     return interval + min(interval, MAX_SLACK) + GRACE
-
-
-def _utc(dt: datetime | None) -> datetime | None:
-    if dt is None:
-        return None
-    return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
-
-
-def _naive(dt: datetime) -> datetime:
-    return dt.astimezone(UTC).replace(tzinfo=None)
 
 
 @dataclass
@@ -111,7 +102,7 @@ def target_names(session: Session) -> list[str]:
 
 
 def target_health(session: Session, name: str, now: datetime | None = None) -> TargetHealth:
-    now = _utc(now) or datetime.now(UTC)
+    now = to_utc(now) or datetime.now(UTC)
     last_run = _latest(session, name, (STATUS_OK, STATUS_PARTIAL, STATUS_FAILED))
     last_success = _latest(session, name, (STATUS_OK,))
     last_missed = _latest(session, name, (STATUS_MISSED,))
@@ -123,7 +114,7 @@ def target_health(session: Session, name: str, now: datetime | None = None) -> T
         state="unknown",
         last_run=last_run,
         last_success=last_success,
-        first_seen=_utc(first_seen),
+        first_seen=to_utc(first_seen),
     )
     if described is not None:
         health.schedule = described.schedule
@@ -143,12 +134,12 @@ def target_health(session: Session, name: str, now: datetime | None = None) -> T
     else:
         health.schedule_error = "no schedule recorded (the CronJob predates BACKUP_SCHEDULE: upgrade the chart)"
 
-    since = _utc(last_success.started_at) if last_success else health.first_seen
+    since = to_utc(last_success.started_at) if last_success else health.first_seen
     if health.interval is not None and since is not None:
         health.due_by = since + overdue_window(health.interval)
         health.overdue = now > health.due_by
-    if last_missed is not None and (since is None or _utc(last_missed.started_at) > since):
-        health.overdue_since = _utc(last_missed.started_at)
+    if last_missed is not None and (since is None or to_utc(last_missed.started_at) > since):
+        health.overdue_since = to_utc(last_missed.started_at)
 
     if health.overdue:
         health.state = "overdue"
@@ -190,8 +181,8 @@ def _event_data(run: BackupRunModel, reason: str, last_success: datetime | None 
         reason=reason,
         run_id=run.id,
         location=run.location,
-        started_at=_utc(run.started_at),
-        finished_at=_utc(run.finished_at),
+        started_at=to_utc(run.started_at),
+        finished_at=to_utc(run.finished_at),
         duration_seconds=run.duration_seconds,
         duration=f"{run.duration_seconds:.1f}s" if run.duration_seconds is not None and run.status != STATUS_MISSED else None,
         db_bytes=run.db_bytes,
@@ -236,7 +227,7 @@ def _last_success_before(session: Session, run: BackupRunModel) -> datetime | No
         .filter(BackupRunModel.target_name == run.target_name, BackupRunModel.status == STATUS_OK, BackupRunModel.started_at < run.started_at)
         .scalar()
     )
-    return _utc(started)
+    return to_utc(started)
 
 
 def _incident_before(session: Session, run: BackupRunModel) -> set[str]:
@@ -249,7 +240,7 @@ def _incident_before(session: Session, run: BackupRunModel) -> set[str]:
     )
     last_ok = _last_success_before(session, run)
     if last_ok is not None:
-        q = q.filter(BackupRunModel.started_at > _naive(last_ok))
+        q = q.filter(BackupRunModel.started_at > naive_utc(last_ok))
     return {status for (status,) in q.distinct()}
 
 
@@ -276,7 +267,7 @@ def announce_runs(session: Session, event_bus, now: datetime) -> int:
     pending = session.query(BackupRunModel).filter(BackupRunModel.notified_at.is_(None)).order_by(BackupRunModel.started_at).all()
     announced = 0
     for run in pending:
-        reason = _reason(session, run) if _utc(run.started_at) >= now - ANNOUNCE_WITHIN else None
+        reason = _reason(session, run) if to_utc(run.started_at) >= now - ANNOUNCE_WITHIN else None
         if reason is not None:
             last_success = _last_success_before(session, run) if reason == "overdue" else None
             try:
@@ -285,7 +276,7 @@ def announce_runs(session: Session, event_bus, now: datetime) -> int:
             except Exception:
                 logger.exception(f"backup health: could not announce run {run.id} ({run.target_name})")
                 continue  # stays pending: the next check tries again
-        run.notified_at = _naive(now)
+        run.notified_at = naive_utc(now)
         session.commit()
     return announced
 
@@ -299,7 +290,7 @@ def detect_overdue(session: Session, now: datetime) -> list[str]:
         health = target_health(session, name, now)
         if not health.overdue or health.overdue_since is not None:
             continue  # fine, or already reported for this incident (cleared by the next successful run)
-        since = _utc(health.last_success.started_at) if health.last_success else None
+        since = to_utc(health.last_success.started_at) if health.last_success else None
         every = _duration(health.interval)
         if since:
             why = (
@@ -316,8 +307,8 @@ def detect_overdue(session: Session, now: datetime) -> list[str]:
                 target_name=name,
                 target_type=health.type or "unknown",
                 status=STATUS_MISSED,
-                started_at=_naive(now),
-                finished_at=_naive(now),
+                started_at=naive_utc(now),
+                finished_at=naive_utc(now),
                 schedule=health.schedule,
                 time_zone=health.time_zone,
                 keep_hourly=health.retention[0],
@@ -337,14 +328,14 @@ def detect_overdue(session: Session, now: datetime) -> list[str]:
 
 
 def prune_runs(session: Session, now: datetime) -> int:
-    cutoff = _naive(now - RUN_RETENTION)
+    cutoff = naive_utc(now - RUN_RETENTION)
     deleted = session.query(BackupRunModel).filter(BackupRunModel.started_at < cutoff).delete(synchronize_session=False)
     session.commit()
     return deleted
 
 
 def check(session: Session, event_bus, now: datetime | None = None) -> CheckOutcome:
-    now = _utc(now) or datetime.now(UTC)
+    now = to_utc(now) or datetime.now(UTC)
     outcome = CheckOutcome()
     outcome.overdue = detect_overdue(session, now)
     outcome.announced = announce_runs(session, event_bus, now)

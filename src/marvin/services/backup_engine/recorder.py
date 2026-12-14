@@ -27,6 +27,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from marvin.core.coerce import naive_utc
 from marvin.core.settings.db_providers import resolve_engine
 
 log = logging.getLogger("marvin.backup")
@@ -138,18 +139,14 @@ def target_settings(slug: str, env: Mapping[str, Any]) -> dict[str, Any]:
 # --------------------------------------------------------------------------------------------------
 
 
-def _naive(dt: datetime) -> datetime:
-    return (dt.astimezone(UTC) if dt.tzinfo else dt).replace(tzinfo=None)
-
-
 def _sqlite_time(dt: datetime) -> str:
     # SQLAlchemy's SQLite DateTime storage format, so the backend reads the value back as a datetime.
-    return _naive(dt).strftime("%Y-%m-%d %H:%M:%S.%f")
+    return naive_utc(dt).strftime("%Y-%m-%d %H:%M:%S.%f")
 
 
 def _values(record: RunRecord, dialect: str, now: datetime) -> tuple[Any, ...]:
     run_id = uuid.uuid4()
-    when = _sqlite_time if dialect == "sqlite" else _naive
+    when = _sqlite_time if dialect == "sqlite" else naive_utc
     hourly, daily, weekly = record.retention or (None, None, None)
     row = {
         "id": f"{run_id.int:032x}" if dialect == "sqlite" else str(run_id),  # GUID: CHAR(32) hex / native UUID
