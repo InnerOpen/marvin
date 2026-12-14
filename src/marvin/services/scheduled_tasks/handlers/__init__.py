@@ -106,8 +106,8 @@ class TaskHandlerRegistry:
 
     @classmethod
     def list_registered_types(cls, include_admin: bool = True) -> list[str]:
-        """Get list of all registered task types."""
-        return [k for k, h in cls._handlers.items() if include_admin or not h().admin_only]
+        """Get the registered task types that are offered (not retired)."""
+        return [k for k, h in cls._handlers.items() if not h.retired and (include_admin or not h().admin_only)]
 
     @classmethod
     def get_task_type_info(cls) -> list[dict]:

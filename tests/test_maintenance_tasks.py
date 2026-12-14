@@ -184,4 +184,5 @@ def test_workflow_run_retention_zero_keeps_everything():
 
 def test_the_no_op_session_prune_is_not_offered_but_still_runs():
     assert "prune_expired_sessions" not in {t["task_type"] for t in TaskHandlerRegistry.get_task_type_info()}
+    assert "prune_expired_sessions" not in TaskHandlerRegistry.list_registered_types()
     assert TaskHandlerRegistry.is_registered("prune_expired_sessions")
