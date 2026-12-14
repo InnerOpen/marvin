@@ -2002,6 +2002,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
 
 <script>
   import { pickerShows } from '@/lib/attachmentPicker';
+  import { applyDataJson } from '@/lib/dataJson';
   import { slugIsCustom } from '@/lib/entryForm';
   import { iconSvg } from '@/lib/icons';
   import { rememberDisclosures } from '@/lib/disclosure';
@@ -2313,22 +2314,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
       try {
         const dataJson = JSON.parse(dataJsonEditor.value);
 
-        // Update all matching form fields
-        for (const [key, value] of Object.entries(dataJson)) {
-          const fieldName = `dataJson.${key}`;
-          const field = form.querySelector(`[name="${fieldName}"]`) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-
-          if (field) {
-            if (field.type === 'checkbox') {
-              (field as HTMLInputElement).checked = !!value;
-            } else if (value === null || value === undefined) {
-              field.value = '';
-            } else {
-              // A JSON field's list or object goes in as JSON text, not "[object Object]"
-              field.value = typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value);
-            }
-          }
-        }
+        applyDataJson(form, dataJson);
       } catch (e) {
         alert('Invalid JSON: ' + (e instanceof Error ? e.message : String(e)));
       }
