@@ -25,6 +25,7 @@ from fastapi import HTTPException
 
 from marvin.core.root_logger import get_logger
 from marvin.repos.repository_factory import AllRepositories
+from marvin.schemas.platform.entries import TRASH_KEY, TRASHED
 from marvin.services.event_bus_service.event_types import (
     Event,
     EventBusMessage,
@@ -82,11 +83,9 @@ _TRANSITION_EVENTS = (
     EventTypes.entry_trashed,
 )
 
-TRASHED = "trashed"
 # Where a trashed entry came from, kept in its metadata_json while it is in the Trash:
 # {previous_status, trashed_at (ISO, UTC), trashed_by (user id or null)}. Written on the way in, removed on
 # the way out, by whatever path changes the status (EntryService.update), so it can't go stale.
-TRASH_KEY = "trash"
 # Statuses a restore must not return an entry to: restoring never re-publishes by itself (nor does it
 # re-approve an entry that may be scheduled), and "processing" belongs to a run that is long gone.
 _RESTORE_AS_DRAFT = frozenset({"published", "processing", TRASHED})

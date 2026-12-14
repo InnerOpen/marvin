@@ -40,6 +40,8 @@ from collections import Counter
 from datetime import UTC, datetime
 
 from marvin.core.root_logger import get_logger
+from marvin.schemas.platform.entries import TRASH_KEY
+from marvin.services.automation.authz import ROLE_ADMIN, ROLE_AUTHOR, ROLE_EDITOR
 
 from . import query as entry_query
 from .trash import TRASHED
@@ -51,7 +53,6 @@ CHUNK_SIZE = 500
 PAUSE_SECONDS = 0.05
 """Pause after each chunk, so the other requests of a single worker get their turn."""
 MODES = ("trash", "permanent")
-TRASH_KEY = "trash"  # metadata_json key, as in entry_service
 ASIDE = "--trashed-"
 """What a bulk trash adds to a slug (with 8 characters of the entry's id) to free it for new entries."""
 NARROWING_KEYS = (
@@ -160,7 +161,6 @@ def preview(session, group_id, spec, *, mode: str = "trash") -> dict:
     return {"mode": mode, **_describe(session, group_id, _matching(session, group_id, check_spec(spec), mode))}
 
 
-ROLE_AUTHOR, ROLE_EDITOR, ROLE_ADMIN = 2, 3, 4  # WORKSPACE_ROLE_HIERARCHY ranks (services/automation/authz.py)
 AUTHOR_LOCKED = ("approved", "published")  # routes/_base/checks.AUTHOR_LOCKED_STATUSES
 
 

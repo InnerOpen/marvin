@@ -340,8 +340,7 @@ def purge_expired(session, *, event_bus=None, now: datetime | None = None) -> di
     platform = entry_trash.platform_auto_empty_days(session)
     purged: dict = {}
     for group_id in group_ids:
-        override = entry_trash.workspace_auto_empty_override(session, group_id)
-        days = platform if override is None else override
+        days = entry_trash.effective_days(session, group_id, platform)
         n = {"assets": 0, "resources": 0}
         for kind in KINDS:
             ids = expired_ids(session, group_id, kind, days, now=now)
@@ -430,8 +429,7 @@ def remind_auto_empty(session, *, event_bus=None, now: datetime | None = None) -
     platform = entry_trash.platform_auto_empty_days(session)
     reminded: dict = {}
     for group_id in group_ids:
-        override = entry_trash.workspace_auto_empty_override(session, group_id)
-        days = platform if override is None else override
+        days = entry_trash.effective_days(session, group_id, platform)
         if not days:
             continue
         n = expiring_soon(session, group_id, days, now=now)
