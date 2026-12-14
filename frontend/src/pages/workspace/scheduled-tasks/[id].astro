@@ -1,4 +1,7 @@
 ---
+import ScheduleFields from "@/components/ScheduleFields.astro";
+import TaskRunHistory from "@/components/TaskRunHistory.astro";
+import "@/styles/task-form.css";
 import type { TaskTypeInfo } from "@inneropen/marvin-sdk/platform";
 import LocalTime from "@/components/LocalTime.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
@@ -35,14 +38,6 @@ if (task) {
   }
 }
 
-function statusClass(status: string | null): string {
-  if (status === "success") return "success";
-  if (status === "failed") return "failed";
-  if (status === "timeout") return "timeout";
-  if (status === "cancelled") return "cancelled";
-  return "none";
-}
-
 // Normalize camelCase API response fields (alias_generator=camelize on backend)
 const taskType = task ? (task.taskType ?? task.task_type) : "";
 const scheduleType = task ? (task.scheduleType ?? task.schedule_type) : "";
@@ -63,7 +58,7 @@ const nextRunAt: string | null = task ? (task.nextRunAt ?? task.next_run_at ?? n
   ) : task ? (
     <div class="layout">
       <div class="form-container">
-        <form id="update-task-form" class="form">
+        <form id="update-task-form" class="form task-form">
           <input type="hidden" name="id" value={task.id} />
 
           <div class="form-section">
@@ -91,68 +86,7 @@ const nextRunAt: string | null = task ? (task.nextRunAt ?? task.next_run_at ?? n
             </label>
           </div>
 
-          <div class="form-section">
-            <h3>Schedule</h3>
-
-            <label class="form-field">
-              <span class="label">Repeat *</span>
-              <select name="schedule_type" required class="input" id="schedule-type-select">
-                <option value="interval" selected={scheduleType === 'interval'}>Interval (every N seconds)</option>
-                <option value="cron" selected={scheduleType === 'cron'}>Cron Expression</option>
-                <option value="once" selected={scheduleType === 'once'}>One Time</option>
-              </select>
-            </label>
-
-            <div id="schedule-interval" class="schedule-block" style={scheduleType !== 'interval' ? 'display:none' : ''}>
-              <label class="form-field">
-                <span class="label">Interval (seconds) *</span>
-                <input
-                  type="number"
-                  name="interval_seconds"
-                  min="60"
-                  value={scheduleConfig?.intervalSeconds ?? scheduleConfig?.interval_seconds ?? 3600}
-                  class="input"
-                />
-                <small class="hint">Common: 3600 (hourly), 86400 (daily), 604800 (weekly)</small>
-              </label>
-            </div>
-
-            <div id="schedule-cron" class="schedule-block" style={scheduleType !== 'cron' ? 'display:none' : ''}>
-              <label class="form-field">
-                <span class="label">Cron Expression *</span>
-                <input
-                  type="text"
-                  name="cron_expression"
-                  placeholder="0 * * * *"
-                  value={scheduleConfig?.cronExpression ?? scheduleConfig?.cron_expression ?? ''}
-                  class="input"
-                />
-                <small class="hint">Examples: "0 * * * *" (hourly), "0 0 * * *" (daily midnight)</small>
-              </label>
-              <label class="form-field">
-                <span class="label">Timezone</span>
-                <input
-                  type="text"
-                  name="timezone"
-                  placeholder="UTC"
-                  value={scheduleConfig?.timezone ?? ''}
-                  class="input"
-                />
-              </label>
-            </div>
-
-            <div id="schedule-once" class="schedule-block" style={scheduleType !== 'once' ? 'display:none' : ''}>
-              <label class="form-field">
-                <span class="label">Run At (UTC) *</span>
-                <input
-                  type="datetime-local"
-                  name="run_at"
-                  value={scheduleConfig?.runAt ?? scheduleConfig?.run_at ?? ''}
-                  class="input"
-                />
-              </label>
-            </div>
-          </div>
+          <ScheduleFields label="Repeat" scheduleType={scheduleType} config={scheduleConfig} />
 
           <div class="form-section">
             <h3>Options</h3>
@@ -171,127 +105,32 @@ const nextRunAt: string | null = task ? (task.nextRunAt ?? task.next_run_at ?? n
         </form>
       </div>
 
-      <div class="history-section">
-        <h3>Execution History</h3>
+      <TaskRunHistory history={history} empty="No recorded runs yet.">
         <p class="history-runs">
           {lastRunAt ? <>Last run <LocalTime iso={lastRunAt} />{lastStatus ? <> · {lastStatus}</> : null}</> : "Not run yet"}
           {nextRunAt ? <> · next <LocalTime iso={nextRunAt} /></> : null}
         </p>
         <p class="history-note">Only runs worth reporting are listed: a routine run with nothing to report isn't recorded, so the last run above can be newer than the list.</p>
-        {history.length === 0 ? (
-          <p class="no-history">No recorded runs yet.</p>
-        ) : (
-          <div class="history-table-wrap">
-            <table class="history-table">
-              <thead>
-                <tr>
-                  <th></th>
-                  <th>Executed At</th>
-                  <th>Status</th>
-                  <th>Duration</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((exec, i) => {
-                  const executedAt = exec.executedAt;
-                  const durationMs = exec.durationMs;
-                  const errorMessage = exec.errorMessage;
-                  const errorTraceback = exec.errorTraceback;
-                  const output = exec.output ?? null;
-                  const hasDetails = output || errorMessage || errorTraceback;
-                  return (
-                    <>
-                      <tr class:list={['history-row', { 'has-details': hasDetails }]}>
-                        <td class="expand-cell">
-                          {hasDetails && (
-                            <button class="expand-btn" data-target={`hist-${i}`} aria-label="Toggle details">▶</button>
-                          )}
-                        </td>
-                        <td class="nowrap"><LocalTime iso={executedAt} /></td>
-                        <td>
-                          <span class={`run-status status-${statusClass(exec.status)}`}>
-                            {exec.status}
-                          </span>
-                        </td>
-                        <td class="nowrap">{durationMs != null ? `${durationMs}ms` : '—'}</td>
-                      </tr>
-                      {hasDetails && (
-                        <tr class="detail-row" id={`hist-${i}`} style="display:none">
-                          <td colspan="4">
-                            <div class="detail-body">
-                              {output && (
-                                <div class="detail-section">
-                                  <div class="detail-label">Output</div>
-                                  <div class="detail-output">{output}</div>
-                                </div>
-                              )}
-                              {errorMessage && (
-                                <div class="detail-section">
-                                  <div class="detail-label">Error</div>
-                                  <div class="detail-message">{errorMessage}</div>
-                                </div>
-                              )}
-                              {errorTraceback && (
-                                <div class="detail-section">
-                                  <div class="detail-label">Traceback</div>
-                                  <pre class="detail-trace">{errorTraceback}</pre>
-                                </div>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      </TaskRunHistory>
     </div>
   ) : null}
 </AppLayout>
 
 <script>
+  import { scheduleFromForm } from '@/lib/scheduledTaskForm';
   import { createSdkClient } from '@/lib/sdk';
   const sdk = createSdkClient();
 
   const taskId = (document.querySelector('[data-task-id]') as HTMLElement)?.dataset.taskId!;
 
-  const scheduleTypeSelect = document.getElementById('schedule-type-select');
-
-  function updateScheduleFields() {
-    const val = scheduleTypeSelect?.value;
-    document.getElementById('schedule-interval').style.display = val === 'interval' ? '' : 'none';
-    document.getElementById('schedule-cron').style.display = val === 'cron' ? '' : 'none';
-    document.getElementById('schedule-once').style.display = val === 'once' ? '' : 'none';
-  }
-
-  scheduleTypeSelect?.addEventListener('change', updateScheduleFields);
 
   document.getElementById('update-task-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const scheduleType = fd.get('schedule_type');
-
-    let scheduleConfig = {};
-    if (scheduleType === 'interval') {
-      scheduleConfig = { interval_seconds: parseInt(fd.get('interval_seconds')) };
-    } else if (scheduleType === 'cron') {
-      scheduleConfig = { cron_expression: fd.get('cron_expression') };
-      const tz = fd.get('timezone');
-      if (tz) scheduleConfig.timezone = tz;
-    } else {
-      scheduleConfig = { run_at: fd.get('run_at') };
-    }
-
     const payload = {
       name: fd.get('name'),
       description: fd.get('description') || null,
-      task_type: fd.get('task_type'),
-      schedule_type: scheduleType,
-      schedule_config: scheduleConfig,
+      ...scheduleFromForm(fd),
       enabled: fd.get('enabled') === 'on',
     };
 
@@ -323,16 +162,6 @@ const nextRunAt: string | null = task ? (task.nextRunAt ?? task.next_run_at ?? n
       alert('Failed to delete task');
     }
   });
-
-  document.querySelectorAll('.expand-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const row = document.getElementById((btn as HTMLElement).dataset.target!);
-      if (!row) return;
-      const open = row.style.display !== 'none';
-      row.style.display = open ? 'none' : 'table-row';
-      (btn as HTMLElement).textContent = open ? '▶' : '▼';
-    });
-  });
 </script>
 
 <style>
@@ -342,250 +171,16 @@ const nextRunAt: string | null = task ? (task.nextRunAt ?? task.next_run_at ?? n
     border-bottom: 1px solid var(--line);
   }
 
-
-
   .alert {
     padding: 16px;
     margin-bottom: 24px;
     border-radius: var(--radius);
-  }
-
-  .alert-error {
     background: var(--color-error-bg);
     color: var(--color-error);
     border: 1px solid var(--color-error);
   }
 
-  .layout {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 32px;
-    max-width: 900px;
-  }
-
-  .form-container {
-    min-width: 0;
-  }
-
-  .form {
-    display: grid;
-    gap: 24px;
-  }
-
-  .form-section {
-    display: grid;
-    gap: 16px;
-    padding: 24px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-
-  .form-section h3 {
-    margin: 0 0 8px;
-    font-size: 16px;
-    font-weight: 600;
-  }
-
-  .schedule-block {
-    display: grid;
-    gap: 16px;
-  }
-
-  .form-field {
-    display: grid;
-    gap: 6px;
-  }
-
-  .checkbox-field {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .checkbox-field input[type="checkbox"] {
-    width: auto;
-  }
-
-  .label {
-    font-size: 14px;
-    font-weight: 500;
-  }
-
-  .input {
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    font-size: 14px;
-    background: var(--bg);
-    color: var(--ink);
-  }
-
-  .hint {
-    font-size: 12px;
-    color: var(--muted);
-  }
-
-  .readonly-field {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    font-size: 14px;
-    background: var(--panel);
-    color: var(--ink);
-  }
-
-  .readonly-tag {
-    font-size: 10px;
-    font-weight: 600;
-    text-transform: capitalize;
-    color: var(--muted);
-    border: 1px solid var(--line);
-    border-radius: 3px;
-    padding: 1px 5px;
-  }
-
-  .form-actions {
-    display: flex;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-
-  .button.danger {
-    background: var(--color-error);
-    color: white;
-  }
-
-  .button.danger:hover {
-    opacity: 0.9;
-  }
-
-  .history-section {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 24px;
-  }
-
-  .history-section h3 {
-    margin: 0 0 20px;
-    font-size: 16px;
-    font-weight: 600;
-  }
-
-  .history-runs { margin: 0 0 4px; font-size: 14px; }
-  .history-note { margin: 0 0 12px; font-size: 12.5px; color: var(--muted); }
-  .no-history {
-    color: var(--muted);
-    font-size: 14px;
-    margin: 0;
-  }
-
-  .history-table-wrap {
-    overflow-x: auto;
-  }
-
-  .history-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 14px;
-  }
-
-  .history-table th {
-    text-align: left;
-    padding: 8px 12px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-    border-bottom: 1px solid var(--line);
-  }
-
-  .history-table td {
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--line);
-    vertical-align: middle;
-  }
-
-  .history-row:last-child td { border-bottom: none; }
-  .history-row:hover td { background: var(--bg); }
-
-  .expand-cell { width: 28px; padding: 10px 4px 10px 12px; }
-
-  .expand-btn {
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: var(--muted);
-    font-size: 11px;
-    padding: 2px 4px;
-    border-radius: 3px;
-    transition: all 0.15s;
-  }
-
-  .expand-btn:hover { background: var(--line); color: var(--ink); }
-
-  .detail-row td { padding: 0; border-bottom: 1px solid var(--line); }
-
-  .detail-body {
-    padding: 12px 12px 12px 44px;
-    background: var(--bg);
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .detail-section { display: flex; flex-direction: column; gap: 3px; }
-
-  .detail-label {
-    font-size: 10px;
-    font-weight: 600;
-    color: var(--muted);
-  }
-
-  .detail-output {
-    font-size: 13px;
-    font-family: ui-monospace, monospace;
-    color: var(--ink);
-  }
-
-  .detail-message {
-    font-size: 12px;
-    color: var(--color-error);
-    font-family: ui-monospace, monospace;
-  }
-
-  .detail-trace {
-    font-size: 11px;
-    font-family: ui-monospace, monospace;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 10px;
-    overflow-x: auto;
-    white-space: pre;
-    margin: 0;
-    color: var(--muted);
-    max-height: 240px;
-    overflow-y: auto;
-  }
-
-  .nowrap {
-    white-space: nowrap;
-  }
-
-  .run-status {
-    font-size: 12px;
-    font-weight: 600;
-    text-transform: capitalize;
-  }
-
-  .status-success { color: var(--accent); }
-  .status-failed { color: var(--color-error); }
-  .status-timeout { color: #d97706; }
-  .status-cancelled { color: var(--muted); }
-  .status-none { color: var(--muted); }
+  .layout { display: grid; gap: 32px; max-width: 900px; }
+  .form-container { min-width: 0; }
+  .layout > * { min-width: 0; }
 </style>
