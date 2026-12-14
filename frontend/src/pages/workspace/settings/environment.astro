@@ -535,8 +535,8 @@ const tab = Astro.url.searchParams.get("tab") || "variables";
     font-size: 11px;
     font-family: ui-monospace, monospace;
     color: var(--accent);
-    background: rgba(79, 156, 132, 0.1);
-    border: 1px solid rgba(79, 156, 132, 0.2);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
     padding: 2px 7px;
     border-radius: 4px;
   }
@@ -637,7 +637,7 @@ const tab = Astro.url.searchParams.get("tab") || "variables";
 
   .slug-copy { display: flex; align-items: center; gap: 6px; }
   .copy-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 14px; padding: 2px 4px; border-radius: 3px; opacity: 0.6; }
-  .copy-btn:hover { opacity: 1; color: var(--accent); background: rgba(79,156,132,0.1); }
+  .copy-btn:hover { opacity: 1; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
   /* Phones: the five-column rows (which the card clipped, hiding Value and Delete) stack — name, slug
      and value full width, then the date beside the actions. The column header has nothing to label. */

@@ -250,7 +250,7 @@ try {
   }
 
   .file-upload-area.dragover {
-    border-color: var(--brand);
+    border-color: var(--accent);
     background: var(--panel-2);
   }
 
@@ -323,7 +323,7 @@ try {
   .entries-table th, .entries-table td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
   .entries-table :global(img) { width: 56px; height: 56px; object-fit: cover; border-radius: 4px; background: var(--panel-2); }
   .entries-table :global(.note) { color: var(--muted); font-size: 0.8rem; }
-  .entries-table :global(.error) { color: var(--danger, #b42318); font-size: 0.8rem; }
+  .entries-table :global(.error) { color: var(--color-error); font-size: 0.8rem; }
   .batch-summary { margin: 0 0 0.5rem; font-weight: 600; }
   .batch-adjust { display: flex; gap: 0.5rem; align-items: flex-start; margin: 0 0 0.75rem; font-size: 0.875rem; font-weight: 400; }
   .name-with-ai { margin: 0.75rem 0 0; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-radius: 8px; }
@@ -347,7 +347,7 @@ try {
 
   .progress-fill {
     height: 100%;
-    background: var(--brand);
+    background: var(--accent);
     transition: width 0.3s ease;
     width: 0%;
   }

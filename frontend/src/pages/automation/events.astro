@@ -297,7 +297,7 @@ const groupedByCategory = categories.map((cat) => {
     transition: border-color 0.15s;
   }
   .event-chip:hover { border-color: var(--accent); }
-  .event-chip.connected { border-color: rgba(79,156,132,0.35); }
+  .event-chip.connected { border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
 
   .chip-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .chip-title { display: flex; align-items: baseline; gap: 8px; }

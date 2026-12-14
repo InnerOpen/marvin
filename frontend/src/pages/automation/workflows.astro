@@ -3088,23 +3088,23 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
   .workflows-page :global(.run-meta) { font-size: 11.5px; }
   .workflows-page :global(.run-detail) { margin: 0 0 6px 18px; display: flex; flex-direction: column; gap: 2px; }
   .workflows-page :global(.run-detail[hidden]) { display: none; }
-  .workflows-page :global(.act-row) { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); font-family: var(--mono, monospace); }
+  .workflows-page :global(.act-row) { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); font-family: var(--font-mono); }
   .workflows-page :global(.run-err) { color: var(--color-error); }
   .workflows-page :global(.run-tag) { font-size: 10.5px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
   .workflows-page :global(.run-tag.handled) { border-color: var(--warn); color: var(--warn); }
   .workflows-page :global(.act-agent) { margin: 2px 0 6px 22px; display: grid; gap: 2px; }
-  .workflows-page :global(.act-agent-answer) { white-space: pre-wrap; max-height: 12em; overflow: auto; color: var(--text, inherit); }
+  .workflows-page :global(.act-agent-answer) { white-space: pre-wrap; max-height: 12em; overflow: auto; color: inherit; }
   .workflows-page :global(.a-ag-pbs) { display: flex; flex-wrap: wrap; gap: 4px 14px; }
   .workflows-page :global(.act-handling) { margin: 0 0 2px 22px; font-size: 11.5px; color: var(--warn); }
   .workflows-page :global(.run-chain) { margin: 0 0 6px 18px; }
-  .workflows-page :global(.run-chain code) { font-family: var(--mono, monospace); font-size: 11px; background: color-mix(in srgb, var(--ink) 8%, transparent); padding: 1px 5px; border-radius: 4px; }
-  .workflows-page :global(.plan-json) { margin: 0 0 6px 26px; padding: 6px 8px; font-size: 11px; font-family: var(--mono, monospace); color: var(--muted); background: color-mix(in srgb, var(--ink) 4%, transparent); border-radius: 6px; overflow-x: auto; white-space: pre; }
+  .workflows-page :global(.run-chain code) { font-family: var(--font-mono); font-size: 11px; background: color-mix(in srgb, var(--ink) 8%, transparent); padding: 1px 5px; border-radius: 4px; }
+  .workflows-page :global(.plan-json) { margin: 0 0 6px 26px; padding: 6px 8px; font-size: 11px; font-family: var(--font-mono); color: var(--muted); background: color-mix(in srgb, var(--ink) 4%, transparent); border-radius: 6px; overflow-x: auto; white-space: pre; }
   /* Dry run of an event-triggered workflow: the sample picker + trigger/condition checklist */
   .workflows-page :global(.dry-sample) { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); margin-bottom: 8px; }
   .workflows-page :global(.dry-sample .input) { flex: 1; min-width: 0; padding: 5px 9px; font-size: 12.5px; }
   .workflows-page :global(.dry-gates) { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
   .workflows-page :global(.cond-check) { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 12px; }
-  .workflows-page :global(.cond-check code) { font-family: var(--mono, monospace); font-size: 11.5px; background: color-mix(in srgb, var(--ink) 6%, transparent); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .workflows-page :global(.cond-check code) { font-family: var(--font-mono); font-size: 11.5px; background: color-mix(in srgb, var(--ink) 6%, transparent); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
   .workflows-page :global(.cond-group) { margin-left: 18px; display: flex; flex-direction: column; gap: 3px; }
   .workflows-page :global(.dry-verdict) { margin-top: 4px; font-size: 12px; font-weight: 600; }
   .workflows-page :global(.banner code) { font-family: ui-monospace, monospace; font-size: 0.9em; background: color-mix(in srgb, var(--ink) 8%, transparent); padding: 1px 5px; border-radius: 4px; }
@@ -3233,10 +3233,10 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
   .workflows-page :global(.cc-card) { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; }
   .workflows-page :global(.cc-head) { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
   .workflows-page :global(.cc-count) { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12.5px; }
-  .workflows-page :global(.cc-count.over) { color: var(--danger, #c0392b); font-weight: 600; }
+  .workflows-page :global(.cc-count.over) { color: var(--color-error); font-weight: 600; }
   .workflows-page :global(.cc-visible) { font-size: 13px; padding: 6px 8px; background: color-mix(in srgb, var(--line) 35%, transparent); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
   .workflows-page :global(.cc-more) { color: var(--muted); margin-left: 4px; }
   .workflows-page :global(.cc-issues) { margin: 0; padding-left: 18px; display: grid; gap: 2px; font-size: 13px; }
-  .workflows-page :global(.cc-error) { color: var(--danger, #c0392b); }
+  .workflows-page :global(.cc-error) { color: var(--color-error); }
   .workflows-page :global(.cc-warn) { color: var(--warn, inherit); }
 </style>

@@ -813,11 +813,11 @@ function getStatusClass(status: string): string {
 
   /* At a glance: the workspace's counts as a compact list. */
   .metric-tally { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .metric-tally th, .metric-tally td { padding: 6px 4px; text-align: right; border-top: 1px solid var(--border); }
-  .metric-tally thead th { border-top: 0; font-weight: 500; color: var(--muted-foreground); }
+  .metric-tally th, .metric-tally td { padding: 6px 4px; text-align: right; border-top: 1px solid var(--line); }
+  .metric-tally thead th { border-top: 0; font-weight: 500; color: var(--muted); }
   .metric-tally th:first-child, .metric-tally td:first-child { text-align: left; }
   .metric-tally tbody th { font-weight: 400; }
-  .metric-tally .muted { color: var(--muted-foreground); }
+  .metric-tally .muted { color: var(--muted); }
   .glance-list {
     list-style: none;
     margin: 0;

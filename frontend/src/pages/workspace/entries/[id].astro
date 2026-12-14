@@ -1559,11 +1559,11 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     gap: 0.25rem;
     padding: 0.15rem 0.35rem 0.15rem 0.55rem;
     background: var(--panel-2);
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
     border-radius: 6px;
     font-size: 0.75rem;
     line-height: 1.4;
-    color: var(--text);
+    color: var(--ink);
   }
   .tag-chip-label { white-space: nowrap; }
   .tag-chip-remove {
@@ -1581,7 +1581,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     line-height: 1;
     cursor: pointer;
   }
-  .tag-chip-remove:hover { background: var(--border); color: var(--text); }
+  .tag-chip-remove:hover { background: var(--line); color: var(--ink); }
   .tag-input-row input {
     width: 100%;
     padding: 0.4rem 0.55rem;
@@ -1683,7 +1683,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
 
   .suggested-prompt-label {
     font-weight: 600;
-    color: var(--text, inherit);
+    color: inherit;
     margin-right: 0.25rem;
   }
 
@@ -1778,7 +1778,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   .add-btn {
     font-size: 18px;
     font-weight: 600;
-    color: var(--brand);
+    color: var(--accent);
   }
 
   .attachment-fields {
@@ -1875,7 +1875,7 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
   .add-picker summary {
     font-size: 0.8125rem;
     font-weight: 500;
-    color: var(--brand);
+    color: var(--accent);
     cursor: pointer;
     padding: 0.5rem;
     border-radius: 6px;
