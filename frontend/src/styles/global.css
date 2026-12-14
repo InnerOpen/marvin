@@ -1377,3 +1377,46 @@ summary.subgroup-label::before { content: "▸"; transition: transform 0.15s; }
 details.subgroup[open] > summary.subgroup-label::before { transform: rotate(90deg); }
 details.subgroup:not([open]) > summary.subgroup-label { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
 summary.subgroup-label:hover { color: var(--ink); }
+
+/* "Current Metadata" under a metadata editor: drawn by the pages, and redrawn by lib/metadataPreview.ts. */
+.metadata-preview {
+  margin-top: 1rem;
+  padding: 1rem;
+  background: var(--panel-2);
+  border-radius: 6px;
+}
+
+.metadata-preview-title {
+  margin: 0 0 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.metadata-preview-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.metadata-preview-item {
+  padding: 0.5rem;
+  background: var(--bg);
+  border-radius: 4px;
+}
+
+.metadata-preview-item dt {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: capitalize;
+  margin-bottom: 0.25rem;
+}
+
+.metadata-preview-item dd {
+  margin: 0;
+  font-size: 0.875rem;
+  word-break: break-word;
+  white-space: pre-wrap;
+  font-family: monospace;
+}

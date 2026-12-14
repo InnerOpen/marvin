@@ -1933,48 +1933,6 @@ const suggestionOp = suggestion?._meta?.operation as string | undefined;
     text-overflow: ellipsis;
   }
 
-  .metadata-preview {
-    margin-top: 1rem;
-    padding: 1rem;
-    background: var(--panel-2);
-    border-radius: 6px;
-  }
-
-  .metadata-preview-title {
-    margin: 0 0 0.75rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-  }
-
-  .metadata-preview-list {
-    display: grid;
-    gap: 0.75rem;
-    margin: 0;
-  }
-
-  .metadata-preview-item {
-    padding: 0.5rem;
-    background: var(--bg);
-    border-radius: 4px;
-  }
-
-  .metadata-preview-item dt {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: capitalize;
-    margin-bottom: 0.25rem;
-  }
-
-  .metadata-preview-item dd {
-    margin: 0;
-    font-size: 0.875rem;
-    word-break: break-word;
-    white-space: pre-wrap;
-    font-family: monospace;
-  }
-
   /* Stacked: the content first, then Entry Details and the rest of the sidebar. */
   @media (max-width: 1024px) {
     .editor-layout {

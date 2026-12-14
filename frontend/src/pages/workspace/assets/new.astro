@@ -320,7 +320,7 @@ try {
   .entries-status { margin: 0 0 0.75rem; color: var(--muted); font-size: 0.875rem; }
   .table-wrap { overflow-x: auto; }
   .entries-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
-  .entries-table th, .entries-table td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .entries-table :global(th), .entries-table :global(td) { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
   .entries-table :global(img) { width: 56px; height: 56px; object-fit: cover; border-radius: 4px; background: var(--panel-2); }
   .entries-table :global(.note) { color: var(--muted); font-size: 0.8rem; }
   .entries-table :global(.error) { color: var(--color-error); font-size: 0.8rem; }
@@ -334,8 +334,8 @@ try {
   .name-with-ai .form-help { margin: 0.4rem 0 0 1.65rem; }
   .batch-adjust[hidden] { display: none; } /* display: flex would otherwise show a hidden option */
   .batch-list { margin: 0 0 1rem; padding: 0; list-style: none; max-height: 240px; overflow: auto; font-size: 0.875rem; }
-  .batch-list li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.25rem 0; border-bottom: 1px solid var(--line); }
-  .batch-size { color: var(--muted); white-space: nowrap; }
+  .batch-list :global(li) { display: flex; justify-content: space-between; gap: 1rem; padding: 0.25rem 0; border-bottom: 1px solid var(--line); }
+  .batch-list :global(.batch-size) { color: var(--muted); white-space: nowrap; }
 
   .progress-bar {
     width: 100%;
