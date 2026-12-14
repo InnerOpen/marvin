@@ -1111,8 +1111,14 @@ def app_settings_constructor(
     engine = resolve_engine(env)
     sqlite_path = Path(env["DB_SQLITE_PATH"]) if env.get("DB_SQLITE_PATH") else None
     if engine == SQLITE and not engine_is_explicit(env):
+        db_path = sqlite_path or data_dir / "marvin.db"
         # Before determine_secrets: it would create the `.secret` this check reads.
-        guard_existing_install(data_dir, sqlite_path or data_dir / "marvin.db")
+        guard_existing_install(data_dir, db_path)
+        # A fresh install gets its database file along with its `.secret`: a process that only reads the settings
+        # (docker/start.sh asking for the port) writes one, and the next start would take that for a lost database.
+        if not db_path.exists():
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            db_path.touch()
 
     app_settings = AppSettings(
         _env_file=env_file,  # type: ignore # pydantic-settings internal

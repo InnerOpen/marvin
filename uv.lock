@@ -1271,10 +1271,10 @@ dev = [
 ]
 ldap = [{ name = "python-ldap", specifier = ">=3.4.5" }]
 plugins = [
-    { name = "marvin-ai-anthropic", git = "https://github.com/InnerOpen/marvin-ai-anthropic?rev=v0.5.1" },
-    { name = "marvin-ai-google", git = "https://github.com/InnerOpen/marvin-ai-google?rev=v0.4.1" },
+    { name = "marvin-ai-anthropic", git = "https://github.com/InnerOpen/marvin-ai-anthropic?rev=v0.5.2" },
+    { name = "marvin-ai-google", git = "https://github.com/InnerOpen/marvin-ai-google?rev=v0.4.2" },
     { name = "marvin-ai-ollama", git = "https://github.com/InnerOpen/marvin-ai-ollama?rev=v0.3.1" },
-    { name = "marvin-ai-openai", git = "https://github.com/InnerOpen/marvin-ai-openai?rev=v0.3.3" },
+    { name = "marvin-ai-openai", git = "https://github.com/InnerOpen/marvin-ai-openai?rev=v0.3.4" },
     { name = "marvin-integration-apprise", git = "https://github.com/InnerOpen/marvin-integration-apprise?rev=v0.3.2" },
     { name = "marvin-integration-bluesky", git = "https://github.com/InnerOpen/marvin-integration-bluesky?rev=v0.6.0" },
     { name = "marvin-integration-buttondown", git = "https://github.com/InnerOpen/marvin-integration-buttondown?rev=v0.10.0" },
@@ -1293,8 +1293,8 @@ vault = [{ name = "hvac", specifier = ">=2.0" }]
 
 [[package]]
 name = "marvin-ai-anthropic"
-version = "0.5.1"
-source = { git = "https://github.com/InnerOpen/marvin-ai-anthropic?rev=v0.5.1#54184d1d54c1a3fec0395b496efb6fbf797bb385" }
+version = "0.5.2"
+source = { git = "https://github.com/InnerOpen/marvin-ai-anthropic?rev=v0.5.2#e94681a170ee44d6019b99dd5b55fb8762d1476a" }
 dependencies = [
     { name = "anthropic" },
     { name = "marvin-integration-sdk" },
@@ -1302,8 +1302,8 @@ dependencies = [
 
 [[package]]
 name = "marvin-ai-google"
-version = "0.4.1"
-source = { git = "https://github.com/InnerOpen/marvin-ai-google?rev=v0.4.1#04138e058b4eb3c821704adbcdbdb5f315a242ad" }
+version = "0.4.2"
+source = { git = "https://github.com/InnerOpen/marvin-ai-google?rev=v0.4.2#04ef8efb334a967c32cf52b43396616cf7d3070b" }
 dependencies = [
     { name = "google-genai" },
     { name = "marvin-integration-sdk" },
@@ -1320,8 +1320,8 @@ dependencies = [
 
 [[package]]
 name = "marvin-ai-openai"
-version = "0.3.3"
-source = { git = "https://github.com/InnerOpen/marvin-ai-openai?rev=v0.3.3#2251fb302084fd630b2641392bece4629ff393ca" }
+version = "0.3.4"
+source = { git = "https://github.com/InnerOpen/marvin-ai-openai?rev=v0.3.4#327255d7658349c7b21362ef34825cddce987b53" }
 dependencies = [
     { name = "marvin-integration-sdk" },
     { name = "openai" },
