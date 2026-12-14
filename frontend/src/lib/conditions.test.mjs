@@ -41,7 +41,7 @@ describe("the fields a condition can read", () => {
 describe("the values a field takes", () => {
   test("are offered where Marvin knows them", () => {
     assert.deepEqual(valueChoices("entry.entry_type", CTX), [{ value: "recipe", label: "Recipe" }]);
-    assert.equal(valueChoices("entry.status")[0].value, "draft");
+    assert.equal(valueChoices("entry.status")[0].value, "inbox");  // lifecycle order, as everywhere
     assert.deepEqual(valueChoices("event.bucket").map((c) => c.value), ["keyword", "lead", "question", "feedback", "support", "noise"]);
     assert.equal(valueChoices("steps.ok.output.decision")[0].value, "approved");
     assert.deepEqual(valueChoices("steps.mail.output.sent").map((c) => c.value), ["true", "false"]);
