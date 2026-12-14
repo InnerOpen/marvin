@@ -17,6 +17,7 @@ from marvin.services.automation.actions.base import IntegrationStepError
 from marvin.services.automation.engine import run_automations_for_event, run_retry
 from marvin.services.automation.recorder import ExecutionRecorder
 from marvin.services.integrations import errors
+from tests.retry_claims import claim_due
 
 PREP = {"kind": "webhook", "id": "prep", "url": "https://example.test/prep"}
 LIST = {"kind": "integration", "id": "list", "integration": "shop", "action": "create_listing", "args": {}}
@@ -171,7 +172,7 @@ def _retry_now(db_session, shop, runner):
     (row,) = [r for r in _retries(db_session, shop) if r.status == "pending"]
     row.next_attempt_at = datetime.now(UTC) - timedelta(seconds=1)
     db_session.commit()
-    (claimed,) = errors.claim_due(db_session)
+    (claimed,) = claim_due(db_session)
     outcome = run_retry(db_session, shop.gid, claimed, run_action=runner, recorder=ExecutionRecorder(db_session, shop.gid))
     db_session.expire_all()
     return outcome
@@ -657,7 +658,7 @@ def test_retries_of_a_disabled_workflow_wait_for_it(db_session, shop, events):
     shop.automation.enabled = False
     db_session.commit()
 
-    assert errors.claim_due(db_session) == []
+    assert claim_due(db_session) == []
     (row,) = _retries(db_session, shop)
     assert (row.status, row.attempt) == ("pending", 0)
 
@@ -674,7 +675,7 @@ def test_a_reclaimed_lease_counts_as_an_attempt(db_session, shop, events):
     row.status, row.attempt, row.lease_until = "running", 1, datetime.now(UTC) - timedelta(seconds=1)
     db_session.commit()
 
-    (claimed,) = errors.claim_due(db_session)
+    (claimed,) = claim_due(db_session)
 
     assert claimed.attempt == 2 and claimed.attempt > claimed.max_attempts  # the sweep ends it instead of running it
 

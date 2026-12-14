@@ -24,6 +24,7 @@ pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not insta
 from marvin_integration_sdk import INTEGRATION_REGISTRY, Handle, IntegrationError, IntegrationProvider, ProviderAction, Retry  # noqa: E402
 
 from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
+from tests.retry_claims import claim_due  # noqa: E402
 from tests.test_workflow_authoring import workspace, ws  # noqa: E402, F401 — fixtures
 from tests.test_workflow_media import _entry, _png, _stored, _workflow, media  # noqa: E402, F401 — fixtures
 
@@ -123,12 +124,11 @@ def _retry_now(ws):
     """Make the pending retry due, claim it like the sweep does, and run it."""
     from marvin.services.automation.engine import run_retry
     from marvin.services.automation.recorder import ExecutionRecorder
-    from marvin.services.integrations import errors
 
     (row,) = [r for r in _retries(ws) if r.status == "pending"]
     row.next_attempt_at = datetime.now(UTC) - timedelta(seconds=1)
     ws.session.commit()
-    (claimed,) = errors.claim_due(ws.session)
+    (claimed,) = claim_due(ws.session)
     outcome = run_retry(ws.session, ws.gid, claimed, recorder=ExecutionRecorder(ws.session, ws.gid))
     ws.session.expire_all()
     return outcome

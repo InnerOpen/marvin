@@ -866,14 +866,6 @@ def claim_next(session, now: datetime | None = None) -> IntegrationRetryModel | 
         skipped.add(picked.id)
 
 
-def claim_due(session, now: datetime | None = None, limit: int = 25) -> list[IntegrationRetryModel]:
-    """Claim up to ``limit`` due retries (see :func:`claim_next`)."""
-    claimed = []
-    while len(claimed) < limit and (row := claim_next(session, now)) is not None:
-        claimed.append(row)
-    return claimed
-
-
 def prune(session, now: datetime | None = None) -> int:
     """Delete retry history and resolved alerts older than 30 days."""
     cutoff = (now or _now()) - PRUNE_AFTER

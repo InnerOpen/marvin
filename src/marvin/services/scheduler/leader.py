@@ -126,13 +126,3 @@ def release(session: Session, instance_id: str | None = None) -> None:
         .values(holder_id="", expires_at=_now() - timedelta(seconds=1))
     )
     session.commit()
-
-
-def current_holder(session: Session) -> str | None:
-    """The instance id currently holding an unexpired lease, if any. For diagnostics."""
-    row = session.execute(
-        select(SchedulerLockModel.holder_id, SchedulerLockModel.expires_at).where(SchedulerLockModel.id == SCHEDULER_LOCK_ID)
-    ).first()
-    if not row or not row.holder_id:
-        return None
-    return row.holder_id if _as_aware(row.expires_at) > _now() else None

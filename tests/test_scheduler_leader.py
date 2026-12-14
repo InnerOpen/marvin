@@ -28,6 +28,16 @@ def clean_lock(db_session):
     db_session.commit()
 
 
+def _holder(session) -> str | None:
+    """Who holds an unexpired lease, if anyone."""
+    row = session.execute(
+        select(SchedulerLockModel.holder_id, SchedulerLockModel.expires_at).where(SchedulerLockModel.id == SCHEDULER_LOCK_ID)
+    ).first()
+    if not row or not row.holder_id:
+        return None
+    return row.holder_id if leader._as_aware(row.expires_at) > leader._now() else None
+
+
 def _as(monkeypatch, instance_id: str):
     """Run the next call as if from a different process."""
     monkeypatch.setattr(leader, "INSTANCE_ID", instance_id)
@@ -37,7 +47,7 @@ def test_first_process_becomes_leader(db_session, monkeypatch):
     _as(monkeypatch, "pod-a")
 
     assert leader.acquire_or_renew(db_session) is True
-    assert leader.current_holder(db_session) == "pod-a"
+    assert _holder(db_session) == "pod-a"
 
 
 def test_second_process_is_refused_while_the_lease_is_live(db_session, monkeypatch):
@@ -48,7 +58,7 @@ def test_second_process_is_refused_while_the_lease_is_live(db_session, monkeypat
     _as(monkeypatch, "pod-b")
     assert leader.acquire_or_renew(db_session) is False
 
-    assert leader.current_holder(db_session) == "pod-a"
+    assert _holder(db_session) == "pod-a"
 
 
 def test_only_one_of_many_contenders_wins_a_free_lease(db_session, monkeypatch):
@@ -94,11 +104,11 @@ def test_a_dead_leader_is_replaced_once_the_lease_lapses(db_session, monkeypatch
     )
     db_session.commit()
 
-    assert leader.current_holder(db_session) is None
+    assert _holder(db_session) is None
 
     _as(monkeypatch, "pod-b")
     assert leader.acquire_or_renew(db_session) is True
-    assert leader.current_holder(db_session) == "pod-b"
+    assert _holder(db_session) == "pod-b"
 
 
 def test_acquired_at_marks_handover_not_renewal(db_session, monkeypatch):
@@ -117,7 +127,7 @@ def test_release_hands_leadership_over_immediately(db_session, monkeypatch):
     leader.acquire_or_renew(db_session)
 
     leader.release(db_session)
-    assert leader.current_holder(db_session) is None
+    assert _holder(db_session) is None
 
     _as(monkeypatch, "pod-b")
     assert leader.acquire_or_renew(db_session) is True
@@ -131,7 +141,7 @@ def test_a_non_holder_cannot_release_the_current_leader(db_session, monkeypatch)
     _as(monkeypatch, "pod-b")
     leader.release(db_session)
 
-    assert leader.current_holder(db_session) == "pod-a"
+    assert _holder(db_session) == "pod-a"
 
 
 def test_tick_is_skipped_when_another_process_holds_the_lease(db_session, monkeypatch):
