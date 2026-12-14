@@ -429,6 +429,11 @@ def _sorts_as_number(value) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool) or bool(_LEADING_NUMBER.match(str(value)))
 
 
+def _natural(value) -> tuple:
+    """A sort key that reads the numbers in a text as numbers."""
+    return tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in _DIGITS.split(str(value).lower()) if part)
+
+
 def _sort_key(entry, by: str, numeric: bool):
     """A field's value to sort by: a number when every value is number-like, else text as people read it, numbers inside it as
     numbers ("beat-1001" before "beat-10001"; a beat's lines by their beat's slug, then their order)."""
@@ -437,15 +442,11 @@ def _sort_key(entry, by: str, numeric: bool):
     if numeric:
         n = number_like(value)
         # alike numbers keep to the text, read naturally: a beat inserted after 04 is "04a", so 04 comes before 04a, not wherever it was found
-        text = (
-            tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in _DIGITS.split(str(value).lower()) if part)
-            if value is not None
-            else ()
-        )
+        text = _natural(value) if value is not None else ()
         return (n is None, n or 0.0, text)
     if empty:
         return (True, ())
-    return (False, tuple((0, int(part), "") if part.isdigit() else (1, 0, part) for part in _DIGITS.split(str(value).lower()) if part))
+    return (False, _natural(value))
 
 
 def _sort_by_field(entries: list, by: str, descending: bool) -> list:
