@@ -210,13 +210,13 @@ def list_events(ctx: ToolContext, args: dict) -> str:
     min_role=ROLE_VIEWER,
 )
 def get_entity_history(ctx: ToolContext, args: dict) -> str:
-    events = _repos(ctx).event_log.get_by_entity(
+    events = _repos(ctx).event_log.get_by_workspace(
+        workspace_id=ctx.group_id,
         entity_id=args.get("entity_id"),
         entity_type=args.get("entity_type"),
         limit=min(int(args.get("limit", 50) or 50), 100),
         visible=_visible_events(ctx),
     )
-    events = [e for e in events if str(e.workspace_id) == str(ctx.group_id)]
     out = [
         {
             "eventType": e.event_type,
