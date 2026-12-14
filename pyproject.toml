@@ -20,7 +20,7 @@ dependencies = [
     "jsonschema>=4.26,<5",  # the schema_check workflow step (also AI-operation answers); was only a transitive dependency of mcp
     # The plugin contract (integrations, storage, AI providers): pinned to a commit, since it isn't on PyPI. A
     # direct reference, so no installer ever looks the name up on an index. Bump it with the SDK.
-    "marvin-integration-sdk @ git+https://github.com/InnerOpen/marvin-integration-sdk@v0.19.0",
+    "marvin-integration-sdk @ git+https://github.com/InnerOpen/marvin-integration-sdk@v0.20.0",
     "mcp[cli]>=1.30.0,<2",  # 2.x replaced the low-level Server API the remote MCP server is built on
     "numpy>=2.2.6",
     "pillow>=11.1.0",
@@ -91,13 +91,13 @@ ldap = ["python-ldap>=3.4.5"]
 # every plugin. Update one: `uv lock --upgrade-package marvin-integration-slack`, commit, let CI build it.
 # The chart's plugins.packages can still add one at start-up (a hot fix) without a build.
 plugins = [
-    "marvin-integration-apprise @ git+https://github.com/InnerOpen/marvin-integration-apprise@v0.3.1",
-    "marvin-integration-slack @ git+https://github.com/InnerOpen/marvin-integration-slack@v0.5.0",
-    "marvin-integration-openai-images @ git+https://github.com/InnerOpen/marvin-integration-openai-images@v0.6.0",
+    "marvin-integration-apprise @ git+https://github.com/InnerOpen/marvin-integration-apprise@v0.3.2",
+    "marvin-integration-slack @ git+https://github.com/InnerOpen/marvin-integration-slack@v0.5.1",
+    "marvin-integration-openai-images @ git+https://github.com/InnerOpen/marvin-integration-openai-images@v0.6.1",
     "marvin-integration-elevenlabs @ git+https://github.com/InnerOpen/marvin-integration-elevenlabs@v0.4.0",
     "marvin-integration-instagram @ git+https://github.com/InnerOpen/marvin-integration-instagram@v0.13.0",
     "marvin-integration-facebook @ git+https://github.com/InnerOpen/marvin-integration-facebook@v0.6.0",
-    "marvin-integration-bluesky @ git+https://github.com/InnerOpen/marvin-integration-bluesky@v0.5.1",
+    "marvin-integration-bluesky @ git+https://github.com/InnerOpen/marvin-integration-bluesky@v0.5.2",
     "marvin-integration-mastodon @ git+https://github.com/InnerOpen/marvin-integration-mastodon@v0.5.0",
     "marvin-integration-square @ git+https://github.com/InnerOpen/marvin-integration-square@v0.8.1",
     "marvin-integration-cloudflare-pages @ git+https://github.com/InnerOpen/marvin-integration-cloudflare-pages@v0.5.0",
@@ -105,10 +105,10 @@ plugins = [
     "marvin-integration-n8n @ git+https://github.com/InnerOpen/marvin-integration-n8n@v0.4.1",
     "marvin-storage-s3 @ git+https://github.com/InnerOpen/marvin-storage-s3@v0.5.0",
     # The AI providers: core ships none (slice 5). Same slugs as the old built-ins, so saved settings carry over.
-    "marvin-ai-openai @ git+https://github.com/InnerOpen/marvin-ai-openai@v0.3.1",
-    "marvin-ai-anthropic @ git+https://github.com/InnerOpen/marvin-ai-anthropic@v0.4.0",
-    "marvin-ai-google @ git+https://github.com/InnerOpen/marvin-ai-google@v0.3.0",
-    "marvin-ai-ollama @ git+https://github.com/InnerOpen/marvin-ai-ollama@v0.2.0",
+    "marvin-ai-openai @ git+https://github.com/InnerOpen/marvin-ai-openai@v0.3.2",
+    "marvin-ai-anthropic @ git+https://github.com/InnerOpen/marvin-ai-anthropic@v0.5.0",
+    "marvin-ai-google @ git+https://github.com/InnerOpen/marvin-ai-google@v0.4.0",
+    "marvin-ai-ollama @ git+https://github.com/InnerOpen/marvin-ai-ollama@v0.3.0",
 ]
 # Optional HashiCorp Vault secret backend (SECRET_BACKEND=vault). Opt in with `uv sync --group vault`.
 vault = ["hvac>=2.0"]
@@ -119,7 +119,7 @@ bitwarden = ["bitwarden-sdk>=1.0.0"]
 # Every plugin builds against the one SDK commit Marvin pins above: their own pyproject points the SDK at a
 # sibling checkout (or another commit) for local development, which uv would otherwise follow.
 override-dependencies = [
-    "marvin-integration-sdk @ git+https://github.com/InnerOpen/marvin-integration-sdk@v0.19.0",
+    "marvin-integration-sdk @ git+https://github.com/InnerOpen/marvin-integration-sdk@v0.20.0",
 ]
 
 [tool.pytest.ini_options]
