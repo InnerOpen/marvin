@@ -101,3 +101,10 @@ def test_the_resync_step_resyncs_its_own_workspace(db_session, monkeypatch):
         db_session.query(Collections).filter(Collections.group_id.in_(groups)).delete()
         db_session.query(Groups).filter(Groups.id.in_(groups)).delete()
         db_session.commit()
+
+
+def test_run_history_names_capability_steps_and_item_targets(db_session):
+    from marvin.services.automation.recorder import _action_label
+
+    capability = {"kind": "integration", "integration": "slack", "capability": "notify"}
+    assert _action_label(capability) == "slack.notify"

@@ -15,6 +15,8 @@ is best-effort: a recorder failure is swallowed so it can never break an automat
 import json
 from datetime import UTC, datetime
 
+from .summary import step_target
+
 __all__ = ["NullRecorder", "CollectingRecorder", "ExecutionRecorder"]
 
 _SNAPSHOT_CAP = 4096  # bytes; larger outputs are stored as a truncated preview
@@ -46,20 +48,9 @@ def _step_label(action: dict, on_failure: bool) -> str | None:
 
 def _action_label(action: dict) -> str | None:
     """A short human label for a step, by kind."""
-    kind = action.get("kind")
-    if kind == "operation":
-        return action.get("op")
-    if kind == "emit_event":
-        return action.get("event")
-    if kind == "handler":
-        return action.get("task")
-    if kind == "webhook":
+    if action.get("kind") == "webhook":
         return action.get("webhook_id") or action.get("url")
-    if kind == "entry":
-        return action.get("op")
-    if kind == "integration":
-        return f"{action.get('integration')}.{action.get('action')}"
-    return None
+    return step_target(action)
 
 
 class NullRecorder:
@@ -218,7 +209,7 @@ class ExecutionRecorder:
                 execution_id=exec_id,
                 group_id=self.group_id,
                 target_index=target_index,
-                target_entity_type="entry" if ref.get("id") else None,
+                target_entity_type=ref.get("entity", "entry") if ref.get("id") else None,  # an item ref names its kind
                 target_entity_id=ref.get("id"),
                 action_index=action_index,
                 kind=action.get("kind", "?"),
