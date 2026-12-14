@@ -8,7 +8,7 @@ import { type EntryTypeRead, listEntryTypes } from "@/lib/api/entryTypes";
 import { listedTypes, onlyAssetType } from "@/lib/entryTypeListing";
 import { getContentAccess } from "@/lib/api/workspaces";
 import { describeSaveError, type SaveError } from "@/lib/saveError";
-import { coerceDataJsonValue, fieldTypeMap } from "@/lib/schemaFields";
+import { fieldTypeMap, readDataJson } from "@/lib/schemaFields";
 import { assetItems, resourceItem } from "@/lib/linkedItems";
 import { refOptionsFor } from "@/lib/refFieldsApi";
 import { getAssets } from "@/lib/api/platform";
@@ -46,13 +46,7 @@ if (Astro.request.method === "POST") {
         console.error("[NewEntry] Could not load schema for field coercion:", e);
       }
     }
-    const dataJson: Record<string, any> = {};
-    for (const [key, value] of formData.entries()) {
-      if (key.startsWith("dataJson.")) {
-        const fieldKey = key.replace("dataJson.", "");
-        dataJson[fieldKey] = coerceDataJsonValue(fieldTypes[fieldKey], value as string);
-      }
-    }
+    const dataJson = readDataJson(formData, fieldTypes);
 
     const data: Record<string, any> = {
       entry_type_id: formData.get("entry_type_id") as string,

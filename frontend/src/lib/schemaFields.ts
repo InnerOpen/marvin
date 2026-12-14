@@ -38,3 +38,31 @@ export function coerceDataJsonValue(fieldType: string | undefined, value: string
   if (value === "true" || value === "false") return value === "true";
   return value;
 }
+
+/** The `dataJson.<key>` fields a form posted, each coerced to its declared type. */
+export function readDataJson(formData: { entries(): Iterable<[string, unknown]> }, fieldTypes: Record<string, string>): Record<string, unknown> {
+  const data: Record<string, unknown> = {};
+  for (const [key, value] of formData.entries()) {
+    if (!key.startsWith("dataJson.")) continue;
+    const fieldKey = key.slice("dataJson.".length);
+    data[fieldKey] = coerceDataJsonValue(fieldTypes[fieldKey], value as string);
+  }
+  return data;
+}
+
+/**
+ * What a save from the plain content box writes. A type with no schema fields has that one box for `body`, so every
+ * other key the entry already holds (from the API, an import, a workflow) is kept. A stored `body` that is not text
+ * is not what the box showed, so it is kept too.
+ */
+export function withStoredData(stored: Record<string, unknown> | null | undefined, posted: Record<string, unknown>): Record<string, unknown> {
+  const data: Record<string, unknown> = { ...(stored ?? {}) };
+  for (const [key, value] of Object.entries(posted)) {
+    if (key === "body") {
+      if (value === null && !("body" in data)) continue;
+      if (data.body != null && typeof data.body !== "string") continue;
+    }
+    data[key] = value;
+  }
+  return data;
+}
