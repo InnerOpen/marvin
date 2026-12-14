@@ -327,7 +327,8 @@ class AIOperationsController(BaseUserController):
         self.session.refresh(execution)
         self._emit_ai_event(execution, "completed", None)
         self._emit_budget_thresholds(execution)
-        return AIExecutionRead.model_validate(execution)
+        # The answer goes to the caller whatever the logging policy keeps: with output logging off the row stores none.
+        return AIExecutionRead.model_validate(execution).model_copy(update={"output_json": parsed})
 
     # ── Execution history ──────────────────────────────────────────────
 
