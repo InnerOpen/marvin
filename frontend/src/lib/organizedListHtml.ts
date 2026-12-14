@@ -94,3 +94,30 @@ export function removedConfirmHtml(names: string[], noun: string): string {
     <div class="org-confirm-actions"><button type="button" class="org-btn org-confirm-cancel">Cancel</button><button type="button" class="org-btn danger org-confirm-delete">Delete ${esc(what)}</button></div>
   </form>`;
 }
+
+/** The "Needs a look" marker with its reason, in a page's own class; empty without a reason. */
+export function attentionHtml(cls: string, why: string): string {
+  return why ? `<div class="${cls}" title="${esc(why)}"><strong>Needs a look</strong> · ${esc(why)}</div>` : "";
+}
+
+/** The server's attention flag in words, by the page's own reasons ("" when it isn't flagged). */
+export function reasonText(flag: string | null | undefined, reasons: Record<string, string>): string {
+  return flag ? (reasons[flag] ?? "Needs a look") : "";
+}
+
+/** A run's status as the cards word it; a status not listed is shown as it is. */
+export const RUN_OUTCOMES: Record<string, string> = {
+  success: "succeeded",
+  partial: "partly failed",
+  failed: "failed",
+  timeout: "timed out",
+  running: "running",
+  cancelled: "cancelled",
+};
+
+/** An interval as a count of its largest whole unit: 86400 → [1, "day"], 5400 → [90, "minute"]. */
+export function intervalParts(secs: number): [number, "day" | "hour" | "minute"] {
+  if (secs % 86400 === 0) return [secs / 86400, "day"];
+  if (secs % 3600 === 0) return [secs / 3600, "hour"];
+  return [Math.max(1, Math.round(secs / 60)), "minute"];
+}

@@ -3,7 +3,7 @@
 // Pure, so `npm test` covers it (webhookList.test.mjs).
 
 import type { Choice, ListAdapter } from "./organizedList.ts";
-import { menuHtml, switchHtml } from "./organizedListHtml.ts";
+import { attentionHtml as markHtml, menuHtml, reasonText, switchHtml } from "./organizedListHtml.ts";
 import { escapeHtml as esc } from "./html.ts";
 
 /** A webhook as the list API returns it (camelCase), as far as the list needs. */
@@ -53,13 +53,12 @@ const ATTENTION_REASONS: Record<string, string> = {
 
 /** The reason a flagged webhook needs a look, in words ("" when it doesn't). */
 export function attentionReason(w: WebhookRow): string {
-  return w.attention ? (ATTENTION_REASONS[w.attention] ?? "Needs a look") : "";
+  return reasonText(w.attention, ATTENTION_REASONS);
 }
 
 
 export function attentionHtml(w: WebhookRow): string {
-  const why = attentionReason(w);
-  return why ? `<div class="wh-attention" title="${esc(why)}"><strong>Needs a look</strong> · ${esc(why)}</div>` : "";
+  return markHtml("wh-attention", attentionReason(w));
 }
 
 /** "POST · hooks.example.com · event-driven" (or "scheduled <when>"); `when` formats a scheduled time. */
