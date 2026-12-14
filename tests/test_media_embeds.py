@@ -6,7 +6,6 @@ provider registry's docstring for which endpoints were checked). No test reaches
 sets ``MEDIA_EMBEDS_FETCH_ENABLED=False`` and every resolver test passes a fake HTTP client.
 """
 
-import asyncio
 import json
 import uuid
 from pathlib import Path
@@ -515,16 +514,14 @@ def _ctx(s):
 def _get(db_session, s):
     from marvin.routes.publish import publishing_controller as pub
 
-    return asyncio.run(pub.get_published_entry(slug=s.entry.slug, context=_ctx(s), session=db_session))
+    return pub.get_published_entry(slug=s.entry.slug, context=_ctx(s), session=db_session)
 
 
 def _list(db_session, s):
     from marvin.routes.publish import publishing_controller as pub
 
-    return asyncio.run(
-        pub.list_published_entries(
-            context=_ctx(s), session=db_session, entry_type=None, collection=None, tag=None, slug=None, updated_since=None, limit=50, offset=0
-        )
+    return pub.list_published_entries(
+        context=_ctx(s), session=db_session, entry_type=None, collection=None, tag=None, slug=None, updated_since=None, limit=50, offset=0
     )
 
 
@@ -598,7 +595,7 @@ def test_cached_details_and_site_mode_flow_into_the_html(db_session, site, no_ne
 
     from marvin.routes.publish import publishing_controller as pub
 
-    site_info = asyncio.run(pub.get_site_configuration(context=_ctx(site), session=db_session))
+    site_info = pub.get_site_configuration(context=_ctx(site), session=db_session)
     dumped = site_info.model_dump(by_alias=True)["site"]["embeds"]
     assert dumped["mode"] == "direct" and dumped["consentText"] == "Custom"
     assert "https://www.youtube-nocookie.com" in dumped["frameSources"]

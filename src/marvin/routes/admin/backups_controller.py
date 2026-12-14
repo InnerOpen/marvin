@@ -137,7 +137,7 @@ class AdminBackupsController(BaseAdminController):
         )
 
     @router.post("/workspaces/{workspace_id}/import", summary="Admin: Import Workspace Bundle")
-    async def import_workspace_bundle(
+    def import_workspace_bundle(
         self,
         workspace_id: UUID4,
         file: UploadFile = File(...),
@@ -178,7 +178,7 @@ class AdminBackupsController(BaseAdminController):
 
         zip_path = self.directories.TEMP_DIR / f"{uuid4()}-admin-import.zip"
         try:
-            content = await file.read()
+            content = file.file.read()
             zip_path.write_bytes(content)
 
             loader = WorkspaceSeedLoader(workspace_repos)

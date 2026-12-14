@@ -142,7 +142,7 @@ class AssetsController(BaseUserController):
         return library_page(self.session, self.group_id, spec, sort, response, limit=limit, offset=offset, searchable=searchable)
 
     @router.post("/upload", response_model=AssetRead, status_code=status.HTTP_201_CREATED, summary="Upload Asset")
-    async def upload_asset(
+    def upload_asset(
         self,
         file: UploadFile = File(...),
         slug: str = Form(...),

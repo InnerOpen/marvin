@@ -5,7 +5,6 @@ Mirrors how ``seo`` is stored and read: the admin saves camelCase keys, the publ
 a malformed stored block is ignored, and a bad one is refused on save (422).
 """
 
-import asyncio
 import uuid
 
 import pytest
@@ -123,7 +122,7 @@ def _site_json(db_session, group, metadata):
         db_session.add(prefs)
     prefs.site_metadata_json = metadata
     db_session.commit()
-    info = asyncio.run(pub.get_site_configuration(context=(None, group, _AllowAll()), session=db_session))
+    info = pub.get_site_configuration(context=(None, group, _AllowAll()), session=db_session)
     return info.model_dump(by_alias=True)["site"]
 
 

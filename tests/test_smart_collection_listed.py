@@ -8,8 +8,6 @@ Built on the fixtures of test_internal_entry_types: a listed ``note`` type (note
 ``social-auto-reply`` (rule_draft / rule_pub / rule_inbox) and ``social-reply-log`` (iglog_pub).
 """
 
-import asyncio
-
 import pytest
 
 pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
@@ -332,13 +330,11 @@ def _publish_ctx(content):
 def _served(content, slug) -> dict:
     ctx = _publish_ctx(content)
     session = content.session
-    detail = asyncio.run(pub.get_published_collection(collection_slug=slug, context=ctx, session=session))
-    filtered = asyncio.run(
-        pub.list_published_entries(
-            context=ctx, session=session, entry_type=None, collection=slug, tag=None, slug=None, updated_since=None, limit=50, offset=0
-        )
+    detail = pub.get_published_collection(collection_slug=slug, context=ctx, session=session)
+    filtered = pub.list_published_entries(
+        context=ctx, session=session, entry_type=None, collection=slug, tag=None, slug=None, updated_since=None, limit=50, offset=0
     )
-    index = asyncio.run(pub.list_published_collections(context=ctx, session=session, limit=50, offset=0))
+    index = pub.list_published_collections(context=ctx, session=session, limit=50, offset=0)
     return {
         "detail": {e.slug for e in detail.entries},
         "detail_count": detail.entry_count,
@@ -388,7 +384,7 @@ def test_a_type_marked_publishable_is_still_never_served_once_internal(content):
     content.session.commit()
     assert _served(content, "pub-forced")["detail"] == set()
     with pytest.raises(HTTPException) as e:  # nor by reading one of its entries by slug
-        asyncio.run(pub.get_published_entry(slug="rule_pub", context=_publish_ctx(content), session=content.session))
+        pub.get_published_entry(slug="rule_pub", context=_publish_ctx(content), session=content.session)
     assert e.value.status_code == 404
 
 

@@ -295,7 +295,7 @@ async def _submit_to_entry_type(
     response_model=PublishedFormRead,
     summary="Get Form Definition",
 )
-async def get_form(
+def get_form(
     workspace_slug: str,
     form_slug: str,
     context: tuple = Depends(get_publishing_context),

@@ -205,7 +205,7 @@ class WorkspaceController(BaseUserController):
         )
 
     @router.post("/import", summary="Import Workspace Bundle")
-    async def import_workspace(
+    def import_workspace(
         self,
         file: UploadFile = File(...),
         overwrite: bool = Query(
@@ -254,7 +254,7 @@ class WorkspaceController(BaseUserController):
 
         zip_path = self.directories.TEMP_DIR / f"{uuid4()}-import.zip"
         try:
-            content = await file.read()
+            content = file.file.read()
             zip_path.write_bytes(content)
 
             from marvin.repos.all_repositories import get_repositories
