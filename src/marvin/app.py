@@ -109,8 +109,9 @@ async def lifespan_fn(_app: FastAPI) -> AsyncGenerator[None, None]:  # Renamed a
         init_db.main()  # Run database migrations and initial data seeding
         logger.info("Completed: Database initialization.")
     except Exception as e:
-        logger.exception(f"Database initialization failed: {e}")
-        # Depending on severity, might want to raise or exit here.
+        # Never serve new code on an old or missing schema: a rolling update keeps the old pod until this one is ready.
+        logger.critical(f"Database initialization failed, refusing to start: {e}")
+        raise
 
     # Where new uploads go: an admin's choice (Admin → Storage) that is no longer available falls back
     # to STORAGE_PROVIDER rather than stopping the app (provider_factory.upload_target says why).
