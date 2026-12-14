@@ -122,7 +122,7 @@ class WorkspaceController(BaseUserController):
         from fastapi import status as http_status
 
         from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
-        from marvin.services.backup.keys import get_or_create_backup_key
+        from marvin.repos.seed.bundle_keys import get_or_create_backup_key
 
         is_super_admin = self.user.platform_role == PlatformRole.SUPER_ADMIN
         is_owner = self.user.has_workspace_role(self.group_id, WorkspaceRole.OWNER)

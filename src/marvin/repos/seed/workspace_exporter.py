@@ -581,7 +581,7 @@ class WorkspaceExporter:
         be resolved (e.g. an external backend miss) is exported metadata-only.
         """
         from marvin.db.models.groups.secrets import WorkspaceSecret
-        from marvin.services.backup.keys import encrypt_secret_value, get_or_create_backup_key
+        from marvin.repos.seed.bundle_keys import encrypt_secret_value, get_or_create_backup_key
         from marvin.services.secrets import get_secret_backend
 
         rows = self.repos.session.query(WorkspaceSecret).filter(WorkspaceSecret.group_id == self.repos.group_id).order_by(WorkspaceSecret.slug).all()
