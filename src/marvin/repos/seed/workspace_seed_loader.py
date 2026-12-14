@@ -1333,7 +1333,8 @@ class WorkspaceSeedLoader:
                 HttpUrl(url)
             except ValidationError as e:  # the column can't read it back: every webhook list would fail on it
                 self._rejected += 1
-                self.logger.error(f"Webhook {d.get('name')!r} not restored, its URL isn't one: {e}")
+                # The message only: the error's own text repeats the address, which can carry a token.
+                self.logger.error(f"Webhook {d.get('name')!r} not restored, its URL isn't one: {e.errors()[0]['msg']}")
                 return None, None
             try:
                 WebhookCreate(name=url, url=url)

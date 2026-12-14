@@ -427,6 +427,9 @@ class QueryFilterBuilder:
         Returns:
             InstrumentedAttribute | Function: The transformed attribute (e.g., `func.lower(model_attr)`).
         """
+        # An Enum is a String to SQLAlchemy, but Postgres has no lower() for its own enum types.
+        if isinstance(model_attr_sqla_type, sqltypes.Enum):
+            return sa.func.lower(sa.cast(model_attr, sa.String))
         # For string comparisons, convert the database column to lowercase for case-insensitivity
         if isinstance(model_attr_sqla_type, sqltypes.String):
             return sa.func.lower(model_attr)  # Apply SQL LOWER function

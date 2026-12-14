@@ -32,7 +32,6 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import InstrumentedAttribute  # For attribute type in ordering
 from sqlalchemy.orm.session import Session  # For SQLAlchemy session type hinting
-from sqlalchemy.sql import sqltypes  # For checking SQL type (e.g., String)
 
 from marvin.core.root_logger import get_logger  # Application logger
 from marvin.db.models import SqlAlchemyBase  # Base for SQLAlchemy models
@@ -686,12 +685,8 @@ class RepositoryGeneric(Generic[Schema, Model]):
         # Resolve column aliases if the order_attr key is an alias
         resolved_order_attr = self.column_aliases.get(order_attr.key, order_attr)
 
-        # For string types, apply lower() for case-insensitive sorting
-        # Check if resolved_order_attr is an InstrumentedAttribute and has a 'type'
-        if hasattr(resolved_order_attr, "type") and isinstance(resolved_order_attr.type, sqltypes.String):
-            attr_to_order = func.lower(resolved_order_attr)
-        else:
-            attr_to_order = resolved_order_attr
+        # Strings sort case-insensitively, by the same rule the filter compares them with.
+        attr_to_order = QueryFilterBuilder._transform_model_attr_for_query(resolved_order_attr, getattr(resolved_order_attr, "type", None))
 
         # Apply ordering direction (asc/desc)
         if order_dir is OrderDirection.asc:
