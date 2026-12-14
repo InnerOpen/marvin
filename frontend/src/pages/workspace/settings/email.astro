@@ -607,6 +607,20 @@ function isSuperseded(template: any): boolean {
       });
     });
 
+    // A "Create a workspace override" link (?customize=<id>) asks for that card's Customize. Asked first: following a link must not
+    // change the workspace by itself. A template already replaced is only shown: there is a version to edit.
+    const here = new URL(window.location.href);
+    const wanted = here.searchParams.get('customize');
+    if (wanted) {
+      here.searchParams.delete('customize');
+      history.replaceState(null, '', here);
+      const card = document.querySelector(`.template-card[data-template-id="${CSS.escape(wanted)}"]`);
+      const customize = card?.querySelector('.customize-btn');
+      card?.scrollIntoView({ block: 'center' });
+      const isReplaced = card?.classList.contains('is-superseded');
+      if (customize && !isReplaced && confirm(`Create a workspace version of “${card.querySelector('strong')?.textContent}”?`)) customize.click();
+    }
+
     // Disconnect event from card ×
     document.querySelectorAll('.disconnect-event-btn').forEach(btn => {
       btn.addEventListener('click', async (e) => {
