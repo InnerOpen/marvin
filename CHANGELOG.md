@@ -6,6 +6,51 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- version list -->
 
+## v1.1.2 (2026-12-14)
+
+### Bug Fixes
+
+- Tighten template reading, registration names and database error text
+  ([`2abd470`](https://github.com/InnerOpen/marvin/commit/2abd47065bd2233abcf63108a4f77f711030219e))
+
+- **ai**: Restrict the server addresses a workspace can set in production
+  ([`ce26d2d`](https://github.com/InnerOpen/marvin/commit/ce26d2d4c68534bc69d6543497de6668eea9f840))
+
+- **docker**: Apply Debian security updates in the runtime images
+  ([`594c506`](https://github.com/InnerOpen/marvin/commit/594c50676416fe9cfc60509695cacba90748878f))
+
+- **docker**: Drop npm, corepack and yarn from the frontend image
+  ([`cf0d3a1`](https://github.com/InnerOpen/marvin/commit/cf0d3a1732ff724f9d4de0ba42b0c60cab9c1950))
+
+- **docker**: Keep the Task runner's Go binary out of the images
+  ([`e79039f`](https://github.com/InnerOpen/marvin/commit/e79039f70bf52ff6fe6cbb0cf3aac7319de4330a))
+
+- **email**: Keep a link in the message body to its address
+  ([`ad4131c`](https://github.com/InnerOpen/marvin/commit/ad4131ce30810577f44064b01005a3b53136db4c))
+
+- **email**: Show the SMTP profile name as text in its test email
+  ([`7510073`](https://github.com/InnerOpen/marvin/commit/7510073f9c4180d4c971733dd3dc1f238007f474))
+
+- **email**: Show values as text in email HTML
+  ([`142868a`](https://github.com/InnerOpen/marvin/commit/142868a9fd65a35734567b149742b6ce9c7a9b1b))
+
+- **email**: Treat headings, subject and button text as text in the email layout
+  ([`9fbfa28`](https://github.com/InnerOpen/marvin/commit/9fbfa28c997930becc30e6560c6ec7a45fc645e1))
+
+- **logging**: First start prints only a password Marvin generated
+  ([`c7f55e8`](https://github.com/InnerOpen/marvin/commit/c7f55e87cb6b44f76e0fbc59d23bf42775ce6a00))
+
+### Documentation
+
+- Note the workspace address restriction for upgrades
+  ([`9917aac`](https://github.com/InnerOpen/marvin/commit/9917aac3e801a8d94374767e2607e3e593e9cb15))
+
+### Testing
+
+- Assert what hiding SQL parameters covers on both databases
+  ([`ee5ca84`](https://github.com/InnerOpen/marvin/commit/ee5ca84218f5a5ea11fb343681bd0b71aebfed78))
+
+
 ## v1.1.1 (2026-12-14)
 
 ### Bug Fixes
