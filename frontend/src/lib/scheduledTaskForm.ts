@@ -10,7 +10,9 @@ export function scheduleFromForm(form: { get(name: string): unknown }): { schedu
     const timezone = form.get("timezone");
     return { schedule_type: type, schedule_config: { cron_expression: form.get("cron_expression"), ...(timezone ? { timezone } : {}) } };
   }
-  return { schedule_type: type, schedule_config: { run_at: form.get("run_at") } };
+  // The box is labelled UTC, so say so: the API reads a time without a zone as its own server's.
+  const runAt = String(form.get("run_at") ?? "");
+  return { schedule_type: type, schedule_config: { run_at: runAt ? `${runAt}Z` : "" } };
 }
 
 /**
