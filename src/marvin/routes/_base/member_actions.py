@@ -3,6 +3,8 @@
 The two controllers keep their own paths, gates and docstrings; the rules and the events live here once.
 """
 
+from typing import ClassVar
+
 from fastapi import HTTPException, status
 from pydantic import UUID4
 
@@ -15,7 +17,7 @@ from marvin.services.event_bus_service.event_types import EventMemberData, Event
 class MemberActions:
     """Mixed into a signed-in user's controller. `member_events_source` is the `integration_id` its events carry."""
 
-    member_events_source: str
+    member_events_source: ClassVar[str]  # ClassVar: @controller turns any other annotation into a request parameter
 
     def _membership_or_404(self, workspace_id: UUID4, user_id: UUID4) -> WorkspaceMembershipRead:
         membership = self.repos.workspace_members.get_membership(user_id, workspace_id)

@@ -102,3 +102,13 @@ def test_each_change_is_announced_with_the_admin_source(world, monkeypatch):
         ("workspace_management_admin", "member_removed"),
     ]
     assert sent[0][2].endswith("role changed from VIEWER to EDITOR")
+
+
+def test_the_events_source_is_not_something_a_caller_can_set():
+    from tests._routes import api_routes
+
+    members = [r for r in api_routes(app) if "/members" in r.path]
+
+    assert members
+    assert not [r.path for r in members if "member_events_source" in [p.name for p in r.dependant.query_params]]
+    assert "member_events_source" not in str(app.openapi())
