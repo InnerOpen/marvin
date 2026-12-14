@@ -134,6 +134,7 @@ are added by each caller. Keep in step with configmap.yaml / secret.yaml.
     configMapKeyRef:
       name: {{ include "marvin.fullname" . }}
       key: corsOrigins
+# The API's own public address: the remote MCP server's OAuth issuer (unset = remote MCP off).
 {{- if or .Values.config.publicApiUrl (and .Values.route.enabled .Values.route.api.enabled .Values.route.api.host) }}
 - name: PUBLIC_API_URL
   valueFrom:
