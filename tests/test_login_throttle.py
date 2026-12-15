@@ -52,9 +52,16 @@ def user(db_session):
     db_session.commit()
 
 
+@pytest.fixture(autouse=True)
+def _client_ip_from_header(monkeypatch):
+    """Stand in for the proxy layer: uvicorn resolves the client IP before a handler runs (tests/test_client_info.py proves
+    that), and a test client has no proxy, so each test names its client in a header."""
+    monkeypatch.setattr(lt, "get_client_ip", lambda request: request.headers.get("x-test-client-ip") or request.client.host)
+
+
 @pytest.fixture
 def ip():
-    """A client IP of this test's own, as Cloudflare would pass it."""
+    """A client IP of this test's own."""
     return f"203.0.113.{uuid.uuid4().int % 250 + 1}-{uuid.uuid4().hex[:6]}"
 
 
@@ -68,7 +75,7 @@ def events(monkeypatch):
 
 
 def _sign_in(client, username, password, ip):
-    return client.post("/api/auth/token", data={"username": username, "password": password}, headers={"CF-Connecting-IP": ip})
+    return client.post("/api/auth/token", data={"username": username, "password": password}, headers={"X-Test-Client-IP": ip})
 
 
 def _fail(client, username, ip, times):
@@ -127,23 +134,13 @@ def test_the_refusal_is_announced_once_when_it_starts(client, user, ip, events):
     assert announced[0]["document_data"].username == user["username"] and announced[0]["document_data"].ip_address == ip
 
 
-def test_cloudflare_s_client_ip_wins_over_a_forwarded_one():
-    class FakeRequest:
-        def __init__(self, headers):
-            self.headers = headers
-            self.client = None
-
-    assert lt.login_client_ip(FakeRequest({"cf-connecting-ip": "198.51.100.9", "x-forwarded-for": "1.2.3.4"})) == "198.51.100.9"
-    assert lt.login_client_ip(FakeRequest({"x-forwarded-for": "1.2.3.4, 10.0.0.1"})) == "1.2.3.4"
-
-
 def test_password_reset_emails_are_capped_per_address_without_saying_so(client, user, ip, monkeypatch):
     sent = []
     from marvin.services.user.password_reset_service import PasswordResetService
 
     monkeypatch.setattr(PasswordResetService, "send_reset_email", lambda self, email, lang=None: sent.append(email))
     answers = [
-        client.post("/api/users/forgot-password", json={"email": user["email"]}, headers={"CF-Connecting-IP": ip}).status_code for _ in range(5)
+        client.post("/api/users/forgot-password", json={"email": user["email"]}, headers={"X-Test-Client-IP": ip}).status_code for _ in range(5)
     ]
     assert answers == [202] * 5  # the same answer every time
     assert sent == [user["email"]] * 3  # but only SECURITY_PASSWORD_RESET_MAX_PER_HOUR emails

@@ -41,6 +41,8 @@ config:
   # which works on and off the LAN (the *.apps route only works on it). Was unset until 2026-10-14, so every
   # reset/invite email linked to http://localhost:8080.
   publicUiUrl: https://admin.iwobble.com
+  # The UI, tunnel and router pods that reach the API are in the cluster network; Cloudflare covers a site proxy that runs on it.
+  trustedProxies: "10.128.0.0/14,cloudflare"
 
 # Backend headroom. One uvicorn worker by design (SQLite over NFS is single-writer), so the only
 # lever under a burst of slow reads is CPU: the chart default of 500m had the worker answering

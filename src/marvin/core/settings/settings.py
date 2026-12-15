@@ -158,6 +158,12 @@ class AppSettings(BaseSettings):
     Leave empty for same-origin/combined deployments — no CORS middleware is added.
     In non-production, all localhost origins are allowed automatically and this is ignored."""
 
+    TRUSTED_PROXIES: str = ""
+    """Comma-separated proxies whose ``X-Forwarded-For`` the API believes: IPs, CIDR ranges, and the word ``cloudflare`` for
+    Cloudflare's published ranges (e.g. ``10.128.0.0/14,cloudflare``). A request's client IP is read from that header only when
+    the connection comes from one of these, and then from its right-hand end, skipping other trusted hops. Empty: only
+    loopback is trusted, so a caller cannot choose the address that rate limits and spam checks see."""
+
     SCHEDULER_ENABLED: bool = True
     """
     Whether this process runs the scheduler at all.

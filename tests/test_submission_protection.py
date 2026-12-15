@@ -125,9 +125,9 @@ def _req(headers: dict, peer: str | None = "127.0.0.1"):
     return SimpleNamespace(headers=headers, client=SimpleNamespace(host=peer) if peer else None)
 
 
-def test_get_client_ip_prefers_first_forwarded_then_cloudflare_then_peer():
-    assert get_client_ip(_req({"x-forwarded-for": "198.51.100.2, 10.0.0.1", "cf-connecting-ip": "1.1.1.1"})) == "198.51.100.2"
-    assert get_client_ip(_req({"cf-connecting-ip": "1.1.1.1"})) == "1.1.1.1"
+def test_get_client_ip_is_the_resolved_peer_and_ignores_forwarding_headers():
+    # Uvicorn has already applied X-Forwarded-For from the trusted proxies; a header seen here came from nobody we trust.
+    assert get_client_ip(_req({"x-forwarded-for": "198.51.100.2", "cf-connecting-ip": "1.1.1.1"}, peer="203.0.113.5")) == "203.0.113.5"
     assert get_client_ip(_req({})) == "127.0.0.1"
     assert get_client_ip(_req({}, peer=None)) == "unknown"
 

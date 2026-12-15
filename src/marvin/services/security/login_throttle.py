@@ -49,12 +49,9 @@ class Throttled(Exception):
 
 
 def login_client_ip(request: Request) -> str:
-    """The signing-in client's IP. Cloudflare's CF-Connecting-IP first: Cloudflare sets it on every request it
-    passes, overwriting whatever the caller sent, and the admin's login proxy forwards it — unlike the first
-    X-Forwarded-For entry, a caller can't choose it. A spoofed IP could only dodge the per-IP count, never the
-    per-account one."""
-    cf_ip = (request.headers.get("cf-connecting-ip") or "").strip()
-    return cf_ip or get_client_ip(request)
+    """The signing-in client's IP, resolved from the trusted proxies (see ``client_info``). A caller cannot choose it, so a spoofed
+    header cannot dodge the per-IP count."""
+    return get_client_ip(request)
 
 
 def account_key(name: str, user_id: object | None = None) -> str:

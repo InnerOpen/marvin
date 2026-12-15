@@ -33,6 +33,7 @@ config:
   publicApiUrl: https://api-dev.iwobble.com
   corsOrigins: "https://admin-dev.iwobble.com,https://marvin-marvin-dev.apps.ocp4.iwobble.com"
   publicUiUrl: https://admin-dev.iwobble.com # emailed links, push, agent answers (BASE_URL / FRONTEND_URL)
+  trustedProxies: "10.128.0.0/14,cloudflare" # the UI and tunnel pods are in the cluster network
 
 # Web Push for the installable admin app: VAPID keys from this Secret (create it first — see
 # docs/manual/app-and-push.md; until it exists the backend starts with push off).
