@@ -26,10 +26,9 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 
 COPY frontend/ ./
-# Call `astro build` directly rather than the package script's `astro check && astro build`: the
-# type check has a known error backlog and would fail the image without affecting the compiled
-# output (astro strips types at build time regardless).
-RUN npx astro build
+# `npm run build` is `astro build` only: the type check (`npm run check`) has a known error backlog and would fail the
+# image without affecting the compiled output (astro strips types at build time regardless).
+RUN npm run build
 
 ##################################
 # Builder Image - Python

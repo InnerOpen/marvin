@@ -27,7 +27,7 @@ Copy `.env.example` to `.env`. The backend address is read at run time, not buil
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Development server. |
-| `npm run build` | `astro check`, then `astro build`. |
+| `npm run build` | `astro build`. The type check is `npm run check`, run on its own (it still reports old errors). |
 | `npm run preview` | Serve the built site. |
 | `npm run check` | Type check. |
 | `npm test` | Unit tests (`node --test`). |

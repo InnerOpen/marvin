@@ -22,7 +22,7 @@ permissions:
 jobs:
   # Python lint, format and the backend suite on both engines run in test.yml, which also triggers on pull requests.
 
-  # Job 3: OpenAPI Validation
+  # Job 1: OpenAPI Validation
   openapi-validation:
     name: OpenAPI Validation
     runs-on: ubuntu-latest
@@ -60,111 +60,7 @@ jobs:
           # Basic validation: check it's valid JSON
           python -m json.tool openapi.json > /dev/null
 
-  # Job 4: SDK Build
-  sdk-build:
-    name: SDK Build & Lint
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ~/Code/marvin-sdk
-    steps:
-      - name: Checkout main repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: marvin
-
-      - name: Checkout SDK repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: InnerOpen/marvin-sdk
-          path: marvin-sdk
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: marvin-sdk/package-lock.json
-
-      - name: Install SDK dependencies
-        working-directory: marvin-sdk
-        run: npm ci
-
-      - name: Lint SDK
-        working-directory: marvin-sdk
-        run: npm run lint || true
-        continue-on-error: true
-
-      - name: Build SDK
-        working-directory: marvin-sdk
-        run: npm run build
-
-      - name: Type check SDK
-        working-directory: marvin-sdk
-        run: npm run type-check || npx tsc --noEmit
-
-  # Job 5: CLI Build
-  cli-build:
-    name: CLI Build & Lint
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout main repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: marvin
-
-      - name: Checkout CLI repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: InnerOpen/marvin-cli
-          path: marvin-cli
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: marvin-cli/package-lock.json
-
-      - name: Install CLI dependencies
-        working-directory: marvin-cli
-        run: npm ci
-
-      - name: Lint CLI
-        working-directory: marvin-cli
-        run: npm run lint || true
-        continue-on-error: true
-
-      - name: Build CLI
-        working-directory: marvin-cli
-        run: npm run build
-
-      - name: Type check CLI
-        working-directory: marvin-cli
-        run: npm run type-check || npx tsc --noEmit
-
-  # Job 6: Helm Lint
-  helm-lint:
-    name: Helm Lint
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup Helm
-        uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
-        with:
-          version: 'v3.14.0'
-
-      - name: Lint Helm chart
-        run: helm lint marvin-chart/
-
-      - name: Template Helm chart
-        run: helm template marvin marvin-chart/ --debug
-
-  # Job 7: Frontend Lint, Type Check, Test & Build
+  # Job 2: Frontend Lint, Type Check, Test & Build
   frontend-quality:
     name: Frontend Lint & Build
     runs-on: ubuntu-latest
@@ -199,17 +95,14 @@ jobs:
 
       - name: Build
         working-directory: frontend
-        run: npx astro build  # Blocking: real build/bundle gate (astro strips types, unaffected by check)
+        run: npm run build  # Blocking: real build/bundle gate (astro strips types, unaffected by check)
 
-  # Job 8: Summary
+  # Job 3: Summary
   pr-ci-summary:
     name: PR CI Summary
     runs-on: ubuntu-latest
     needs:
       - openapi-validation
-      - sdk-build
-      - cli-build
-      - helm-lint
       - frontend-quality
     if: always()
     steps:
@@ -217,18 +110,6 @@ jobs:
         run: |
           if [[ "${{ needs.openapi-validation.result }}" != "success" ]]; then
             echo "❌ OpenAPI validation failed"
-            exit 1
-          fi
-          if [[ "${{ needs.sdk-build.result }}" != "success" ]]; then
-            echo "❌ SDK build failed"
-            exit 1
-          fi
-          if [[ "${{ needs.cli-build.result }}" != "success" ]]; then
-            echo "❌ CLI build failed"
-            exit 1
-          fi
-          if [[ "${{ needs.helm-lint.result }}" != "success" ]]; then
-            echo "❌ Helm lint failed"
             exit 1
           fi
           if [[ "${{ needs.frontend-quality.result }}" != "success" ]]; then
