@@ -172,7 +172,6 @@ export function approvalGroupsHtml(pending: readonly PendingCall[], esc: Esc, o:
 /** The card for a parked run, or its decided form. */
 export function approvalCardHtml(card: ApprovalCard, esc: Esc): string {
   const done = card.decided !== undefined;
-  const disabled = done ? " disabled" : "";
   const decisions = card.decided === "superseded" ? undefined : card.decided;
   const groups = approvalGroupsHtml(card.pending, esc, {
     prefix: "mv-approval",

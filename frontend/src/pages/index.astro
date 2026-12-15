@@ -15,7 +15,7 @@ import type { APIClientRead, CollectionRead, EntryRead, EntryTypeRead, ResourceR
 import { requireAuth } from "@/lib/auth";
 import { nullIfForbidden } from "@/lib/workspaceRole";
 import DashboardPanels from "@/components/DashboardPanels.astro";
-import { type DashboardData } from "@/lib/dashboard";
+import type { DashboardData } from "@/lib/dashboard";
 import { agoWithin, daysAgo } from "@/lib/format";
 import LocalTime from "@/components/LocalTime.astro";
 import { fetchApi } from "@/lib/api/client";
