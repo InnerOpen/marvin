@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_fresh_install_journey import REPO, _env
+from tests._fresh_install_journey import REPO, _env
 
 SUITE_ENGINE = os.environ.get("DB_ENGINE", "sqlite").strip().lower() or "sqlite"
 
