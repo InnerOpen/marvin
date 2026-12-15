@@ -269,18 +269,18 @@ def _named_by_fields(session, group_id) -> list[uuid.UUID]:
 def _exclude_and_checksum(q, model, kind: str, spec: dict):
     """exclude (one item left out) / checksum (assets: exactly this file) / ids (exactly these). Present but empty
     matches nothing."""
-    from marvin.services.entries.query import _uuids
+    from marvin.core.coerce import uuids
 
     if "ids" in spec:
         refs = [part.strip() for r in _as_list(spec["ids"]) for part in str(r).split(",") if part.strip()]
         if not refs:
             return q, "ids has no value"
-        q = q.filter(model.slug.in_(refs) | model.id.in_(_uuids(refs)))
+        q = q.filter(model.slug.in_(refs) | model.id.in_(uuids(refs)))
     if "exclude" in spec:
         ref = str(spec["exclude"] or "").strip()
         if not ref:
             return q, "exclude has no value"
-        q = q.filter(~((model.slug == ref) | model.id.in_(_uuids([ref]))))
+        q = q.filter(~((model.slug == ref) | model.id.in_(uuids([ref]))))
     if kind == ASSET and "checksum" in spec:
         checksum = str(spec["checksum"] or "").strip()
         if not checksum:
@@ -292,15 +292,15 @@ def _exclude_and_checksum(q, model, kind: str, spec: dict):
 def _attached_to(session, group_id, q, model, link, fk: str, spec: dict):
     """entry / role: the links an entry has. A key present with nothing in it, or an entry that isn't there, matches
     nothing — a template that resolved to nothing must never widen the selection."""
+    from marvin.core.coerce import uuids
     from marvin.db.models.platform.entries import Entries
-    from marvin.services.entries.query import _uuids
 
     links = session.query(getattr(link, fk))
     if "entry" in spec:
         ref = str(spec["entry"] or "").strip()
         if not ref:
             return q, "entry has no value"
-        found = session.query(Entries.id).filter(Entries.group_id == group_id, (Entries.slug == ref) | Entries.id.in_(_uuids([ref]))).first()
+        found = session.query(Entries.id).filter(Entries.group_id == group_id, (Entries.slug == ref) | Entries.id.in_(uuids([ref]))).first()
         if found is None:
             return q, f"no entry {ref!r} in this workspace"
         links = links.filter(link.entry_id == found[0])
@@ -313,13 +313,13 @@ def _attached_to(session, group_id, q, model, link, fk: str, spec: dict):
 
 def _entry_order(session, group_id, kind: str, spec: dict):
     """{item id: position} on the entry ``spec`` names, so its pictures come in the entry's own order."""
+    from marvin.core.coerce import uuids
     from marvin.db.models.platform import EntryAssets, EntryResources
     from marvin.db.models.platform.entries import Entries
-    from marvin.services.entries.query import _uuids
 
     link, fk = (EntryAssets, "asset_id") if kind == ASSET else (EntryResources, "resource_id")
     ref = str(spec.get("entry") or "").strip()
-    entry = session.query(Entries.id).filter(Entries.group_id == group_id, (Entries.slug == ref) | Entries.id.in_(_uuids([ref]))).first()
+    entry = session.query(Entries.id).filter(Entries.group_id == group_id, (Entries.slug == ref) | Entries.id.in_(uuids([ref]))).first()
     if entry is None:
         return {}
     return dict(session.query(getattr(link, fk), link.position).filter(link.entry_id == entry[0]).all())

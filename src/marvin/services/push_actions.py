@@ -29,6 +29,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import update
 from sqlalchemy.orm import Session
 
+from marvin.core.coerce import as_uuid, counted
 from marvin.core.root_logger import get_logger
 
 logger = get_logger(__name__)
@@ -146,13 +147,6 @@ class Claim:
     calls: list[dict]
 
 
-def _uuid(value) -> uuid.UUID | None:
-    try:
-        return uuid.UUID(str(value))
-    except (TypeError, ValueError, AttributeError):
-        return None
-
-
 def claim(session: Session, approval_id, token: str, decision: str) -> Claim:
     """Check ``token`` against approval ``approval_id`` and use it up (whoever claims it first wins). Raises
     ``Refused`` when it can't decide: unknown, another approval's, tampered (404), used or the approval decided
@@ -164,14 +158,14 @@ def claim(session: Session, approval_id, token: str, decision: str) -> Claim:
 
     if decision not in DECISIONS:
         raise Refused(404, INVALID)
-    approval = _uuid(approval_id)
+    approval = as_uuid(approval_id)
     if approval is None or not isinstance(token, str) or not token or len(token) > MAX_TOKEN:
         raise Refused(404, INVALID)
     attempts, minutes = RATE_LIMIT
     if not RateLimitService(session).check_subject_limit(approval, "push-action", attempts, minutes):
         raise Refused(429, "Too many attempts. Open the conversation to decide.")
     row = session.query(PushActionTokenModel).filter_by(token_hash=_hash(token)).first()
-    if row is None or _uuid(row.thread_id) != approval:
+    if row is None or as_uuid(row.thread_id) != approval:
         raise Refused(404, INVALID)
     if row.used_at is not None:
         raise Refused(409, DECIDED)
@@ -194,20 +188,12 @@ def claim(session: Session, approval_id, token: str, decision: str) -> Claim:
     session.commit()
     if used.rowcount != 1:
         raise Refused(409, DECIDED)
-    return Claim(thread=thread, user_id=_uuid(row.user_id), calls=calls_of(record))
+    return Claim(thread=thread, user_id=as_uuid(row.user_id), calls=calls_of(record))
 
 
 # --------------------------------------------------------------------------------------------------
 # The confirmation
 # --------------------------------------------------------------------------------------------------
-
-
-def _plural(n: int, word: str) -> str:
-    if n == 1:
-        return f"1 {word}"
-    if word.endswith("y") and word[-2:-1] not in "aeiou":
-        return f"{n} {word[:-1]}ies"
-    return f"{n} {word}s"
 
 
 def _result(call: dict, steps: list) -> dict | None:
@@ -240,12 +226,12 @@ def _done(call: dict, steps: list) -> str:
         keys, text = _MOVED[tool]
         n = sum(len(result.get(k) or []) for k in keys)
         noun = "entry" if not any(result.get(k) for k in keys[1:]) else "item"
-        return text.format(_plural(n, noun))
+        return text.format(counted(n, noun))
     preview = call.get("preview") if isinstance(call.get("preview"), dict) else {}
     if preview.get("action") in ("attach", "detach") and preview.get("items"):
         attach = preview["action"] == "attach"
-        items = _plural(len(preview["items"]), str(preview.get("itemKind") or "item"))
-        targets = _plural(int(preview.get("targetCount") or 0), str(preview.get("targetType") or "item"))
+        items = counted(len(preview["items"]), str(preview.get("itemKind") or "item"))
+        targets = counted(int(preview.get("targetCount") or 0), str(preview.get("targetType") or "item"))
         return f"{'attached' if attach else 'detached'} {items} {'to' if attach else 'from'} {targets}"
     return _DONE.get(tool, "done")
 
@@ -382,14 +368,14 @@ def claim_workflow(session: Session, approval_id, token: str, decision: str) -> 
     from marvin.db.models.users.push_action_tokens import PushActionTokenModel
     from marvin.services.security.rate_limit_service import RateLimitService
 
-    approval = _uuid(approval_id)
+    approval = as_uuid(approval_id)
     if decision not in DECISIONS or approval is None or not isinstance(token, str) or not token or len(token) > MAX_TOKEN:
         raise Refused(404, INVALID)
     attempts, minutes = RATE_LIMIT
     if not RateLimitService(session).check_subject_limit(approval, "push-action", attempts, minutes):
         raise Refused(429, "Too many attempts. Open Approvals to decide.")
     row = session.query(PushActionTokenModel).filter_by(token_hash=_hash(token)).first()
-    if row is None or _uuid(row.workflow_approval_id) != approval:
+    if row is None or as_uuid(row.workflow_approval_id) != approval:
         raise Refused(404, INVALID)
     if row.used_at is not None:
         raise Refused(409, DECIDED)
@@ -409,7 +395,7 @@ def claim_workflow(session: Session, approval_id, token: str, decision: str) -> 
     session.commit()
     if used.rowcount != 1:
         raise Refused(409, DECIDED)
-    return WorkflowClaim(approval=waiting, user_id=_uuid(row.user_id))
+    return WorkflowClaim(approval=waiting, user_id=as_uuid(row.user_id))
 
 
 def workflow_confirmation(outcome: str) -> str:

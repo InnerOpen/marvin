@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from fastapi import HTTPException
 from sqlalchemy import func
 
+from marvin.core.coerce import counted
 from marvin.schemas.platform.entries import TRASHED
 
 from ..entity_resolve import resolve_entity_id
@@ -83,11 +84,6 @@ def _named(args: dict, key: str) -> list[str]:
 
 def _total(args: dict) -> int:
     return sum(len(_named(args, key)) for key in MATCH_KINDS)
-
-
-def _plural(n: int, word: str) -> str:
-    plural = f"{word[:-1]}ies" if word.endswith("y") else f"{word}s"
-    return f"{n} {word if n == 1 else plural}"
 
 
 # ── match: "all of them" / "everything that matches" ─────────────────────────
@@ -359,11 +355,11 @@ def _match_ask(ctx: ToolContext, plan: _Plan, *, restore: bool) -> AskFirst:
     n = plan.count
     if restore:
         summary = (
-            f"Restore {_plural(n, noun)} from the Trash ({m.describe(restore=True)}). Each goes back where it was; "
+            f"Restore {counted(n, noun)} from the Trash ({m.describe(restore=True)}). Each goes back where it was; "
             "a previously published entry comes back as a draft"
         )
     else:
-        summary = f"Move {_plural(n, noun)} to the Trash ({m.describe(restore=False)})"
+        summary = f"Move {counted(n, noun)} to the Trash ({m.describe(restore=False)})"
         if k:
             summary += f" — {k} {'is' if k == 1 else 'are'} on the site and will come off it"
         summary += ". They can be restored from the Trash; nothing is deleted forever"

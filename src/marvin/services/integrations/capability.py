@@ -39,7 +39,8 @@ from pydantic import UUID4
 
 from marvin.core.root_logger import get_logger
 
-from .http_client import build_http
+from .alert_routing import GATED_CAPABILITIES
+from .invoke import action_context, run_provider_action
 
 logger = get_logger(__name__)
 
@@ -70,7 +71,10 @@ class CapabilityHandler:
         error: Exception | None = None
         output: dict = {}
         try:
-            output = self._provider.run_action(self._action_key, inputs, self._ctx)
+            # A media capability never speaks in public; one that asks for approval (a paid model) still runs, and what it
+            # made is held as a suggestion for a person (services/ai/media/enrichment.py).
+            approved = self.capability not in GATED_CAPABILITIES
+            output = run_provider_action(self._provider, self._action_key, inputs, self._ctx, approved=approved)
         except Exception as e:  # noqa: BLE001 — log the failed execution, then re-raise unchanged
             error = e
         elapsed_ms = int((time.monotonic() - start) * 1000)
@@ -248,7 +252,7 @@ def _build_handlers(snaps: list[_Snapshot], group_id: UUID4, resolve_secret_fn) 
     handlers: list[CapabilityHandler] = []
     for snap in snaps:
         secret = resolve_secret_fn(snap.secret_ref, group_id) if snap.secret_ref else None
-        ctx = IntegrationContext(config=snap.config, secret=secret, logger=logger, http=build_http())
+        ctx = action_context(snap.config, secret, logger=logger)
         handlers.append(
             CapabilityHandler(
                 capability=snap.capability,

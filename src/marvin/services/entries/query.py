@@ -49,6 +49,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from marvin.core.coerce import uuids
+
 SCAN_CAP = 5000
 """Most rows read into memory for where / sort-by-field / group_by; a workspace bigger than this gets `scan_capped`."""
 
@@ -294,14 +296,14 @@ def _linked(session, group_id, q, spec: dict):
         refs = [part.strip() for r in _as_list(spec["entries"]) for part in str(r).split(",") if part.strip()]
         if not refs:
             return q, "entries has no value"
-        q = q.filter(Entries.slug.in_(refs) | Entries.id.in_(_uuids(refs)))
+        q = q.filter(Entries.slug.in_(refs) | Entries.id.in_(uuids(refs)))
     for key, model, link, fk in (("asset", Assets, EntryAssets, "asset_id"), ("resource", Resources, EntryResources, "resource_id")):
         if key not in spec:
             continue
         ref = str(spec[key] or "").strip()
         if not ref:
             return q, f"{key} has no value"
-        found = session.query(model.id).filter(model.group_id == group_id, (model.slug == ref) | model.id.in_(_uuids([ref]))).first()
+        found = session.query(model.id).filter(model.group_id == group_id, (model.slug == ref) | model.id.in_(uuids([ref]))).first()
         if found is None:
             return q, f"no {key} {ref!r} in this workspace"
         q = q.filter(Entries.id.in_(session.query(link.entry_id).filter(getattr(link, fk) == found[0])))
@@ -345,18 +347,6 @@ def _referencing(session, group_id, by, key: str, dialect: str):
             return None, f"{key}.fields.{field_key} has no value"
         q = q.filter(json_field_equals(other.data_json, str(field_key), value, dialect))
     return q, None
-
-
-def _uuids(refs: list[str]) -> list:
-    import uuid
-
-    out = []
-    for ref in refs:
-        try:
-            out.append(uuid.UUID(ref))
-        except ValueError:
-            pass
-    return out
 
 
 def _positions(session, group_id, spec: dict) -> tuple[dict | None, str | None]:

@@ -5,24 +5,16 @@ column and index back and re-marks the recorded workspace.
 Run on PostgreSQL (the test database; DDL is transactional, so each case rolls back) and on a scratch in-memory SQLite.
 """
 
-import importlib.util
 import json
 import uuid
-from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
-from sqlalchemy.pool import StaticPool
 
 from marvin.db.migration_types import GUID
-from marvin.db.models import SqlAlchemyBase
+from tests._migrations import load_migration, scratch_engine, step_runner
 
-_PATH = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_a225a6254088_*.py"))
-_spec = importlib.util.spec_from_file_location("drop_groups_is_platform", _PATH)
-mig = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mig)
+mig = load_migration("a225a6254088")
 
 GROUPS = sa.table(
     "groups", sa.column("id", GUID()), sa.column("name", sa.String()), sa.column("slug", sa.String()), sa.column("is_platform", sa.Boolean())
@@ -32,10 +24,8 @@ SETTINGS = sa.table("platform_settings", sa.column("id", GUID()), sa.column("key
 
 @pytest.fixture(scope="module")
 def sqlite_engine():
-    engine = sa.create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    SqlAlchemyBase.metadata.create_all(engine)
-    yield engine
-    engine.dispose()
+    with scratch_engine() as engine:
+        yield engine
 
 
 @pytest.fixture(params=["postgres", "sqlite"])
@@ -65,9 +55,7 @@ def conn(request):
                 c.execute(sa.text("CREATE UNIQUE INDEX uq_groups_is_platform ON groups (is_platform) WHERE is_platform"))
 
 
-def _run(conn, step: str) -> None:
-    with Operations.context(MigrationContext.configure(conn)):
-        getattr(mig, step)()
+_run = step_runner(mig)
 
 
 def _group(conn, name: str, *, marked: bool = False):

@@ -25,6 +25,7 @@ from marvin.services.automation.actions.base import AutomationActionError
 from marvin.services.automation.actions.emit_event import run_emit_event
 from marvin.services.automation.authz import ROLE_ADMIN
 from marvin.services.events import custom_events
+from tests._workspaces import throwaway_workspace
 
 URL = "/api/groups/custom-events"
 MILESTONE = {
@@ -41,45 +42,15 @@ MILESTONE = {
 
 @fixture
 def workspace(db_session):
-    from marvin.db.models.groups import Groups
-    from marvin.db.models.groups.preferences import GroupPreferencesModel
-    from marvin.db.models.users.users import Users
-
-    gid, uid = uuid.uuid4(), uuid.uuid4()
-    slug = f"cust-{gid.hex[:8]}"
-    group = Groups(session=db_session, name=slug, slug=slug)
-    group.id = gid
-    db_session.add(group)
-    db_session.flush()
-    if db_session.query(GroupPreferencesModel).filter_by(group_id=gid).first() is None:
-        db_session.add(GroupPreferencesModel(session=db_session, group_id=gid))
-    db_session.execute(
-        Users.__table__.insert().values(
-            id=uid,
-            group_id=gid,
-            username=slug,
-            email=f"{slug}@t.test",
-            full_name="CUST",
-            password="x",
-            is_superuser=False,
-            platform_role="NONE",
-            auth_method="MARVIN",
-        )
-    )
-    db_session.commit()
-    yield SimpleNamespace(gid=gid, uid=uid, slug=slug)
-    app.dependency_overrides.pop(get_current_user, None)
     from marvin.db.models.groups.automations import WorkspaceAutomationModel
+    from marvin.db.models.groups.preferences import GroupPreferencesModel
     from marvin.db.models.groups.webhooks import GroupWebhooksModel
-    from marvin.services.group.group_purge import purge_group_dependents
 
-    db_session.rollback()
-    db_session.query(WorkspaceAutomationModel).filter_by(group_id=gid).delete()
-    db_session.query(GroupWebhooksModel).filter_by(group_id=gid).delete()
-    purge_group_dependents(db_session, gid)
-    db_session.query(Users).filter(Users.id == uid).delete()
-    db_session.query(Groups).filter(Groups.id == gid).delete()
-    db_session.commit()
+    with throwaway_workspace(db_session, "cust", not_purged=(WorkspaceAutomationModel, GroupWebhooksModel)) as ws:
+        if db_session.query(GroupPreferencesModel).filter_by(group_id=ws.gid).first() is None:
+            db_session.add(GroupPreferencesModel(session=db_session, group_id=ws.gid))
+            db_session.commit()
+        yield ws
 
 
 def _sign_in(workspace, role: WorkspaceRole | None) -> TestClient:

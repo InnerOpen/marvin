@@ -1514,12 +1514,12 @@ class IntegrationEventListener(EventListenerBase):
             return
 
         try:
-            from marvin.services.integrations import IntegrationContext, build_http, get_provider
+            from marvin.services.integrations import get_provider
         except ImportError:
             return
         from marvin.services.integrations import errors
-        from marvin.services.integrations.alert_routing import needs_approval
-        from marvin.services.secrets.resolver import resolve_secret
+        from marvin.services.integrations.arg_secrets import mark_authored, resolve_arg_secrets, resolved_values
+        from marvin.services.integrations.invoke import action_context, connection_secret, requires_a_person, run_provider_action
 
         ctx_data = self._event_context(event)
         # Loop guard: delivering an integration alert never opens, bumps or resolves one — a broken
@@ -1531,24 +1531,29 @@ class IntegrationEventListener(EventListenerBase):
             except KeyError:
                 self.logger.warning(f"integration provider '{sub['provider']}' not installed; skipping")
                 continue
-            if needs_approval(provider.get_action(sub["action"])):
+            if requires_a_person(provider, sub["action"]):
                 # Nobody is there to approve a run an event starts (a row stored before this was refused, or by a preset).
                 self.logger.warning(f"integration '{sub['name']}' action '{sub['action']}' needs a person's approval; not run on an event")
                 continue
-            secret = resolve_secret(sub["secret_ref"], self.group_id) if sub["secret_ref"] else None
-            ctx = IntegrationContext(config=sub["config"], secret=secret, logger=self.logger, http=build_http())
+            secret = connection_secret(sub["secret_ref"], self.group_id)
             args = self._template(sub["args"], ctx_data)
+            hidden = [secret]
             try:
-                out = provider.run_action(sub["action"], args, ctx)
+                # {{SLUG}} → the workspace secret, only where the subscription's author wrote it (never from the event's text)
+                resolved = resolve_arg_secrets(mark_authored(sub["args"], args), self.group_id, marked_only=True, keep_unknown=True)
+                hidden += resolved_values(args, resolved)
+                context = action_context(sub["config"], secret, logger=self.logger)
+                out = run_provider_action(provider, sub["action"], resolved, context, approved=False)
                 self.logger.info(f"integration '{sub['name']}' ran '{sub['action']}' on {event.event_type.name}")
             except Exception as e:  # noqa: BLE001 — one action failing must not affect the others
-                self.logger.warning(f"integration '{sub['name']}' action '{sub['action']}' failed: {e}")
+                detail = errors.redact(str(e), errors.secret_values(*hidden))
+                self.logger.warning(f"integration '{sub['name']}' action '{sub['action']}' failed: {detail}")
                 if track:
                     # An action that hands work off (a site rebuild's deploy): the hand-off failed, which is what Results shows.
-                    self._record_hand_off(sub, provider, args, ctx_data, error=errors.redact(str(e), errors.secret_values(secret)))
+                    self._record_hand_off(sub, provider, args, ctx_data, error=detail)
                     # Connection scope: the provider's notify only — no entry to review, nothing to retry.
                     errors.connection_failed(
-                        self.group_id, sub.get("integration_id"), provider, sub["action"], e, source="subscription", secrets=(secret,)
+                        self.group_id, sub.get("integration_id"), provider, sub["action"], e, source="subscription", secrets=tuple(hidden)
                     )
                 continue
             if track:  # an action that hands work off: it is in flight now, until the other side reports back

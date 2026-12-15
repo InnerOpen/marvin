@@ -15,6 +15,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from marvin.core.coerce import to_utc
 from marvin.schemas.platform.entry_type_recipe import EntryTypeRecipe
 from marvin.schemas.platform.entry_type_schema import EntryTypeSchemaDefinition
 
@@ -228,9 +229,7 @@ def as_utc(value: datetime | str | None) -> datetime | None:
             value = datetime.fromisoformat(value)
         except ValueError:
             return None
-    if not isinstance(value, datetime):
-        return None
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+    return to_utc(value) if isinstance(value, datetime) else None
 
 
 def expiry_issue(expire_at: datetime | str | None, *, now: datetime | None = None) -> CompletenessIssue | None:

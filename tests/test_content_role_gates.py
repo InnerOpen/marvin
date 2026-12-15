@@ -25,6 +25,7 @@ from pytest import fixture
 from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
+from tests._workspaces import throwaway_workspace
 
 NOPE = "00000000-0000-4000-8000-000000000000"
 P = "/api/platform"
@@ -96,44 +97,13 @@ BELOW = {A: V, E: A, AD: E}
 @fixture
 def workspace(db_session):
     """A workspace with two users in it (`uid` signs in; `other` owns entries the caller didn't write)."""
-    from marvin.db.models.groups import Groups
-    from marvin.db.models.users.users import Users
-
-    gid, uid, other = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-    slug = f"cgate-{gid.hex[:8]}"
-    group = Groups(session=db_session, name=slug, slug=slug)
-    group.id = gid
-    db_session.add(group)
-    db_session.flush()
-    for user_id, name in ((uid, slug), (other, f"{slug}-other")):
-        db_session.execute(
-            Users.__table__.insert().values(
-                id=user_id,
-                group_id=gid,
-                username=name,
-                email=f"{name}@t.test",
-                full_name="GATE",
-                password="x",
-                is_superuser=False,
-                platform_role="NONE",
-                auth_method="MARVIN",
-            )
-        )
-    db_session.commit()
-    yield SimpleNamespace(gid=gid, uid=uid, other=other, slug=slug)
-    app.dependency_overrides.pop(get_current_user, None)
     from marvin.db.models.platform.assets import Assets
     from marvin.db.models.platform.resources import Resources
-    from marvin.services.group.group_purge import purge_group_dependents
 
-    db_session.rollback()
-    purge_group_dependents(db_session, gid)
     # Not purged by group, and they hold NOT NULL user references.
-    db_session.query(Assets).filter(Assets.group_id == gid).delete()
-    db_session.query(Resources).filter(Resources.group_id == gid).delete()
-    db_session.query(Users).filter(Users.id.in_([uid, other])).delete()
-    db_session.query(Groups).filter(Groups.id == gid).delete()
-    db_session.commit()
+    with throwaway_workspace(db_session, "cgate", others=1, not_purged=(Assets, Resources)) as ws:
+        ws.other = ws.others[0]
+        yield ws
 
 
 def _sign_in(workspace, role: WorkspaceRole | None, platform_role: PlatformRole = PlatformRole.NONE, user_id=None) -> TestClient:

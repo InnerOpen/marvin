@@ -4,20 +4,13 @@ Runs on both engines (PostgreSQL: the test database, in a transaction rolled bac
 SQLite; and a scratch in-memory SQLite). The data step is idempotent; the downgrade is a no-op.
 """
 
-import importlib.util
 import uuid
 from datetime import UTC, datetime
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-import sqlalchemy as sa
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
 
-from marvin.db.models import SqlAlchemyBase
 from marvin.db.models.groups.ai_embeddings import AIEmbeddingModel
 from marvin.db.models.groups.groups import Groups
 from marvin.db.models.platform.collections import Collections
@@ -26,40 +19,24 @@ from marvin.db.models.platform.entry_collections import EntryCollections
 from marvin.db.models.platform.entry_types import EntryTypes
 from marvin.db.models.platform.scheduled_tasks import ScheduledTaskExecutionLogModel as ScheduledTaskExecutionLog
 from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
+from tests._migrations import VERSIONS, load_migration, rolled_back, scratch_engine, step_runner
 
-_PATH = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_b8d4e2f61a73_*.py"))
-_spec = importlib.util.spec_from_file_location("instagram_leftovers_migration", _PATH)
-mig = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mig)
+mig = load_migration("b8d4e2f61a73")
 
 
 @pytest.fixture(scope="module")
 def sqlite_engine():
-    engine = sa.create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    SqlAlchemyBase.metadata.create_all(engine)
-    yield engine
-    engine.dispose()
+    with scratch_engine() as engine:
+        yield engine
 
 
 @pytest.fixture(params=["postgres", "sqlite"])
 def conn(request):
-    if request.param == "postgres":
-        from marvin.db.db_setup import engine
-
-        if engine.dialect.name != "postgresql":
-            pytest.skip("the suite's own database is SQLite here; the scratch SQLite case covers it")
-    else:
-        engine = request.getfixturevalue("sqlite_engine")
-    connection = engine.connect()
-    outer = connection.begin()
-    yield connection
-    outer.rollback()
-    connection.close()
+    with rolled_back(request) as connection:
+        yield connection
 
 
-def _run(conn, step: str) -> None:
-    with Operations.context(MigrationContext.configure(conn)):
-        getattr(mig, step)()
+_run = step_runner(mig)
 
 
 def _workspace(session, *, plugin_task_config=None):
@@ -192,8 +169,7 @@ def test_upgrade_runs_the_clean_up_and_the_downgrade_is_a_no_op(conn):
 
 def test_the_migration_follows_the_replies_migration_and_the_chain_has_one_head():
     assert (mig.revision, mig.down_revision) == ("b8d4e2f61a73", "ef911a9c1779")
-    versions = Path(_PATH).parent
-    lines = [line for p in versions.glob("*.py") for line in p.read_text().splitlines()]
+    lines = [line for p in VERSIONS.glob("*.py") for line in p.read_text().splitlines()]
     downs = {line.split('"')[1] for line in lines if line.startswith("down_revision") and '"' in line}
     revisions = {line.split('"')[1] for line in lines if line.startswith("revision") and '"' in line}
     assert len(revisions - downs) == 1  # a single head: no branch

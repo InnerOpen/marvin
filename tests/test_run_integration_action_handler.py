@@ -346,3 +346,26 @@ def test_a_real_error_needs_attention_on_the_first_failure(db_session, workspace
     with pytest.raises(ValueError):
         _run(workspace)
     assert len(calls) == 1
+
+
+def test_an_action_that_needs_approval_is_not_run_by_a_schedule(db_session, workspace, provider, secrets):
+    provider.actions = (SimpleNamespace(key="auto_reply", requires_approval=True, capability=None),)
+
+    assert _run(workspace).startswith("Skipped: 'auto_reply' needs a person's approval")
+    assert provider.calls == []
+
+
+def test_a_secret_named_in_the_arguments_is_resolved_and_kept_out_of_errors(db_session, workspace, provider, secrets, monkeypatch):
+    monkeypatch.setattr("marvin.services.secrets.resolver.resolve_secret", lambda ref, gid=None: f"value-of-{ref}")
+    config = {"integration": "ig", "action": "refresh_token", "args": {"signing": "{{SIGNING}}"}}
+
+    _run(workspace, config)
+    assert provider.calls[0][1] == {"signing": "value-of-SIGNING"}
+
+    def echo(key, args, ctx):
+        raise ValueError(f"bad key {args['signing']}")
+
+    provider.run_action = echo
+    with pytest.raises(Exception) as failure:
+        _run(workspace, config)
+    assert "value-of-SIGNING" not in str(failure.value) and "bad key" in str(failure.value)

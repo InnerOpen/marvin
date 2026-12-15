@@ -3,6 +3,7 @@
 import logging
 from datetime import UTC, datetime
 
+from anyio import from_thread
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
@@ -72,6 +73,12 @@ def _published_form_from_entry_type(entry_type: EntryTypes, cfg: SubmissionConfi
             "captcha": captcha,
         },
     )
+
+
+def _captcha_passes(token: str | None, provider: str, secret: str | None) -> bool:
+    """`CaptchaService.verify` (async: it asks the provider) from a submit handler, which runs on a worker thread so
+    that its database work and notifications stay off the event loop."""
+    return from_thread.run(CaptchaService().verify, token, provider, secret)
 
 
 def _submittable_type(session: Session, group_id, form_slug: str) -> tuple[EntryTypes, SubmissionConfig]:
@@ -154,7 +161,7 @@ def _repeat_submission_update(match, cfg: SubmissionConfig, data: dict, now: str
     return update
 
 
-async def _submit_to_entry_type(
+def _submit_to_entry_type(
     entry_type: EntryTypes,
     cfg: SubmissionConfig,
     submission_data: dict,
@@ -195,7 +202,7 @@ async def _submit_to_entry_type(
     if cfg.enable_captcha:
         token = submission_data.pop("captchaToken", None)
         secret = resolve(cfg.captcha_secret_ref, group.id, allow_secrets=True) if cfg.captcha_secret_ref else None
-        if not await CaptchaService().verify(token, cfg.captcha_provider or "hcaptcha", secret):
+        if not _captcha_passes(token, cfg.captcha_provider or "hcaptcha", secret):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="CAPTCHA verification failed")
 
     # Validate the submitted values against the entry type's own field schema.
@@ -327,7 +334,7 @@ def get_form(
     response_model=FormSubmissionResponse,
     summary="Submit Form Data",
 )
-async def submit_form(
+def submit_form(
     workspace_slug: str,
     form_slug: str,
     submission_data: dict,
@@ -349,4 +356,4 @@ async def submit_form(
     perms.require_any_permission([Permissions.WRITE_PUBLIC_ENTRIES, Permissions.WRITE_FORM_SUBMISSIONS], "form submission")
 
     entry_type, cfg = _submittable_type(session, group.id, form_slug)
-    return await _submit_to_entry_type(entry_type, cfg, submission_data, request, group, bg_tasks, session)
+    return _submit_to_entry_type(entry_type, cfg, submission_data, request, group, bg_tasks, session)

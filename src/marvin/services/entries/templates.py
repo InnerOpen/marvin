@@ -810,7 +810,7 @@ def _picture(asset) -> dict | None:
 
 def describe(plan: Plan, *, preview: bool = True, done: dict | None = None) -> dict:
     """The answer (EntryTemplateResult) for a plan, and after ``execute`` what it did."""
-    from .bulk_delete import _plural
+    from marvin.core.coerce import plural
 
     s = plan.summary()
     rows = [
@@ -831,7 +831,7 @@ def describe(plan: Plan, *, preview: bool = True, done: dict | None = None) -> d
     ]
     said = []
     if s["create"]:
-        said.append(f"{'made' if done else 'make'} {s['create']} {_plural(plan.entry_type.name, s['create'])}")
+        said.append(f"{'made' if done else 'make'} {s['create']} {plural((plan.entry_type.name or 'entry').strip().lower(), s['create'])}")
     if s["fill"]:
         said.append(f"{'filled' if done else 'fill'} {s['fill']}")
     if s["skip"]:

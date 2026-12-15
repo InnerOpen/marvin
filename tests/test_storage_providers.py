@@ -321,7 +321,7 @@ def test_delete_and_reads_use_the_rows_provider(db_session, workspace, remote_ac
     from marvin.services.assets.asset_storage_service import AssetStorageService
 
     service = AssetStorageService(get_repositories(db_session, group_id=workspace.gid), provider_factory.get_storage_provider())
-    assert service._get_provider_name() == "fakes3"  # what new uploads record
+    assert service.stored_as == "fakes3"  # what new uploads record
     assert service.read_bytes(db_session.get(Assets, workspace.old)) == b"from disk"
     assert service.read_bytes(db_session.get(Assets, workspace.new)) == b"from the cloud"
     assert service.delete_asset(workspace.old)

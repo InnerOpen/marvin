@@ -47,6 +47,15 @@ def record_usage(execution, provider_type: str, model: str, *completions) -> Non
     execution.estimated_cost_usd = cost_of(provider_type, model, execution)
 
 
+def record_success(execution, provider_type: str, model: str, started: float, *completions) -> None:
+    """Mark the row completed: how long it took since `started` (``time.monotonic()``), the tokens of every model call
+    and their price. The caller adds its output and commits."""
+    execution.status = "completed"
+    execution.completed_at = datetime.now(UTC)
+    execution.duration_ms = int((time.monotonic() - started) * 1000)
+    record_usage(execution, provider_type, model, *completions)
+
+
 def record_failure(session, execution, message: str, started: float) -> None:
     """Close the row as failed. Rolls back first: the error may be the session's own (a refused write)."""
     session.rollback()

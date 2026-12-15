@@ -5,59 +5,37 @@ sets the flag and removes what is derived from it (collection membership, embedd
 rolled back after — and a scratch in-memory SQLite).
 """
 
-import importlib.util
 import uuid
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 import sqlalchemy as sa
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
 
-from marvin.db.models import SqlAlchemyBase
 from marvin.db.models.groups.ai_embeddings import AIEmbeddingModel
 from marvin.db.models.groups.groups import Groups
 from marvin.db.models.platform.collections import Collections
 from marvin.db.models.platform.entries import Entries
 from marvin.db.models.platform.entry_collections import EntryCollections
 from marvin.db.models.platform.entry_types import EntryTypes
+from tests._migrations import load_migration, rolled_back, scratch_engine, step_runner
 
-_PATH = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_a1d7c35e9f20_*.py"))
-_spec = importlib.util.spec_from_file_location("audience_submissions_migration", _PATH)
-mig = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mig)
+mig = load_migration("a1d7c35e9f20")
 
 
 @pytest.fixture(scope="module")
 def sqlite_engine():
-    engine = sa.create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    SqlAlchemyBase.metadata.create_all(engine)
-    yield engine
-    engine.dispose()
+    with scratch_engine() as engine:
+        yield engine
 
 
 @pytest.fixture(params=["postgres", "sqlite"])
 def conn(request):
-    if request.param == "postgres":
-        from marvin.db.db_setup import engine
-
-        if engine.dialect.name != "postgresql":
-            pytest.skip("the suite's own database is SQLite here; the scratch SQLite case covers it")
-    else:
-        engine = request.getfixturevalue("sqlite_engine")
-    connection = engine.connect()
-    outer = connection.begin()
-    yield connection
-    outer.rollback()
-    connection.close()
+    with rolled_back(request) as connection:
+        yield connection
 
 
-def _run(conn, step: str) -> None:
-    with Operations.context(MigrationContext.configure(conn)):
-        getattr(mig, step)()
+_run = step_runner(mig)
 
 
 def _world(session):

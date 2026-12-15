@@ -12,11 +12,11 @@ were stored, and snapshots, partial progress and idempotency seeds stay on the s
 SDK-free (only the database), so it is importable — and tested — without ``marvin_integration_sdk``.
 """
 
-import uuid
 from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
 
+from marvin.core.coerce import as_aware, as_uuid
 from marvin.db.models.groups.automation_executions import AutomationActionExecutionModel, AutomationExecutionModel
 from marvin.db.models.groups.automations import WorkspaceAutomationModel
 from marvin.db.models.groups.integration_errors import RETRY_LIVE, IntegrationAlertModel, IntegrationRetryModel
@@ -55,10 +55,6 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _aware(value: datetime | None) -> datetime | None:
-    return errors._aware(value)
-
-
 def _per_page(per_page: int) -> int:
     return max(1, min(int(per_page or 1), MAX_PER_PAGE))
 
@@ -67,20 +63,11 @@ def _page(page: int) -> int:
     return max(1, int(page or 1))
 
 
-def _as_uuid(value) -> uuid.UUID | None:
-    if value is None or isinstance(value, uuid.UUID):
-        return value
-    try:
-        return uuid.UUID(str(value))
-    except (TypeError, ValueError):
-        return None
-
-
 def _entry_titles(session, group_id, ids) -> dict:
     """{entry id: title} for the entries that still exist in the workspace."""
     from marvin.db.models.platform import Entries
 
-    wanted = {i for i in (_as_uuid(v) for v in ids) if i is not None}
+    wanted = {i for i in (as_uuid(v) for v in ids) if i is not None}
     if not wanted:
         return {}
     rows = session.query(Entries.id, Entries.title).filter(Entries.group_id == group_id, Entries.id.in_(wanted)).all()
@@ -106,8 +93,8 @@ def _integrations(session, group_id) -> dict:
 
 
 def _alert_read(alert: IntegrationAlertModel, *, name: str | None, reminder_hours: int, resolver: str | None) -> IntegrationAlertRead:
-    notified = _aware(alert.notified_at)
-    first, resolved = _aware(alert.first_at), _aware(alert.resolved_at)
+    notified = as_aware(alert.notified_at)
+    first, resolved = as_aware(alert.first_at), as_aware(alert.resolved_at)
     remind_after = notified + timedelta(hours=reminder_hours) if alert.status == "open" and notified and reminder_hours > 0 else None
     return IntegrationAlertRead(
         id=alert.id,
@@ -121,7 +108,7 @@ def _alert_read(alert: IntegrationAlertModel, *, name: str | None, reminder_hour
         count=alert.count or 0,
         status=alert.status,
         first_at=first,
-        last_at=_aware(alert.last_at),
+        last_at=as_aware(alert.last_at),
         notified_at=notified,
         remind_after=remind_after,
         reminder_hours=reminder_hours,
@@ -183,10 +170,10 @@ def _retry_reads(session, group_id, rows: list[IntegrationRetryModel]) -> list[I
                 code=row.code,
                 attempt=row.attempt or 0,
                 max_attempts=row.max_attempts or 0,
-                next_attempt_at=_aware(row.next_attempt_at),
-                lease_until=_aware(row.lease_until),
+                next_attempt_at=as_aware(row.next_attempt_at),
+                lease_until=as_aware(row.lease_until),
                 last_error=row.last_error,
-                created_at=_aware(row.created_at),
+                created_at=as_aware(row.created_at),
             )
         )
     return reads
@@ -305,7 +292,7 @@ def _outcome(handling: dict, retry: IntegrationRetryModel | None) -> str:
 def handled_failures(session, group_id, *, since: datetime | None = None, page: int = 1, per_page: int = 25) -> HandledFailurePage:
     """Failed integration steps whose provider's policy took them in hand, newest first."""
     page, per_page = _page(page), _per_page(per_page)
-    since = _aware(since) if since else _now() - HANDLED_WINDOW
+    since = as_aware(since) if since else _now() - HANDLED_WINDOW
     query = (
         session.query(AutomationActionExecutionModel, AutomationExecutionModel)
         .join(AutomationExecutionModel, AutomationExecutionModel.id == AutomationActionExecutionModel.execution_id)
@@ -325,7 +312,7 @@ def handled_failures(session, group_id, *, since: datetime | None = None, page: 
     )
 
     handlings = [(step, run, step.handling if isinstance(step.handling, dict) else {}) for step, run in rows]
-    retry_ids = {_as_uuid((h.get("retry") or {}).get("id")) for _, _, h in handlings} - {None}
+    retry_ids = {as_uuid((h.get("retry") or {}).get("id")) for _, _, h in handlings} - {None}
     retries = (
         {
             r.id: r
@@ -334,15 +321,15 @@ def handled_failures(session, group_id, *, since: datetime | None = None, page: 
         if retry_ids
         else {}
     )
-    entry_ids = {_as_uuid(step.target_entity_id) for step, _, _ in handlings if step.target_entity_type == "entry"} - {None}
+    entry_ids = {as_uuid(step.target_entity_id) for step, _, _ in handlings if step.target_entity_type == "entry"} - {None}
     titles = _entry_titles(session, group_id, entry_ids)
     automations = _automations(session, group_id, {run.automation_id for _, run, _ in handlings})
     slugs = {c.slug: c for c in _integrations(session, group_id).values()}
 
     items = []
     for step, run, handling in handlings:
-        retry = retries.get(_as_uuid((handling.get("retry") or {}).get("id")))
-        entry_id = _as_uuid(step.target_entity_id) if step.target_entity_type == "entry" else None
+        retry = retries.get(as_uuid((handling.get("retry") or {}).get("id")))
+        entry_id = as_uuid(step.target_entity_id) if step.target_entity_type == "entry" else None
         slug = handling.get("integration")
         action = (step.label or "").removeprefix("on failure: ").split(".", 1)[1] if "." in (step.label or "") else None
         connection = slugs.get(slug)
@@ -353,7 +340,7 @@ def handled_failures(session, group_id, *, since: datetime | None = None, page: 
                 execution_id=run.id,
                 run_status=run.status,
                 is_retry=run.retry_of_id is not None,
-                at=_aware(step.created_at),
+                at=as_aware(step.created_at),
                 automation_id=run.automation_id,
                 automation_name=automation.name if automation else run.automation_slug,
                 entry_id=entry_id,
@@ -430,9 +417,9 @@ def health(session, group_id) -> list[IntegrationHealthRow]:
                 provider_name=errors._provider_name(c.provider),
                 enabled=c.enabled,
                 status=c.status if installed else "unavailable",
-                last_checked_at=_aware(c.last_checked_at),
+                last_checked_at=as_aware(c.last_checked_at),
                 last_error=c.last_error if installed else f"Provider '{c.provider}' is not installed.",
-                last_success_at=_aware(c.last_success_at),
+                last_success_at=as_aware(c.last_success_at),
                 failures_7d=failures.get(c.slug, 0),
                 open_alerts=len(open_alerts),
                 alert_codes=[a.code for a in open_alerts],

@@ -27,6 +27,7 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 
 import sqlalchemy as sa
 
+from marvin.core.coerce import as_aware
 from marvin.core.root_logger import get_logger
 from marvin.db.locking import begin_write
 
@@ -67,11 +68,6 @@ class AuthorizeError(OAuthError):
 
 def _now() -> datetime:
     return datetime.now(UTC)
-
-
-def _aware(value: datetime | None) -> datetime | None:
-    """A stored time as UTC-aware (the columns hand back either, depending on the driver)."""
-    return value if value is None or value.tzinfo else value.replace(tzinfo=UTC)
 
 
 def _hash(value: str) -> str:
@@ -291,7 +287,7 @@ def consent_view(session, ref: str, user, *, issuer: str) -> dict:
 
     row = _pending(session, ref)
     client = session.get(OAuthClientModel, row.client_fk)
-    expired = row.status == "pending" and _aware(row.expires_at) < _now()
+    expired = row.status == "pending" and as_aware(row.expires_at) < _now()
     nonce = None
     if row.status == "pending" and not expired:
         nonce = _new()
@@ -319,7 +315,7 @@ def _usable_pending(session, ref: str, nonce: str | None):
     row = _pending(session, ref)
     if row.status != "pending":
         return row
-    if _aware(row.expires_at) < _now():
+    if as_aware(row.expires_at) < _now():
         row.status = "expired"
         session.commit()
         raise OAuthError("expired", "This sign-in request expired. Start again from your app.", 410)
@@ -434,7 +430,7 @@ def exchange_code(session, client, form: dict, *, policy, issuer: str) -> dict:
             revoke_grant(session, row.grant_id, reason="code_reuse")
         logger.warning("remote MCP: an authorization code was used twice; its grant is revoked")
         raise OAuthError("invalid_grant", "code already used")
-    if row.code_expires_at is None or _aware(row.code_expires_at) < _now():
+    if row.code_expires_at is None or as_aware(row.code_expires_at) < _now():
         raise OAuthError("invalid_grant", "code expired")
     if form.get("redirect_uri", row.redirect_uri) != row.redirect_uri:
         raise OAuthError("invalid_grant", "redirect_uri doesn't match")
@@ -471,15 +467,15 @@ def refresh(session, client, form: dict, *, policy, on_reuse=None) -> dict:
     if grant.revoked_at is not None:
         raise OAuthError("invalid_grant", "the approval was revoked")
     if row.rotated_at is not None:
-        if (_now() - _aware(row.rotated_at)).total_seconds() > REUSE_GRACE_SECONDS:
+        if (_now() - as_aware(row.rotated_at)).total_seconds() > REUSE_GRACE_SECONDS:
             revoke_grant(session, grant.id, reason="reuse_detected")
             logger.warning("remote MCP: a rotated refresh token was used again; grant %s revoked", grant.id)
             if on_reuse:
                 on_reuse(grant)
         raise OAuthError("invalid_grant", "refresh token already used")
-    if _aware(row.expires_at) < _now():
+    if as_aware(row.expires_at) < _now():
         raise OAuthError("invalid_grant", "refresh token expired")
-    if grant.created_at and _now() - _aware(grant.created_at) > timedelta(days=policy.grant_max_days):
+    if grant.created_at and _now() - as_aware(grant.created_at) > timedelta(days=policy.grant_max_days):
         raise OAuthError("invalid_grant", "this approval is too old: sign in again")
     asked = form.get("scope")
     if asked and any(s not in grant.scope.split() for s in asked.split()):
@@ -526,7 +522,7 @@ def verify_access_token(session, token: str, *, resource: str, issuer: str, on_r
     if not token or not token.startswith(PREFIX_ACCESS):
         return None
     row = session.query(OAuthTokenModel).filter_by(token_lookup=_hash(token), kind="access").one_or_none()
-    if row is None or _aware(row.expires_at) < _now():
+    if row is None or as_aware(row.expires_at) < _now():
         return None
     grant = session.get(OAuthGrantModel, row.grant_id)
     if grant is None or grant.revoked_at is not None or not serves_resource(session, grant, resource, issuer):

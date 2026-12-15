@@ -13,6 +13,7 @@ from datetime import UTC, date, datetime, timedelta
 import sqlalchemy as sa
 from sqlalchemy import func, or_, select
 
+from marvin.core.coerce import to_utc
 from marvin.core.root_logger import get_logger
 from marvin.db.models.groups.automation_executions import AutomationExecutionModel
 from marvin.db.models.groups.automations import WorkspaceAutomationModel
@@ -115,13 +116,6 @@ class TypeStatusRow(TypeBrief):
     published: int = 0
 
 
-def _utc(value: datetime | None) -> datetime | None:
-    """Naive columns hold UTC; hand every time out aware so the page needn't guess."""
-    if value is None:
-        return None
-    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
-
-
 def _scalar(session, stmt, default=0):
     try:
         value = session.execute(stmt).scalar()
@@ -133,7 +127,7 @@ def _scalar(session, stmt, default=0):
 
 
 def _days_since(value: datetime | None, now: datetime) -> int | None:
-    value = _utc(value)
+    value = to_utc(value)
     return None if value is None else max(0, (now - value).days)
 
 
@@ -159,7 +153,7 @@ def approvals_waiting(session, group_id, role: int) -> tuple[int, list[ApprovalB
                 message=a.message or "",
                 choices=[str(c) for c in a.choices] if a.choices else None,
                 entry_title=entry.title if entry else None,
-                created_at=_utc(a.created_at),
+                created_at=to_utc(a.created_at),
                 image_url=a.image_url,
             )
         )
@@ -199,7 +193,7 @@ def upcoming(session, group_id, now: datetime) -> list[UpcomingItem]:
             .order_by(Entries.publish_at)
             .limit(UPCOMING_LIMIT)
         ).all()
-        items += [UpcomingItem(kind="publish", at=_utc(at), title=title or "Untitled", entity_id=str(eid)) for eid, title, at in entries]
+        items += [UpcomingItem(kind="publish", at=to_utc(at), title=title or "Untitled", entity_id=str(eid)) for eid, title, at in entries]
     except Exception:
         logger.exception("dashboard: a query in upcoming failed; the panel shows nothing for it")
         session.rollback()
@@ -222,7 +216,7 @@ def upcoming(session, group_id, now: datetime) -> list[UpcomingItem]:
             title = f"{name or 'Workflow'} resumes" + (f" — {note}" if note else "")
             items.append(
                 UpcomingItem(
-                    kind="resume", at=_utc(at), title=title,
+                    kind="resume", at=to_utc(at), title=title,
                     automation_id=str(automation_id) if automation_id else None,
                     execution_id=str(execution_id) if execution_id else None,
                 )
@@ -238,7 +232,7 @@ def upcoming(session, group_id, now: datetime) -> list[UpcomingItem]:
             .order_by(ScheduledTaskModel.next_run_at)
             .limit(UPCOMING_LIMIT)
         ).all()
-        items += [UpcomingItem(kind="task", at=_utc(at), title=name) for name, at in tasks]
+        items += [UpcomingItem(kind="task", at=to_utc(at), title=name) for name, at in tasks]
     except Exception:
         logger.exception("dashboard: a query in upcoming failed; the panel shows nothing for it")
         session.rollback()
@@ -296,7 +290,7 @@ def health(session, group_id, now: datetime, *, sees_backups: bool) -> HealthStr
             states = [t.state for t in targets]
             strip.backup_state = max(states, key=worst.index) if states else None
             successes = [t.last_success for t in targets if t.last_success]
-            strip.backup_last_success = _utc(max(successes)) if successes else None
+            strip.backup_last_success = to_utc(max(successes)) if successes else None
         except Exception:
             logger.exception("dashboard: a query in health failed; the panel shows nothing for it")
             session.rollback()
@@ -409,7 +403,7 @@ def recent_for_you(session, group_id, user_id, now: datetime) -> list[EntryBrief
         t = types.get(e.entry_type_id)
         if t is not None and not is_listed_type(t):  # an internal type's entries aren't "yours to pick up"
             continue
-        out.append(EntryBrief(id=str(e.id), title=e.title or "Untitled", status=e.status, type_slug=t.slug if t else None, touched_at=_utc(last)))
+        out.append(EntryBrief(id=str(e.id), title=e.title or "Untitled", status=e.status, type_slug=t.slug if t else None, touched_at=to_utc(last)))
         if len(out) == RECENT_FOR_YOU:
             break
     return out

@@ -4,9 +4,7 @@ The mapping is checked as pure functions, then the upgrade/downgrade are run aga
 table so the row rewrite itself is exercised (the session's test DB has no pre-split policies in it).
 """
 
-import importlib.util
 import uuid
-from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
@@ -14,11 +12,9 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
 import marvin.db.migration_types as mt
+from tests._migrations import load_migration
 
-_PATH = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_f7c3a9e5b2d8_*.py"))
-_spec = importlib.util.spec_from_file_location("split_ask_sources", _PATH)
-mig = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mig)
+mig = load_migration("f7c3a9e5b2d8")
 
 
 def test_split_agent_false_switches_both_surfaces_off_and_drops_agent():

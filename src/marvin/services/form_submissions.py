@@ -9,11 +9,12 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from marvin.services.entry_listing import submission_settings
+
 
 def is_submittable(entry_type) -> bool:
     """Whether an entry type takes public submissions (is a "form")."""
-    caps = getattr(entry_type, "capabilities_json", None)
-    return isinstance(caps, dict) and caps.get("submittable") is True
+    return submission_settings(entry_type) is not None
 
 
 def _iso(moment) -> str | None:
