@@ -1,22 +1,15 @@
 """Migration ``7c2e5a91d4f3`` (``entry_types.picture_presets_json``, nullable JSON: the type's picture presets) — down, up, down,
 up on a scratch SQLite, with a type's row kept throughout."""
 
-import importlib.util
-from pathlib import Path
-
 import pytest
 import sqlalchemy as sa
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
 from sqlalchemy.pool import StaticPool
 
 from marvin.db.models import SqlAlchemyBase
+from tests._migrations import load_migration, step_runner
 
 TABLE = "entry_types"
-_PATH = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_7c2e5a91d4f3_*.py"))
-_spec = importlib.util.spec_from_file_location("entry_type_picture_presets_migration", _PATH)
-mig = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mig)
+mig = load_migration("7c2e5a91d4f3")
 
 
 @pytest.fixture
@@ -34,9 +27,7 @@ def conn():
     engine.dispose()
 
 
-def _run(conn, step: str) -> None:
-    with Operations.context(MigrationContext.configure(conn)):
-        getattr(mig, step)()
+_run = step_runner(mig)
 
 
 def _columns(conn) -> dict:

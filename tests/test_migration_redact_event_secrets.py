@@ -5,9 +5,7 @@ The redaction is checked as a pure function, then the upgrade is run against a s
 columns it touches, so the row rewrite itself is exercised.
 """
 
-import importlib.util
 import uuid
-from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
@@ -15,11 +13,9 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
 import marvin.db.migration_types as mt
+from tests._migrations import load_migration
 
-_PATH = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_cc5204b9dfc1_*.py"))
-_spec = importlib.util.spec_from_file_location("redact_event_secrets", _PATH)
-mig = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mig)
+mig = load_migration("cc5204b9dfc1")
 
 RESET = "https://marvin.test/reset-password/?token=RESET-SECRET"
 INVITE = "https://marvin.test/register?token=INVITE-SECRET"
