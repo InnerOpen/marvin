@@ -22,6 +22,7 @@ from marvin.services.ai.agent import AgentResult, AgentStep, AgentTool, PendingC
 from marvin.services.ai.agents import AgentSpec
 from marvin.services.ai.base import Message, ToolCall
 from marvin.services.ai.operations.base import ROLE_ADMIN, ROLE_EDITOR
+from marvin.services.ai.runs import loop
 from marvin.services.event_bus_service.event_types import EventTypes
 from tests._users import member_of
 
@@ -424,7 +425,7 @@ def test_new_message_on_a_parked_thread_denies_the_pending_calls_and_runs(ctl):
 
 def test_new_message_on_a_parked_thread_is_refused_with_the_switch_flipped(ctl, monkeypatch):
     _, thread = _park(ctl)
-    monkeypatch.setattr(oc, "PARKED_THREAD_ON_NEW_MESSAGE", "reject")
+    monkeypatch.setattr(loop, "PARKED_THREAD_ON_NEW_MESSAGE", "reject")
     with pytest.raises(HTTPException) as e:
         _run(ctl, thread_id=str(thread.id), message="again")
     assert e.value.status_code == 409

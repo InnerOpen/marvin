@@ -290,6 +290,7 @@ def test_plain_chat_applies_the_tone_like_the_default_agent(monkeypatch, request
     """/chat used to append "Voice and tone: <persona>" and ignore tones; it now resolves them like Marvin."""
     from unittest.mock import MagicMock
 
+    from marvin.routes.ai import chat_routes
     from marvin.routes.ai import operations_controller as oc
     from marvin.schemas.group.ai_execution import AIAgentRequest
     from marvin.services.ai import factory
@@ -305,7 +306,7 @@ def test_plain_chat_applies_the_tone_like_the_default_agent(monkeypatch, request
             return CompletionResult(content="ok", prompt_tokens=1, completion_tokens=1, total_tokens=2, model=model)
 
     monkeypatch.setattr(factory, "get_workspace_ai_provider", lambda *a: _Provider())
-    monkeypatch.setattr(oc, "AIExecutionModel", lambda **kw: SimpleNamespace(id=uuid.uuid4(), **kw))
+    monkeypatch.setattr(chat_routes, "AIExecutionModel", lambda **kw: SimpleNamespace(id=uuid.uuid4(), **kw))
     C = oc.AIOperationsController
     ctrl = MagicMock()
     ctrl._user_role.return_value = 99
