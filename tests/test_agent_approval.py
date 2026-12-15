@@ -310,7 +310,7 @@ def test_a_resumed_run_still_knows_what_the_user_asked_so_a_named_manual_only_pl
     from marvin.services.ai.tools import ToolContext
     from marvin.services.ai.tools.builtins_playbooks import load_playbook
     from marvin.services.playbooks import PlaybookScope
-    from tests.test_playbooks import _playbook
+    from tests._playbooks import _playbook
 
     gid = ctl.user.group_id
     row = _playbook(db_session, gid, "refund-policy")

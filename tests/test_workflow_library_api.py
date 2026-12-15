@@ -238,7 +238,7 @@ def test_a_name_that_is_not_a_recipe_records_nothing(ws):
 
 
 def test_the_builder_options_offer_persona_agents_with_whether_they_may_draft_and_published_playbooks(ws):
-    from tests.test_playbooks import _playbook
+    from tests._playbooks import _playbook
 
     _playbook(ws.session, ws.gid, "social-post", description="How we write social posts.")
     _playbook(ws.session, ws.gid, "unfinished", status="draft")

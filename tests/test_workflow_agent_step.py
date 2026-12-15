@@ -23,7 +23,7 @@ from marvin.services.automation.authoring import agent_step_warnings, draft_issu
 from marvin.services.automation.context import event_context
 from marvin.services.automation.engine import match_context, run_automations_for_event
 from marvin.services.automation.recorder import ExecutionRecorder
-from tests.test_playbooks import _playbook
+from tests._playbooks import _playbook
 from tests.test_workflow_library import _entry, _fire, _person, _reload, ws  # noqa: F401 — the fixture
 
 DRAFT_ARGS = {"entry_type": "newsletter-issue", "title": "Launch post", "fields": {"body": "We shipped."}}

@@ -18,7 +18,7 @@ from marvin.services.playbooks import PlaybookScope, find_published, published_p
 from marvin.services.playbooks.skill_md import parse_skill_md
 from marvin.services.playbooks.system import Declared
 from tests import _content_role_gates as gates
-from tests.test_playbooks import _invoke, _playbook, model, workspace  # noqa: F401 — fixtures
+from tests._playbooks import _invoke, _playbook, model, workspace  # noqa: F401 — fixtures
 
 PLAYBOOKS = "/api/groups/playbooks"
 ADMIN_URL = "/api/admin/system-playbooks"
@@ -254,7 +254,7 @@ def test_a_workspace_playbook_with_the_name_wins_over_a_system_one(workspace, db
 
 
 def test_a_run_catalog_names_a_listed_system_playbook_and_an_agent_can_load_it(workspace, db_session, model, system_playbooks):
-    from tests.test_playbooks import _ask
+    from tests._playbooks import _ask
 
     system_playbooks(_declared(front="disable-model-invocation: false\n"))
     run = _ask(workspace, "write the acme-report please")
@@ -266,7 +266,7 @@ def test_a_run_catalog_names_a_listed_system_playbook_and_an_agent_can_load_it(w
 def test_the_trace_records_the_system_id_and_version(workspace, db_session, model, system_playbooks):
     from marvin.services.playbooks import playbooks_used
     from marvin.services.playbooks.memory import recent_uses
-    from tests.test_playbooks import _ask
+    from tests._playbooks import _ask
 
     system_playbooks(_declared(front="disable-model-invocation: false\n"))
     _ask(workspace, "write the acme-report please")
@@ -440,7 +440,7 @@ def test_a_workspaces_export_carries_its_switches_and_an_import_restores_them(wo
 
 
 def _other_workspace(db_session):
-    from tests.test_playbooks import _other_workspace as make
+    from tests._playbooks import _other_workspace as make
 
     return make(db_session)
 

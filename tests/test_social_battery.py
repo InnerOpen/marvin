@@ -14,7 +14,7 @@ from marvin.services.ai import tones as t
 from marvin.services.ai.mood import MoodState, effective_settings, message_signals, prompt_line
 from tests import _content_role_gates as gates
 from tests._content_role_gates import workspace  # noqa: F401 — the fixture (two real users)
-from tests.test_playbooks import model  # noqa: F401 — the scripted provider that records system prompts
+from tests._playbooks import model  # noqa: F401 — the scripted provider that records system prompts
 
 NOW = datetime(2026, 10, 25, 20, 0, tzinfo=UTC)
 TREATMENT = effective_settings(None, None)

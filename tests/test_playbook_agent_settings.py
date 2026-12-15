@@ -15,7 +15,7 @@ from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.ai.base import ToolCall
 from marvin.services.playbooks import ALWAYS_WARN_CHARS, PlaybookScope, is_named
 from tests import _content_role_gates as gates
-from tests.test_playbooks import FakeModel, _invoke, _playbook, _tools_called, _turn, model, workspace  # noqa: F401 — fixtures
+from tests._playbooks import FakeModel, _invoke, _playbook, _tools_called, _turn, model, workspace  # noqa: F401 — fixtures
 
 MANUAL = "refund-policy"
 
@@ -298,7 +298,7 @@ def _turn_on(workspace, slug, message, thread="new") -> dict:
 
 
 def test_a_playbook_both_always_loaded_and_loaded_in_the_thread_appears_once(workspace, db_session, model):
-    from tests.test_playbooks import BENCH, BENCH_BODY
+    from tests._playbooks import BENCH, BENCH_BODY
 
     _playbook(db_session, workspace.gid)
     _agent(workspace, playbooks={"always": [BENCH]})
@@ -313,7 +313,7 @@ def test_a_playbook_both_always_loaded_and_loaded_in_the_thread_appears_once(wor
 
 
 def test_a_thread_loaded_playbook_that_is_not_always_loaded_is_still_reloaded(workspace, db_session, model):
-    from tests.test_playbooks import BENCH, BENCH_BODY
+    from tests._playbooks import BENCH, BENCH_BODY
 
     _playbook(db_session, workspace.gid)
     _playbook(db_session, workspace.gid, "alpha-voice", body="ALPHA STEPS.")
@@ -327,7 +327,7 @@ def test_a_thread_loaded_playbook_that_is_not_always_loaded_is_still_reloaded(wo
 
 
 def test_an_always_loaded_playbooks_allowed_tools_narrow_the_run(workspace, db_session, model):
-    from tests.test_playbooks import BENCH
+    from tests._playbooks import BENCH
 
     row = _playbook(db_session, workspace.gid)
     row.data_json = {**row.data_json, "allowed_tools": "list_tags"}
