@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from marvin.services.ai.agent import AgentTool, run_agent_loop
 from marvin.services.ai.base import Message, ToolCall
 from marvin.services.ai.work_check import MAX_GATE_ROUNDS, WorkCheck, criteria_of, done_when, gaps_in, with_unmet
-from tests.test_agent_loop import ScriptedProvider, _result
+from tests._agent_loop import ScriptedProvider, _result
 
 BODY = """# Writing a Bench Note
 
