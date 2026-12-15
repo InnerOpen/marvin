@@ -1,61 +1,42 @@
 ---
 import AudioRecorder from "@/components/AudioRecorder.astro";
-import VideoRecorder from "@/components/VideoRecorder.astro";
-import FileDrop from "@/components/FileDrop.astro";
 import ImageCropper from "@/components/ImageCropper.astro";
-import JobResult from "@/components/JobResult.astro";
-import LinkedItemsField from "@/components/schema-fields/LinkedItemsField.astro";
+import VideoRecorder from "@/components/VideoRecorder.astro";
 import WizardCameFrom from "@/components/WizardCameFrom.astro";
-import WizardApprovalMedia from "@/components/WizardApprovalMedia.astro";
 import WizardCard from "@/components/WizardCard.astro";
-import WizardCreate from "@/components/WizardCreate.astro";
-import WizardEmpty from "@/components/WizardEmpty.astro";
-import WizardPaid from "@/components/WizardPaid.astro";
 import WizardScopedList from "@/components/WizardScopedList.astro";
 import WizardSeeAlso from "@/components/WizardSeeAlso.astro";
-import SchemaForm from "@/components/SchemaForm.astro";
-import SchemaFormField from "@/components/SchemaFormField.astro";
+import WizardStepChoose from "@/components/WizardStepChoose.astro";
+import WizardStepForm from "@/components/WizardStepForm.astro";
+import WizardStepGallery from "@/components/WizardStepGallery.astro";
+import WizardStepList from "@/components/WizardStepList.astro";
+import WizardStepOption from "@/components/WizardStepOption.astro";
+import WizardStepPickMany from "@/components/WizardStepPickMany.astro";
+import WizardStepReview from "@/components/WizardStepReview.astro";
+import WizardStepRun from "@/components/WizardStepRun.astro";
+import WizardStepUpload from "@/components/WizardStepUpload.astro";
+import Icon from "@/components/Icon.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
-import { type MarvinAsset, getAssets } from "@/lib/api/platform";
-import { acceptFamilies, acceptsVideo, fileNoun, matchesAccept, recordsAudio, uploadChoices } from "@/lib/assetAccept";
-import { assetItems } from "@/lib/linkedItems";
-import { type RefOption, withCurrent } from "@/lib/refFields";
-import { refOptionsFor } from "@/lib/refFieldsApi";
-import { getWizard, type WizardRead } from "@/lib/api/wizards";
-import { viewHref } from "@/lib/api/views";
-import {
-  type ApprovalCard, type Check, type Ctx, type OptionChoice, type Step, NOTICE_PARAM, NOTICES, RUN_PARAM, runIdOf, subtitleOf, marksOf, SIMPLE_FIELD_TYPES, approvalsOf, blocker, checkSpec, ownSort, inputKeys, chooseSpec, currentStep, entryTypeOf, hasValue, listSpec, nextStep, opensMore, optionStepOf, passes, previousStep, readCtx, suppliedData,
-  MAX_PICKS, PAGE_PARAM, PER_PARAM, assetSpec, listKeys, listOf, listStepOf, pickedLine, picksAssets, pictureFieldOf, skipTo, withoutFrom,
-  StepError, cardAudio, cardPicture, cardVideo, fieldRole, fileButtonNote, fileButtonOff, fileWays, galleryAccept, cardActionShown, generateAsRun, highlightOf, isDone, referenceMarks, referencingSpec, naturalByTitle, prefillOf, runInputs, shownLines, shownSteps, stepHref, addFormFields, workingOf,
-} from "@/lib/wizard";
-import { leftOutLine, listLine, nothingLine, previewCards, previewLine, previewProblem, runButton } from "@/lib/runList";
+import { type WizardRead, getWizard } from "@/lib/api/wizards";
+import { acceptFamilies, acceptsVideo, recordsAudio } from "@/lib/assetAccept";
+import { runLine } from "@/lib/runState";
+import { BACK_PARAM, type Ctx, NOTICES, NOTICE_PARAM, PAGE_PARAM, PER_PARAM, RUN_PARAM, type Step, StepError, blocker, cardPicture, currentStep, entryTypeOf, isDone, listKeys, listOf, listStepOf, nextStep, opensMore, optionStepOf, picksAssets, previousStep, readCtx, runIdOf, shownSteps, skipTo, stepHref, withBack, withoutFrom } from "@/lib/wizard";
 import { runStep } from "@/lib/wizardActions";
-import { emptyLine, emptyLinks, lackingOf, narrowedBy } from "@/lib/wizardEmpty";
-import { BACK_PARAM, choicesOnly, nextLines, withBack } from "@/lib/wizard";
-import { type Paid, type Sent, paidCardsLine, paidConfirm, paidFields, paidLine, paidOf, paidSent } from "@/lib/wizardPaid";
-import { getRunState, latestRunAbout, type SelectionCondition, type WorkflowRunState } from "@/lib/api/workflowRuns";
-import { busyLabel, runKey, runLine, shownRun } from "@/lib/runState";
-import ApprovalBatch from "@/components/ApprovalBatch.astro";
-import ApprovalBoxes from "@/components/ApprovalBoxes.astro";
-import ApprovalCost from "@/components/ApprovalCost.astro";
-import ApprovalPick from "@/components/ApprovalPick.astro";
-import { fieldsFromForm } from "@/lib/workflowApprovals";
-import { type Row, type ScopedListPage, type WorkflowState, MAX_DECIDED_SHOWN, approvalCards, askedKeys, decideApproval, describeFailure, entryOfType, findAssets, findEntries, optionsOf, picksOf, runSelection, scopedListPage, typeBySlug, workflowState } from "@/lib/wizardApi";
+import { type Row, decideApproval, describeFailure, entryOfType, optionsOf, picksOf } from "@/lib/wizardApi";
+import { emptyLinks, narrowedBy } from "@/lib/wizardEmpty";
+import { fileBoxes } from "@/lib/wizardPage/boxes";
+import { loadStepData } from "@/lib/wizardPage/stepData";
 import { isScopedList } from "@/lib/wizardScopedList";
-import { lastPage, rangeText, readPage } from "@/lib/pagination";
-import Icon from "@/components/Icon.astro";
+import { fieldsFromForm } from "@/lib/workflowApprovals";
 
 const authToken = getAuthToken(Astro.cookies);
 const slug = Astro.params.slug ?? "";
 
 let wizard: WizardRead | null = null;
 let problem: string | null = authToken ? null : "Sign in to use this guided setup.";
-let pickerAssets: MarvinAsset[] = []; // the workspace's assets, when a gallery lets the person choose one instead of uploading
-let galleryFields: { key?: string; accept?: string | null }[] = []; // the gallery entry type's fields: what its file field takes is what an upload takes
 let stepProblem: string | null = null; // what went wrong with the step just posted: shown inside its card
 let badFields: string[] = []; // the inputs it is about
-const bad = (name: string) => (badFields.includes(name) ? "invalid" : undefined);
 if (authToken) {
   try {
     wizard = await getWizard(slug, authToken);
@@ -147,290 +128,20 @@ if (Astro.request.method === "POST" && authToken && def && step && !loadFailed) 
 }
 
 // What the current step draws.
-const fieldsOf = (type: Awaited<ReturnType<typeof typeBySlug>>, keys: string[]) =>
-  (((type?.schemaJson as { fields?: any[] } | null)?.fields ?? []) as any[]).filter((f) => keys.includes(f.key));
-/** A list cell is one compact control: a long-text field is a two-line box here, whatever editor it has on its own page. */
-const cellField = (c: any) => (c.type === "markdown" ? { ...c, type: "textarea", rows: 2 } : c);
-const simple = (fields: any[]) => fields.filter((f) => SIMPLE_FIELD_TYPES.includes(f.type));
-let choices: Row[] = [];
-let listRows: Row[] = [];
-let entry: Row | null = null;
-let typeName = "";
-let missingType = false;
-let formFields: any[] = [];
-let leftOut: any[] = [];
-let checks: { label: string; ok: boolean; count: number; step?: Step | null }[] = [];
-let columns: any[] = [];
-let flow: WorkflowState = { found: true, enabled: true, canRun: true };
-let runNow: WorkflowRunState | null = null; // where the run in the address stands, when it is this step's workflow's
-/** The run in the address, if it is a run of this workflow (or of one of a gallery's `approve` workflows): an id carried over from another
- *  step says nothing here. */
-const runOf = async (workflow: string | string[]): Promise<WorkflowRunState | null> => {
-  const found = runId && authToken ? await getRunState(runId, authToken).catch(() => null) : null;
-  return found && [workflow].flat().includes(found.automationSlug) ? found : null;
-};
-/** The latest run of a workflow about the first entry a step hands it: a reload, another tab or a return to the step still sees a run that
- *  is going (shownRun). Not for "again": Preview and Make share one workflow. */
-let latestRun: WorkflowRunState | null = null;
-const latestAbout = async (workflow: string, keys: string[]): Promise<WorkflowRunState | null> => {
-  const entry = keys.map((k) => entries[k]).find(Boolean);
-  return entry && authToken ? await latestRunAbout(workflow, entry.id, authToken).catch(() => null) : null;
-};
-const askedBy = (run: WorkflowRunState | null): string[] => (run?.waitingOn ?? []).map((w) => w.approvalId);
-let pendingCards: ApprovalCard[] = [];
-let decidedCards: ApprovalCard[] = [];
-let watchIds: string[] = [];
-let lacking: ReturnType<typeof lackingOf> | null = null; // a run step's `requires` not met: what is missing, and where to fill it
-let picked: Awaited<ReturnType<typeof runSelection>> = null; // a run step's list: what its workflow will act on, from the workflow itself
-let leftSays: string | null = null; // and why some are not in it, in the package's words
-// A run step whose workflow starts by previewing a template: what it would make, as cards, and what stops it (a row with a problem).
-let previewed: { line: string | null; problem: string | null; cards: ReturnType<typeof previewCards> } | null = null;
-// A run (a run step, or a gallery's generate) that says `paid`: it sends to an outside service that charges, and what it sends, as it is now.
-let runPaid: Paid | null = null;
-let runSent: Sent = { lines: [], missing: [] };
-const sentBy = async (paid: Paid | null): Promise<Sent> => {
-  if (!paid?.entry || !def || !authToken) return { lines: [], missing: [] };
-  const type = await typeBySlug(entryTypeOf(def, paid.entry) ?? "", authToken, Astro.locals);
-  return paidSent(paid, entries[paid.entry]?.dataJson, (type?.schemaJson as { fields?: any[] } | null)?.fields ?? []);
-};
-let options: OptionChoice[] = []; // an option step's choices: its own, or an entry type's templates
-let jobSays: { text: string; failed: boolean } | null = null; // what the worker job the run started said
-let report: { label: string; text: string; title: string; href: string } | null = null; // the field the run writes, to read here
-let cards: Row[] = [];
-// A list without a parent: its page of cards, the fields they edit and its check field (the type's own, when it has it).
-let scoped: ScopedListPage | null = null;
-let checkField: string | undefined;
-// A multi-select step: this page of its cards, how many there are in all, the page, and what is picked (on this page and on others).
-let pageRows: Row[] = [];
-let pageTotal = 0;
-let pageAt = { page: 1, per: 50, offset: 0 };
-let picked0: string[] = [];
-let offPage = 0;
 // A step's `selection`: a multi-select step's picks shown as cards (the first SELECTION_SHOWN), with a link back to change them.
 const SELECTION_SHOWN = 24;
 const selectionStep = def && step?.selection ? listStepOf(def, step.selection) : undefined;
 const selectionRows: Row[] = step?.selection ? (lists[step.selection] ?? []) : [];
-let selectionRole: string | undefined; // the role the picks' pictures are attached under, as their own step shows them
 const pickHref = (r: Row, step: Step | undefined) => (step && picksAssets(step) ? `/workspace/assets/${r.id}` : `/workspace/entries/${r.id}`);
-const LONG_LIST = 8; // a pick list longer than this puts "make a new one" above it, so it is not lost at the bottom
-let pictureCards = false; // a single pick draws picture cards, not a list of radio buttons
-let pictureRole: string | undefined; // the role the picture field's file is attached under (a field's `role` may differ from its key)
-let currentPicture: string | null = null; // an upload step's picture as it is now
-let createFirst = false; // the choose step's make-a-new-one form comes before the list
-let uploadHeld = false; // the upload step's field already holds something (a value, or a file attached under its role)
-let addFields: any[] = [];
-let refMarks = new Map<string, string>(); // gallery card slug → its highlight by reference
-let genStep: Step | null = null; // a gallery's generate action, as the run step it is
-let addValues: Record<string, string> = {}; // the add form's starting values (`add.prefill`)
-let approveNames: Record<string, string> = {}; // a gallery's `approve` workflows, by slug, with their names
-let workingCards: Row[] = []; // a gallery's cards being made (their status is one of the step's `working`): watched until they move on
-let showTitle = ""; // a step's `show` card: the chosen entry's title, address and the fields it reads out
-let showHref = "";
-let showLines: { key: string; label: string; value: string }[] = [];
-// A shown text field that holds another entry's slug (`ref`) is a pick list. In a wizard the list is narrowed by the entries chosen so
-// far that the referenced type has a field for (a cast member's actor comes from the chosen world's troupe, not every actor).
-let refs: Record<string, RefOption[]> = {};
-// (A multi-select's list is no one entry: it narrows nothing.)
-const refsFor = (fields: any[]) => refOptionsFor({ fields }, authToken, Object.fromEntries(Object.entries(choicesOnly(ctx)).filter(([k]) => !(k in lists))));
 
 // Drawn whatever happened to a post: an error shows above a complete page, never an empty one.
-if (authToken && def && step && !loadFailed) try {
-  if (selectionStep && selectionRows.length) {
-    const type = picksAssets(selectionStep) ? null : await typeBySlug(selectionStep.entry_type, authToken, Astro.locals);
-    selectionRole = picksAssets(selectionStep) ? "picture" : fieldRole(type, selectionStep.picture ?? pictureFieldOf(type));
-  }
-  if (step.show && entries[step.show.entry]) {
-    const shown = entries[step.show.entry];
-    const shownType = await typeBySlug(entryTypeOf(def, step.show.entry) ?? "", authToken, Astro.locals);
-    showTitle = shown.title;
-    showHref = `/workspace/entries/${shown.id}`;
-    showLines = shownLines(shown.dataJson, shownType?.schemaJson as any, step.show.fields, step.show.empty);
-  }
-  if (step.kind === "choose" && step.multiple === true) {
-    // A page at a time (`page`, `per`): entries are paged by the query (by title), assets read once and cut here.
-    pageAt = readPage(Astro.url.searchParams);
-    picked0 = listOf(ctx[step.as]);
-    if (picksAssets(step)) {
-      typeName = "file";
-      pictureRole = "picture";
-      const all = await findAssets(assetSpec(step, ctx), authToken);
-      pageTotal = all.length;
-      pageAt = readPage(new URLSearchParams({ page: String(Math.min(pageAt.page, lastPage(pageTotal, pageAt.per))), per: String(pageAt.per) }));
-      pageRows = all.slice(pageAt.offset, pageAt.offset + pageAt.per);
-    } else {
-      const type = await typeBySlug(step.entry_type, authToken, Astro.locals);
-      missingType = !type;
-      typeName = type?.name ?? step.entry_type;
-      pictureRole = fieldRole(type, step.picture ?? pictureFieldOf(type));
-      const spec = { sort: { by: "title" }, ...chooseSpec(step, ctx) }; // by title unless the step names its own order
-      let found = await findEntries(spec, authToken, pageAt.per, pageAt.offset);
-      if (!found.entries.length && found.total > 0) {
-        // Past the end (the list got shorter): the last page.
-        pageAt = readPage(new URLSearchParams({ page: String(lastPage(found.total, pageAt.per)), per: String(pageAt.per) }));
-        found = await findEntries(spec, authToken, pageAt.per, pageAt.offset);
-      }
-      pageTotal = found.total;
-      pageRows = step.sort === "natural" ? naturalByTitle(found.entries) : found.entries;
-    }
-    const here = new Set(pageRows.map((r) => r.slug));
-    offPage = picked0.filter((p) => !here.has(p)).length;
-  } else if (isScopedList(step)) {
-    scoped = await scopedListPage(step, ctx, Astro.url.searchParams, authToken, Astro.locals);
-    missingType = !scoped;
-    const type = scoped?.type ?? null;
-    const own = (type?.schemaJson as { fields?: any[] } | null)?.fields ?? [];
-    // Exactly the step's columns (and its check), in its order, of the kinds a card can draw: never a field the type requires besides.
-    columns = (step.columns as string[]).flatMap((k) => own.filter((f) => f.key === k && SIMPLE_FIELD_TYPES.includes(f.type)));
-    checkField = step.check?.field && own.some((f) => f.key === step.check.field && f.type === "boolean") ? step.check.field : undefined;
-    pictureRole = fieldRole(type, step.picture ?? pictureFieldOf(type));
-    refs = await refsFor(columns.filter((c) => c.type !== "boolean"));
-  } else if (step.kind === "choose" || step.kind === "list") {
-    const type = await typeBySlug(step.entry_type, authToken, Astro.locals);
-    missingType = !type;
-    typeName = type?.name ?? step.entry_type;
-    if (step.kind === "choose") {
-      choices = (await findEntries(chooseSpec(step, ctx), authToken)).entries;
-      if (step.sort === "natural") choices = naturalByTitle(choices);
-      // A pick is cards with pictures when the step names its picture field, or when the type has a picture field and the entries have
-      // pictures in it (a character with its master): never radio buttons for things that have a face.
-      const picture = step.picture ?? pictureFieldOf(type);
-      pictureRole = fieldRole(type, picture);
-      pictureCards = !!step.picture || step.cards === true || (!!picture && choices.some((c) => !!cardPicture(c.assets, pictureRole)));
-      createFirst = !!step.create && (!!step.create.upload || choices.length > LONG_LIST);
-      formFields = simple(fieldsOf(type, askedKeys(type, step.create?.fields, Object.keys(suppliedData(step, ctx)))));
-      refs = await refsFor(formFields);
-    } else {
-      const rows = (await findEntries(listSpec(step, ctx), authToken)).entries;
-      listRows = ownSort(step).sort ? rows : naturalByTitle(rows); // its own order (script order), else as people count: Beat 01, Beat 02, Beat 10
-      columns = simple(fieldsOf(type, askedKeys(type, step.columns, Object.keys(suppliedData(step, ctx))))).filter((f) => f.type !== "boolean");
-      refs = await refsFor(columns);
-    }
-  } else if (step.kind === "form" || step.kind === "upload") {
-    entry = entries[step.entry] ?? null;
-    if (step.kind === "upload" && entry) {
-      const role = fieldRole(await typeBySlug(entryTypeOf(def, step.entry), authToken, Astro.locals), step.field);
-      const attached = (entry.assets ?? []) as { role?: string }[];
-      currentPicture = step.mode === "asset" ? cardPicture(entry.assets, role) : null;
-      uploadHeld = hasValue(entry.dataJson?.[step.field]) || attached.some((a) => a.role === role);
-    }
-    if (step.kind === "form") {
-      const type = await typeBySlug(entryTypeOf(def, step.entry), authToken, Astro.locals);
-      const all = fieldsOf(type, step.fields);
-      // A file field (one asset, or a list of them) is the entry's own asset control: choose one, upload, or record. It posts as a hidden `dataJson.<key>` like the rest.
-      const shown = (f: any) => SIMPLE_FIELD_TYPES.includes(f.type) || f.type === "asset" || f.type === "asset-list";
-      formFields = all.filter(shown);
-      leftOut = all.filter((f) => !shown(f));
-      refs = await refsFor(formFields);
-      if (formFields.some((f) => f.type === "asset" || f.type === "asset-list")) {
-        pickerAssets = authToken ? await getAssets(authToken, { sort: "newest" }).catch(() => []) : [];
-      }
-    }
-  } else if (step.kind === "gallery") {
-    const type = await typeBySlug(step.entry_type, authToken, Astro.locals);
-    missingType = !type;
-    typeName = type?.name ?? step.entry_type;
-    galleryFields = (type as any)?.schemaJson?.fields ?? [];
-    cards = (await findEntries(listSpec(step, ctx), authToken)).entries;
-    if (step.sort === "natural") cards = naturalByTitle(cards);
-    // A highlight by reference (an actor cast in this story): one query for the entries that point at the cards, not one per card.
-    const referencing = referencingSpec(step, ctx);
-    if (referencing && cards.length) refMarks = referenceMarks(step, (await findEntries(referencing, authToken)).entries);
-    pictureRole = fieldRole(type, step.picture);
-    addFields = simple(addFormFields(galleryFields as { key: string; group?: unknown }[], step.add?.fields, askedKeys(type, step.add?.fields, Object.keys(suppliedData(step, ctx)))));
-    refs = await refsFor(addFields);
-    addValues = prefillOf(step.add, entries);
-    if (step.add?.file?.assets || (step.card_actions ?? []).some((a: any) => a.file?.assets)) {
-      pickerAssets = authToken ? await getAssets(authToken, { sort: "newest" }).catch(() => []) : [];
-    }
-    workingCards = cards.filter((c) => workingOf(step, c.dataJson));
-    if (step.approve) {
-      // A run the page follows: one whose approval was answered here (the address carries it), so it says how it goes on.
-      if (!step.generate) runNow = await runOf(step.approve as string[]);
-      // Its run makes the card: the entry its last step changed is the card itself (a sound has a kind and a status queued, as a worker
-      // job does), never a job to wait on.
-      if (runNow?.job) runNow = { ...runNow, state: "done", job: null, error: null };
-      // The approvals of these workflows about the entries listed here (its takes, and what was chosen), so they are answered on this page.
-      const about = [...cards.map((c) => c.id), ...Object.values(entries).map((e) => e.id)];
-      watchIds = about;
-      // Each workflow asked at once (up to six): a sound made by its button or by its event, music the same, is one wait, not six.
-      const flows = step.approve as string[];
-      const found = await Promise.all(flows.map((w) => Promise.all([approvalCards(w, authToken), workflowState(w, authToken)])));
-      flows.forEach((w, i) => {
-        const [all, state] = found[i];
-        approveNames[w] = state.name ?? w;
-        pendingCards = [...pendingCards, ...approvalsOf(all.pending, w, about)];
-        decidedCards = [...decidedCards, ...approvalsOf(all.decided, w, about)].slice(0, MAX_DECIDED_SHOWN);
-      });
-    }
-    if (step.generate) {
-      genStep = generateAsRun(step, undefined).run;
-      runPaid = paidOf(step.generate.paid);
-      runSent = await sentBy(runPaid);
-      flow = await workflowState(genStep.workflow, authToken);
-      const about = inputKeys(genStep).map((k) => entries[k]).filter((e): e is Row => !!e).map((e) => e.id);
-      watchIds = about;
-      latestRun = await latestAbout(genStep.workflow, inputKeys(genStep));
-      runNow = shownRun(await runOf(genStep.workflow), latestRun);
-      const all = await approvalCards(genStep.workflow, authToken);
-      pendingCards = approvalsOf(all.pending, genStep.workflow, about, askedBy(runNow));
-      decidedCards = approvalsOf(all.decided, genStep.workflow, about).slice(0, MAX_DECIDED_SHOWN);
-    }
-  } else if (step.kind === "run") {
-    flow = await workflowState(step.workflow, authToken);
-    // The approvals this run raises are about the entries the step hands it (each of a list's): those are the cards shown here.
-    const about = inputKeys(step).flatMap((k) => (entries[k] ? [entries[k]] : (lists[k] ?? []))).map((e) => e.id);
-    watchIds = about;
-    if (step.requires) {
-      const needed = entries[step.requires.entry];
-      if (!needed || !hasValue(needed.dataJson?.[step.requires.field])) {
-        const label = fieldsOf(await typeBySlug(entryTypeOf(def, step.requires.entry) ?? "", authToken, Astro.locals), [step.requires.field])[0]?.label;
-        lacking = lackingOf(def, ctx, step, slug, { label, entry: needed });
-      }
-    }
-    latestRun = await latestAbout(step.workflow, inputKeys(step));
-    runNow = shownRun(await runOf(step.workflow), latestRun);
-    runPaid = paidOf(step.paid);
-    runSent = await sentBy(runPaid);
-    const reasons = (step.left_out ?? []) as { label: string; where: SelectionCondition[] }[];
-    picked = await runSelection(step.workflow, runInputs(step, ctx), reasons.map((r) => r.where), authToken);
-    leftSays = picked ? leftOutLine(reasons, picked.selection.leftOut) : null;
-    const shown = picked?.selection.preview ?? null;
-    if (shown) {
-      // The values are said as the type's own fields say them (a choice by its label, a switch by its name).
-      const made = await typeBySlug(shown.entryType, authToken, Astro.locals);
-      previewed = { line: previewLine(shown), problem: previewProblem(shown), cards: previewCards(shown, (made?.schemaJson as { fields?: any[] } | null)?.fields ?? []) };
-    }
-    const job = runNow?.job?.finished ? (await findEntries({ entries: [runNow.job.entryId] }, authToken, 1)).entries[0] : null;
-    const log = String(job?.dataJson?.log ?? "").trim();
-    // A run whose step names a report shows the report: the job's own words only when it failed (they say why).
-    if (log && (runNow?.job?.status === "failed" || !step.report)) jobSays = { text: log, failed: runNow?.job?.status === "failed" };
-    const holder = step.report ? entries[step.report.entry] : null;
-    const text = holder ? String(holder.dataJson?.[step.report.field] ?? "").trim() : "";
-    if (holder && text) {
-      const label = step.report.label ?? fieldsOf(await typeBySlug(entryTypeOf(def, step.report.entry), authToken, Astro.locals), [step.report.field])[0]?.label ?? step.report.field;
-      report = { label, text, title: holder.title, href: `/workspace/entries/${holder.id}` };
-    }
-    const cards = await approvalCards(step.workflow, authToken);
-    pendingCards = approvalsOf(cards.pending, step.workflow, about, askedBy(runNow));
-    decidedCards = approvalsOf(cards.decided, step.workflow, about).slice(0, MAX_DECIDED_SHOWN);
-  } else if (step.kind === "option") {
-    options = await optionsOf(step, authToken, Astro.locals);
-    if (step.templates) {
-      const type = await typeBySlug(step.templates, authToken, Astro.locals);
-      missingType = !type;
-      typeName = type?.name ?? step.templates;
-    }
-  } else if (step.kind === "review") {
-    checks = await Promise.all(
-      (step.checks as (Check & { step?: string })[]).map(async (c) => {
-        const count = (await findEntries(checkSpec(c, ctx), authToken, 1)).total;
-        return { label: c.label, ok: passes(c.op, count, c.value), count, step: c.step ? def.steps.find((s) => s.id === c.step) : null };
-      }),
-    );
-  }
-} catch (e) {
-  failedToLoad(e);
-}
+const { pickerAssets, galleryFields, choices, listRows, entry, typeName, missingType, formFields, leftOut, checks, columns, flow, runNow, pendingCards, decidedCards, watchIds, lacking, picked, leftSays, previewed, runPaid, runSent, options, jobSays, report, cards, scoped, checkField, pageRows, pageTotal, pageAt, picked0, offPage, selectionRole, pictureCards, pictureRole, currentPicture, createFirst, uploadHeld, addFields, refMarks, genStep, addValues, approveNames, workingCards, showTitle, showHref, showLines, refs, failed } = await loadStepData({
+  def, step, ctx, slug, entries, lists, authToken, runId, selectionStep, selectionRows,
+  locals: Astro.locals,
+  url: Astro.url,
+  skip: !(authToken && def && step && !loadFailed),
+});
+if (failed) failedToLoad(failed.error);
 
 const steps = def ? shownSteps(def, ctx) : [];
 const here = step ? steps.findIndex((s) => s.id === step.id) : -1;
@@ -481,22 +192,8 @@ const emptyNext = def && step ? emptyLinks(def, ctx, step, slug, [], entries) : 
 const emptyPick = def && step ? [...emptyLinks(def, ctx, step, slug, narrowed, entries), ...(skipHref && !step.create ? [{ label: "Go on without choosing", href: skipHref, main: true }] : [])] : [];
 // The step that picks the entry a form or an upload works on, to point at when nothing is chosen.
 const chooser = def && typeof step?.entry === "string" ? (def.steps.find((s) => s.kind === "choose" && s.as === step.entry) ?? null) : null;
-// A column heading is the field's label without its explanation in brackets (the full label stays as the hover text).
-const shortLabel = (label: string) => label.replace(/\s*\(.*\)\s*$/, "") || label;
-const uploadAccept = step?.kind === "gallery" && step.upload ? galleryAccept(step, galleryFields) : null;
-const uploadNoun = fileNoun(uploadAccept);
-// A sound can be recorded instead of picked (the drop zone's Record button): the recorder is on the page once, when the step takes one.
-// A gallery's add form may hold a file box of its own (`add.file`): it takes recordings too.
-const lengthField: string | undefined = step?.upload?.seconds ?? step?.add?.file?.seconds; // where a card's sound length lives
-const addAccept = step?.kind === "gallery" && step.add?.file ? galleryAccept({ upload: step.add.file } as any, galleryFields) : null;
-// A file box (a card action's `file`, the add form's `add.file`) is the control an entry's asset field has: choose one of the workspace's
-// assets that fit its accept, where the step offers them, or upload one (drop it, or record a sound) in a dialog.
-const assetsFor = (accept: string) => assetItems(pickerAssets.filter((a) => matchesAccept(accept, a)));
-// One box for each card action that takes a file, shared by every card (a story has dozens of cards and the list is long): the card's
-// button opens it under that card.
-const cardFiles = (step?.kind === "gallery" ? ((step.card_actions ?? []) as { label: string; file?: { accept?: string; assets?: boolean } }[]) : []).flatMap((a, n) =>
-  a.file ? [{ n, label: a.label, accept: a.file.accept ?? "audio/*", choose: !!a.file.assets }] : [],
-);
+const boxes = fileBoxes(step, galleryFields);
+const { addAccept, cardFiles, uploadAccept } = boxes;
 // The page has the recorder once when a box takes a sound, and the cropper when one takes a picture, as an entry's page does.
 const boxAccepts = [...cardFiles.map((c) => c.accept), ...(addAccept ? [addAccept] : [])];
 // The drop zones (FileDrop) on the page: an upload step's, a gallery's upload form's, a choose step's "start from a file" (`create.upload`).
@@ -510,21 +207,6 @@ const dropAccepts: string[] = [
 const takesRecording = [...dropAccepts, ...boxAccepts].some(recordsAudio);
 const takesPicture = boxAccepts.some((a) => acceptFamilies(a)?.includes("image") ?? true);
 const takesVideo = [...dropAccepts, ...boxAccepts].some(acceptsVideo);
-const galleryUploadLabel = uploadChoices(uploadAccept).upload;
-// The add form's save buttons, and how its file box can be filled: a button that needs the file says what it is waiting for.
-const addButtons = ((step?.add?.buttons ?? [{ label: "Add" }]) as { label: string; file?: string; skip_required?: boolean; paid?: unknown }[]).map((b, n) => ({ ...b, n, needs: b.file, paid: paidOf(b.paid) }));
-// A button that sends to a paid outside service is kept out of the form's own row of buttons: a section of its own under the form, with
-// its notice. Enter in the form never presses it (the form's first button is one of its own, or one that does nothing).
-const plainButtons = addButtons.filter((b) => !b.paid);
-const paidButtons = addButtons.filter((b) => b.paid);
-// The card buttons that send to a paid outside service: each asks first, with the text that goes; the step says so once above the cards.
-const paidCards = (step?.kind === "gallery" ? ((step.card_actions ?? []) as { label: string; paid?: unknown; file?: unknown }[]) : []).flatMap((a) => (!a.file && paidOf(a.paid) ? [{ label: a.label, paid: paidOf(a.paid)! }] : []));
-const addWays = fileWays(!!step?.add?.file?.assets, !!addAccept && uploadChoices(addAccept).record.length > 0);
-// What the recorder shows to read from (`add.file.script`: field keys of the add form, labelled as the form labels them): a take's words and direction.
-const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?? []) as string[]).map((key) => ({
-  field: key,
-  label: String((addFields as { key: string; label?: string }[]).find((f) => f.key === key)?.label ?? key).replace(/\s*\([^)]*\)\s*$/, ""), // "Words (what is said)" reads as "Words" at this size
-}));
 ---
 
 <AppLayout crumb="workspace.wizards.run" title={wizard?.name ?? "Guided setup"} width="page">
@@ -581,161 +263,15 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
           )}
           {stepProblem && <div class="step-error" data-status-icon="bad" role="alert">{stepProblem}</div>}
 
-          {step.kind === "option" && missingType && <div class="alert alert-info">This workspace has no “{step.templates}” entry type yet, so there is no template to pick.</div>}
-          {step.kind === "option" && !missingType && options.length === 0 && (
-            <WizardEmpty text={step.empty ?? `“${typeName}” has no template yet. A workspace admin adds one under Workspace → Entry types → ${typeName} → Templates; then come back.`} links={emptyPick} />
-          )}
-          {step.kind === "option" && options.length > 0 && (
-            <form method="post" class="form">
-              {/* An entry type's templates are cards (its name and what it is for), and the only one there is starts picked. */}
-              {step.templates ? (
-                <div class="tiles" role="radiogroup">
-                  {options.map((o) => (
-                    <label class="tile">
-                      <input type="radio" name="value" value={o.value} checked={ctx[step.as] === o.value || options.length === 1} required />
-                      <span class="tpic"><span class="gnone" aria-hidden="true">{(o.label || "?").slice(0, 1)}</span></span>
-                      <strong>{o.label}</strong>
-                      {o.description && <span class="muted gsub">{o.description}</span>}
-                    </label>
-                  ))}
-                </div>
-              ) : (
-                <div class="choices">
-                  {options.map((o) => (
-                    <label class="choice">
-                      <input type="radio" name="value" value={o.value} checked={ctx[step.as] === o.value} required /> {o.label}
-                    </label>
-                  ))}
-                </div>
-              )}
-              <div class="actions"><button class="button" type="submit">{submitLabel}</button></div>
-            </form>
-          )}
+          {step.kind === "option" && <WizardStepOption {...{ step, ctx, options, missingType, typeName, emptyPick, submitLabel }} />}
 
-          {step.kind === "choose" && step.multiple === true && (
-            <div class="form">
-              {missingType && <div class="alert alert-info">This workspace has no “{step.entry_type}” entry type yet, so there is nothing to pick. Install the package’s types first.</div>}
-              {!missingType && pageRows.length === 0 && <WizardEmpty text={emptyLine(step, typeName, { narrowed })} links={emptyPick} />}
-              {!missingType && pageRows.length > 0 && (
-                <form method="post" class="form" data-multi data-off={String(offPage)}>
-                  <input type="hidden" name="page" value={String(pageAt.page)} />
-                  <input type="hidden" name="clear_all" value="" data-clear-flag />
-                  {/* The form's first button, so Enter (in the search box, on a box) keeps the ticks and stays on this page: never Select all. */}
-                  <button class="enter-stays" type="submit" name="go" value={String(pageAt.page)} tabindex="-1" aria-hidden="true">Keep</button>
-                  {pageRows.map((r) => <input type="hidden" name="shown" value={r.slug} />)}
-                  <div class="multibar">
-                    <p class="label">Tick as many as you like</p>
-                    <button class="button secondary small" type="submit" name="sel" value="all" data-select-page>Select all on this page</button>
-                    <button class="button secondary small" type="submit" name="sel" value="clear" data-clear>Clear</button>
-                    <span class:list={["picked", { over: picked0.length > MAX_PICKS }]} role="status" aria-live="polite" data-picked>{pickedLine(picked0.length)}</span>
-                  </div>
-                  {pageRows.length > LONG_LIST && <input type="search" class="input pick-search" placeholder="Search this page by name…" data-pick-search aria-label="Search this page by name" autocomplete="off" />}
-                  <div class="tiles multi">
-                    {pageRows.map((c) => {
-                      const pic = cardPicture(c.assets, pictureRole);
-                      const sub = subtitleOf(step.subtitle, c.dataJson);
-                      return (
-                        <label class="tile" data-pick-item>
-                          <input type="checkbox" name="pick" value={c.slug} checked={picked0.includes(c.slug)} />
-                          <span class="tpic">{pic ? <img src={pic} alt="" loading="lazy" /> : <span class="gnone" aria-hidden="true">{(c.title || "?").slice(0, 1)}</span>}</span>
-                          <strong>{c.title}</strong>
-                          {sub && <span class="muted gsub">{sub}</span>}
-                        </label>
-                      );
-                    })}
-                  </div>
-                  {pageTotal > pageAt.per && (
-                    <nav class="multipager" aria-label="Pages">
-                      <span>{rangeText(pageAt.page, pageAt.per, pageTotal)}</span>
-                      {pageAt.page > 1 && <button class="button secondary small" type="submit" name="go" value={String(pageAt.page - 1)}>← Previous</button>}
-                      {pageAt.page < lastPage(pageTotal, pageAt.per) && <button class="button secondary small" type="submit" name="go" value={String(pageAt.page + 1)}>Next →</button>}
-                      <span class="muted">What you tick stays ticked when you change page.</span>
-                    </nav>
-                  )}
-                  <div class="actions"><button class="button" type="submit" name="action" value="pick">{submitLabel}</button></div>
-                </form>
-              )}
-            </div>
-          )}
+          {step.kind === "choose" && step.multiple === true && <WizardStepPickMany {...{ step, missingType, typeName, narrowed, emptyPick, pageRows, pageTotal, pageAt, picked0, offPage, pictureRole, submitLabel }} />}
 
-          {step.kind === "choose" && step.multiple !== true && (
-            <div class="form">
-              {missingType && <div class="alert alert-info">This workspace has no “{step.entry_type}” entry type yet, so there is nothing to pick. Install the package’s types first.</div>}
-              {!missingType && choices.length === 0 && <WizardEmpty text={emptyLine(step, typeName, { narrowed, todo: step.create ? "Make the first one below." : "" })} links={emptyPick} />}
-              {step.create && !missingType && createFirst && <WizardCreate step={step} typeName={typeName} hasChoices={choices.length > 0} first={true} formFields={formFields} refs={refs} badFields={badFields} />}
-              {choices.length > 0 && (
-                <form method="post" class="form">
-                  <input type="hidden" name="action" value="pick" />
-                  <p class="label">{createFirst ? `Or pick one you have (${choices.length})` : "Pick one you have"}</p>
-                  {choices.length > LONG_LIST && <input type="search" class="input pick-search" placeholder={`Search ${typeName.toLowerCase()}s by name…`} data-pick-search aria-label="Search by name" autocomplete="off" />}
-                  {pictureCards ? (
-                    <div class="tiles" role="radiogroup">
-                      {choices.map((c) => {
-                        const pic = cardPicture(c.assets, pictureRole);
-                        return (
-                          <label class="tile" data-pick-item>
-                            <input type="radio" name="pick" value={c.slug} checked={ctx[step.as] === c.slug} />
-                            <span class="tpic">{pic ? <img src={pic} alt="" loading="lazy" /> : <span class="gnone" aria-hidden="true">{(c.title || "?").slice(0, 1)}</span>}</span>
-                            <strong>{c.title}</strong>
-                            {marksOf(step.marks, c.dataJson).map((m) => <span class="cmark">{m}</span>)}
-                            {subtitleOf(step.subtitle, c.dataJson) && <span class="muted gsub">{subtitleOf(step.subtitle, c.dataJson)}</span>}
-                          </label>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div class="choices">
-                      {choices.map((c) => (
-                        <label class="choice" data-pick-item>
-                          <input type="radio" name="pick" value={c.slug} checked={ctx[step.as] === c.slug} />
-                          <span class="choice-text">{c.title}{marksOf(step.marks, c.dataJson).map((m) => <span class="cmark">{m}</span>)}{subtitleOf(step.subtitle, c.dataJson, 400) && <span class="muted gsub">{subtitleOf(step.subtitle, c.dataJson, 400)}</span>}</span>
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                  <div class="actions"><button class="button" type="submit">Use this {typeName.toLowerCase()}</button></div>
-                </form>
-              )}
-              {step.create && !missingType && !createFirst && <WizardCreate step={step} typeName={typeName} hasChoices={choices.length > 0} first={false} formFields={formFields} refs={refs} badFields={badFields} />}
-            </div>
-          )}
+          {step.kind === "choose" && step.multiple !== true && <WizardStepChoose {...{ step, ctx, missingType, typeName, narrowed, emptyPick, choices, createFirst, pictureCards, pictureRole, formFields, refs, badFields }} />}
 
-          {step.kind === "form" && (
-            entry ? (
-              <form method="post" class="form">
-                <SchemaForm schema={{ fields: formFields }} values={entry.dataJson ?? {}} refs={refs} assets={assetItems(pickerAssets)} />
-                {leftOut.length > 0 && <p class="muted">{leftOut.map((f) => f.label).join(", ")} can be edited in the <a href={`/workspace/entries/${entry.id}`}>entry itself</a>.</p>}
-                <div class="actions"><button class="button" type="submit">{submitLabel}</button></div>
-              </form>
-            ) : <div class="alert alert-info">Nothing is chosen for this step to work on yet. {chooser && <a href={stepHref(slug, ctx, chooser.id)}>Go to “{chooser.title}”</a>}</div>
-          )}
+          {step.kind === "form" && <WizardStepForm {...{ step, slug, ctx, entry, chooser, formFields, leftOut, refs, pickerAssets, submitLabel }} />}
 
-          {step.kind === "upload" && (
-            entry ? (
-              <form method="post" class="form" enctype="multipart/form-data">
-                <p class="muted">
-                  {step.mode === "text" ? `Its text goes into “${step.field}” on ${entry.title}.` : `The file is kept as an asset in “${step.field}” on ${entry.title}.`}
-                </p>
-                {currentPicture && (
-                  <figure class="current">
-                    <img src={currentPicture} alt={`${entry.title} as it is now`} />
-                    <figcaption>Now: {entry.title}</figcaption>
-                  </figure>
-                )}
-                {uploadHeld && (
-                  <div class="alert alert-info replace">
-                    <strong>{entry.title} already has {step.mode === "text" ? `a ${step.field} (${String(entry.dataJson?.[step.field]).length.toLocaleString()} characters)` : currentPicture ? "this picture" : `something in ${step.field}`}.</strong>
-                    Uploading replaces it, and this page cannot bring it back.
-                    <label class="choice"><input type="checkbox" name="replace" value="1" required /> Replace it</label>
-                  </div>
-                )}
-                <FileDrop accept={(step.accept ?? []).join(",") || undefined} />
-                <div class="actions">
-                  <button class="button" type="submit">Upload</button>
-                </div>
-              </form>
-            ) : <div class="alert alert-info">Nothing is chosen for this step to work on yet. {chooser && <a href={stepHref(slug, ctx, chooser.id)}>Go to “{chooser.title}”</a>}</div>
-          )}
+          {step.kind === "upload" && <WizardStepUpload {...{ step, slug, ctx, entry, chooser, currentPicture, uploadHeld }} />}
 
           {isScopedList(step) && (
             missingType || !scoped
@@ -743,401 +279,23 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
               : <WizardScopedList step={step} list={scoped} columns={columns} checkField={checkField} pictureRole={pictureRole} refs={refs} submitLabel={submitLabel} emptyNext={emptyNext} />
           )}
 
-          {step.kind === "list" && !isScopedList(step) && (
-            <form method="post" class="form">
-              {missingType && <div class="alert alert-info">This workspace has no “{step.entry_type}” entry type yet.</div>}
-              {!missingType && (
-                <div class="rows">
-                  {listRows.length === 0 && <WizardEmpty text={emptyLine(step, typeName, { owner: entries[step.parent]?.title, todo: step.add !== false ? "Add the first one below." : "" })} links={emptyNext} />}
-                  {listRows.map((r) => (
-                    <div class="row">
-                      <div class="row-head"><a href={`/workspace/entries/${r.id}`}>{r.title}</a></div>
-                      <input type="hidden" name={`row.${r.id}.__was`} value={JSON.stringify(Object.fromEntries(columns.map((c) => [c.key, r.dataJson?.[c.key] ?? null])))} />
-                      <div class="cols">
-                        {columns.map((c) => (
-                          <div class="col" title={c.label}>
-                            <label for={`row-${r.id}-${c.key}`}>{shortLabel(c.label)}{c.required && <span class="req" title="Required"> *</span>}</label>
-                            <SchemaFormField bare field={cellField(c)} value={r.dataJson?.[c.key] ?? undefined} refs={refs} name={`row.${r.id}.${c.key}`} id={`row-${r.id}-${c.key}`} />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                  {step.add !== false && (
-                    <div class="row new">
-                      <div class="row-head"><Icon name="plus" /> {listRows.length ? "Add another" : "Add the first"} {typeName.toLowerCase()}</div>
-                      <div class="cols">
-                        <label class="col">
-                          <span>Name <span class="req" title="Required">*</span></span>
-                          <input class:list={["input", bad("new.title")]} name="new.title" />
-                        </label>
-                        {columns.map((c) => (
-                          <div class="col" title={c.label}>
-                            <label for={`new-${c.key}`}>{shortLabel(c.label)}{c.required && <span class="req" title="Required"> *</span>}</label>
-                            <SchemaFormField bare field={cellField(c)} error={bad(`new.${c.key}`)} refs={refs} name={`new.${c.key}`} id={`new-${c.key}`} />
-                          </div>
-                        ))}
-                      </div>
-                      <div class="actions"><button class="button secondary" type="submit" name="again" value="1">Add {typeName.toLowerCase()}</button></div>
-                    </div>
-                  )}
-                </div>
-              )}
-              <div class="actions">
-                <button class="button" type="submit">{submitLabel}</button>
-              </div>
-            </form>
-          )}
+          {step.kind === "list" && !isScopedList(step) && <WizardStepList {...{ step, missingType, typeName, listRows, columns, refs, entries, emptyNext, badFields, submitLabel }} />}
 
           {step.kind === "gallery" && (
-            <div class="gallery" data-watch={(step.generate && notice === NOTICES.started) || pendingCards.length || workingCards.length ? "1" : undefined} data-workflow={step.approve ? (step.approve as string[]).join(",") : genStep?.workflow} data-entries={watchIds.join(",")} data-asked={askedBy(runNow).join(",")} data-pending={String(pendingCards.length)} data-working={workingCards.length ? JSON.stringify(Object.fromEntries(workingCards.map((c) => [c.id, String(c.dataJson?.status ?? "")]))) : undefined}>
-              {missingType && <div class="alert alert-info">This workspace has no “{step.entry_type}” entry type yet.</div>}
-              {!step.generate && (pendingCards.length > 0 || workingCards.length > 0 || galleryRun) && (
-                <section class="approvals" aria-live="polite">
-                  <ApprovalBatch cards={pendingCards} names={approveNames} />
-                  {pendingCards.map((c) => (
-                    <form method="post" class="approval" data-status-icon="warn" data-approval-card={c.id}>
-                      <input type="hidden" name="decide" value={c.id} />
-                      <p class="approval-title">{approveNames[c.automationSlug ?? ""] ?? "A workflow"} is asking</p>
-                      <div class="approval-message">{c.message}</div>
-                      {c.detail && <details class="approval-detail"><summary>Show the details</summary><div class="approval-message">{c.detail}</div></details>}
-                      <WizardApprovalMedia url={c.imageUrl} />
-                      <ApprovalCost estimate={c.estimate} limit={c.spendLimit} />
-                      <ApprovalBoxes fields={c.fields} />
-                      <ApprovalPick card={c} cards={pendingCards} />
-                      <label class="col"><span>Note (optional)</span><textarea class="input" rows="2" name="note" /></label>
-                      <div class="actions">
-                        {c.choices?.length
-                          ? c.choices.map((label: string, n: number) => <button class:list={["button", n > 0 && "secondary"]} type="submit" name="choice" value={label} data-redo={c.redo === label ? label : undefined}>{label}</button>)
-                          : <button class="button" type="submit" name="decision" value="approve">Approve</button>}
-                        <button class="button secondary" type="submit" name="decision" value="deny">Deny</button>
-                      </div>
-                    </form>
-                  ))}
-                  {galleryRun && runNow && runSays && (
-                    <p class:list={["run-state", runSays.tone]} data-status-icon={runSays.tone === "ask" ? "warn" : runSays.tone} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
-                      <span data-run-text>{runSays.text}</span>
-                    </p>
-                  )}
-                  {pendingCards.length === 0 && workingCards.length > 0 && <p class="muted waiting">Being made: {workingCards.map((c) => `“${c.title}”`).join(", ")}. Whatever needs your answer appears here as it goes, so you can stay on this page.</p>}
-                </section>
-              )}
-              {!missingType && cards.length > 0 && paidCards.length > 0 && (
-                <p class="muted paid-cards">{paidCardsLine(paidCards)}</p>
-              )}
-              {!missingType && (
-                <div class:list={["cards", { rows: step.layout === "list" }]}>
-                  {cards.map((r) => {
-                    const pic = cardPicture(r.assets, pictureRole);
-                    const sound = cardAudio(r.assets, step.audio);
-                    const clip = pic ? null : cardVideo(r.assets, pictureRole);
-                    const badges = ((step.badges ?? []) as string[]).filter((b) => r.dataJson?.[b]);
-                    return (
-                      <div class="gwrap">
-                      <WizardCard
-                        href={`/workspace/entries/${r.id}`}
-                        title={r.title}
-                        picture={pic}
-                        video={clip}
-                        sound={sound}
-                        subtitle={subtitleOf(step.subtitle, r.dataJson, 80)}
-                        marked={refMarks.get(r.slug) ?? highlightOf(step, r.dataJson)}
-                        pills={[...badges.map((b) => String(r.dataJson?.[b])), ...(lengthField && r.dataJson?.[lengthField] && (badges.length > 0 || highlightOf(step, r.dataJson)) ? [`${Number(r.dataJson[lengthField]).toFixed(1)} s`] : [])]}
-                      />
-                      {workingOf(step, r.dataJson) && <p class="run-state busy gworking"><span data-run-text>{workingOf(step, r.dataJson)}</span></p>}
-                      <div class="gbar">
-                      {(step.card_actions ?? []).some((a: any) => cardActionShown(a, r.dataJson)) && (
-                        <div class="gacts">
-                          {(step.card_actions as { label: string; when?: any; paid?: unknown; file?: { accept?: string; assets?: boolean } }[]).map((a, n) => cardActionShown(a, r.dataJson) && (a.file ? (
-                            <button type="button" class="button secondary small" data-card-file={String(n)} data-card-id={r.id} data-card-title={r.title} aria-expanded="false">{a.label}</button>
-                          ) : (
-                            <form method="post" class="gact" data-confirm={paidOf(a.paid) ? paidConfirm(a.label, paidOf(a.paid)!, paidSent(paidOf(a.paid)!, r.dataJson, galleryFields)) : undefined}>
-                              <input type="hidden" name="action" value="card" />
-                              <input type="hidden" name="card_id" value={r.id} />
-                              <input type="hidden" name="card_do" value={String(n)} />
-                              <button class="button secondary small" type="submit">{a.label}</button>
-                            </form>
-                          )))}
-                        </div>
-                      )}
-                      {step.trash && (
-                        <form method="post" class="gtrash" data-confirm={highlightOf(step, r.dataJson) ? `“${r.title}” is the one this plays. Move it to the Trash? What was already set from it stays until you choose another.` : `Move “${r.title}” to the Trash? You can bring it back from the Trash.`}>
-                          <input type="hidden" name="action" value="trash" />
-                          <input type="hidden" name="trash_id" value={r.id} />
-                          <button type="submit" title="Move to the Trash"><Icon name="trash-2" /> Remove</button>
-                        </form>
-                      )}
-                      </div>
-                      </div>
-                    );
-                  })}
-                  {cards.length === 0 && <WizardEmpty text={emptyLine(step, typeName, { owner: step.parent ? entries[step.parent]?.title : null, todo: step.add || step.upload || step.generate ? "Add the first one below." : "" })} links={emptyNext} />}
-                  {/* A card action's file box, once for the step: the script puts it under the card whose button was pressed and posts it as soon as it holds an asset. */}
-                  {cards.length > 0 && cardFiles.map((c) => (
-                    <form method="post" class="gfile-panel" data-card-file-panel={String(c.n)} hidden>
-                      <input type="hidden" name="action" value="card" />
-                      <input type="hidden" name="card_id" value="" />
-                      <input type="hidden" name="card_do" value={String(c.n)} />
-                      <input type="hidden" name="card_title" value="" />
-                      <p class="gfile-for"><strong>{c.label}</strong> <span class="muted">for <span data-card-file-title></span></span></p>
-                      <LinkedItemsField
-                        field={{ key: `card_file_${c.n}`, label: `Your own ${fileNoun(c.accept)}`, type: "asset", accept: c.accept }}
-                        name="asset_id"
-                        nameFrom="card_title"
-                        pick={c.choose}
-                        items={c.choose ? assetsFor(c.accept) : []}
-                      />
-                    </form>
-                  ))}
-                </div>
-              )}
-
-              {!missingType && (step.add || step.upload || step.generate) && (
-                <div class="gactions">
-                  {step.add && (
-                    <details class="gaction" open={step.add.open === true || undefined}>
-                      <summary class="button secondary"><Icon name="plus" /> {step.add.title ?? `Add ${typeName.toLowerCase()}`}</summary>
-                      <form method="post" id="add-form" class="form gform" data-file-box={step.add.file ? fileNoun(addAccept) : undefined} data-ways={step.add.file ? addWays : undefined}>
-                        {/* With only paid buttons, the form's first button does nothing: Enter never sends a paid request. */}
-                        {plainButtons.length === 0 && <button type="submit" disabled hidden tabindex="-1" aria-hidden="true">Nothing</button>}
-                        <input type="hidden" name="action" value="add" />
-                        {step.add.file?.seconds && <input type="hidden" name="upload_seconds" value="" />}
-                        <div class="form-group">
-                          <label for="add_title">Name {!step.name && <span class="req" title="Required">*</span>}</label>
-                          <input class:list={["input", bad("add_title")]} id="add_title" name="add_title" required={!step.name} placeholder={step.name ? (step.name.placeholder ?? "Leave empty to name it after the line") : undefined} />
-                        </div>
-                        <SchemaForm schema={{ fields: addFields }} values={addValues} refs={refs} />
-                        {step.add.file && (
-                          <LinkedItemsField
-                            field={{ key: "add_file", label: step.add.file.label ?? "Your own take", type: "asset", accept: addAccept, helpText: step.add.file.help ?? "Record or upload one, then use the first button. Leave it empty to have ElevenLabs make it from the words above." }}
-                            name="asset_id"
-                            nameFrom="add_title"
-                            script={readFrom}
-                            hint={step.add.file.hint ?? "Record or upload one take."}
-                            pick={!!step.add.file.assets}
-                            items={step.add.file.assets ? assetsFor(addAccept ?? "audio/*") : []}
-                          />
-                        )}
-                        {plainButtons.length > 0 && (
-                          <div class="actions">
-                            {plainButtons.map((b, i) => (
-                              <button class:list={["button", i > 0 && "secondary"]} type="submit" name="do" value={String(b.n)} data-needs-file={b.file} disabled={(!!step.add.file && fileButtonOff(b.file, false)) || undefined} formnovalidate={b.skip_required || undefined}>{b.label}</button>
-                            ))}
-                          </div>
-                        )}
-                        {step.add.file && <p class="muted gneeds" data-file-note>{fileButtonNote(addButtons, false, fileNoun(addAccept), addWays)}</p>}
-                      </form>
-                      {paidButtons.map((b) => (
-                        <section class="paid-apart" aria-label={b.label}>
-                          <WizardPaid line={paidLine(b.paid!, b.paid!.sends.length ? `the ${paidFields(b.paid!, addFields)} above` : "what is above")} />
-                          <div class="actions">
-                            <button
-                              class:list={["button", plainButtons.length > 0 && "secondary"]}
-                              type="submit"
-                              form="add-form"
-                              name="do"
-                              value={String(b.n)}
-                              data-needs-file={b.file}
-                              data-paid-needs={b.paid!.needs.length ? JSON.stringify(b.paid!.needs.map((key) => ({ key, label: paidFields({ ...b.paid!, sends: [key] }, addFields) }))) : undefined}
-                              disabled={(!!step.add.file && fileButtonOff(b.file, false)) || undefined}
-                              formnovalidate={b.skip_required || undefined}
-                            >{b.label}</button>
-                          </div>
-                        </section>
-                      ))}
-                    </details>
-                  )}
-                  {step.upload && (
-                    <details class="gaction">
-                      <summary class="button secondary"><Icon name="upload" /> {galleryUploadLabel}</summary>
-                      <form method="post" class="form gform" enctype="multipart/form-data" data-measure={step.upload.seconds ? "1" : undefined}>
-                        <input type="hidden" name="action" value="upload" />
-                        {step.upload.seconds && <input type="hidden" name="upload_seconds" value="" />}
-                        <p class="muted">The {uploadNoun} becomes a new {typeName.toLowerCase()}, named for the file unless you name it here.</p>
-                        <FileDrop accept={uploadAccept ?? undefined} nameFrom="upload_title" />
-                        <div class="form-group"><label for="upload_title">Name (optional)</label><input class="input" id="upload_title" name="upload_title" /></div>
-                        <div class="actions"><button class="button" type="submit">Upload</button></div>
-                      </form>
-                    </details>
-                  )}
-                  {step.generate && (
-                    <details class="gaction" open={!!(notice || pendingCards.length || runNow)}>
-                      <summary class="button secondary"><Icon name="sparkles" /> {step.generate.button ?? "Generate"}</summary>
-                      <div class="form gform">
-                        {flow.forbidden && <div class="alert alert-info">Only a workspace admin can start a workflow today.</div>}
-                        {!flow.found && !flow.forbidden && <div class="alert alert-info">This workspace has no workflow “{step.generate.workflow}”.</div>}
-                        {flow.found && !flow.enabled && <div class="alert alert-info">“{flow.name}” is switched off: turn it on under <a href="/automation/workflows">Automation → Workflows</a>.</div>}
-                        <ApprovalBatch cards={pendingCards} names={approveNames} />
-                        {pendingCards.map((c) => (
-                          <form method="post" class="approval" data-status-icon="warn" data-approval-card={c.id}>
-                            <input type="hidden" name="decide" value={c.id} />
-                            <p class="approval-title">{flow.name ?? step.generate.workflow} is asking</p>
-                            <div class="approval-message">{c.message}</div>
-                            {c.detail && <details class="approval-detail"><summary>Show the details</summary><div class="approval-message">{c.detail}</div></details>}
-                            <WizardApprovalMedia url={c.imageUrl} />
-                            <ApprovalCost estimate={c.estimate} limit={c.spendLimit} />
-                            <ApprovalBoxes fields={c.fields} />
-                            <ApprovalPick card={c} cards={pendingCards} />
-                            <label class="col"><span>Note (optional)</span><textarea class="input" rows="2" name="note" /></label>
-                            <div class="actions">
-                              {c.choices?.length
-                                ? c.choices.map((label: string, n: number) => <button class:list={["button", n > 0 && "secondary"]} type="submit" name="choice" value={label} data-redo={c.redo === label ? label : undefined}>{label}</button>)
-                                : <button class="button" type="submit" name="decision" value="approve">Approve</button>}
-                              <button class="button secondary" type="submit" name="decision" value="deny">Deny</button>
-                            </div>
-                          </form>
-                        ))}
-                        {runNow && runSays && (
-                          <p class:list={["run-state", runSays.tone]} data-status-icon={runSays.tone === "ask" ? "warn" : runSays.tone} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
-                            <span data-run-text>{runSays.text}</span>
-                            {runNow.job && <a href={`/workspace/entries/${runNow.job.entryId}`}>Open the job</a>}
-                          </p>
-                        )}
-                        <form method="post" class="form" data-once>
-                          <input type="hidden" name="action" value="generate" />
-                          {step.generate.prompt && <label class="col"><span>{step.generate.prompt.label}</span><textarea class="input" rows="3" name="prompt" required /></label>}
-                          {runPaid && <WizardPaid line={paidLine(runPaid, step.generate.prompt ? "what you type here" : "your request")} sent={runSent} />}
-                          <div class="actions"><button class="button" type="submit" disabled={!flow.canRun || running}>{running && runNow ? <span>{busyLabel(runNow)}{runNow.startedAt && <Fragment> (started <time data-local datetime={runNow.startedAt}>{String(runNow.startedAt).slice(11, 16)} UTC</time>)</Fragment>}</span> : (step.generate.button ?? "Generate")}</button></div>
-                        </form>
-                      </div>
-                    </details>
-                  )}
-                </div>
-              )}
-              {after && <div class="actions"><a class="button" href={stepHref(slug, ctx, after.id)}>Continue</a></div>}
-            </div>
+            <WizardStepGallery
+              {...{ step, slug, ctx, entries, after, notice, missingType, typeName, cards, galleryFields, pictureRole, refMarks, addFields, addValues, refs, pickerAssets, emptyNext }}
+              {...{ genStep, watchIds, pendingCards, workingCards, approveNames, flow, runNow, runSays, galleryRun, running, runPaid, runSent, boxes, badFields }}
+            />
           )}
 
           {step.kind === "run" && (
-            <div class="run" data-watch={notice || pendingCards.length ? "1" : undefined} data-workflow={step.workflow} data-entries={watchIds.join(",")} data-asked={askedBy(runNow).join(",")} data-pending={String(pendingCards.length)}>
-              {flow.forbidden && <div class="alert alert-info">Only a workspace admin can start a workflow today. Ask one to run this step; what it makes shows here for everyone.</div>}
-              {!flow.found && !flow.forbidden && <div class="alert alert-info">This workspace has no workflow “{step.workflow}”. Install the package that brings it.</div>}
-              {flow.found && flow.enabled && <p class="muted runs">Runs “{flow.name}”</p>}
-              {lacking && flow.found && flow.enabled && (
-                <div class="alert alert-info">{lacking.text} {lacking.link && <a href={lacking.link.href}>{lacking.link.label}{lacking.link.out ? " ↗" : ""}</a>}</div>
-              )}
-              {flow.found && !flow.enabled && (
-                <div class="alert alert-info">“{flow.name}” is switched off. Turn it on under <a href="/automation/workflows">Automation → Workflows</a> (it runs with its author’s permissions), then come back.</div>
-              )}
-
-              {/* Nothing to do: said once, and not at all when what the step needs is missing (that is why, and it is said above). */}
-              {previewed && nothingToDo && !running && !lacking && <WizardEmpty text={nothingLine(step.empty, !!after)} links={emptyNext} />}
-              {previewed && previewed.cards.length > 0 && (
-                <section class="runlist" aria-label={nothingToDo ? "What is there" : "What it will make"}>
-                  {previewed.line && <p class="label">{previewed.line}</p>}
-                  <div class="cards rows">
-                    {previewed.cards.map((c) => <WizardCard href={c.href} title={c.title} picture={c.picture} subtitle={c.subtitle} pills={c.pills} />)}
-                  </div>
-                  {previewed.problem && <div class="alert alert-error">{previewed.problem}</div>}
-                </section>
-              )}
-              {picked && !previewed && (nothingToDo ? (
-                !running && !lacking && <WizardEmpty text={nothingLine(step.empty, !!after)} links={emptyNext} />
-              ) : (
-                <section class="runlist" aria-label="What it works on">
-                  <p class="label">{listLine(picked.selection)}</p>
-                  <div class="cards rows">
-                    {picked.rows.map((r) => (
-                      <WizardCard
-                        href={`/workspace/entries/${r.id}`}
-                        title={r.title}
-                        sound={cardAudio(r.assets, step.audio)}
-                        subtitle={subtitleOf(step.subtitle, r.dataJson, 120)}
-                        pills={((step.badges ?? []) as string[]).filter((b) => r.dataJson?.[b]).map((b) => String(r.dataJson?.[b]))}
-                      />
-                    ))}
-                  </div>
-                </section>
-              ))}
-              {leftSays && <p class="muted leftout">{leftSays}</p>}
-
-              <ApprovalBatch cards={pendingCards} names={approveNames} />
-
-              {pendingCards.map((c) => (
-                <form method="post" class="approval" data-status-icon="warn" data-approval-card={c.id}>
-                  <input type="hidden" name="decide" value={c.id} />
-                  <p class="approval-title">{flow.name ?? step.workflow} is asking</p>
-                  <div class="approval-message">{c.message}</div>
-                  {c.detail && <details class="approval-detail"><summary>Show the details</summary><div class="approval-message">{c.detail}</div></details>}
-                  <WizardApprovalMedia url={c.imageUrl} />
-                  <ApprovalCost estimate={c.estimate} limit={c.spendLimit} />
-                  <ApprovalBoxes fields={c.fields} />
-                  <ApprovalPick card={c} cards={pendingCards} />
-                  <label class="col"><span>Note (optional)</span><textarea class="input" rows="2" name="note" /></label>
-                  <div class="actions">
-                    {c.choices?.length
-                      ? c.choices.map((label, n) => <button class:list={["button", n > 0 && "secondary"]} type="submit" name="choice" value={label} data-redo={c.redo === label ? label : undefined}>{label}</button>)
-                      : <button class="button" type="submit" name="decision" value="approve">Approve</button>}
-                    <button class="button secondary" type="submit" name="decision" value="deny">Deny</button>
-                  </div>
-                </form>
-              ))}
-
-              {runNow && runSays && (
-                <p class:list={["run-state", runSays.tone]} data-status-icon={runSays.tone === "ask" ? "warn" : runSays.tone} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
-                  <span data-run-text>{runSays.text}</span>
-                  {runNow.job && <a href={`/workspace/entries/${runNow.job.entryId}`}>Open the job</a>}
-                </p>
-              )}
-              {jobSays && <JobResult label="What the job said" text={jobSays.text} failed={jobSays.failed} />}
-              {/* What the run wrote, whenever it holds something (also for whoever did not start the run), except while a run is going. */}
-              {report && !running && <JobResult label={report.label} text={report.text} href={report.href} linkText={`Open ${report.title} to edit it ↗`} latest />}
-
-              {/* The run's button is a form of its own, under its paid notice when it has one: never among another form's buttons. */}
-              <form method="post" class="form" data-once>
-                {runPaid && !nothingToDo && <WizardPaid line={paidLine(runPaid)} sent={runSent} />}
-                <div class="actions">
-                  {!nothingToDo && (
-                    <button class:list={["button", (pendingCards.length > 0 || (runSays && runSays.tone !== "bad")) && "secondary"]} type="submit" disabled={!flow.canRun || !!lacking || running || (!!previewed && !!previewed.problem)}>
-                      {running && runNow ? <span>{busyLabel(runNow)}{runNow.startedAt && <Fragment> (started <time data-local datetime={runNow.startedAt}>{String(runNow.startedAt).slice(11, 16)} UTC</time>)</Fragment>}</span> : picked ? runButton(step.button, picked.selection.count) : pendingCards.length > 0 || decidedCards.length > 0 || runNow ? `${runButton(step.button, null)} again` : runButton(step.button, null)}
-                    </button>
-                  )}
-                  {continues && <a class:list={["button", !(nothingToDo && !running) && runSays && runSays.tone !== "ok" && "secondary"]} href={stepHref(slug, ctx, after!.id)}>Continue</a>}
-                  {held && <span class="muted">Answer the question above before going on: editing the story meanwhile would void it.</span>}
-                </div>
-              </form>
-
-              {decidedCards.length > 0 && (
-                <details class="decided">
-                  <summary>Earlier answers ({decidedCards.length})</summary>
-                  <ul>
-                    {decidedCards.map((c) => (
-                      <li><strong>{c.choice ?? c.status}</strong> {c.decidedByName ? `by ${c.decidedByName}` : ""} {c.decidedAt ? `· ${new Date(c.decidedAt).toLocaleString()}` : ""}<span class="muted"> ({c.message.split("\n")[0].slice(0, 120)})</span></li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </div>
+            <WizardStepRun
+              {...{ step, slug, ctx, after, notice, watchIds, pendingCards, decidedCards, flow, runNow, runSays, lacking, previewed, picked, leftSays }}
+              {...{ emptyNext, jobSays, report, runPaid, runSent, nothingToDo, running, continues, held, approveNames }}
+            />
           )}
 
-          {step.kind === "review" && (
-            <>
-            <ul class="checks">
-              {checks.map((c) => (
-                <li class:list={[c.ok ? "ok" : "no"]}>
-                  <span aria-hidden="true">{c.ok ? "✓" : "○"}</span> {c.label}<span class="muted"> ({c.count})</span>
-                  {!c.ok && c.step && <a class="fix" href={stepHref(slug, ctx, c.step.id)}>Go to “{c.step.title}”</a>}
-                </li>
-              ))}
-            </ul>
-            <p class="verdict">{allPass ? "Everything is in place." : "Some things are still missing: go back to the step that makes them."}</p>
-            {opened && (
-              <p class="open"><a class="button" href={def.open!.view ? viewHref(def.open!.view, opened.slug) : `/workspace/entries/${opened.id}`}>{def.open!.label}</a> <span class="muted">{opened.title}</span></p>
-            )}
-            {made.length > 0 && (
-              <div class="made">
-                <p class="label">What you made</p>
-                <ul>{made.map((e) => <li><span class="muted">{e.key}:</span> <a href={`/workspace/entries/${e.id}`}>{e.title}</a></li>)}</ul>
-              </div>
-            )}
-            {def.next?.length ? (
-              <div class="made">
-                <p class="label">What to do next</p>
-                <ol>{nextLines(def, { slug, step: step.id, ctx, entries }).map((n) => <li>{n.href ? <a href={n.href}>{n.text}</a> : n.text}</li>)}</ol>
-              </div>
-            ) : null}
-            </>
-          )}
+          {step.kind === "review" && <WizardStepReview {...{ step, slug, ctx, def, entries, checks, allPass, opened, made }} />}
 
           {againHref && !after && !more && <p class="open"><a class="button secondary" href={againHref}><Icon name="rotate-cw" /> {def!.again!.label}</a></p>}
           <div class="nav">
@@ -1154,290 +312,26 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
 </AppLayout>
 
 <script>
-  import { MAX_PICKS, fileButtonNote, fileButtonOff, pickedLine } from "@/lib/wizard";
-  import { paidWarning } from "@/lib/wizardPaid";
+  import { mountAddFileBox, mountCardFiles, mountMeasuredUploads } from "@/lib/wizardPage/fileBoxes";
+  import { mountConfirms, mountLocalTimes, mountPressOnce } from "@/lib/wizardPage/guards";
+  import { mountMultiPicks, mountPickSearch } from "@/lib/wizardPage/picking";
+  import { mountRunFollow, mountStepWatch } from "@/lib/wizardPage/watch";
 
-  // A multi-select step: the count says how many are picked as boxes are ticked (with those picked on other pages, `data-off`). Select all
-  // and Clear work here without a round trip; without a script they post and the server does the same. Clear drops the picks on other
-  // pages too (`clear_all`), when the form is next posted.
-  document.querySelectorAll<HTMLFormElement>("form[data-multi]").forEach((form) => {
-    const boxes = [...form.querySelectorAll<HTMLInputElement>('input[type="checkbox"][name="pick"]')];
-    const line = form.querySelector<HTMLElement>("[data-picked]");
-    const flag = form.querySelector<HTMLInputElement>("[data-clear-flag]");
-    let off = Number(form.dataset.off ?? "0");
-    const update = () => {
-      const count = off + boxes.filter((b) => b.checked).length;
-      if (line) {
-        line.textContent = pickedLine(count);
-        line.classList.toggle("over", count > MAX_PICKS);
-      }
-    };
-    form.querySelector<HTMLButtonElement>("[data-select-page]")?.addEventListener("click", (e) => {
-      e.preventDefault();
-      for (const b of boxes) if (!b.closest<HTMLElement>("[data-pick-item]")?.hidden) b.checked = true; // a search narrows "all"
-      update();
-    });
-    form.querySelector<HTMLButtonElement>("[data-clear]")?.addEventListener("click", (e) => {
-      e.preventDefault();
-      for (const b of boxes) b.checked = false;
-      off = 0;
-      if (flag) flag.value = "1";
-      update();
-    });
-    form.addEventListener("change", update);
-    update();
-  });
-
-  /** A sound's length in seconds: what its recorder counted, else by decoding the file; null when it cannot be told. */
-  async function soundSeconds(file: File): Promise<number | null> {
-    const facts = (window as unknown as { AudioRecorder?: { metadataOf?: (f: File) => { recording?: { duration_seconds?: number } } | null } }).AudioRecorder?.metadataOf?.(file);
-    const counted = facts?.recording?.duration_seconds;
-    if (typeof counted === "number" && counted > 0) return counted;
-    try {
-      const Audio = window.AudioContext || (window as any).webkitAudioContext;
-      const context = new Audio();
-      const seconds = (await context.decodeAudioData(await file.arrayBuffer())).duration;
-      void context.close?.();
-      return seconds;
-    } catch {
-      return null; // the length stays unknown: the entry is still made
-    }
-  }
-
-  // The add form's file box (the asset control: choose, upload or record). A button that needs the file stays off until the box holds one,
-  // and a button that must have none goes off once it does: neither can post an error, and the line under them says what is missing.
-  document.querySelectorAll<HTMLFormElement>("form[data-file-box]").forEach((form) => {
-    const held = form.querySelector<HTMLInputElement>("[data-linked-value]");
-    if (!held) return;
-    // The form's own buttons and the paid ones under it (outside the form, tied to it by `form=`).
-    const buttons = [...form.elements].filter((el): el is HTMLButtonElement => el instanceof HTMLButtonElement && el.name === "do");
-    const note = form.querySelector<HTMLElement>("[data-file-note]");
-    const refresh = () => {
-      const has = !!held.value;
-      for (const b of buttons) b.disabled = fileButtonOff(b.dataset.needsFile, has);
-      const why = fileButtonNote(buttons.map((b) => ({ label: b.textContent?.trim() ?? "", needs: b.dataset.needsFile })), has, form.dataset.fileBox ?? "file", form.dataset.ways ?? "Upload");
-      if (note) {
-        note.textContent = why;
-        note.hidden = !why;
-      }
-    };
-    // A sound's length is not stored anywhere when it is uploaded or recorded: it is measured here as the box's dialog sends the file up,
-    // and posted with the form, so the new entry knows how long it is. It belongs to that upload only: another choice clears it.
-    const seconds = form.querySelector<HTMLInputElement>('input[name="upload_seconds"]');
-    let measured = ""; // the asset the length is of
-    let measuring: Promise<void> | null = null;
-    form.addEventListener("linked-field:uploaded", (e) => {
-      const { id, file } = (e as CustomEvent<{ id: string; file: File }>).detail;
-      if (!seconds) return;
-      measured = id;
-      seconds.value = "";
-      const mine = soundSeconds(file).then((length) => {
-        if (measured === id && length) seconds.value = String(length);
-      });
-      measuring = mine;
-      void mine.finally(() => {
-        if (measuring === mine) measuring = null;
-      });
-    });
-    held.addEventListener("change", () => {
-      if (seconds && held.value !== measured) {
-        measured = "";
-        seconds.value = "";
-      }
-      refresh();
-    });
-    // Saved while a long sound is still being measured: wait for the length, then go on with the button that was pressed.
-    form.addEventListener("submit", async (e) => {
-      if (!measuring) return;
-      e.preventDefault();
-      await measuring;
-      form.requestSubmit(e.submitter);
-    });
-    refresh();
-  });
-
-  // A card's file button ("Use my own sound") opens the step's one file box under that card, emptied of what the last card left in it.
-  // Choosing an asset there, or finishing an upload, is the answer: the form posts at once for that card.
-  const filePanels = [...document.querySelectorAll<HTMLFormElement>("form[data-card-file-panel]")];
-  const fileButtons = [...document.querySelectorAll<HTMLButtonElement>("button[data-card-file]")];
-  const closePanel = (panel: HTMLFormElement) => {
-    panel.hidden = true;
-    panel.querySelector<HTMLInputElement>('input[name="card_id"]')!.value = "";
-    panel.querySelector<HTMLDetailsElement>("[data-linked-picker]")?.removeAttribute("open");
-  };
-  for (const panel of filePanels) {
-    panel.addEventListener("change", (e) => {
-      const held = e.target as HTMLInputElement;
-      if (held.matches("[data-linked-value]") && held.value && panel.querySelector<HTMLInputElement>('input[name="card_id"]')!.value) panel.submit();
-    });
-  }
-  for (const button of fileButtons) {
-    button.addEventListener("click", () => {
-      const panel = filePanels.find((p) => p.dataset.cardFilePanel === button.dataset.cardFile);
-      const card = button.closest<HTMLElement>(".gwrap");
-      if (!panel || !card) return;
-      const wasOpen = button.getAttribute("aria-expanded") === "true";
-      filePanels.forEach(closePanel);
-      fileButtons.forEach((b) => b.setAttribute("aria-expanded", "false"));
-      if (wasOpen) return; // pressed again: put away
-      // Emptied the way the entry editor's sidebar drops an attachment from the field, so the field redraws its list and buttons itself.
-      const field = panel.querySelector<HTMLElement>("[data-linked-field]");
-      const held = panel.querySelector<HTMLInputElement>("[data-linked-value]");
-      for (const id of (held?.value ?? "").split(",").filter(Boolean)) field?.dispatchEvent(new CustomEvent("linked-field:drop", { detail: { id } }));
-      const search = panel.querySelector<HTMLInputElement>("[data-linked-search]");
-      if (search?.value) {
-        search.value = "";
-        search.dispatchEvent(new Event("input"));
-      }
-      panel.querySelector<HTMLInputElement>('input[name="card_id"]')!.value = button.dataset.cardId ?? "";
-      panel.querySelector<HTMLInputElement>('input[name="card_title"]')!.value = button.dataset.cardTitle ?? "";
-      panel.querySelector<HTMLElement>("[data-card-file-title]")!.textContent = `“${button.dataset.cardTitle ?? ""}”`;
-      card.after(panel);
-      panel.hidden = false;
-      button.setAttribute("aria-expanded", "true");
-      panel.scrollIntoView({ block: "nearest" });
-    });
-  }
-  // A form that moves something to the Trash asks first.
-  // A paid button of the add form asks before it sends without something it needs (a line's direction): the boxes are read as they are now.
-  document.querySelectorAll<HTMLButtonElement>("button[data-paid-needs]").forEach((button) => {
-    button.addEventListener("click", (e) => {
-      const needs = JSON.parse(button.dataset.paidNeeds ?? "[]") as { key: string; label: string }[];
-      const held = (key: string) => String((button.form?.elements.namedItem(`dataJson.${key}`) as HTMLInputElement | null)?.value ?? "").trim();
-      const warning = paidWarning(needs.filter((n) => !held(n.key)).map((n) => n.label));
-      if (warning && !window.confirm(`${warning}\n\nSend it anyway?`)) e.preventDefault();
-    });
-  });
-
-  document.querySelectorAll<HTMLFormElement>("form[data-confirm]").forEach((form) => {
-    form.addEventListener("submit", (e) => {
-      if (!window.confirm(form.dataset.confirm ?? "Are you sure?")) e.preventDefault();
-    });
-  });
-  // A sound's length is not stored anywhere when it is uploaded or recorded: measure it here, as it is posted, so the new entry knows how long it is.
-  document.querySelectorAll<HTMLFormElement>("form[data-measure]").forEach((form) => {
-    form.addEventListener("submit", async (e) => {
-      const input = form.querySelector<HTMLInputElement>('input[type="file"]');
-      const file = input?.files?.[0];
-      const out = form.querySelector<HTMLInputElement>('input[name="upload_seconds"]');
-      if (!file || !out || out.value) return;
-      // A recording brings the length its recorder counted; a file from disk is measured by decoding it.
-      if (input?.dataset.seconds) {
-        out.value = input.dataset.seconds;
-        return;
-      }
-      e.preventDefault();
-      out.value = String((await soundSeconds(file)) ?? "");
-      form.submit();
-    });
-  });
-  import { listApprovals } from "@/lib/api/workflowApprovals";
-  import { RUN_PARAM, approvalsOf, workingChanged } from "@/lib/wizard";
-  import { fetchApi } from "@/lib/api/client";
-  import { getRunState } from "@/lib/api/workflowRuns";
-  import { runKey, runLine } from "@/lib/runState";
-  // A pick list longer than a few: type to narrow it by name (and by the line under it), as you type.
-  const search = document.querySelector<HTMLInputElement>("[data-pick-search]");
-  if (search) {
-    const items = Array.from(document.querySelectorAll<HTMLElement>("[data-pick-item]"));
-    const none = document.createElement("p");
-    none.className = "muted";
-    none.textContent = "Nothing matches. Clear the search, or add a new one above.";
-    none.hidden = true;
-    items[0]?.parentElement?.after(none);
-    search.addEventListener("input", () => {
-      const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
-      let shown = 0;
-      for (const el of items) {
-        const hit = words.every((w) => (el.textContent ?? "").toLowerCase().includes(w));
-        el.hidden = !hit;
-        if (hit) shown += 1;
-      }
-      none.hidden = shown > 0;
-    });
-  }
-  // A card being answered (a box changed, a note being typed) is never drawn away under the person: the page waits to redraw.
-  const editing = (): boolean => {
-    if (document.querySelector("form.approval[data-changed]")) return true;
-    const focused = document.activeElement;
-    return !!focused?.closest("form.approval") && focused.matches("textarea, input:not([type=hidden])");
-  };
-  // A run step with something going on (just started, or a card waiting): reload when the set of cards for it changes, for ten minutes at most.
-  const run = document.querySelector<HTMLElement>(".run[data-watch], .gallery[data-watch]");
-  if (run) {
-    const slugs = (run.dataset.workflow ?? "").split(",").filter(Boolean);
-    const entries = (run.dataset.entries ?? "").split(",").filter(Boolean);
-    const asked = (run.dataset.asked ?? "").split(",").filter(Boolean);
-    const shown = Number(run.dataset.pending ?? "0");
-    const working: Record<string, string> = JSON.parse(run.dataset.working || "{}");
-    const started = Date.now();
-    const tick = async () => {
-      if (Date.now() - started > 10 * 60 * 1000) return;
-      try {
-        // Asked for one workflow at a time, so the server narrows the list before its cap: this step's cards are found however many
-        // others wait. Counted by the rule the page drew them with, so the two can never disagree (and reload for ever).
-        const lists = await Promise.all(slugs.map((slug) => listApprovals(undefined, "pending", { automation: slug })));
-        const mine = slugs.flatMap((slug, i) => approvalsOf(lists[i], slug, entries, asked));
-        if (mine.length !== shown && !editing()) return location.reload();
-        // A gallery's cards being made: drawn again when one moves on (made, kept, put back to draft), so its sound shows without a refresh.
-        const ids = Object.keys(working);
-        if (ids.length) {
-          const found = await fetchApi<{ entries?: { id: string; dataJson?: Record<string, unknown> | null }[] }>("/api/platform/entries/query", { method: "POST", body: JSON.stringify({ spec: { entries: ids }, limit: ids.length }) });
-          if (workingChanged(working, found.entries ?? []) && !editing()) return location.reload();
-        }
-      } catch {
-        /* a failed poll just tries again */
-      }
-      window.setTimeout(tick, 5000);
-    };
-    window.setTimeout(tick, 5000);
-  }
-  // A run this step started: say where it stands as it goes, and draw the page again when what it shows would change (a question
-  // to answer, the end). Stops when the run is over, or after half an hour.
-  const live = document.querySelector<HTMLElement>(".run-state[data-run]:not([data-over])");
-  if (live) {
-    const RUN_POLL_MS = 4000;
-    const RUN_WATCH_MS = 30 * 60 * 1000;
-    const words = live.querySelector<HTMLElement>("[data-run-text]");
-    const began = Date.now();
-    const follow = async () => {
-      if (Date.now() - began > RUN_WATCH_MS) return;
-      try {
-        const now = await getRunState(live.dataset.run ?? "");
-        if ((!now || runKey(now) !== live.dataset.key) && !editing()) {
-          // Drawn again with the run in the address, so one found by its entry (a reload, another tab) still shows how it ended.
-          const next = new URL(location.href);
-          next.searchParams.set(RUN_PARAM, live.dataset.run ?? "");
-          return location.replace(next);
-        }
-        if (words) words.textContent = runLine(now).text;
-      } catch {
-        /* a failed poll just tries again */
-      }
-      window.setTimeout(follow, RUN_POLL_MS);
-    };
-    window.setTimeout(follow, RUN_POLL_MS);
-  }
-  // A button that starts something is pressed once: a second click while the page posts would start a second run (a second job, a second
-  // sound). Checked after the page's own submit handlers (a confirm said no, a length still being measured): only a post that goes is held.
-  document.querySelectorAll<HTMLFormElement>("form[data-once], form.gact, form.approval, #add-form").forEach((form) => {
-    form.addEventListener("submit", (e) => {
-      if (e.defaultPrevented) return;
-      // After the post has taken the pressed button's name and value: a button disabled first would not be sent.
-      window.setTimeout(() => {
-        for (const el of Array.from(form.elements)) if (el instanceof HTMLButtonElement && el.type === "submit") el.disabled = true;
-      });
-    });
-  });
-  // When a run started, in the reader's own clock (the server only knows UTC).
-  for (const el of Array.from(document.querySelectorAll<HTMLTimeElement>("time[data-local]"))) {
-    const at = new Date(el.dateTime);
-    if (!Number.isNaN(at.getTime())) el.textContent = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  }
+  // In this order: a form's own submit checks are registered before the once-only guard reads whether the post goes.
+  mountMultiPicks();
+  mountAddFileBox();
+  mountCardFiles();
+  mountConfirms();
+  mountMeasuredUploads();
+  mountPickSearch();
+  mountStepWatch();
+  mountRunFollow();
+  mountPressOnce();
+  mountLocalTimes();
 </script>
 
 <style>
-  .run-state.gworking { margin: 6px 0 0; padding: 4px 10px; font-size: 13px; }
+  @import "../../../styles/wizardStep.css";
   .stepper { list-style: none; margin: 0 0 24px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
   .stepper a { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--muted); text-decoration: none; background: var(--panel); }
   .stepper .n { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--panel-2); font-size: 12px; }
@@ -1450,119 +344,13 @@ const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?
   .step h3 { margin: 0; font-size: 24px; letter-spacing: -0.01em; }
   .eyebrow { margin: 0 0 -10px; font-size: 12px; font-weight: 500; color: var(--muted); }
   .stepper .done .n { background: color-mix(in srgb, var(--accent) 18%, var(--panel-2)); color: var(--accent); font-weight: 700; }
-  .open { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0; }
-  .made { display: grid; gap: 6px; }
-  .made ul, .made ol { margin: 0; padding-left: 20px; font-size: 14px; display: grid; gap: 4px; }
   .help { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; max-width: 70ch; }
-  .form { display: grid; gap: 16px; }
-  .label { margin: 0; font-size: 12px; font-weight: 500; color: var(--muted); }
-  .choices { display: grid; gap: 8px; }
-  /* A pick with pictures: the art leads. The radio is hidden; the tile shows the choice with a tint and a check. */
-  .pick-search { max-width: 28rem; }
-  .tile[hidden], .choice[hidden] { display: none; }
-  .current { margin: 0 0 12px; display: grid; gap: 6px; justify-items: start; }
-  .current img { max-width: min(100%, 22rem); max-height: 20rem; border-radius: var(--radius); object-fit: contain; background: var(--bg); }
-  .current figcaption { color: var(--muted); font-size: 14px; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
-  /* A multi-select: each card has its own checkbox, top left, and the card itself toggles it. */
-  .tiles.multi .tile input { inset: auto; top: 10px; left: 10px; width: 20px; height: 20px; opacity: 1; accent-color: var(--accent); z-index: 1; }
-  .tiles.multi .tile:has(input:checked)::after { content: none; }
-  .multibar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-  .multibar .label { margin-right: auto; }
-  .picked { font-size: 14px; font-weight: 500; }
-  .picked.over { color: var(--color-error, #c0392b); }
-  .multipager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; color: var(--muted); }
   .picks { display: grid; gap: 8px; }
-  .enter-stays { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); border: 0; padding: 0; }
-  .tile { position: relative; display: grid; justify-items: center; align-content: start; gap: 8px; padding: 14px 10px 12px; text-align: center; cursor: pointer; border: 1px solid transparent; border-radius: calc(var(--radius) + 4px); background: var(--bg); font-size: 15px; transition: border-color 0.15s, background-color 0.15s; }
-  .tile:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-  .tile input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-  .tile:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--bg)); box-shadow: 0 0 0 1px var(--accent); }
-  .tile:has(input:checked)::after { content: "✓"; position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; }
-  .tile:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .tile strong { font-weight: 600; }
-  .tpic { width: 112px; height: 112px; display: grid; place-items: center; border-radius: var(--radius); overflow: hidden; background: var(--panel-2); }
-  .tpic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .tpic .gnone { font-size: 44px; }
-  @media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
-  /* Everything you can pick in a step is a darker panel with no outline; the accent outline shows on hover and on the one picked. */
-  .choice { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; padding: 10px 14px; border: 1px solid transparent; border-radius: var(--radius); background: var(--bg); }
-  .choice:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-  .choice:has(input:checked) { border-color: var(--accent); }
-  .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  .req { color: var(--color-error, #c0392b); }
-  .replace { display: grid; gap: 10px; }
-
-  .rows { display: grid; gap: 12px; }
-  .row { border: 0; border-radius: var(--radius); padding: 14px 16px; background: var(--bg); display: grid; gap: 12px; }
-  .row.new { border: 1px solid var(--line); background: var(--panel-2); } /* the add form is a card of its own, not one more row */
-  .row-head { font-weight: 600; }
-  .cols { display: grid; grid-template-columns: 1fr; gap: 14px; max-width: 560px; } /* stacked, a field to a line: side by side they were squeezed to about 130px each */
-  .col { display: grid; gap: 5px; font-size: 13px; color: var(--muted); }
-  .col > label { font-weight: 500; }
-  .col :global(.field-input), .col :global(.field-select), .col :global(.field-textarea) { font-size: 14px; font-weight: 400; color: var(--ink); }
-  .none { margin: 0; }
-
-  .run { display: grid; gap: 14px; }
-  .gallery { display: grid; gap: 16px; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
-  .cards.rows { grid-template-columns: 1fr; gap: 8px; }
-  .approvals { display: grid; gap: 12px; margin: 0 0 16px; }
-  .gbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .gbar .gtrash { margin-left: auto; }
-  .gacts { display: flex; flex-wrap: wrap; gap: 6px; }
-  .gact { margin: 0; }
-  /* A card's file box: one for the step, put under the card whose button was pressed; it takes the whole row of the cards' grid. */
-  .gfile-panel { grid-column: 1 / -1; display: grid; gap: 10px; margin: 0; padding: 14px 16px; border-radius: var(--radius); background: var(--panel-2); }
-  .gfile-panel[hidden] { display: none; }
-  .gfile-for { margin: 0; font-size: 14px; }
-  .gneeds { margin: 0; font-size: 13px; }
-  .gneeds[hidden] { display: none; }
-  .gwrap { display: grid; gap: 4px; align-content: start; }
-  .gtrash { display: flex; justify-content: flex-end; margin: 0; }
-  .gtrash button { background: none; border: 0; padding: 2px 4px; color: var(--muted); font-size: 12px; cursor: pointer; }
-  .gtrash button:hover { color: var(--color-error); text-decoration: underline; }
   .showcard { border: 0; border-radius: var(--radius); background: var(--panel-2); padding: 12px 14px; margin: 0 0 16px; display: grid; gap: 8px; }
-  .showhead { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
   .showcard dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 14px; }
   .showcard dt { color: var(--muted); }
   .showcard dd { margin: 0; white-space: pre-wrap; }
-  .gnone { font-size: 40px; font-weight: 700; color: var(--muted); }
-  .gsub { font-size: 12px; }
-  .choice-text { display: grid; gap: 2px; min-width: 0; }
-  .cmark { justify-self: start; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
-  .choice-text .gsub { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
-  .gactions { display: grid; gap: 10px; }
-  .gaction summary { display: inline-flex; list-style: none; cursor: pointer; }
-  .gaction summary::-webkit-details-marker { display: none; }
-  .paid-apart { display: grid; gap: 10px; margin-top: 10px; padding: 14px 16px; background: var(--bg); border-radius: var(--radius); }
-  .paid-cards { margin: 0; font-size: 13px; }
-  .gform { margin-top: 10px; padding: 14px 16px; border: 0; background: var(--bg); border-radius: var(--radius); }
-  .runs { margin: 0; font-size: 13px; }
-  /* A run step's list of what it works on, why some are left out, and what came of it. */
-  .runlist { display: grid; gap: 8px; }
-  .runlist .label { margin: 0; }
-  .leftout { margin: 0; font-size: 13px; }
-  .waiting { margin: 0; }
-  .approval { --tone-x: 16px; --tone-y: 15px; display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
-  .approval-title { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
-  .approval-message { white-space: pre-wrap; font-size: 14px; line-height: 1.5; max-height: 320px; overflow: auto; padding-right: 4px; }
-  .approval-detail > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
-  .approval-detail[open] > summary { margin-bottom: 8px; }
-  /* Where the run this step started stands: one line, coloured by what it needs from the person. */
-  .run-state { --tone-x: 14px; --tone-y: 12px; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; }
-  .run-state.busy [data-run-text]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--accent); animation: run-pulse 1.2s ease-in-out infinite; }
-  @keyframes run-pulse { 50% { opacity: 0.25; } }
-  @media (prefers-reduced-motion: reduce) { .run-state.busy [data-run-text]::before { animation: none; } }
-  .decided summary { cursor: pointer; font-size: 13px; color: var(--muted); }
-  .decided ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
-  .checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .checks li { padding: 10px 14px; border: 0; border-radius: var(--radius); background: var(--bg); }
-  .checks .ok { color: var(--ink); border-color: var(--accent); }
-  .checks .no { color: var(--muted); }
-  .checks .fix { margin-left: 8px; font-size: 13px; color: var(--accent); }
   .step-error { --tone-x: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); font-size: 14px; }
   .step :global(.invalid) { border-color: var(--color-error, #c0392b) !important; box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-error, #c0392b) 20%, transparent); }
-  .verdict { margin: 0; font-weight: 500; }
   .nav { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); padding-top: 16px; font-size: 13px; }
 </style>

@@ -19,7 +19,10 @@ test("an attached item is never offered, whatever is typed", () => {
 });
 
 test("the editor filters all three pickers through it, and offers an item again when its card is removed", () => {
-  const page = readFileSync(new URL("../pages/workspace/entries/[id].astro", import.meta.url), "utf8");
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  // The script and the three sidebar sections it acts on.
+  const sections = ["Collections", "Assets", "Resources"].map((name) => read(`../components/entryEditor/Entry${name}.astro`));
+  const page = [read("./entryEditor/attachmentsClient.ts"), ...sections].join("\n");
 
   assert.doesNotMatch(page, /style\.display === 'none' && !query/);
   assert.equal(page.match(/markAdded\('\w+_attachments', id, true\)/g)?.length, 3);

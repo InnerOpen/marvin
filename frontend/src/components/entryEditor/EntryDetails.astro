@@ -1,0 +1,215 @@
+---
+// The entry editor's sidebar, first part: why it waits, its pictures, type, slug, status, summary, dates, and its share links.
+import RelatedEntries from "@/components/RelatedEntries.astro";
+import type { EntryRead } from "@/lib/api/entries";
+import type { EntryTypeRead } from "@/lib/api/entryTypes";
+import { toUtcIso } from "@/lib/entryEditor/utcIso";
+import type { relatedFor } from "@/lib/relatedApi";
+import type { shareLinks } from "@/lib/shareLinks";
+
+interface Props {
+  entry: EntryRead;
+  pendingReviewReasons: string[];
+  integrationProblems: string[];
+  visiblePreviewImages: any[];
+  previewImages: any[];
+  previewOverflow: number;
+  MAX_PREVIEW_IMAGES: number;
+  sortedTypes: EntryTypeRead[];
+  storedStatus: string | undefined;
+  related: Awaited<ReturnType<typeof relatedFor>>;
+  canPublish: boolean;
+  scheduledBlock: EntryRead["scheduledPublishBlocked"] | null;
+  share: ReturnType<typeof shareLinks>;
+}
+
+const { entry, pendingReviewReasons, integrationProblems, visiblePreviewImages, previewImages, previewOverflow, MAX_PREVIEW_IMAGES, sortedTypes, storedStatus, related, canPublish, scheduledBlock, share } = Astro.props;
+---
+
+<div class="sidebar-section">
+  <h3>Entry Details</h3>
+
+  {pendingReviewReasons.length > 0 && (
+    <div class="schedule-waiting review-reasons" data-status-icon="warn" role="status">
+      <p class="schedule-waiting-title">Waiting for review because:</p>
+      <ul>
+        {pendingReviewReasons.map((reason) => (
+          <li>{reason}</li>
+        ))}
+      </ul>
+    </div>
+  )}
+
+  {integrationProblems.length > 0 && (
+    <div class="schedule-waiting review-reasons" data-status-icon="warn" role="status">
+      <p class="schedule-waiting-title">An integration failed on this entry:</p>
+      <ul>
+        {integrationProblems.map((problem) => (
+          <li>{problem}</li>
+        ))}
+      </ul>
+    </div>
+  )}
+
+  <div
+    id="entry-image-preview"
+    class="entry-image-preview"
+    data-count={visiblePreviewImages.length}
+    data-max={MAX_PREVIEW_IMAGES}
+    hidden={previewImages.length === 0}
+  >
+    {visiblePreviewImages.map((asset: any, idx: number) => {
+      const isMoreTile = previewOverflow > 0 && idx === MAX_PREVIEW_IMAGES - 1;
+      return (
+        <a
+          href={isMoreTile ? "#entry-assets-section" : `/workspace/assets/${asset.id}/view`}
+          class="entry-image-thumb"
+          title={isMoreTile ? `${previewOverflow} more images` : asset.name}
+        >
+          <img src={asset.publicUrl} alt={asset.altText || asset.name} loading="lazy" />
+          {isMoreTile && <span class="entry-image-more">+{previewOverflow}</span>}
+        </a>
+      );
+    })}
+  </div>
+
+  <div class="form-group">
+    <label for="entry_type_display">Entry Type</label>
+    <select id="entry_type_display" form="entry-form" disabled>
+      {sortedTypes.map((type) => (
+        <option value={type.id} selected={type.id === entry.entryTypeId}>
+          {type.icon && `${type.icon} `}{type.name}
+        </option>
+      ))}
+    </select>
+    <p class="form-help" style="color: var(--muted); font-size: 0.75rem; margin-top: 0.25rem;">
+      Entry type cannot be changed after creation
+    </p>
+    <input type="hidden" name="entry_type_id" form="entry-form" value={entry.entryTypeId} />
+  </div>
+
+  <div class="form-group">
+    <label for="slug">Slug</label>
+    <input
+      type="text"
+      id="slug"
+      name="slug"
+      value={entry.slug}
+      readonly={storedStatus === "published"}
+      style={storedStatus === "published" ? "background: var(--panel-2); color: var(--muted);" : ""}
+      form="entry-form"
+    />
+    <small style="font-size: 12px; color: var(--muted);">
+      {storedStatus === "published"
+        ? "Slug is locked for published entries to protect external URLs"
+        : "Auto-generated from title, or enter custom slug"}
+    </small>
+  </div>
+
+  {related.length > 0 && <RelatedEntries groups={related} from={`${Astro.url.pathname}${Astro.url.search}`} />}
+
+  <div class="form-group">
+    <label for="status">Status</label>
+    <select id="status" name="status" form="entry-form">
+      <option value="inbox" selected={entry.status === "inbox"}>Inbox</option>
+      <option value="draft" selected={entry.status === "draft"}>Draft</option>
+      <option value="needs_review" selected={entry.status === "needs_review"}>Needs Review</option>
+      {/* Only an EDITOR or above may approve or publish (an AUTHOR keeps their own drafts). */}
+      {(canPublish || entry.status === "approved") && <option value="approved" selected={entry.status === "approved"}>Approved</option>}
+      {(canPublish || entry.status === "published") && <option value="published" selected={entry.status === "published"}>Published</option>}
+      {/* Archived retires an entry you keep (off the site, in the Archive collection); taking it off the site is a publisher's call. */}
+      {(canPublish || entry.status === "archived") && <option value="archived" selected={entry.status === "archived"}>Archived</option>}
+    </select>
+  </div>
+  {/* The newest hand-off of this entry to another system, filled in by the script below; stays hidden when there is none or the caller can't read results. */}
+  <p class="ar-entry-line" id="ar-entry-line" hidden></p>
+
+  <div class="form-group">
+    <div class="label-row">
+      <label for="summary">Summary</label>
+    </div>
+    <textarea
+      id="summary"
+      name="summary"
+      rows="3"
+      form="entry-form"
+    >{entry.summary || ""}</textarea>
+  </div>
+
+  <div class="form-group">
+    <label for="description">Description</label>
+    <textarea
+      id="description"
+      name="description"
+      rows="3"
+      form="entry-form"
+    >{entry.description || ""}</textarea>
+  </div>
+
+  <div class="form-group">
+    <label for="published-at-display">Published</label>
+    <output
+      id="published-at-display"
+      class="readonly-datetime"
+      data-local-datetime={toUtcIso(entry.publishedAt)}
+    >{entry.publishedAt ? `${toUtcIso(entry.publishedAt).slice(0, 16).replace("T", " ")} UTC` : "Not published"}</output>
+    <p class="form-help">Set automatically when the entry is published</p>
+  </div>
+
+  <div class="form-group">
+    <label for="publish_at">Scheduled Publish</label>
+    {/* Scheduling is EDITOR+; disabled, the hidden field isn't submitted so an AUTHOR's save leaves it alone. */}
+    <input type="datetime-local" id="publish_at" data-utc-input="publish_at_utc" form="entry-form" disabled={!canPublish} />
+    <input type="hidden" id="publish_at_utc" name="publish_at" value={toUtcIso(entry.publishAt)} form="entry-form" disabled={!canPublish} />
+    <p class="form-help" data-schedule-note="publish_at" data-note-prefix="Will publish">
+      Schedule when this entry should be published
+    </p>
+    {scheduledBlock && (
+      <div class="schedule-waiting" data-status-icon="warn" role="status">
+        <p class="schedule-waiting-title">
+          {scheduledBlock.waitingFor === "approval"
+            ? "Scheduled publish is waiting for approval"
+            : "Scheduled publish is waiting. It can't publish yet:"}
+        </p>
+        <ul>
+          {(scheduledBlock.issues?.length ? scheduledBlock.issues : [scheduledBlock.reason]).map((issue) => (
+            <li>{issue}</li>
+          ))}
+        </ul>
+        {scheduledBlock.at && (
+          <p class="schedule-waiting-since">
+            Held back since <span data-local-datetime={toUtcIso(scheduledBlock.at)}>{`${toUtcIso(scheduledBlock.at).slice(0, 16).replace("T", " ")} UTC`}</span>.
+            It goes out on the next run (every 5 minutes) once this is resolved.
+          </p>
+        )}
+      </div>
+    )}
+  </div>
+
+  <div class="form-group">
+    <label for="expire_at">Expiration Date</label>
+    <input type="datetime-local" id="expire_at" data-utc-input="expire_at_utc" form="entry-form" />
+    <input type="hidden" id="expire_at_utc" name="expire_at" value={toUtcIso(entry.expireAt)} form="entry-form" />
+    <p
+      class="form-help"
+      data-schedule-note="expire_at"
+      data-note-prefix="Will expire"
+      data-past-note="This date has passed. Publishing will be refused until it's cleared or moved"
+    >
+      When this entry should expire and be hidden
+    </p>
+  </div>
+</div>
+
+{share.links.length > 0 && (
+  <div class="sidebar-section share-section">
+    <h3>Share</h3>
+    <p class="section-help">Each opens that network with the post ready: check it and send it yourself.</p>
+    {share.text && <p class="share-text">{share.text}</p>}
+    <div class="share-links">
+      {share.links.map((link) => (
+        <a class="button secondary" href={link.href} target="_blank" rel="noopener noreferrer">{link.label}</a>
+      ))}
+    </div>
+  </div>
+)}

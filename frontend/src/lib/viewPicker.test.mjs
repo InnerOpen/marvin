@@ -231,6 +231,7 @@ describe("pickerCard", () => {
 describe("the markup", () => {
   const cards = readFileSync(new URL("../components/ViewPickerCards.astro", import.meta.url), "utf8");
   const page = readFileSync(new URL("../pages/workspace/views/[slug].astro", import.meta.url), "utf8");
+  const loader = readFileSync(new URL("./timelineData.ts", import.meta.url), "utf8");
   const video = readFileSync(new URL("../components/InlineVideo.astro", import.meta.url), "utf8");
 
   test("each card is one link; the Play button is outside it, so they are two focus stops and no control sits in a link", () => {
@@ -259,7 +260,7 @@ describe("the markup", () => {
     assert.doesNotMatch(video + cards, /<video[^>]*autoplay/);
   });
   test("the page draws cards only for a view with `picker`, else the plain list it always had", () => {
-    assert.match(page, /if \(spec\.picker\) cards = await pickerCards\(/);
+    assert.match(loader, /if \(spec\.picker\) cards = await pickerCards\(/);
     assert.match(page, /cards \? \(\s*<ViewPickerCards cards=\{cards\} \/>\s*\) : \(\s*<ul class="pick">/);
   });
 });

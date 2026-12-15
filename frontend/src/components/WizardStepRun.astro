@@ -1,0 +1,163 @@
+---
+// A `run` step: what its workflow will act on, the questions it asks, where the run stands, and the button that starts it.
+import ApprovalBatch from "@/components/ApprovalBatch.astro";
+import ApprovalBoxes from "@/components/ApprovalBoxes.astro";
+import ApprovalCost from "@/components/ApprovalCost.astro";
+import ApprovalPick from "@/components/ApprovalPick.astro";
+import JobResult from "@/components/JobResult.astro";
+import WizardApprovalMedia from "@/components/WizardApprovalMedia.astro";
+import WizardCard from "@/components/WizardCard.astro";
+import WizardEmpty from "@/components/WizardEmpty.astro";
+import WizardPaid from "@/components/WizardPaid.astro";
+import type { WorkflowRunState } from "@/lib/api/workflowRuns";
+import { listLine, nothingLine, type previewCards, runButton } from "@/lib/runList";
+import { busyLabel, runKey, type runLine } from "@/lib/runState";
+import { type ApprovalCard, cardAudio, type Ctx, type Step, stepHref, subtitleOf } from "@/lib/wizard";
+import type { runSelection, WorkflowState } from "@/lib/wizardApi";
+import type { EmptyLink, lackingOf } from "@/lib/wizardEmpty";
+import { askedBy } from "@/lib/wizardPage/shared";
+import { type Paid, type Sent, paidLine } from "@/lib/wizardPaid";
+
+interface Props {
+  step: Step;
+  slug: string;
+  ctx: Ctx;
+  after: Step | null | undefined;
+  notice: string | null;
+  watchIds: string[];
+  pendingCards: ApprovalCard[];
+  decidedCards: ApprovalCard[];
+  flow: WorkflowState;
+  runNow: WorkflowRunState | null;
+  runSays: ReturnType<typeof runLine> | null;
+  lacking: ReturnType<typeof lackingOf> | null;
+  previewed: { line: string | null; problem: string | null; cards: ReturnType<typeof previewCards> } | null;
+  picked: Awaited<ReturnType<typeof runSelection>>;
+  leftSays: string | null;
+  emptyNext: EmptyLink[];
+  jobSays: { text: string; failed: boolean } | null;
+  report: { label: string; text: string; title: string; href: string } | null;
+  runPaid: Paid | null;
+  runSent: Sent;
+  nothingToDo: boolean;
+  running: boolean;
+  continues: boolean;
+  held: boolean;
+  approveNames: Record<string, string>;
+}
+
+const { step, slug, ctx, after, notice, watchIds, pendingCards, decidedCards, flow, runNow, runSays, lacking, previewed, picked, leftSays, emptyNext, jobSays, report, runPaid, runSent, nothingToDo, running, continues, held, approveNames } = Astro.props;
+---
+
+<div class="run" data-watch={notice || pendingCards.length ? "1" : undefined} data-workflow={step.workflow} data-entries={watchIds.join(",")} data-asked={askedBy(runNow).join(",")} data-pending={String(pendingCards.length)}>
+  {flow.forbidden && <div class="alert alert-info">Only a workspace admin can start a workflow today. Ask one to run this step; what it makes shows here for everyone.</div>}
+  {!flow.found && !flow.forbidden && <div class="alert alert-info">This workspace has no workflow “{step.workflow}”. Install the package that brings it.</div>}
+  {flow.found && flow.enabled && <p class="muted runs">Runs “{flow.name}”</p>}
+  {lacking && flow.found && flow.enabled && (
+    <div class="alert alert-info">{lacking.text} {lacking.link && <a href={lacking.link.href}>{lacking.link.label}{lacking.link.out ? " ↗" : ""}</a>}</div>
+  )}
+  {flow.found && !flow.enabled && (
+    <div class="alert alert-info">“{flow.name}” is switched off. Turn it on under <a href="/automation/workflows">Automation → Workflows</a> (it runs with its author’s permissions), then come back.</div>
+  )}
+
+  {/* Nothing to do: said once, and not at all when what the step needs is missing (that is why, and it is said above). */}
+  {previewed && nothingToDo && !running && !lacking && <WizardEmpty text={nothingLine(step.empty, !!after)} links={emptyNext} />}
+  {previewed && previewed.cards.length > 0 && (
+    <section class="runlist" aria-label={nothingToDo ? "What is there" : "What it will make"}>
+      {previewed.line && <p class="label">{previewed.line}</p>}
+      <div class="cards rows">
+        {previewed.cards.map((c) => <WizardCard href={c.href} title={c.title} picture={c.picture} subtitle={c.subtitle} pills={c.pills} />)}
+      </div>
+      {previewed.problem && <div class="alert alert-error">{previewed.problem}</div>}
+    </section>
+  )}
+  {picked && !previewed && (nothingToDo ? (
+    !running && !lacking && <WizardEmpty text={nothingLine(step.empty, !!after)} links={emptyNext} />
+  ) : (
+    <section class="runlist" aria-label="What it works on">
+      <p class="label">{listLine(picked.selection)}</p>
+      <div class="cards rows">
+        {picked.rows.map((r) => (
+          <WizardCard
+            href={`/workspace/entries/${r.id}`}
+            title={r.title}
+            sound={cardAudio(r.assets, step.audio)}
+            subtitle={subtitleOf(step.subtitle, r.dataJson, 120)}
+            pills={((step.badges ?? []) as string[]).filter((b) => r.dataJson?.[b]).map((b) => String(r.dataJson?.[b]))}
+          />
+        ))}
+      </div>
+    </section>
+  ))}
+  {leftSays && <p class="muted leftout">{leftSays}</p>}
+
+  <ApprovalBatch cards={pendingCards} names={approveNames} />
+
+  {pendingCards.map((c) => (
+    <form method="post" class="approval" data-status-icon="warn" data-approval-card={c.id}>
+      <input type="hidden" name="decide" value={c.id} />
+      <p class="approval-title">{flow.name ?? step.workflow} is asking</p>
+      <div class="approval-message">{c.message}</div>
+      {c.detail && <details class="approval-detail"><summary>Show the details</summary><div class="approval-message">{c.detail}</div></details>}
+      <WizardApprovalMedia url={c.imageUrl} />
+      <ApprovalCost estimate={c.estimate} limit={c.spendLimit} />
+      <ApprovalBoxes fields={c.fields} />
+      <ApprovalPick card={c} cards={pendingCards} />
+      <label class="col"><span>Note (optional)</span><textarea class="input" rows="2" name="note" /></label>
+      <div class="actions">
+        {c.choices?.length
+          ? c.choices.map((label, n) => <button class:list={["button", n > 0 && "secondary"]} type="submit" name="choice" value={label} data-redo={c.redo === label ? label : undefined}>{label}</button>)
+          : <button class="button" type="submit" name="decision" value="approve">Approve</button>}
+        <button class="button secondary" type="submit" name="decision" value="deny">Deny</button>
+      </div>
+    </form>
+  ))}
+
+  {runNow && runSays && (
+    <p class:list={["run-state", runSays.tone]} data-status-icon={runSays.tone === "ask" ? "warn" : runSays.tone} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
+      <span data-run-text>{runSays.text}</span>
+      {runNow.job && <a href={`/workspace/entries/${runNow.job.entryId}`}>Open the job</a>}
+    </p>
+  )}
+  {jobSays && <JobResult label="What the job said" text={jobSays.text} failed={jobSays.failed} />}
+  {/* What the run wrote, whenever it holds something (also for whoever did not start the run), except while a run is going. */}
+  {report && !running && <JobResult label={report.label} text={report.text} href={report.href} linkText={`Open ${report.title} to edit it ↗`} latest />}
+
+  {/* The run's button is a form of its own, under its paid notice when it has one: never among another form's buttons. */}
+  <form method="post" class="form" data-once>
+    {runPaid && !nothingToDo && <WizardPaid line={paidLine(runPaid)} sent={runSent} />}
+    <div class="actions">
+      {!nothingToDo && (
+        <button class:list={["button", (pendingCards.length > 0 || (runSays && runSays.tone !== "bad")) && "secondary"]} type="submit" disabled={!flow.canRun || !!lacking || running || (!!previewed && !!previewed.problem)}>
+          {running && runNow ? <span>{busyLabel(runNow)}{runNow.startedAt && <Fragment> (started <time data-local datetime={runNow.startedAt}>{String(runNow.startedAt).slice(11, 16)} UTC</time>)</Fragment>}</span> : picked ? runButton(step.button, picked.selection.count) : pendingCards.length > 0 || decidedCards.length > 0 || runNow ? `${runButton(step.button, null)} again` : runButton(step.button, null)}
+        </button>
+      )}
+      {continues && <a class:list={["button", !(nothingToDo && !running) && runSays && runSays.tone !== "ok" && "secondary"]} href={stepHref(slug, ctx, after!.id)}>Continue</a>}
+      {held && <span class="muted">Answer the question above before going on: editing the story meanwhile would void it.</span>}
+    </div>
+  </form>
+
+  {decidedCards.length > 0 && (
+    <details class="decided">
+      <summary>Earlier answers ({decidedCards.length})</summary>
+      <ul>
+        {decidedCards.map((c) => (
+          <li><strong>{c.choice ?? c.status}</strong> {c.decidedByName ? `by ${c.decidedByName}` : ""} {c.decidedAt ? `· ${new Date(c.decidedAt).toLocaleString()}` : ""}<span class="muted"> ({c.message.split("\n")[0].slice(0, 120)})</span></li>
+        ))}
+      </ul>
+    </details>
+  )}
+</div>
+
+<style>
+  @import "../styles/wizardStep.css";
+  @import "../styles/wizardApproval.css";
+.run { display: grid; gap: 14px; }
+.runs { margin: 0; font-size: 13px; }
+/* A run step's list of what it works on, why some are left out, and what came of it. */
+.runlist { display: grid; gap: 8px; }
+.runlist .label { margin: 0; }
+.leftout { margin: 0; font-size: 13px; }
+.decided summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.decided ul { margin: 8px 0 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
+</style>
