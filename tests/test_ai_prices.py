@@ -9,8 +9,8 @@ import pytest
 
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
 from marvin.services.ai import price_overrides, pricing
-from tests import test_event_connections as evc
-from tests.test_event_connections import world  # noqa: F401 — the fixture
+from tests import _event_connections as evc
+from tests._event_connections import world  # noqa: F401 — the fixture
 
 NEW_MODEL = "test-unpriced-model-x"
 

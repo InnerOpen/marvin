@@ -19,9 +19,9 @@ from marvin.services.ai.operations.base import ROLE_ADMIN
 from marvin.services.ai.tools import bulk_writes, get_tool
 from marvin.services.ai.tools.base import ToolContext
 from marvin.services.ai.tools.categories import category_of
-from tests import test_event_connections as evc
+from tests import _event_connections as evc
 from tests._archive_entries_tool import _Provider, _result
-from tests.test_event_connections import world  # noqa: F401 — the fixture
+from tests._event_connections import world  # noqa: F401 — the fixture
 
 TOOL = "set_automation_enabled"
 

@@ -15,7 +15,7 @@ from marvin.services.ai.tools import get_tool
 from marvin.services.ai.tools.base import ToolContext
 from marvin.services.ai.tools.categories import CATEGORY_BY_TOOL, category_writes
 from marvin.services.events import connections
-from tests import test_event_connections as evc
+from tests import _event_connections as evc
 
 world = evc.world  # the shared two-workspace fixture
 

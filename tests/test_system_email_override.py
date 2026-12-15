@@ -13,7 +13,7 @@ from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.email.system_email_events import SYSTEM_TEMPLATE_EVENT_MAP
 from marvin.services.events import connections
 from marvin.services.events.event_catalog import get_catalog_entry
-from tests import test_event_connections as evc
+from tests import _event_connections as evc
 
 world = evc.world  # the shared two-workspace fixture
 
