@@ -12,50 +12,29 @@ from pytest import fixture
 
 from marvin.app import app
 from marvin.core.dependencies import get_current_user
-from marvin.db.models.groups import Groups
 from marvin.db.models.platform import Assets, Collections, Entries, EntryAssets, EntryCollections, EntryTypes
 from marvin.db.models.users.roles import WorkspaceRole
-from marvin.db.models.users.users import Users
 from tests._users import member_of
+from tests._workspaces import throwaway_workspace
 
 
 @fixture
 def workspace(db_session):
-    gid, uid = uuid.uuid4(), uuid.uuid4()
-    slug = f"keep-{gid.hex[:8]}"
-    group = Groups(session=db_session, name=slug, slug=slug)
-    group.id = gid
-    db_session.add(group)
-    db_session.flush()
-    db_session.execute(
-        Users.__table__.insert().values(
-            id=uid, group_id=gid, username=slug, email=f"{slug}@t.test", full_name="Keep", password="x",
-            is_superuser=False, platform_role="NONE", auth_method="MARVIN",
-        )
-    )  # fmt: skip
-    etype = EntryTypes(session=db_session, group_id=gid, name="Note", slug="note", schema_json={})
-    etype.id = uuid.uuid4()
-    db_session.add(etype)
-    db_session.commit()
+    with throwaway_workspace(db_session, "keep", not_purged=(Assets,)) as ws:
+        gid, uid, slug = ws.gid, ws.uid, ws.slug
+        etype = EntryTypes(session=db_session, group_id=gid, name="Note", slug="note", schema_json={})
+        etype.id = uuid.uuid4()
+        db_session.add(etype)
+        db_session.commit()
 
-    def sign_in(role=WorkspaceRole.ADMIN) -> TestClient:
-        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
-            id=uid, group_id=gid, active_group_id=gid, admin=False, is_superuser=False,
-            full_name="Keep", username=slug, email=f"{slug}@t.test", **member_of(gid, role),
-        )  # fmt: skip
-        return TestClient(app)
+        def sign_in(role=WorkspaceRole.ADMIN) -> TestClient:
+            app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+                id=uid, group_id=gid, active_group_id=gid, admin=False, is_superuser=False,
+                full_name="Keep", username=slug, email=f"{slug}@t.test", **member_of(gid, role),
+            )  # fmt: skip
+            return TestClient(app)
 
-    yield SimpleNamespace(gid=gid, uid=uid, type_id=etype.id, client=sign_in)
-
-    app.dependency_overrides.pop(get_current_user, None)
-    from marvin.services.group.group_purge import purge_group_dependents
-
-    db_session.rollback()
-    db_session.query(Assets).filter(Assets.group_id == gid).delete()
-    purge_group_dependents(db_session, gid)
-    db_session.query(Users).filter(Users.id == uid).delete()
-    db_session.query(Groups).filter(Groups.id == gid).delete()
-    db_session.commit()
+        yield SimpleNamespace(gid=gid, uid=uid, type_id=etype.id, client=sign_in)
 
 
 def _entry(db_session, ws, name: str = "one") -> uuid.UUID:

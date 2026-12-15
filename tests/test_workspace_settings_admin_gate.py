@@ -19,6 +19,7 @@ from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
 from marvin.services.integrations import INTEGRATIONS_AVAILABLE
+from tests._workspaces import throwaway_workspace
 
 NOPE = "00000000-0000-4000-8000-000000000000"
 
@@ -124,42 +125,12 @@ BELOW_ADMIN = [WorkspaceRole.EDITOR, WorkspaceRole.AUTHOR, WorkspaceRole.VIEWER]
 @fixture
 def workspace(db_session):
     """A workspace with one user in it; tests sign that user in with whatever role they need."""
-    from marvin.db.models.groups import Groups
-    from marvin.db.models.users.users import Users
-
-    gid, uid = uuid.uuid4(), uuid.uuid4()
-    marker = gid.hex[:8]
-    slug = f"gate-{marker}"
-    group = Groups(session=db_session, name=slug, slug=slug)
-    group.id = gid
-    db_session.add(group)
-    db_session.flush()
-    db_session.execute(
-        Users.__table__.insert().values(
-            id=uid,
-            group_id=gid,
-            username=slug,
-            email=f"{slug}@t.test",
-            full_name="GATE",
-            password="x",
-            is_superuser=False,
-            platform_role="NONE",
-            auth_method="MARVIN",
-        )
-    )
-    db_session.commit()
-    yield SimpleNamespace(gid=gid, uid=uid, slug=slug)
-    app.dependency_overrides.pop(get_current_user, None)
     from marvin.core.config import get_app_dirs
-    from marvin.services.group.group_purge import purge_group_dependents
 
-    for backup in get_app_dirs().BACKUP_DIR.glob(f"{slug}-*.zip"):
-        backup.unlink()
-    db_session.rollback()
-    purge_group_dependents(db_session, gid)
-    db_session.query(Users).filter(Users.id == uid).delete()
-    db_session.query(Groups).filter(Groups.id == gid).delete()
-    db_session.commit()
+    with throwaway_workspace(db_session, "gate") as ws:
+        yield ws
+        for backup in get_app_dirs().BACKUP_DIR.glob(f"{ws.slug}-*.zip"):
+            backup.unlink()
 
 
 def _sign_in(workspace, role: WorkspaceRole | None, platform_role: PlatformRole = PlatformRole.NONE) -> TestClient:

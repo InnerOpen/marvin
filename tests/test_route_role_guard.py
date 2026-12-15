@@ -48,7 +48,6 @@ import importlib
 import inspect
 import textwrap
 import types
-import uuid
 from functools import cache
 from types import SimpleNamespace
 
@@ -64,6 +63,7 @@ from marvin.routes._base import checks
 from marvin.services.ai.agents import may_talk
 from marvin.services.integrations import INTEGRATIONS_AVAILABLE
 from tests._routes import api_routes
+from tests._workspaces import throwaway_workspace
 
 SCOPED_PREFIXES = ("/api/groups/", "/api/platform/", "/api/automations", "/api/incoming-webhooks", "/api/ai/")
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -391,38 +391,8 @@ IDIOM_SAMPLE = [
 @fixture
 def workspace(db_session):
     """A workspace with one user in it; tests sign that user in with whatever role they need."""
-    from marvin.db.models.groups import Groups
-    from marvin.db.models.users.users import Users
-
-    gid, uid = uuid.uuid4(), uuid.uuid4()
-    slug = f"guard-{gid.hex[:8]}"
-    group = Groups(session=db_session, name=slug, slug=slug)
-    group.id = gid
-    db_session.add(group)
-    db_session.flush()
-    db_session.execute(
-        Users.__table__.insert().values(
-            id=uid,
-            group_id=gid,
-            username=slug,
-            email=f"{slug}@t.test",
-            full_name="GUARD",
-            password="x",
-            is_superuser=False,
-            platform_role="NONE",
-            auth_method="MARVIN",
-        )
-    )
-    db_session.commit()
-    yield SimpleNamespace(gid=gid, uid=uid, slug=slug)
-    app.dependency_overrides.pop(get_current_user, None)
-    from marvin.services.group.group_purge import purge_group_dependents
-
-    db_session.rollback()
-    purge_group_dependents(db_session, gid)
-    db_session.query(Users).filter(Users.id == uid).delete()
-    db_session.query(Groups).filter(Groups.id == gid).delete()
-    db_session.commit()
+    with throwaway_workspace(db_session, "guard") as ws:
+        yield ws
 
 
 def _sign_in(workspace, role: WorkspaceRole) -> TestClient:
