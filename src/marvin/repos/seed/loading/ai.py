@@ -64,7 +64,8 @@ class AIRestore:
             return True
         except Exception as e:
             self.repos.session.rollback()
-            self._fail("ai_settings", None, e)
+            self.logger.error(f"Failed to import AI settings: {e}")
+            self._record("ai_settings", None, e)
             return False
 
     def _restore_character(self, character: dict | None) -> dict | None:
@@ -157,7 +158,8 @@ class AIRestore:
                     self.repos.session.commit()
             except Exception as e:
                 self.repos.session.rollback()
-                self._fail("ai_providers", slug, e)
+                self.logger.error(f"Failed to import AI provider {slug}: {e}")
+                self._record("ai_providers", slug, e)
         return count
 
     def _import_mcp_servers(self, rows: list[dict[str, Any]]) -> int:

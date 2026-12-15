@@ -282,7 +282,8 @@ class ContentRestore:
                 self.logger.debug(f"Linked resource: {resource_slug} (role: {role})")
             except Exception as e:
                 self.repos.session.rollback()
-                self._fail("entry_resource_links", resource_slug, e)
+                self.logger.error(f"Failed to link resource {resource_slug}: {e}")
+                self._record("entry_resource_links", resource_slug, e)
 
     def _create_tag(self, data: dict[str, Any]) -> None:
         """Create (or find) a tag from the exported vocabulary. Idempotent by slug.
@@ -316,7 +317,8 @@ class ContentRestore:
                     self.logger.debug(f"Tagged {fk_field}={entity_id} with: {slug}")
             except Exception as e:
                 self.repos.session.rollback()
-                self._fail("tag_links", slug, e)
+                self.logger.error(f"Failed to tag {fk_field}={entity_id} with {slug}: {e}")
+                self._record("tag_links", slug, e)
 
     def _assign_to_tags(self, entry_id: str, tag_slugs: list[str]) -> None:
         """Link an entry to tags by slug, creating any missing tag on the fly."""
@@ -360,7 +362,8 @@ class ContentRestore:
                 self.logger.debug(f"Added to collection: {collection_slug} (order: {order})")
             except Exception as e:
                 self.repos.session.rollback()
-                self._fail("entry_collection_links", collection_slug, e)
+                self.logger.error(f"Failed to add to collection {collection_slug}: {e}")
+                self._record("entry_collection_links", collection_slug, e)
 
     def _assign_to_assets(self, entry_id: str, assignments: list[dict[str, Any]]) -> None:
         """Link an entry to assets with role and position.
@@ -392,4 +395,5 @@ class ContentRestore:
                 self.logger.debug(f"Linked asset: {asset_slug}")
             except Exception as e:
                 self.repos.session.rollback()
-                self._fail("entry_asset_links", asset_slug, e)
+                self.logger.error(f"Failed to link asset {asset_slug}: {e}")
+                self._record("entry_asset_links", asset_slug, e)

@@ -76,7 +76,8 @@ class AssetRestore:
                     storage_service.storage.put(new_storage_key, binary_data, mime_type, object_metadata(filename))
                     new_public_url = storage_service.public_url(self.repos.group_id, new_storage_key)
                 except Exception as e:
-                    self._fail("assets", slug, f"its file could not be stored: {e}")
+                    self.logger.error(f"Failed to store binary for asset {slug}: {e}")
+                    self._record("assets", slug, f"its file could not be stored: {e}")
                     continue
             else:
                 new_storage_key = asset.get("storageKey", "")
@@ -161,7 +162,8 @@ class AssetRestore:
                 count += 1
             except Exception as e:
                 self.repos.session.rollback()
-                self._fail("assets", slug, e)
+                self.logger.error(f"Failed to create asset record {slug}: {e}")
+                self._record("assets", slug, e)
 
         self._link_asset_sources(assets_data)
         return count

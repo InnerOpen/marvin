@@ -107,5 +107,6 @@ class AutomationRestore:
                 count += 1
             except Exception as e:
                 self.repos.session.rollback()
-                self._fail("packages", d.get("slug"), e)
+                self.logger.error(f"Failed to import package {d.get('slug')}: {e}")
+                self._record("packages", d.get("slug"), e)
         return count

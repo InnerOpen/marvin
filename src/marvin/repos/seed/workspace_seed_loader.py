@@ -196,7 +196,8 @@ class WorkspaceSeedLoader(
                     results["collections"] += 1
                 except Exception as e:
                     self.repos.session.rollback()
-                    self._fail("collections", coll_data.get("slug"), e)
+                    self.logger.error(f"Failed to create collection {coll_data.get('slug')}: {e}")
+                    self._record("collections", coll_data.get("slug"), e)
 
         # 1.5 Tags — recreate the vocabulary (slug + name + color) before entries so entry tag
         # links resolve. Find-or-create by slug, so re-importing is idempotent.
@@ -209,7 +210,8 @@ class WorkspaceSeedLoader(
                     results["tags"] += 1
                 except Exception as e:
                     self.repos.session.rollback()
-                    self._fail("tags", tag_data.get("slug"), e)
+                    self.logger.error(f"Failed to create tag {tag_data.get('slug')}: {e}")
+                    self._record("tags", tag_data.get("slug"), e)
 
         # 2. Entry Types
         entry_types_data = data.get("entry_types", [])
@@ -221,7 +223,8 @@ class WorkspaceSeedLoader(
                     results["entry_types"] += 1
                 except Exception as e:
                     self.repos.session.rollback()
-                    self._fail("entry_types", et_data.get("slug"), e)
+                    self.logger.error(f"Failed to create entry type {et_data.get('slug')}: {e}")
+                    self._record("entry_types", et_data.get("slug"), e)
 
         # 3. Resources (before entries so entry-resource links can resolve)
         resources_data = data.get("resources", [])
@@ -233,7 +236,8 @@ class WorkspaceSeedLoader(
                     results["resources"] += 1
                 except Exception as e:
                     self.repos.session.rollback()
-                    self._fail("resources", res_data.get("slug"), e)
+                    self.logger.error(f"Failed to create resource {res_data.get('slug')}: {e}")
+                    self._record("resources", res_data.get("slug"), e)
 
         # 4. Assets (before entries so entry-asset links can resolve)
         assets_data = data.get("assets", [])
@@ -251,7 +255,8 @@ class WorkspaceSeedLoader(
                     results["entries"] += 1
                 except Exception as e:
                     self.repos.session.rollback()
-                    self._fail("entries", entry_data.get("slug"), e)
+                    self.logger.error(f"Failed to create entry {entry_data.get('slug')}: {e}")
+                    self._record("entries", entry_data.get("slug"), e)
 
         # 6. Workspace settings: variables, AI policy, secrets. Scoped to the resolved workspace, so
         # they are skipped on a metadata-only load that never bound a group_id.
@@ -321,7 +326,8 @@ class WorkspaceSeedLoader(
                 try:
                     self._send_owner_invitation(owner_email, workspace)
                 except Exception as e:
-                    self._fail("owner_invitations", owner_email, e)
+                    self.logger.error(f"Failed to send owner invitation to {owner_email}: {e}")
+                    self._record("owner_invitations", owner_email, e)
 
         results["errors"] = len(self._failed)
         return results

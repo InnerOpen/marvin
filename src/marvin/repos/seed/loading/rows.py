@@ -40,17 +40,13 @@ class RowRestore:
                     count += 1
             except Exception as e:
                 self.repos.session.rollback()
-                self._fail(model.__tablename__, d.get("slug") or d.get("name"), e)
+                self.logger.error(f"Failed to import {model.__tablename__} row {d.get('slug') or d.get('name')}: {e}")
+                self._record(model.__tablename__, d.get("slug") or d.get("name"), e)
         return count
 
     def _record(self, kind: str, item: object, problem: object) -> None:
         """Keep something in the bundle that did not come back for the result's `errors` count and `failed` list."""
         self._failed.append({"kind": kind, "item": None if item is None else str(item), "problem": str(problem)[:200]})
-
-    def _fail(self, kind: str, item: object, problem: object) -> None:
-        """`_record`, and log it."""
-        self._record(kind, item, problem)
-        self.logger.error(f"Failed to import {kind} {item}: {problem}")
 
     def _reject(self, what: str, problem: object) -> None:
         """A bundle row a save would have refused: it is still restored (nothing is lost), but switched off."""
