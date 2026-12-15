@@ -20,14 +20,8 @@ from marvin.services import snapshots
 from marvin.services.ai.tools.base import ToolContext
 from marvin.services.ai.tools.builtins import find_entries, get_entry
 from marvin.services.collections.smart_collections import sync_collection
-from tests.test_audience_submissions import (  # noqa: F401  (the `site`, `verdict` and `filled` fixtures)
-    API,
-    _client,
-    filled,
-    site,
-    verdict,
-    workspace,
-)
+from tests._audience_submissions import API, _client, filled, site, verdict  # noqa: F401
+from tests._content_role_gates import workspace  # noqa: F401
 
 FULL, MASKED = "203.0.113.77", "203.0.113.x"
 
