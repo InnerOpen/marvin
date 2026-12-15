@@ -320,3 +320,97 @@ def test_a_watermark_needs_text_or_a_logo(ws):
 
     issues = draft_issues(ws.session, ws.gid, {"trigger": {"type": "manual"}, "actions": [{"kind": "media", "op": "watermark", "position": "tiled"}]})
     assert any("needs text or a logo" in i["message"] for i in issues), issues
+
+
+# ── a failed vision call fails the step (privacy and OCR fail closed) ────────
+class _RaisingProvider:
+    """A vision-capable provider whose every call raises, like a timeout, a rate limit or a 5xx."""
+
+    supports_vision = True
+
+    def execute_operation(self, *args, **kwargs):
+        raise TimeoutError("provider timed out")
+
+
+@pytest.fixture
+def failing_vision(monkeypatch, media):
+    """The real vision handler over a provider that raises (the other fixture fakes the handler itself)."""
+    from marvin.services.ai.media.capability import VisionModelHandler
+    from marvin.services.automation.actions import media as media_step
+
+    monkeypatch.setattr(
+        media_step,
+        "vision_handler",
+        lambda session, group_id, kind: (
+            VisionModelHandler(kind, session=session, group_id=group_id, provider=_RaisingProvider(), model="fake"),
+            None,
+        ),
+    )
+
+
+def test_redact_fails_when_the_vision_call_fails(media, failing_vision, caplog):
+    photo = _stored(media, "market", _png((400, 400)))
+
+    with caplog.at_level("ERROR"):
+        result, step = _run(media, {"kind": "media", "op": "redact", "source": photo.slug})
+
+    assert not result["ok"] and "provider timed out" in step.error and "blur" in step.error
+    assert _derivatives(media, photo) == []  # no copy, so nothing unblurred can pass for blurred
+    assert any("vision" in r.getMessage() for r in caplog.records)
+
+
+def test_find_sensitive_fails_when_the_vision_call_fails(media, failing_vision):
+    photo = _stored(media, "market", _png((400, 400)))
+    result, step = _run(media, {"kind": "media", "op": "find_sensitive", "source": photo.slug})
+    assert not result["ok"] and "provider timed out" in step.error
+
+
+def test_reading_a_picture_fails_when_the_vision_call_fails(media, failing_vision):
+    photo = _stored(media, "sign", _png((300, 300)))
+    result, step = _run(media, {"kind": "media", "op": "extract_text", "source": photo.slug})
+    assert not result["ok"] and "provider timed out" in step.error
+
+
+def test_a_scanned_page_that_cannot_be_read_fails_the_step(media, failing_vision):
+    doc = _stored(media, "notes", pdf(["Typed page with enough words to count.", ""]), mime="application/pdf")
+    result, step = _run(media, {"kind": "media", "op": "extract_text", "source": doc.slug})
+    assert not result["ok"] and "provider timed out" in step.error
+
+
+def test_a_handler_that_answers_nothing_is_not_an_answer_of_none(media, monkeypatch):
+    """An integration handler returning `{}` (no `regions` key) is a failed call, unlike an answer of `regions: []`."""
+    from marvin.services.automation.actions import media as media_step
+
+    class Silent:
+        last_usage = None
+
+        def invoke(self, inputs):
+            return {}
+
+    monkeypatch.setattr(media_step, "vision_handler", lambda *a: (Silent(), None))
+    photo = _stored(media, "market", _png((400, 400)))
+    result, step = _run(media, {"kind": "media", "op": "redact", "source": photo.slug})
+    assert not result["ok"] and "no answer" in step.error
+
+
+def test_a_successful_empty_answer_still_means_nothing_to_blur(media, monkeypatch):
+    from marvin.services.automation.actions import media as media_step
+
+    monkeypatch.setattr(media_step, "vision_handler", lambda *a: (_Vision(regions=[]), None))
+    photo = _stored(media, "street", _png((300, 300)))
+    result, step = _run(media, {"kind": "media", "op": "redact", "source": photo.slug})
+    assert result["ok"] and step.output_snapshot["count"] == 0 and _derivatives(media, photo) == []
+
+
+def test_the_vision_handler_raises_for_privacy_and_ocr_but_stays_best_effort_for_a_subject(ws):
+    from marvin.services.ai.media import capability
+    from marvin.services.ai.media.capability import VisionCallFailed, VisionModelHandler
+
+    def handler(kind):
+        return VisionModelHandler(kind, session=ws.session, group_id=ws.gid, provider=_RaisingProvider(), model="fake")
+
+    inputs = {"image_bytes": _png((20, 20)), "mime_type": "image/png"}
+    for kind in (capability.KIND_DETECT_SENSITIVE, capability.KIND_READ_TEXT):
+        with pytest.raises(VisionCallFailed, match="provider timed out"):
+            handler(kind).invoke(inputs)
+    assert handler(capability.KIND_DETECT_SUBJECT).invoke(inputs) == {}  # a subject crop falls back to the centre

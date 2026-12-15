@@ -22,9 +22,12 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
 
 from ..matcher import interpolate
 from .base import AutomationActionError
+
+logger = logging.getLogger(__name__)
 
 MAX_OCR_PAGES = 20  # scanned pages read by the vision model in one step (each is an AI call)
 OCR_PAGE_WIDTH = 1600  # px: a scanned page as the vision model sees it
@@ -104,6 +107,24 @@ def _extract_text(session, group_id, action: dict, src, context: dict, *, user_i
     return _text_output(src, pages, page_count=total, note=note)
 
 
+def _ask_vision(handler, inputs: dict, *, key: str, what: str):
+    """The answer to one vision call that privacy or OCR relies on, or a failed step: a call that raised, or an answer
+    without `key`, is never the same as "found nothing" (a face left unblurred, a page read as blank)."""
+    from marvin.services.ai.media.capability import VisionCallFailed
+
+    try:
+        result = handler.invoke(inputs)
+    except VisionCallFailed as e:
+        raise AutomationActionError(f"{what} failed ({e}); nothing was changed") from e
+    except Exception as e:  # noqa: BLE001 — an integration handler's own failure
+        logger.exception("media: %s failed", what)
+        raise AutomationActionError(f"{what} failed ({e}); nothing was changed") from e
+    if not isinstance(result, dict) or key not in result:
+        logger.error("media: %s returned no answer: %r", what, result)
+        raise AutomationActionError(f"{what} failed (the AI model gave no answer); nothing was changed")
+    return result
+
+
 def _read_picture(session, group_id, src, data: bytes, mime_type: str | None, *, user_id, required: bool) -> str | None:
     """The text in a picture, by the vision model (one logged AI call); None (or a failed step when required) without one."""
     from marvin.services.ai.media import capability
@@ -116,7 +137,7 @@ def _read_picture(session, group_id, src, data: bytes, mime_type: str | None, *,
             raise AutomationActionError(f"reading text from a picture needs an AI model that can see images ({why_not})")
         return None
     started = now()
-    result = handler.invoke({"image_bytes": data, "mime_type": mime_type or "image/png"}) or {}
+    result = _ask_vision(handler, {"image_bytes": data, "mime_type": mime_type or "image/png"}, key="text", what=f"reading the text in “{src.name}”")
     if (usage := getattr(handler, "last_usage", None)) is not None:
         log_vision_call(
             session, group_id, handler, src, {"chars": len(result.get("text") or "")}, usage, started, user_id=user_id, operation=READ_OPERATION
@@ -245,8 +266,8 @@ def _sensitive(session, group_id, action: dict, src, context: dict, *, user_id) 
             raise AutomationActionError(f"finding what to blur needs an AI model that can see images ({why_not})")
         data = _read_bytes(session, group_id, src)
         started = now()
-        result = handler.invoke({"image_bytes": data, "mime_type": src.mime_type}) or {}
-        regions = list(result.get("regions") or [])
+        result = _ask_vision(handler, {"image_bytes": data, "mime_type": src.mime_type}, key="regions", what=f"finding what to blur in “{src.name}”")
+        regions = list(result["regions"] or [])
         if (usage := getattr(handler, "last_usage", None)) is not None:
             log_vision_call(session, group_id, handler, src, {"regions": regions}, usage, started, user_id=user_id, operation=SENSITIVE_OPERATION)
         known[str(src.id)] = regions
