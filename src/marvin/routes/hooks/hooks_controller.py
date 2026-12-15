@@ -14,7 +14,6 @@ to run subscribers inline and get the outcome back (used by the management page'
 
 import json
 from datetime import UTC, datetime
-from functools import partial
 
 from anyio.to_thread import run_sync
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, status
@@ -168,15 +167,8 @@ def verify_hook(token: str, request: Request, bg_tasks: BackgroundTasks, session
     return PlainTextResponse(challenge)
 
 
-@router.post("/hooks/{token}", summary="Receive an incoming webhook", status_code=status.HTTP_202_ACCEPTED)
-async def receive_hook(
-    token: str,
-    request: Request,
-    bg_tasks: BackgroundTasks,
-    wait: bool = False,
-    authorization: str | None = Header(default=None),
-    session: Session = Depends(generate_session),
-) -> dict:
+def _open_hook(session: Session, token: str, authorization: str | None) -> WorkspaceIncomingWebhookModel:
+    """The enabled webhook a delivery is addressed to, or the refusal."""
     secret = _resolve_token(token, authorization)
 
     webhook = session.query(WorkspaceIncomingWebhookModel).filter_by(token=secret).first() if secret else None
@@ -185,9 +177,13 @@ async def receive_hook(
     if not webhook.enabled:
         _note_refusal(session, webhook, "delivery while switched off")
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This webhook is disabled.")
+    return webhook
 
-    # Read the body with a hard size cap, then parse JSON leniently (empty / non-JSON → {}).
-    raw = await _read_capped(request)
+
+def _accept_delivery(
+    session: Session, webhook: WorkspaceIncomingWebhookModel, raw: bytes, request: Request, bg_tasks: BackgroundTasks, wait: bool
+) -> dict:
+    """Check a delivery's signature, record it and announce it."""
     try:
         _check_signature(webhook, raw, request)
     except HTTPException:
@@ -238,20 +234,31 @@ async def receive_hook(
     # wait=1 → run subscribers inline (bg_tasks=None) so the caller gets the outcome; default → 202
     # and let the event bus fan out in the background.
     bus = EventBusService(bg_tasks=None if wait else bg_tasks, session=session)
-    # On a worker thread: inline subscribers take as long as they take, and one that calls back into Marvin needs the
-    # event loop free to be answered.
-    await run_sync(
-        partial(
-            bus.dispatch,
-            integration_id="incoming_webhook",
-            group_id=webhook.group_id,
-            event_type=EventTypes.incoming_webhook,
-            document_data=document_data,
-            message=f"Incoming webhook '{webhook.slug}' received",
-            entity_id=webhook.id,
-            entity_type="incoming_webhook",
-            reaction_depth=0,
-        )
+    bus.dispatch(
+        integration_id="incoming_webhook",
+        group_id=webhook.group_id,
+        event_type=EventTypes.incoming_webhook,
+        document_data=document_data,
+        message=f"Incoming webhook '{webhook.slug}' received",
+        entity_id=webhook.id,
+        entity_type="incoming_webhook",
+        reaction_depth=0,
     )
 
     return {"status": "processed" if wait else "accepted", "webhook": webhook.slug}
+
+
+@router.post("/hooks/{token}", summary="Receive an incoming webhook", status_code=status.HTTP_202_ACCEPTED)
+async def receive_hook(
+    token: str,
+    request: Request,
+    bg_tasks: BackgroundTasks,
+    wait: bool = False,
+    authorization: str | None = Header(default=None),
+    session: Session = Depends(generate_session),
+) -> dict:
+    # The database work and the subscribers run on worker threads: inline subscribers take as long as they take, and one
+    # that calls back into Marvin needs the event loop free to be answered. Only reading the body needs the loop.
+    webhook = await run_sync(_open_hook, session, token, authorization)
+    raw = await _read_capped(request)
+    return await run_sync(_accept_delivery, session, webhook, raw, request, bg_tasks, wait)

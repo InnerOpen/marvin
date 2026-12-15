@@ -3,6 +3,7 @@
 import logging
 from datetime import UTC, datetime
 
+from anyio import from_thread
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
@@ -78,6 +79,12 @@ def _published_form_from_entry_type(entry_type: EntryTypes, cfg: SubmissionConfi
     )
 
 
+def _captcha_passes(token: str | None, provider: str, secret: str | None) -> bool:
+    """`CaptchaService.verify` (async: it asks the provider) from a submit handler, which runs on a worker thread so
+    that its database work and notifications stay off the event loop."""
+    return from_thread.run(CaptchaService().verify, token, provider, secret)
+
+
 def _detect_surge(protection: SubmissionProtectionService, policy, entry_type: EntryTypes, group, bus: EventBusService) -> None:
     """Count this submission toward the form's surge window and announce the crossing, once."""
     try:
@@ -148,7 +155,7 @@ def _repeat_submission_update(match, cfg: SubmissionConfig, data: dict, now: str
     return update
 
 
-async def _submit_to_entry_type(
+def _submit_to_entry_type(
     entry_type: EntryTypes,
     cfg: SubmissionConfig,
     submission_data: dict,
@@ -189,7 +196,7 @@ async def _submit_to_entry_type(
     if cfg.enable_captcha:
         token = submission_data.pop("captchaToken", None)
         secret = resolve(cfg.captcha_secret_ref, group.id, allow_secrets=True) if cfg.captcha_secret_ref else None
-        if not await CaptchaService().verify(token, cfg.captcha_provider or "hcaptcha", secret):
+        if not _captcha_passes(token, cfg.captcha_provider or "hcaptcha", secret):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="CAPTCHA verification failed")
 
     # Validate the submitted values against the entry type's own field schema.
@@ -347,7 +354,7 @@ def get_form(
     response_model=FormSubmissionResponse,
     summary="Submit Form Data",
 )
-async def submit_form(
+def submit_form(
     workspace_slug: str,
     form_slug: str,
     submission_data: dict,
@@ -376,7 +383,7 @@ async def submit_form(
     if entry_type is not None:
         caps = CapabilitiesDefinition(**(entry_type.capabilities_json or {}))
         if caps.submittable:
-            return await _submit_to_entry_type(entry_type, caps.submission or SubmissionConfig(), submission_data, request, group, bg_tasks, session)
+            return _submit_to_entry_type(entry_type, caps.submission or SubmissionConfig(), submission_data, request, group, bg_tasks, session)
 
     # Get form
     form = (
@@ -407,12 +414,11 @@ async def submit_form(
     # CAPTCHA verification (if enabled)
     security_settings = settings.get("security", {})
     if security_settings.get("enableCaptcha"):
-        captcha_service = CaptchaService()
         captcha_token = submission_data.pop("captchaToken", None)
         captcha_provider = security_settings.get("captchaProvider", "hcaptcha")
         captcha_secret = security_settings.get("captchaSecretKey")
 
-        if not await captcha_service.verify(captcha_token, captcha_provider, captcha_secret):
+        if not _captcha_passes(captcha_token, captcha_provider, captcha_secret):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="CAPTCHA verification failed",

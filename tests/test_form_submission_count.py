@@ -1,6 +1,5 @@
 """A legacy form's submission count goes up in the database, not from the value the request read."""
 
-import asyncio
 import uuid
 from types import SimpleNamespace
 
@@ -40,16 +39,14 @@ def test_a_submission_arriving_meanwhile_is_still_counted(db_session, monkeypatc
     perms = SimpleNamespace(require_any_permission=lambda *args: None)
     request = SimpleNamespace(headers={}, client=SimpleNamespace(host="203.0.113.7"))
     try:
-        asyncio.run(
-            forms_controller.submit_form(
-                group.slug,
-                form.slug,
-                {"email": "a@b.test"},
-                request,
-                BackgroundTasks(),
-                context=(SimpleNamespace(id=uuid.uuid4()), group, perms),
-                session=db_session,
-            )
+        forms_controller.submit_form(
+            group.slug,
+            form.slug,
+            {"email": "a@b.test"},
+            request,
+            BackgroundTasks(),
+            context=(SimpleNamespace(id=uuid.uuid4()), group, perms),
+            session=db_session,
         )
         db_session.expire_all()
         assert db_session.get(Forms, form.id).submissions_count == 2
