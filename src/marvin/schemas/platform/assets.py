@@ -138,8 +138,8 @@ class AssetRead(AssetSummary):
     """Optional description."""
     metadata_json: dict | None = Field(default=None, validation_alias=AliasChoices("metadata_json"))
     """Optional asset metadata."""
-    uploaded_by: UUID4
-    """ID of user who uploaded the asset."""
+    uploaded_by: UUID4 | None
+    """ID of user who uploaded the asset; null once that user is deleted."""
     tags: list[str] = []
     """Tag slugs applied to this asset (shared vocabulary)."""
     trashed_at: datetime | None = None

@@ -193,11 +193,12 @@ class AssetStorageService(BaseService):
         # The bytes decide: the media pipeline's output isn't always the source's type (an AI-generated PNG made from a
         # JPEG), and the stored type is read from the extension.
         ext = EXTENSIONS.get(sniff_image_mime(data) or "") or (extension or getattr(source, "extension", None) or "jpg").lstrip(".")
-        # A derivative inherits the source asset's uploader when no actor is supplied (system/AI-produced images still
-        # need a non-null uploaded_by). Settled before anything is stored, so a refusal leaves no file behind.
-        uploaded_by = user_id or getattr(source, "uploaded_by", None)
-        if uploaded_by is None:
+        # A derivative inherits the source asset's uploader when no actor is supplied (system/AI-produced images then
+        # have an author too); a source whose uploader was deleted hands on none. Settled before anything is stored, so
+        # a refusal leaves no file behind.
+        if user_id is None and source is None:
             raise ValueError("a derivative needs an uploader: pass user_id when there is no source asset")
+        uploaded_by = user_id or getattr(source, "uploaded_by", None)
         provenance = {
             **({"derived_from": str(source.id)} if source is not None else {}),
             "derivation": derivation,

@@ -80,8 +80,8 @@ class ResourceRead(ResourceSummary):
 
     metadata_json: dict | None = None
     """Optional metadata."""
-    created_by: UUID4
-    """ID of user who created the resource."""
+    created_by: UUID4 | None
+    """ID of user who created the resource; null once that user is deleted."""
     tags: list[str] = []
     """Tag slugs applied to this resource (shared vocabulary)."""
     trashed_at: datetime | None = None

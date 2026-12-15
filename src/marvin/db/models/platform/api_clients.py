@@ -33,7 +33,8 @@ class APIClients(SqlAlchemyBase, BaseMixins):
     permissions: Mapped[dict] = mapped_column(sa.JSON, nullable=False)
     enabled: Mapped[bool] = mapped_column(sa.Boolean, nullable=False, default=True)
     last_used_at: Mapped[datetime | None] = mapped_column(NaiveDateTime, nullable=True)
-    created_by: Mapped[GUID] = mapped_column(GUID, sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=False)
+    # NULL once the user who made it is deleted (the client and its token keep working).
+    created_by: Mapped[GUID | None] = mapped_column(GUID, sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(NaiveDateTime, nullable=True)
 
     __table_args__ = (sa.UniqueConstraint("group_id", "slug"),)

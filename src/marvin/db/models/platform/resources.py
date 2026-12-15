@@ -38,7 +38,8 @@ class Resources(SqlAlchemyBase, BaseMixins):
     metadata_json: Mapped[dict | None] = mapped_column(sa.JSON, nullable=True)
     # Pending AI-proposed changes staged for human review (write-back) — mirrors Entries.suggestion_json.
     suggestion_json: Mapped[dict | None] = mapped_column(sa.JSON(none_as_null=True), nullable=True)
-    created_by: Mapped[GUID] = mapped_column(GUID, sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=False)
+    # NULL once the user who made it is deleted (the row stays, authorless).
+    created_by: Mapped[GUID | None] = mapped_column(GUID, sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # The Trash (services/trash.py): set while the row is in it — hidden from every listing, the publishing API and
     # the AI until restored (both cleared) or the Trash is emptied. trashed_by: who moved it there (no FK, like an
     # entry's metadata_json.trash record).

@@ -102,11 +102,11 @@ class LongLiveToken(SqlAlchemyBase, BaseMixins):
         nullable=False,
         doc="ID of the user this token belongs to.",
     )
-    created_by: Mapped[GUID] = mapped_column(
+    created_by: Mapped[GUID | None] = mapped_column(
         GUID,
         ForeignKey("users.id", ondelete="SET NULL"),
-        nullable=False,
-        doc="ID of the user who created this token (audit trail).",
+        nullable=True,
+        doc="ID of the user who created this token (audit trail); NULL once that user is deleted.",
     )
 
     # NULL: a global token (its owner's whole reach, as always). Set: pinned to this workspace when it was made. CASCADE, never
