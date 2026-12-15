@@ -79,7 +79,13 @@ class IntegrationEventListener(EventListenerBase):
             return
         from marvin.services.integrations import errors
         from marvin.services.integrations.arg_secrets import mark_authored, resolve_arg_secrets, resolved_values
-        from marvin.services.integrations.invoke import action_context, connection_secret, requires_a_person, run_provider_action
+        from marvin.services.integrations.invoke import (
+            action_context,
+            connection_secret,
+            raise_if_refused,
+            requires_a_person,
+            run_provider_action,
+        )
 
         ctx_data = self._event_context(event)
         # Loop guard: delivering an integration alert never opens, bumps or resolves one — a broken
@@ -104,6 +110,7 @@ class IntegrationEventListener(EventListenerBase):
                 hidden += resolved_values(args, resolved)
                 context = action_context(sub["config"], secret, logger=self.logger)
                 out = run_provider_action(provider, sub["action"], resolved, context, approved=False)
+                raise_if_refused(provider, sub["action"], out)
                 self.logger.info(f"integration '{sub['name']}' ran '{sub['action']}' on {event.event_type.name}")
             except Exception as e:  # noqa: BLE001 — one action failing must not affect the others
                 detail = errors.redact(str(e), errors.secret_values(*hidden))

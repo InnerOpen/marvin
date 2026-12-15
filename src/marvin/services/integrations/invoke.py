@@ -5,11 +5,28 @@ capability and the Run action button) goes through `run_provider_action`, so the
 them. Each keeps its own handling of what comes back: errors, alerts, usage and results differ by caller on purpose.
 """
 
-from .alert_routing import needs_approval
+from .alert_routing import MESSAGE_CAPABILITY, needs_approval
 
 
 class ApprovalRequiredError(Exception):
     """A person has to approve a run of this action, and nobody has."""
+
+
+class DeliveryRefusedError(Exception):
+    """A message action ran but reported that the message was not delivered (`sent: false`)."""
+
+
+def raise_if_refused(provider, key: str, result) -> None:
+    """For a caller that has nobody reading the action's output (an alert route, an event subscription): an action that sends
+    a message and reports `sent: false` (Apprise does this, rather than raising, when a service rejects the message) did not
+    deliver, so it must not be recorded as sent. Only a message action: elsewhere `sent: false` is ordinary (a draft, a dry run)."""
+    if not (isinstance(result, dict) and result.get("sent") is False):
+        return
+    action = next((a for a in getattr(provider, "actions", ()) or () if getattr(a, "key", None) == key), None)
+    if getattr(provider, "category", None) == MESSAGE_CAPABILITY or getattr(action, "capability", None) == MESSAGE_CAPABILITY:
+        raise DeliveryRefusedError(
+            f"{getattr(provider, 'name', None) or getattr(provider, 'slug', 'The provider')} did not deliver the message to every service"
+        )
 
 
 def requires_a_person(provider, key: str) -> bool:

@@ -360,3 +360,72 @@ def test_an_event_fills_in_only_the_secrets_its_author_named(monkeypatch):
         assert calls == [{"key": "s3cret", "text": "{{SIGNING}}", "unset": "{{excerpt_of_nothing}}"}]
     finally:
         INTEGRATION_REGISTRY.pop("secretive", None)
+
+
+def test_an_event_to_a_notify_action_that_reports_sent_false_is_a_failed_delivery(monkeypatch):
+    """Apprise reports a refused message as data (`{"sent": False}`), not an error. An event subscription must not call that a run:
+    it records the hand-off as failed and tells the connection's error policy, as it does for an exception."""
+    from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction, register_provider
+
+    from marvin.services.event_bus_service.event_bus_listener import IntegrationEventListener
+    from marvin.services.integrations import errors
+
+    connection = uuid.uuid4()
+    failed: list = []
+    succeeded: list = []
+    monkeypatch.setattr(errors, "connection_failed", lambda *a, **kw: failed.append(a[4]))
+    monkeypatch.setattr(errors, "connection_succeeded", lambda *a, **kw: succeeded.append(a))
+    handed_off: list = []
+    monkeypatch.setattr(IntegrationEventListener, "_record_hand_off", lambda self, sub, provider, args, ctx, **kw: handed_off.append(kw))
+
+    class _Refusing(IntegrationProvider):
+        slug = "refusing"
+        name = "Refusing Notifier"
+        actions = (ProviderAction(key="notify", label="Notify", capability="notify"),)
+        sent = False
+
+        def run_action(self, key, args, ctx):
+            return {"sent": type(self).sent, "targets": 1}
+
+    register_provider(_Refusing)
+    sub = {"name": "R", "provider": "refusing", "config": {}, "secret_ref": None, "action": "notify", "args": {}, "integration_id": connection}
+    try:
+        listener = IntegrationEventListener(group_id=uuid.uuid4())
+        listener.publish_to_subscribers(_entry_published(title="T"), [sub])
+        assert succeeded == [] and len(failed) == 1 and "did not deliver" in str(failed[0])
+        assert len(handed_off) == 1 and "did not deliver" in handed_off[0]["error"]
+
+        _Refusing.sent = True  # delivered: the run is recorded as before
+        listener.publish_to_subscribers(_entry_published(title="T"), [sub])
+        assert len(failed) == 1 and len(succeeded) == 1 and handed_off[-1]["out"] == {"sent": True, "targets": 1}
+    finally:
+        INTEGRATION_REGISTRY.pop("refusing", None)
+
+
+def test_an_event_to_a_non_notify_action_that_reports_sent_false_is_not_a_failure(monkeypatch):
+    """`sent: False` means "refused" only on an action that sends a message; a draft or a dry run says it too, and ran fine."""
+    from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction, register_provider
+
+    from marvin.services.event_bus_service.event_bus_listener import IntegrationEventListener
+    from marvin.services.integrations import errors
+
+    failed: list = []
+    monkeypatch.setattr(errors, "connection_failed", lambda *a, **kw: failed.append(a))
+    monkeypatch.setattr(errors, "connection_succeeded", lambda *a, **kw: None)
+    monkeypatch.setattr(IntegrationEventListener, "_record_hand_off", lambda self, *a, **kw: None)
+
+    class _Drafter(IntegrationProvider):
+        slug = "drafter"
+        name = "Drafter"
+        actions = (ProviderAction(key="draft", label="Draft"),)
+
+        def run_action(self, key, args, ctx):
+            return {"sent": False}
+
+    register_provider(_Drafter)
+    try:
+        sub = {"name": "D", "provider": "drafter", "config": {}, "secret_ref": None, "action": "draft", "args": {}, "integration_id": uuid.uuid4()}
+        IntegrationEventListener(group_id=uuid.uuid4()).publish_to_subscribers(_entry_published(title="T"), [sub])
+        assert failed == []
+    finally:
+        INTEGRATION_REGISTRY.pop("drafter", None)
