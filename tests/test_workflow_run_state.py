@@ -8,9 +8,9 @@ from fastapi.testclient import TestClient
 
 from marvin.app import app
 from marvin.db.models.users.roles import WorkspaceRole
+from tests._workflow_approvals_api import APPROVALS, _resume_inline, _sign_in_as_real_editor, _waiting_run, runs_cleared  # noqa: F401
 from tests._workflow_library import _entry_doc, _fire
 from tests._workflow_library_api import _sign_in, ws  # noqa: F401 — the fixture
-from tests.test_workflow_approvals_api import APPROVALS, _resume_inline, _sign_in_as_real_editor, _waiting_run, runs_cleared  # noqa: F401
 
 RUNS = "/api/automations/runs"
 TOUCH = {"kind": "entry", "op": "set_metadata", "metadata": {"seen": "yes"}}
