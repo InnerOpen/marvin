@@ -6,9 +6,9 @@ import pytest
 
 from marvin.services.automation import approvals
 from marvin.services.automation.authz import ROLE_EDITOR
+from tests._approval_estimate import _asked, studio  # noqa: F401 — the fixture
 from tests._workflow_approvals import _install, _published
 from tests._workflow_library import _entry_doc, _fire, ws  # noqa: F401 — the fixture
-from tests.test_approval_estimate import _asked, studio  # noqa: F401 — the fixture
 
 PAID = {
     "trigger": {"type": "event", "event": "entry_published"},
