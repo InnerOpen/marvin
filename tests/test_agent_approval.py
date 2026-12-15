@@ -18,68 +18,15 @@ from marvin.routes.ai import operations_controller as oc
 from marvin.schemas.group.ai_execution import AIAgentRequest
 from marvin.schemas.group.ai_thread import AIThreadResumeRequest
 from marvin.services.ai import agent as loop_mod
-from marvin.services.ai.agent import AgentResult, AgentStep, AgentTool, PendingCall
+from marvin.services.ai.agent import AgentStep, AgentTool, PendingCall
 from marvin.services.ai.agents import AgentSpec
-from marvin.services.ai.base import Message, ToolCall
 from marvin.services.ai.operations.base import ROLE_ADMIN, ROLE_EDITOR
 from marvin.services.ai.runs import loop
 from marvin.services.event_bus_service.event_types import EventTypes
+from tests._agent_approval import _awaiting, _Bus, _done, _Loop
 from tests._users import member_of
 
 WRITER = AgentSpec(slug="w", name="W", allow_writes=True)
-
-
-class _Bus:
-    def __init__(self):
-        self.events = []
-
-    def dispatch(self, **kw):
-        self.events.append(kw)
-
-    def types(self):
-        return [e["event_type"] for e in self.events]
-
-
-class _Loop:
-    """Scripted `run_agent_loop`: returns the next result; records every call's kwargs."""
-
-    def __init__(self, *results):
-        self.results = list(results)
-        self.calls = []
-
-    def __call__(
-        self, provider, model, messages, tools, options=None, max_steps=6, on_event=None, resume=None, load_on_demand=False, tool_limit=None
-    ):
-        self.calls.append({"messages": messages, "tools": tools, "max_steps": max_steps, "resume": resume, "on_event": on_event})
-        res = self.results.pop(0)
-        if on_event:
-            for ev in getattr(res, "_events", []):
-                on_event(ev)
-        return res
-
-
-def _awaiting(*calls, steps=(), tokens=8):
-    res = AgentResult(
-        answer="",
-        steps=list(steps),
-        prompt_tokens=tokens - 3,
-        completion_tokens=3,
-        total_tokens=tokens,
-        stopped_reason="awaiting_approval",
-        pending_calls=list(calls),
-        convo=[
-            Message(role="user", content="tag it"),
-            Message(role="assistant", content="", tool_calls=[ToolCall(id=c.id, name=c.tool, arguments=c.arguments) for c in calls]),
-        ],
-    )
-    res._events = [{"type": "awaiting_approval", "calls": [{"id": c.id, "tool": c.tool} for c in calls]}]
-    return res
-
-
-def _done(answer="tagged", steps=(), tokens=10):
-    return AgentResult(
-        answer=answer, steps=list(steps), prompt_tokens=tokens - 4, completion_tokens=4, total_tokens=tokens, stopped_reason="complete"
-    )
 
 
 def _ask_tool(name="attach_tag"):
