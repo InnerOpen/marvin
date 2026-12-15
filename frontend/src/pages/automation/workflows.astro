@@ -352,9 +352,8 @@ const aiActionsAvailable = (options.operations ?? []).length > 0;
   mountFieldDatalist();
   populateFieldDatalist("event");
   const dh = document.createElement("datalist"); dh.id = "wf-handlers";
-  // Matches the backend allowlist (AUTOMATION_ALLOWED_HANDLERS) — content/publishing/index only.
-  ["request_site_rebuild", "publish_scheduled_entries", "unpublish_expired_entries",
-   "ai_reindex_embeddings", "resync_smart_collections"].forEach((f) => {
+  // The backend allowlist (AUTOMATION_ALLOWED_HANDLERS), sent in the options — content/publishing/index only.
+  (OPTIONS.handlers ?? []).forEach((f: string) => {
     const o = document.createElement("option"); o.value = f; dh.appendChild(o);
   });
   document.body.appendChild(dh);

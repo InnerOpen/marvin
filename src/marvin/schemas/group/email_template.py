@@ -97,3 +97,19 @@ class SystemEmailRead(_MarvinModel):
     """The workspace templates that replace it now (the same rule the Events page shows)."""
     variables: list[SystemEmailVariable] = []
     """The variables its event provides, from the event catalog."""
+
+
+class EmailTemplatePreviewRequest(_MarvinModel):
+    """What the editor shows now, saved or not. Rendered as a send would render it, with sample values."""
+
+    template_type: str = Field("custom", description="Type of email; a system type's required variables are not enforced in a preview")
+    subject: str = Field("", max_length=1000, description="Email subject line - supports Jinja2 variables")
+    body_markdown: str | None = Field(None, max_length=200_000, description="Markdown body, placed in the email layout with the workspace's brand")
+    custom_html: str | None = Field(None, max_length=500_000, description="Full custom HTML - if set, overrides body_markdown")
+
+
+class EmailTemplatePreviewRead(_MarvinModel):
+    """The subject and the HTML a send of this template would produce."""
+
+    subject: str
+    html: str

@@ -203,3 +203,63 @@ def test_admin_cannot_delete_another_workspaces_subscription(world, db_session):
     assert res.status_code == 404, res.text
     db_session.expire_all()
     assert db_session.get(EmailEventSubscriptionModel, world.sub_b) is not None
+
+
+# ── Preview: the email a template would send, rendered by the code that sends it ────────────────────────────
+
+
+def _preview(client, gid, **body):
+    return client.post(f"{_templates(gid)}/preview", json={"subject": "Hi {{ first_name }}", **body})
+
+
+def _as_sent(db_session, gid, **fields):
+    """What a real send of a template with these fields produces: the email service on a stored row, same sample values."""
+    from types import SimpleNamespace as NS
+
+    from marvin.core.config import get_app_settings
+    from marvin.db.models.groups import Groups
+    from marvin.services.email.email_service import EmailService
+    from marvin.services.email.template_admin import sample_variables
+
+    ws = db_session.get(Groups, gid)
+    variables = sample_variables(str(get_app_settings().BASE_URL), "recipient@example.com", ws.name)
+    row = NS(**{"template_type": "custom", "group_id": gid, "name": "x", "custom_html": None, "body_markdown": None, **fields})
+    return EmailService(group_id=str(gid)).render_db_template(row, variables, require_vars=False)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"body_markdown": "# Welcome\n\nHello **{{ first_name }}**, see https://example.com"}, {"custom_html": "<p>{{ first_name }}</p>"}],
+    ids=["markdown", "custom-html"],
+)
+def test_preview_is_what_a_send_renders(world, db_session, fields):
+    from marvin.services.email import branding
+
+    branding.save_workspace_branding(db_session, world.a, {"product_name": "Workshop", "footer_text": "Made by Workshop", "accent_color": "#aa3300"})
+    res = _preview(_sign_in(world, WorkspaceRole.ADMIN), world.a, **fields)
+
+    assert res.status_code == 200, res.text
+    subject, html = _as_sent(db_session, world.a, subject="Hi {{ first_name }}", **{"body_markdown": None, "custom_html": None, **fields})
+    assert res.json() == {"subject": subject, "html": html} and subject == "Hi Test"
+    assert "Test" in html and "{{" not in html
+    if "body_markdown" in fields:  # in the layout, with the workspace's brand rather than a fixed one
+        assert "Workshop" in html and "#aa3300" in html.lower() and "Sent by Marvin CMS" not in html
+
+
+def test_preview_runs_the_template_in_the_sandbox(world):
+    res = _preview(_sign_in(world, WorkspaceRole.ADMIN), world.a, custom_html="<p>{{ ''.__class__.__mro__[1].__subclasses__() }}</p>")
+
+    assert res.status_code == 200, res.text
+    assert "&lt;class" not in res.json()["html"] and "<class" not in res.json()["html"]
+
+
+@pytest.mark.parametrize("role", [WorkspaceRole.VIEWER, WorkspaceRole.AUTHOR, WorkspaceRole.EDITOR])
+def test_preview_needs_an_admin(world, role):
+    res = _preview(_sign_in(world, role), world.a, body_markdown="Hello")
+    assert res.status_code == 403, res.text
+
+
+@pytest.mark.parametrize("role", [WorkspaceRole.ADMIN, WorkspaceRole.OWNER])
+def test_preview_refuses_another_workspace(world, role):
+    res = _preview(_sign_in(world, role), world.b, body_markdown="Hello")
+    assert res.status_code == 403, res.text
