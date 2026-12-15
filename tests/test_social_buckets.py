@@ -8,10 +8,10 @@ pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not insta
 # ruff: noqa: E402, F811 — fixtures are imported from the engine's and the inbox's tests
 from marvin.services.integrations import social_inbox
 from marvin.services.integrations.social_buckets import BUCKETS, heuristic_bucket
+from tests import _social_engagement as se
 from tests import test_social_comment_trigger as trig
-from tests import test_social_engagement as se
 from tests import test_social_inbox as inbox
-from tests.test_social_engagement import _types, nets, ws  # noqa: F401
+from tests._social_engagement import _types, nets, ws  # noqa: F401
 from tests.test_social_inbox import api  # noqa: F401
 
 ADMIN, EDITOR, VIEWER = inbox.ADMIN, inbox.EDITOR, inbox.VIEWER

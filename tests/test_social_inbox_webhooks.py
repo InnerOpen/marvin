@@ -15,8 +15,8 @@ from marvin.db.models.groups.integrations import IntegrationModel
 from marvin.db.models.groups.social_inbox import SocialInboxItemModel as Item
 from marvin.services.integrations import social_inbox
 from marvin.services.integrations import social_inbox_actions as actions
-from tests import test_social_engagement as se
-from tests.test_social_engagement import _types, nets, ws  # noqa: F401 — fixtures
+from tests import _social_engagement as se
+from tests._social_engagement import _types, nets, ws  # noqa: F401 — fixtures
 
 PAYLOAD = {"object": "instagram", "entry": [{"id": "acct"}]}
 

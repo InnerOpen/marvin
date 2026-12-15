@@ -21,7 +21,7 @@ from marvin.db.models.users.roles import WorkspaceRole  # noqa: E402
 from marvin.services.integrations import social_setup  # noqa: E402
 from marvin.services.integrations.social_engagement import Settings, load_rules, run_engagement  # noqa: E402
 from tests import _content_role_gates as gates  # noqa: E402
-from tests import test_social_engagement as se  # noqa: E402
+from tests import _social_engagement as se  # noqa: E402
 
 ws, nets = se.ws, se.nets
 API = "/api/groups/social-inbox"

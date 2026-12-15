@@ -10,7 +10,7 @@ pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not insta
 # ruff: noqa: E402, F811 — fixtures are imported from other tests
 from marvin.services.integrations import caption_check
 from marvin.services.integrations.caption_check import check, count
-from tests.test_social_engagement import _types, nets, ws  # noqa: F401 — the inbox workspace
+from tests._social_engagement import _types, nets, ws  # noqa: F401 — the inbox workspace
 from tests.test_social_inbox import api  # noqa: F401
 
 INSTAGRAM = {"max": 2200, "unit": "characters", "visible": 125, "hashtags_max": 30, "links": "not_clickable"}

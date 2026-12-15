@@ -23,7 +23,7 @@ from marvin.services.automation.authz import ROLE_ADMIN  # noqa: E402
 from marvin.services.automation.context import event_context  # noqa: E402
 from marvin.services.automation.matcher import interpolate, matches  # noqa: E402
 from marvin.services.integrations.social_engagement import Settings, run_engagement  # noqa: E402
-from tests import test_social_engagement as se  # noqa: E402
+from tests import _social_engagement as se  # noqa: E402
 
 NOW, item, rule, state = se.NOW, se.item, se.rule, se.state
 ws, nets, _types = se.ws, se.nets, se._types  # the fake networks and the workspace, as the engine's own tests have them
