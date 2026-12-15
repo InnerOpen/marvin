@@ -22,7 +22,7 @@ from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.db_setup import engine
 from marvin.db.models.users.roles import WorkspaceRole
-from tests.test_trash import _make_workspace
+from tests._trash import _make_workspace
 
 A = "/api/platform/assets"
 R = "/api/platform/resources"

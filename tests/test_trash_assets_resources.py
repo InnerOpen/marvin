@@ -28,7 +28,7 @@ from marvin.db.models.platform import Assets, EntryAssets, EntryResources, Resou
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
 from marvin.services import trash as T
 from tests._publishing_expand import make_workspace, site  # noqa: F401 — publishing fixtures
-from tests.test_trash import _make_workspace, _SpyBus
+from tests._trash import _make_workspace, _SpyBus
 
 
 @fixture
@@ -536,7 +536,7 @@ def _ai(ws, tool: str, args: dict) -> dict:
     import json
 
     from marvin.services.ai.tools import get_tool
-    from tests.test_trash import _ctx
+    from tests._trash import _ctx
 
     return json.loads(get_tool(tool).handler(_ctx(ws), args))
 
@@ -570,7 +570,7 @@ def test_trash_entries_with_only_entries_answers_as_before(ws):
 
 def test_trashing_an_asset_a_site_shows_asks_first(ws):
     from marvin.services.ai.tools import get_tool
-    from tests.test_trash import _ctx
+    from tests._trash import _ctx
 
     live = ws.entry("live", status="published")
     shown, loose = ws.asset("shown"), ws.asset("loose")
