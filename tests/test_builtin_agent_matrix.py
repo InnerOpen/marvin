@@ -21,8 +21,8 @@ from marvin.schemas.group.agent import AgentUpdate
 from marvin.services.ai import agents
 from marvin.services.ai.operations.base import ROLE_AUTHOR
 from tests import _bubble_agent_permissions as bub
+from tests import _bulk_tag_tool as bulk
 from tests import _content_role_gates as gates
-from tests import test_bulk_tag_tool as bulk
 from tests import test_invoke_follows_matrix as inv
 
 ws = bulk.ws  # fixture: a workspace with assets to tag
