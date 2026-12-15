@@ -235,11 +235,6 @@ tasks:
     cmds:
       - uv run src/marvin/app.py
 
-  py:server:
-    desc: run a standalone server on :8000 for webhook tests (Ctrl-C stops it)
-    cmds:
-      - uv run scripts/server.py 8000
-
   # SQLite, a file per run (tests/conftest.py). The engine is set on the command line, not in `env:`: go-task lets a
   # variable already exported in the shell beat a task's env, and a terminal that loaded .env (VS Code does) exports
   # DB_ENGINE=postgres — which sent this suite onto Postgres alongside py:test:pg, both creating tables in marvin_test.

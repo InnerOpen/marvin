@@ -52,7 +52,7 @@ helm upgrade --install marvin ./marvin-chart \
 ### Values Files
 
 - **values.yaml** - Defaults (1 replica, combined mode, debug logging, local SMTP)
-- **values-production.yaml** - Production settings (2+ replicas, strict security)
+- **values-production.yaml** - Production settings (1 replica, because remote MCP state is per process; strict security)
 - **values-k8s.yaml** - Plain Kubernetes (no OpenShift Route)
 - **values-iwobble.yaml** / **values-dev.yaml** - iwobble's production and its pre-production copy (`marvin-dev`)
 
@@ -220,7 +220,7 @@ The chart runs Marvin in one of two topologies, chosen with `mode`:
 mode: split
 split:
   backend:
-    replicaCount: 2
+    replicaCount: 1   # keep at 1: remote MCP sessions and limits live in the process
   frontend:
     replicaCount: 3
 # The browser-facing API URL must be set so injected pages can reach the API from outside the
