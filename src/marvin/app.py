@@ -35,6 +35,7 @@ from marvin.routes.handlers import (  # Registers custom exception handlers
 # Scheduler components
 from marvin.services.scheduler import SchedulerRegistry, SchedulerService
 from marvin.services.scheduler import tasks as scheduler_tasks
+from marvin.services.security.client_info import trusted_proxy_hosts
 from marvin.services.storage.static import LocalAssetFiles  # The local provider's files at /assets
 
 # Initialize global settings and logger instances
@@ -502,7 +503,7 @@ def main() -> None:
         use_colors=True,  # Enable colored logging output
         log_config=_uvicorn_log_config(),  # Uvicorn defaults + a filter that drops health-probe lines
         workers=1,  # Number of worker processes (typically 1 for dev, more for prod)
-        forwarded_allow_ips="*",  # Trust X-Forwarded-For headers from any IP (specific IPs better for prod)
+        forwarded_allow_ips=trusted_proxy_hosts(settings.TRUSTED_PROXIES),  # only these may set the client IP (X-Forwarded-For)
         # On SIGTERM: stop accepting, let in-flight requests (agent runs) finish for this long, then shut down.
         timeout_graceful_shutdown=settings.GRACEFUL_SHUTDOWN_TIMEOUT_SECONDS,
     )

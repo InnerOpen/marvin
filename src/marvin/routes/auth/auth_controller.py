@@ -40,6 +40,7 @@ from marvin.services.event_bus_service.event_types import (
     EventTypes,  # Enum for event types
 )
 from marvin.services.platform_policy import security as security_policy
+from marvin.services.security import oidc_login_code
 
 # Marvin core components and utilities
 from marvin.services.security.login_throttle import LoginThrottle, Throttled, account_key, login_client_ip
@@ -81,6 +82,10 @@ if settings.OIDC_READY:  # OIDC_READY checks if all necessary OIDC settings are 
     )
 else:
     logger.info("OIDC client not configured because OIDC_READY is false.")
+
+
+class OidcCodeExchange(BaseModel):
+    code: str
 
 
 class MarvinAuthToken(BaseModel):
@@ -305,9 +310,13 @@ class PublicAuthenticiationController(BasePublicController):
 
         frontend_url = self.settings.FRONTEND_URL
 
+        # The URL carries a single-use code, never the token: URLs end up in history, proxy logs and Referer headers. The UI trades
+        # the code for the token with POST /api/auth/oauth/exchange.
+        code = oidc_login_code.issue(session, access_token)
+
         # Set cookie for same-origin production deployments
         redirect = RedirectResponse(
-            url=f"{frontend_url}/api/auth/oidc/callback?token={access_token}",
+            url=f"{frontend_url}/api/auth/oidc/callback?code={code}",
             status_code=302,
         )
         redirect.set_cookie(
@@ -319,6 +328,14 @@ class PublicAuthenticiationController(BasePublicController):
             samesite="lax",
         )
         return redirect
+
+    @public_router.post("/oauth/exchange", include_in_schema=False)
+    def oauth_exchange(self, data: OidcCodeExchange, session: Session = Depends(generate_session)) -> MarvinAuthToken:
+        """Trade the single-use code from the OIDC redirect for the session token. Used by the UI's callback, server to server."""
+        token = oidc_login_code.redeem(session, data.code)
+        if token is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="The sign-in code is invalid or has expired.")
+        return MarvinAuthToken(access_token=token, token_type="bearer")
 
 
 @controller(user_router)

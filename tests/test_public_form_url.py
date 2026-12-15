@@ -120,8 +120,8 @@ def _caller(site, *permissions, ip="203.0.113.7") -> TestClient:
     created = repos.api_clients.create(
         {"name": f"site-{uuid.uuid4().hex[:8]}", "permissions": dict.fromkeys(permissions, True), "created_by": site.user_id}
     )
-    headers = {"Authorization": f"Bearer {created.token}", "X-Forwarded-For": ip, "User-Agent": "site/1.0"}
-    return TestClient(app, headers=headers)
+    headers = {"Authorization": f"Bearer {created.token}", "User-Agent": "site/1.0"}
+    return TestClient(app, headers=headers, client=(ip, 50000))  # the socket peer: the API no longer believes a header from just anyone
 
 
 def _url(site, slug, suffix="") -> str:

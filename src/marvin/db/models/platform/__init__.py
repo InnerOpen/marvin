@@ -23,6 +23,7 @@ from .form_submissions import FormSubmissions
 from .forms import Forms
 from .media_embed_cache import MediaEmbedCacheModel
 from .oauth import McpUploadLinkModel, OAuthAuthorizationRequestModel, OAuthClientModel, OAuthGrantModel, OAuthTokenModel
+from .oidc_login_codes import OidcLoginCodeModel
 from .platform_settings import PlatformSettingsModel
 from .resource_tags import ResourceTags
 from .resources import Resources
@@ -74,6 +75,7 @@ __all__ = [
     "StorageKeyAliasModel",
     "SubmissionRateLimits",
     "AuthThrottleModel",
+    "OidcLoginCodeModel",
     "Tags",
     # END: PLATFORM_MODEL_ALL
 ]

@@ -32,6 +32,7 @@ data:
   apiPort: {{ .Values.config.apiPort | quote }}
   publicApiUrl: {{ $publicApiUrl | default "" | quote }}
   corsOrigins: {{ $corsOrigins | default "" | quote }}
+  trustedProxies: {{ .Values.config.trustedProxies | default "" | quote }}
   {{- with $publicUiUrl }}
   publicUiUrl: {{ . | quote }}
   {{- end }}

@@ -250,6 +250,12 @@ config:
   # CORS_ORIGINS env var.
   corsOrigins: ""
 
+  # Comma-separated proxies whose X-Forwarded-For the API believes for the client's address (rate limits,
+  # spam checks): IPs, CIDR ranges, and the word "cloudflare" for Cloudflare's published ranges. Put the
+  # pod network the ingress / tunnel / UI pods run in here (OpenShift's default is 10.128.0.0/14). Empty
+  # trusts loopback only, so every visitor behind a proxy shows as the proxy's address. Maps to TRUSTED_PROXIES.
+  trustedProxies: ""
+
   # Server-rendered frontend (Astro SSR) — the image runs it alongside the API.
   # Pinned rather than derived from FRONTEND_URL: the containerPort has to be a fixed number for
   # the Service to target it. Keep in step with the FRONTEND_URL the deployment advertises.
