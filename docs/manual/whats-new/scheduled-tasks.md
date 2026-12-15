@@ -78,7 +78,7 @@ system tasks first, then each workspace's under its name.
 
 ### `run_integration_action`
 
-Calls `provider.run_action(action, args, ctx)` for one workspace integration, feeding entries in and persisting returned records as entries. `task_config`:
+Calls `provider.run_action(action, args, ctx)` for one workspace integration, feeding entries in and persisting returned records as entries. An action that needs a person's approval is skipped, and `{{SECRET_NAME}}` in `args` resolves as it does in [Run action](integrations.md). `task_config`:
 
 ```json
 {

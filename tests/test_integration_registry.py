@@ -330,3 +330,33 @@ def test_an_event_never_runs_an_action_that_needs_approval():
         assert calls == []
     finally:
         INTEGRATION_REGISTRY.pop("poster", None)
+
+
+def test_an_event_fills_in_only_the_secrets_its_author_named(monkeypatch):
+    """`{{SLUG}}` in a subscription's args is the workspace secret, as in a workflow step. A reference the event's own text
+    brings in is just text, and a placeholder that names nothing stays as written."""
+    from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction, register_provider
+
+    from marvin.services.event_bus_service.event_bus_listener import IntegrationEventListener
+
+    calls: list = []
+
+    class _Recorder(IntegrationProvider):
+        slug = "secretive"
+        name = "Secretive"
+        actions = (ProviderAction(key="do", label="Do"),)
+
+        def run_action(self, key, args, ctx):
+            calls.append(args)
+            return {}
+
+    register_provider(_Recorder)
+    monkeypatch.setattr("marvin.services.secrets.resolver.resolve_secret", lambda slug, gid=None: {"SIGNING": "s3cret"}.get(slug))
+    args = {"key": "{{SIGNING}}", "text": "{{title}}", "unset": "{{excerpt_of_nothing}}"}
+    try:
+        sub = {"name": "S", "provider": "secretive", "config": {}, "secret_ref": None, "action": "do", "args": args}
+        IntegrationEventListener(group_id=uuid.uuid4()).publish_to_subscribers(_entry_published(title="{{SIGNING}}"), [sub])
+
+        assert calls == [{"key": "s3cret", "text": "{{SIGNING}}", "unset": "{{excerpt_of_nothing}}"}]
+    finally:
+        INTEGRATION_REGISTRY.pop("secretive", None)

@@ -105,7 +105,9 @@ A provider can ship its official logo (`marvin-integration-sdk` 0.6.0, `logo = "
 
 Marvin checks every logo when it loads the provider and refuses one that is larger than 64 KB, a PNG that isn't really a PNG, or an SVG that could run a script, load something from elsewhere or link out (a DOCTYPE or entity, `<script>`, `<foreignObject>`, `on…` event attributes, links or `url(…)` that don't point inside the file, `javascript:`). A refused logo is logged at startup and the emoji is used instead.
 
-**Secrets in arguments.** An action that must hand a secret to its provider (for example a webhook's shared token when setting up the other side) can take `{{SECRET_NAME}}` as an argument, in **Run action** or a workflow's **Run integration** step. Only a top-level string argument that is exactly a reference is resolved, from this workspace's secrets, and the value goes to the provider call only. A reference to a secret that does not exist is refused: `422` from **Run action**, a step error in a workflow. Event-subscription args do not resolve secrets.
+**Secrets in arguments.** An action that must hand a secret to its provider (for example a webhook's shared token when setting up the other side) can take `{{SECRET_NAME}}` as an argument, in **Run action**, a workflow's **Run integration** step, an event subscription, a **Run Integration Action** task or an alert route. Only a top-level string argument that is exactly a reference is resolved, from this workspace's secrets, and the value goes to the provider call only. A reference to a secret that does not exist is refused: `422` from **Run action**, a step error in a workflow, a failed run for a scheduled task. In an event subscription it is left as written, as an unknown placeholder is, and only a reference you wrote yourself is resolved (never one that arrives in an event's text).
+
+**Approval.** An action marked `needs approval` runs only when a person has decided the call: **Run action**, a workflow past an **Approval** step, or a published social rule. An event subscription, a scheduled task and an alert route never run one.
 
 ### Recipes and a guide from the integration
 

@@ -76,8 +76,9 @@ class RunIntegrationActionHandler(ScheduledTaskHandler):
 
         # Imported here so this module loads without the SDK (integrations are optional).
         from marvin.db.models.groups.integrations import IntegrationModel
-        from marvin.services.integrations import IntegrationContext, build_http, get_provider
-        from marvin.services.secrets.resolver import resolve_secret
+        from marvin.services.integrations import get_provider
+        from marvin.services.integrations.arg_secrets import resolve_arg_secrets, resolved_values
+        from marvin.services.integrations.invoke import action_context, connection_secret, requires_a_person, run_provider_action
 
         cfg = task.task_config or {}
         slug, action = cfg.get("integration"), cfg.get("action")
@@ -96,10 +97,16 @@ class RunIntegrationActionHandler(ScheduledTaskHandler):
             except KeyError:
                 return f"Skipped: provider '{row.provider}' is not installed"
 
-            secret = resolve_secret(row.secret_ref, gid) if row.secret_ref else None
-            ctx = IntegrationContext(config=row.config or {}, secret=secret, logger=logger, http=build_http())
+            if requires_a_person(provider, action):
+                return f"Skipped: '{action}' needs a person's approval, so a scheduled task can't run it. Use a workflow with an Approval step."
 
-            args = dict(cfg.get("args") or {})
+            secret = connection_secret(row.secret_ref, gid)
+            ctx = action_context(row.config, secret, logger=logger)
+
+            # {{SLUG}} → the workspace secret, in the arguments the task's author wrote (not in entries loaded as inputs)
+            authored = dict(cfg.get("args") or {})
+            args = resolve_arg_secrets(authored, gid)
+            hidden = (secret, *resolved_values(authored, args))
             for arg_name, spec in (cfg.get("inputs") or {}).items():
                 args[arg_name] = _load_input(session, gid, spec)
 
@@ -109,14 +116,17 @@ class RunIntegrationActionHandler(ScheduledTaskHandler):
             from marvin.services.integrations import errors
 
             try:
-                result = provider.run_action(action, args, ctx) or {}
+                result = run_provider_action(provider, action, args, ctx, approved=False) or {}
             except Exception as e:
                 # A network blip is not "needs attention" while it's a blip (scheduled_tasks/blips.py: failing under
                 # ten minutes, next run within ten); the run is still recorded failed.
                 from marvin.services.scheduled_tasks.blips import defer_alert
 
                 if not defer_alert(session, task, e):
-                    errors.connection_failed(gid, row.id, provider, action, e, source="scheduled_task", session=session, secrets=(secret,))
+                    errors.connection_failed(gid, row.id, provider, action, e, source="scheduled_task", session=session, secrets=hidden)
+                detail = errors.redact(str(e), errors.secret_values(*hidden))
+                if detail != str(e):  # the run's record keeps the message: never with a credential in it
+                    raise RuntimeError(detail) from None
                 raise
             errors.connection_succeeded(gid, row.id, session=session)
 
