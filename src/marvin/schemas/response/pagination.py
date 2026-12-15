@@ -18,7 +18,7 @@ from humps import camelize  # For converting snake_case to camelCase (used in se
 from pydantic import BaseModel, Field, field_validator  # Core Pydantic components
 
 # from pydantic import UUID4 # UUID4 was imported but not used
-from pydantic_core.core_schema import ValidationInfo  # For accessing validation context
+from pydantic import ValidationInfo  # For accessing validation context
 
 from marvin.schemas._marvin import _MarvinModel  # Base Pydantic model for Marvin schemas
 

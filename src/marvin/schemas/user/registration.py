@@ -2,7 +2,7 @@ import unicodedata
 from typing import Annotated
 
 from pydantic import Field, StringConstraints, field_validator
-from pydantic_core.core_schema import ValidationInfo
+from pydantic import ValidationInfo
 
 from marvin.schemas._marvin import _MarvinModel
 
