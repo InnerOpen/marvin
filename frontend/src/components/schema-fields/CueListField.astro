@@ -43,7 +43,7 @@ const noun = spec.title.toLowerCase().replace(/s$/, "");
         <select class="cue-ref" data-cue-ref aria-label={noun}>
           <option value="">Pick a {noun}…</option>
           {!known.has(cue.ref) && cue.ref && <option value={cue.ref} selected>{cue.ref} (not in the library)</option>}
-          {options.map((o) => <option value={o.slug} selected={o.slug === cue.ref}>{o.name}{o.seconds ? ` · ${o.seconds.toFixed(1)} s` : ""}{o.audioUrl ? "" : " · no take"}</option>)}
+          {options.map((o) => <option value={o.slug} data-name={o.name} selected={o.slug === cue.ref}>{o.name}{o.seconds ? ` · ${o.seconds.toFixed(1)} s` : ""}{o.audioUrl ? "" : " · no take"}</option>)}
         </select>
         <label class="cue-at-label">at <input type="number" class="cue-at" data-cue-at step="any" value={cue.at} aria-label="seconds into this entry (negative: before it, over the one before)" /> s</label>
         {spec.volume && (
