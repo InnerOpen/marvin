@@ -7,7 +7,7 @@ import { formatBytes } from "./format.ts";
 /** A JSON call that throws the server's `detail` when it is refused. */
 export async function requestJson<T = any>(url: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(url, { credentials: "include", ...init });
-  const json = await res.json();
+  const json = await res.json().catch(() => null); // a crash answers in plain text
   if (!res.ok) throw new Error(json?.detail || `Server error: ${res.status}`);
   return json;
 }
