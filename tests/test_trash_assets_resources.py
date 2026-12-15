@@ -13,82 +13,22 @@ throwaway workspace with commits turned into flushes and events sent to a spy bu
 real (the app opens its own sessions) and purge the workspace afterwards.
 """
 
-import io
 import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from fastapi.testclient import TestClient
-from pytest import fixture
 
-from marvin.app import app
-from marvin.core.dependencies import get_current_user
 from marvin.db.models.platform import Assets, EntryAssets, EntryResources, Resources
-from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
+from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services import trash as T
-from tests.test_publishing_expand import make_workspace, site  # noqa: F401 — publishing fixtures
-from tests.test_trash import _make_workspace, _SpyBus
+from tests import _trash_assets_resources
+from tests._publishing_expand import make_workspace, site  # noqa: F401 — publishing fixtures
+from tests._trash import _SpyBus
 
-
-@fixture
-def storage(tmp_path, monkeypatch):
-    """Local storage under tmp_path, standing in for the configured provider everywhere."""
-    from marvin.services.storage import provider_factory
-    from marvin.services.storage.local_provider import LocalStorageProvider
-
-    store = LocalStorageProvider(root=tmp_path / "store", public_base_url="/assets")
-    monkeypatch.setattr(provider_factory, "get_storage_provider", lambda *a, **k: store)
-    return store
-
-
-def _add_items(session, w, store):
-    """An asset (with a file in ``store``) and a resource maker for workspace ``w``."""
-
-    def asset(slug: str):
-        key = f"{w.gid.hex[:8]}/2026/10/{uuid.uuid4().hex}.png"
-        store.put(key, io.BytesIO(b"\x89PNG fake"), "image/png")
-        a = Assets(
-            session=session,
-            group_id=w.gid,
-            slug=f"{slug}-{w.gid.hex[:6]}",
-            name=slug.title(),
-            original_filename=f"{slug}.png",
-            filename=f"{slug}.png",
-            extension="png",
-            file_size=9,
-            mime_type="image/png",
-            asset_type="image",
-            checksum=uuid.uuid4().hex,
-            storage_provider="local",
-            storage_key=key,
-            uploaded_by=w.users["editor"],
-        )
-        session.add(a)
-        session.flush()
-        return a.id
-
-    def resource(slug: str):
-        r = Resources(
-            session=session, group_id=w.gid, slug=f"{slug}-{w.gid.hex[:6]}", name=slug.title(), resource_type="material", created_by=w.users["editor"]
-        )
-        session.add(r)
-        session.flush()
-        return r.id
-
-    return asset, resource
-
-
-@fixture
-def ws(db_session, monkeypatch, storage):
-    monkeypatch.setattr(db_session, "commit", db_session.flush)
-    monkeypatch.setattr("marvin.services.event_bus_service.event_bus_service.EventBusService", _SpyBus)
-    _SpyBus.events = []
-    w = _make_workspace(db_session, "trash2")
-    w.asset, w.resource = _add_items(db_session, w, storage)
-    w.store = storage
-    yield w
-    db_session.rollback()
+http = _trash_assets_resources.http
+storage = _trash_assets_resources.storage
+ws = _trash_assets_resources.ws
 
 
 def _get(ws, kind, item_id):
@@ -360,72 +300,6 @@ def test_visibility_follows_published_entries_public_collections_and_the_site_lo
     assert visible == {on_draft: False, on_live: True, in_public: True, logo: True, loose: False}
 
 
-# ── HTTP ──────────────────────────────────────────────────────────────────────
-
-
-@fixture
-def http(db_session, storage):
-    """A committed workspace for the app's own sessions; sign the editor in with any role."""
-    from marvin.db.models.groups import Groups
-    from marvin.db.models.users.users import Users
-    from marvin.services.collections.system_collections import seed_system_workflow_collections
-    from marvin.services.group.group_purge import purge_group_dependents
-
-    w = _make_workspace(db_session, "trash2-http")
-    seed_system_workflow_collections(db_session, w.gid)
-    asset, resource = _add_items(db_session, w, storage)
-    db_session.commit()
-
-    def sign_in(role: WorkspaceRole, *, admin: bool = False) -> TestClient:
-        from marvin.db.models.users.roles import workspace_role_has_higher_or_equal_privilege
-
-        def role_in(group_id):
-            return role if str(group_id) == str(w.gid) else None
-
-        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
-            id=w.users["editor"],
-            group_id=w.gid,
-            active_group_id=w.gid,
-            admin=admin,
-            is_superuser=admin,
-            full_name="editor",
-            email="editor@t.test",
-            platform_role=PlatformRole.SUPER_ADMIN if admin else PlatformRole.NONE,
-            workspace_memberships=[SimpleNamespace(group_id=w.gid, workspace_role=role)],
-            get_workspace_role=role_in,
-            has_workspace_role=lambda group_id, required: role_in(group_id) is not None
-            and workspace_role_has_higher_or_equal_privilege(role_in(group_id), required),
-        )
-        return TestClient(app)
-
-    def committed(make):
-        def made(*a, **k):
-            item_id = make(*a, **k)
-            db_session.commit()
-            return item_id
-
-        return made
-
-    def key_of(asset_id):
-        db_session.expire_all()
-        return db_session.get(Assets, asset_id).storage_key
-
-    yield SimpleNamespace(
-        gid=w.gid, sign_in=sign_in, asset=committed(asset), resource=committed(resource), entry=committed(w.entry), store=storage, key_of=key_of
-    )
-    app.dependency_overrides.pop(get_current_user, None)
-    db_session.rollback()
-    entry_ids = [row[0] for row in db_session.execute(EntryAssets.__table__.select().with_only_columns(EntryAssets.entry_id))]
-    for junction in (EntryAssets, EntryResources):
-        db_session.execute(junction.__table__.delete().where(junction.entry_id.in_(entry_ids)))
-    for model in (Assets, Resources):
-        db_session.execute(model.__table__.delete().where(model.group_id == w.gid))
-    purge_group_dependents(db_session, w.gid)
-    db_session.query(Users).filter(Users.group_id == w.gid).delete()
-    db_session.query(Groups).filter(Groups.id == w.gid).delete()
-    db_session.commit()
-
-
 A, R, TRASH = "/api/platform/assets", "/api/platform/resources", "/api/platform/trash"
 
 
@@ -511,7 +385,7 @@ def test_publishing_api_never_serves_a_trashed_asset_or_resource(db_session, mak
     hero.trashed_at = material.trashed_at = datetime.now(UTC)
     db_session.commit()
     try:
-        from tests.test_publishing_expand import SITE_TOKEN
+        from tests._publishing_expand import SITE_TOKEN
 
         ws.group.name = "Pub"  # the site endpoint reads it
         client = site(ws, SITE_TOKEN)
@@ -536,7 +410,7 @@ def _ai(ws, tool: str, args: dict) -> dict:
     import json
 
     from marvin.services.ai.tools import get_tool
-    from tests.test_trash import _ctx
+    from tests._trash import _ctx
 
     return json.loads(get_tool(tool).handler(_ctx(ws), args))
 
@@ -570,7 +444,7 @@ def test_trash_entries_with_only_entries_answers_as_before(ws):
 
 def test_trashing_an_asset_a_site_shows_asks_first(ws):
     from marvin.services.ai.tools import get_tool
-    from tests.test_trash import _ctx
+    from tests._trash import _ctx
 
     live = ws.entry("live", status="published")
     shown, loose = ws.asset("shown"), ws.asset("loose")

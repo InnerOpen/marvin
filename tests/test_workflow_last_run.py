@@ -10,8 +10,8 @@ import sqlalchemy as sa
 from marvin.db.models.groups.automation_executions import AutomationExecutionModel
 from marvin.db.models.groups.automations import WorkspaceAutomationModel
 from marvin.db.models.users.roles import WorkspaceRole
-from tests import test_content_role_gates as gates
-from tests.test_content_role_gates import workspace  # noqa: F401 — fixture
+from tests import _content_role_gates as gates
+from tests._content_role_gates import workspace  # noqa: F401 — fixture
 
 NOW = datetime(2026, 10, 21, 12, 0, tzinfo=UTC)
 DEFINITION = {"trigger": {"type": "manual"}, "actions": []}

@@ -1,0 +1,75 @@
+---
+// A `list` step under a parent: the entries it holds with their columns edited in place, and a form to add one.
+import Icon from "@/components/Icon.astro";
+import SchemaFormField from "@/components/SchemaFormField.astro";
+import WizardEmpty from "@/components/WizardEmpty.astro";
+import type { RefOption } from "@/lib/refFields";
+import type { Step } from "@/lib/wizard";
+import type { Row } from "@/lib/wizardApi";
+import { emptyLine, type EmptyLink } from "@/lib/wizardEmpty";
+import { cellField, shortLabel } from "@/lib/wizardPage/shared";
+
+interface Props {
+  step: Step;
+  missingType: boolean;
+  typeName: string;
+  listRows: Row[];
+  columns: any[];
+  refs: Record<string, RefOption[]>;
+  entries: Record<string, Row>;
+  emptyNext: EmptyLink[];
+  badFields: string[];
+  submitLabel: string;
+}
+
+const { step, missingType, typeName, listRows, columns, refs, entries, emptyNext, badFields, submitLabel } = Astro.props;
+const bad = (name: string) => (badFields.includes(name) ? "invalid" : undefined);
+---
+
+<form method="post" class="form">
+  {missingType && <div class="alert alert-info">This workspace has no “{step.entry_type}” entry type yet.</div>}
+  {!missingType && (
+    <div class="rows">
+      {listRows.length === 0 && <WizardEmpty text={emptyLine(step, typeName, { owner: entries[step.parent]?.title, todo: step.add !== false ? "Add the first one below." : "" })} links={emptyNext} />}
+      {listRows.map((r) => (
+        <div class="row">
+          <div class="row-head"><a href={`/workspace/entries/${r.id}`}>{r.title}</a></div>
+          <input type="hidden" name={`row.${r.id}.__was`} value={JSON.stringify(Object.fromEntries(columns.map((c) => [c.key, r.dataJson?.[c.key] ?? null])))} />
+          <div class="cols">
+            {columns.map((c) => (
+              <div class="col" title={c.label}>
+                <label for={`row-${r.id}-${c.key}`}>{shortLabel(c.label)}{c.required && <span class="req" title="Required"> *</span>}</label>
+                <SchemaFormField bare field={cellField(c)} value={r.dataJson?.[c.key] ?? undefined} refs={refs} name={`row.${r.id}.${c.key}`} id={`row-${r.id}-${c.key}`} />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+      {step.add !== false && (
+        <div class="row new">
+          <div class="row-head"><Icon name="plus" /> {listRows.length ? "Add another" : "Add the first"} {typeName.toLowerCase()}</div>
+          <div class="cols">
+            <label class="col">
+              <span>Name <span class="req" title="Required">*</span></span>
+              <input class:list={["input", bad("new.title")]} name="new.title" />
+            </label>
+            {columns.map((c) => (
+              <div class="col" title={c.label}>
+                <label for={`new-${c.key}`}>{shortLabel(c.label)}{c.required && <span class="req" title="Required"> *</span>}</label>
+                <SchemaFormField bare field={cellField(c)} error={bad(`new.${c.key}`)} refs={refs} name={`new.${c.key}`} id={`new-${c.key}`} />
+              </div>
+            ))}
+          </div>
+          <div class="actions"><button class="button secondary" type="submit" name="again" value="1">Add {typeName.toLowerCase()}</button></div>
+        </div>
+      )}
+    </div>
+  )}
+  <div class="actions">
+    <button class="button" type="submit">{submitLabel}</button>
+  </div>
+</form>
+
+<style>
+  @import "../styles/wizardStep.css";
+</style>

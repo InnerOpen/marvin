@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 
 import sqlalchemy as sa
 import sqlalchemy.orm as orm
-from pydantic import ConfigDict
 from sqlalchemy.orm import Mapped, Session, mapped_column  # Added Session for __init__ type hint
 
 from .. import BaseMixins, SqlAlchemyBase
@@ -179,20 +178,8 @@ class Groups(SqlAlchemyBase, BaseMixins):
         "GroupSlugAlias", **_common_relationship_args, doc="Former slugs of this workspace."
     )
 
-    model_config = ConfigDict(
-        arbitrary_types_allowed=True,  # Standard Pydantic config
-        # Fields to exclude from Pydantic model serialization by default.
-        # This is useful if these fields are large, sensitive, or cause circular dependencies
-        # when converting the SQLAlchemy model to a Pydantic model.
-        exclude={
-            "users",
-            "webhooks",
-            "preferences",
-            "invite_tokens",
-            # "group_reports" might also be a candidate for exclusion
-            # depending on serialization needs.
-        },
-    )
+    # Keyword arguments ``auto_init`` does not assign: passing one is ignored. Not a serialization setting.
+    __auto_init_exclude__ = frozenset({"users", "webhooks", "preferences", "invite_tokens"})
 
     @auto_init()
     def __init__(self, session: Session, **kwargs) -> None:

@@ -9,13 +9,16 @@ import json
 import pytest
 
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
-from tests import test_content_role_gates as gates
-from tests.test_playbooks import BENCH, _playbook
+from tests import _content_role_gates as gates
+from tests import _playbook_roles
+from tests._playbook_roles import _invoke
+from tests._playbooks import BENCH, _playbook
 
-workspace = gates.workspace  # fixture: a workspace with a signed-in user
+AD = _playbook_roles.AD
+ED = _playbook_roles.ED
+workspace = _playbook_roles.workspace
 
 P = gates.P
-ED, AD = WorkspaceRole.EDITOR, WorkspaceRole.ADMIN
 FIELDS = {"name": BENCH, "description": "How to write a bench note.", "body": "# Steps"}
 
 
@@ -92,15 +95,6 @@ def test_other_entry_types_keep_the_editor_publish_rule(workspace, playbook_type
     et = admin.post(f"{P}/entry-types", json={"name": "Note"}).json()["id"]
     res = gates._sign_in(workspace, ED).post(f"{P}/entries", json={"entry_type_id": et, "title": "Live note", "status": "published"})
     assert res.status_code == 201
-
-
-# ── Agents: tools ────────────────────────────────────────────────────────────
-
-
-def _invoke(workspace, name, args, role=AD) -> dict:
-    res = gates._sign_in(workspace, role).post(f"/api/ai/tools/{name}/invoke", json={"args": args})
-    assert res.status_code == 200, res.text
-    return res.json()
 
 
 @pytest.mark.parametrize("role", [ED, AD])

@@ -21,7 +21,7 @@ from marvin.schemas.response.pagination import PaginationQuery  # For handling p
 from marvin.schemas.response.responses import ErrorResponse  # Standardized error response
 from marvin.services.group import workspace_deletion
 from marvin.services.group.group_purge import purge_group_dependents  # Clears non-cascading workspace rows
-from marvin.services.group.group_service import GroupService  # Service layer for group operations
+from marvin.services.group.group_service import create_group
 from marvin.services.group.workspace_rename import WorkspaceRenameError, rename_workspace
 from marvin.services.storage import deleted_workspaces
 
@@ -143,7 +143,7 @@ class AdminGroupManagementRoutes(BaseAdminController):
         had_no_workspace = current_workspace_id(self.user, self.session) is None  # before bootstrap makes them a member
 
         # Create the workspace
-        group = GroupService.create_group(self.repos, data)
+        group = create_group(self.repos, data)
 
         # Get the underlying model instance for bootstrap
         from sqlalchemy import select

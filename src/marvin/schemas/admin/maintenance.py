@@ -30,7 +30,7 @@ class MaintenanceStorageDetails(_MarvinModel):
     temp_dir_size: str  # Size of the temporary directory.
     backups_dir_size: str  # Size of the backups directory.
     seeds_dir_size: str  # Size of the seeds directory (for initial data).
-    plugin_dir_size: str  # Size of the plugins directory.
+    plugin_dir_size: str  # Always zero: plugins are installed packages, not a directory. Kept for API clients.
 
 
 class CleanupTaskRead(_MarvinModel):

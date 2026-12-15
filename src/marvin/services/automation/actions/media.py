@@ -27,6 +27,7 @@ import hashlib
 import json
 import re
 import uuid
+from contextlib import contextmanager
 
 from marvin.schemas.group.automation_definition import MEDIA_OP_ARGS
 from marvin.services.ai.media.transforms import GRADE_SETTINGS
@@ -433,28 +434,24 @@ def _produce(session, group_id, op: str, args: dict, src, data: bytes, detector,
 
 def _store(session, group_id, op: str, args: dict, src, data: bytes, slug: str, context: dict, *, user_id, extra: dict | None = None):
     """Keep the new image as an asset with its lineage (and ``extra`` metadata); the source is left as it was."""
-    from marvin.db.models.platform.assets import Assets
     from marvin.services.ai.media import ops
-    from marvin.services.assets.asset_storage_service import AssetRejected
 
     fmt = ops.format_of(data)
     name = f"{src.name or src.filename} ({_describe(op, args)})"
     lineage = {"derivation": f"media:{op}:{_canonical(args)}", "media_op": op, **run_lineage(context), **(extra or {})}
-    try:
-        read = _storage(session, group_id).create_derivative(
-            source=src,
-            data=data,
-            group_id=group_id,
-            derivation=lineage.pop("derivation"),
-            slug=slug,
-            name=name,
-            user_id=user_id,
-            extra_metadata=lineage,
-            extension=ops.FORMATS[fmt][2],
-        )
-    except AssetRejected as e:
-        raise AutomationActionError(f"the {op} of “{src.name}” can't be kept: {e}") from e
-    return session.get(Assets, read.id)
+    return keep_file(
+        session,
+        group_id,
+        failure=f"the {op} of “{src.name}” can't be kept",
+        source=src,
+        data=data,
+        derivation=lineage.pop("derivation"),
+        slug=slug,
+        name=name,
+        user_id=user_id,
+        extra_metadata=lineage,
+        extension=ops.FORMATS[fmt][2],
+    )
 
 
 def _describe(op: str, args: dict) -> str:
@@ -490,6 +487,27 @@ def asset_ref(row) -> dict:
     except Exception:  # noqa: BLE001 — a URL that can't be built never fails the step
         url = None
     return {"id": str(row.id), "slug": row.slug, "name": row.name, "url": url, "width": row.width, "height": row.height, "mime_type": row.mime_type}
+
+
+@contextmanager
+def keeping(failure: str):
+    """What stops a made file being kept (its type or data, the upload limits, no uploader) is the step's failure,
+    `{failure}: why`."""
+    from marvin.services.assets.asset_storage_service import AssetRejected
+
+    try:
+        yield
+    except (AssetRejected, ValueError) as e:
+        raise AutomationActionError(f"{failure}: {e}") from e
+
+
+def keep_file(session, group_id, *, failure: str, **derivative):
+    """`create_derivative` for a workflow step: the new asset's row, or the step's failure (`keeping`)."""
+    from marvin.db.models.platform.assets import Assets
+
+    with keeping(failure):
+        read = _storage(session, group_id).create_derivative(group_id=group_id, **derivative)
+    return session.get(Assets, read.id)
 
 
 def uploader(session, context: dict, user_id):
@@ -742,9 +760,7 @@ def _thumbnail(session, group_id, row) -> str:
 
 
 def _store_render(session, group_id, template, source_html, fields, pictures, size, encoding, slug, context, *, user_id):
-    from marvin.db.models.platform.assets import Assets
     from marvin.services.ai.media import ops, render
-    from marvin.services.assets.asset_storage_service import AssetRejected
 
     # Every picture the template declares is there — blank when not given — so `{% if images.x %}` works.
     images = dict.fromkeys((render.templates().get(template) or {}).get("images") or {})
@@ -767,21 +783,19 @@ def _store_render(session, group_id, template, source_html, fields, pictures, si
     if primary is None:
         lineage["generated_by"] = f"render:{template or 'custom'}"
     owner = uploader(session, context, user_id)
-    try:
-        read = _storage(session, group_id).create_derivative(
-            source=primary,
-            data=data,
-            group_id=group_id,
-            derivation=f"render:{template or 'custom'}",
-            slug=slug,
-            name=f"{label}: {title[:80]}" if title else label,
-            user_id=owner,
-            extra_metadata=lineage,
-            extension=extension,
-        )
-    except (AssetRejected, ValueError) as e:
-        raise AutomationActionError(f"the render can't be kept: {e}") from e
-    return session.get(Assets, read.id)
+    return keep_file(
+        session,
+        group_id,
+        failure="the render can't be kept",
+        source=primary,
+        data=data,
+        derivation=f"render:{template or 'custom'}",
+        slug=slug,
+        name=f"{label}: {title[:80]}" if title else label,
+        user_id=owner,
+        extra_metadata=lineage,
+        extension=extension,
+    )
 
 
 # ── Subject focus (a vision model, or an integration that detects subjects) ──
@@ -979,28 +993,25 @@ class _GeneratedKeeper:
         return f"{base}-{hashlib.sha256(seed.encode()).hexdigest()[:8]}"
 
     def _store(self, item: dict, slug: str, index: int):
-        from marvin.db.models.platform.assets import Assets
         from marvin.services.ai.media import ops
-        from marvin.services.assets.asset_storage_service import AssetRejected
 
-        try:
+        failure = f"{self.generated_by} made an image, but it can't be kept"
+        with keeping(failure):  # not an image, a bad fetch
             data = _image_bytes(item)
-            fmt = ops.format_of(data)
-            name = self.name if self.count == 1 else f"{self.name} ({index + 1})"
-            read = _storage(self.session, self.group_id).create_derivative(
-                source=self.source,
-                data=data,
-                group_id=self.group_id,
-                derivation=f"{'edited' if self.source is not None else 'generated'}:{self.generated_by}",
-                slug=slug,
-                name=name,
-                user_id=self.uploader,
-                extra_metadata=dict(self.lineage),
-                extension=ops.FORMATS[fmt][2],
-            )
-        except (ValueError, AssetRejected) as e:  # NotAnImage, a bad fetch, the upload limits, no uploader
-            raise AutomationActionError(f"{self.generated_by} made an image, but it can't be kept: {e}") from e
-        return self.session.get(Assets, read.id)
+            extension = ops.FORMATS[ops.format_of(data)][2]
+        return keep_file(
+            self.session,
+            self.group_id,
+            failure=failure,
+            source=self.source,
+            data=data,
+            derivation=f"{'edited' if self.source is not None else 'generated'}:{self.generated_by}",
+            slug=slug,
+            name=self.name if self.count == 1 else f"{self.name} ({index + 1})",
+            user_id=self.uploader,
+            extra_metadata=dict(self.lineage),
+            extension=extension,
+        )
 
 
 def _image_bytes(item: dict) -> bytes:
@@ -1086,66 +1097,91 @@ def keep_generated_audio(
     `audio.music`); `duration_seconds`, `characters`, the voice and model are kept on the asset's metadata beside how it was
     made. The asset is named after the step's `name` arg, else the first words of its `text` / `prompt`. `attach_as` links it
     to the run's entry in that role."""
-    if not isinstance(result.get("audio_b64"), str) or not result["audio_b64"]:
+
+    def keeper():
+        return _SpeechKeeper(session, group_id, result, generated_by=generated_by, args=args, context=context, user_id=user_id)
+
+    return _keep_encoded(
+        session, group_id, result, "audio_b64", keeper, ("duration_seconds", "characters"), context, user_id=user_id, attach_as=attach_as, tags=tags
+    )
+
+
+def _keep_encoded(session, group_id, result: dict, data_key: str, keeper, facts: tuple, context: dict, *, user_id, attach_as, tags) -> dict:
+    """`result` with its `data_key` base64 kept by `keeper()` and replaced by the asset's reference (which repeats
+    `facts`); unchanged when it holds no such data."""
+    if not isinstance(result.get(data_key), str) or not result[data_key]:
         return result
     role = _attach_role({"attach_as": attach_as}, context)
     entry_id = subject_entry_id(context)
     if role and entry_id is None:
         raise AutomationActionError("attach_as needs an entry: run this workflow on an entry (an entry event or an entry target)")
-    keep = _SpeechKeeper(session, group_id, result, generated_by=generated_by, args=args, context=context, user_id=user_id)
+    keep = keeper()
     ref = keep.one(result)
-    for key in ("duration_seconds", "characters"):
-        if key in keep.facts:
-            ref[key] = keep.facts[key]
+    ref.update({key: keep.facts[key] for key in facts if key in keep.facts})
     if names := tag_names(tags, context):
         ref["tags"] = tag_asset(session, group_id, keep.rows[ref["id"]], names)
     if role:
         ref["attached"] = attach(session, group_id, entry_id, keep.rows[ref["id"]], role, context, user_id=user_id)
-    return {**{k: v for k, v in result.items() if k != "audio_b64"}, "asset": ref}
+    return {**{k: v for k, v in result.items() if k != data_key}, "asset": ref}
 
 
-class _SpeechKeeper(_GeneratedKeeper):
+class _EncodedKeeper(_GeneratedKeeper):
+    """A keeper for a file that isn't a picture: base64 and a mime type, named for the words that asked for it."""
+
+    EXTENSIONS: dict[str, str]
+    """The mime types kept, and each one's file extension."""
+    kind: str
+    """What the file is, in a refusal of its type."""
+    made: str
+    """What the provider made, in a failure to keep it."""
+    default_mime: str
+
+    def __init__(self, session, group_id, result: dict, *, words: str, **kept):
+        super().__init__(session, group_id, result, count=1, **kept)
+        if not str(kept["args"].get("name") or "").strip() and words.strip():
+            self.name = " ".join(words.split())[:SLUG_SOURCE_CHARS]  # named for what it says or shows, not for its workflow
+        self.mime = str(result.get("mime") or self.default_mime).split(";")[0].strip().lower()
+
+    def _bytes(self, item: dict) -> bytes:
+        raise NotImplementedError
+
+    def _store(self, item: dict, slug: str, index: int):
+        failure = f"{self.generated_by} made {self.made}, but it can't be kept"
+        with keeping(failure):  # a mime type or base64 that won't do
+            extension = self.EXTENSIONS.get(self.mime)
+            if extension is None:
+                raise ValueError(f"“{self.mime}” isn't {self.kind} Marvin keeps")
+            data = self._bytes(item)
+        return keep_file(
+            self.session,
+            self.group_id,
+            failure=failure,
+            source=None,
+            data=data,
+            derivation=f"generated:{self.generated_by}",
+            slug=slug,
+            name=self.name,
+            user_id=self.uploader,
+            extra_metadata=dict(self.lineage),
+            extension=extension,
+        )
+
+
+class _SpeechKeeper(_EncodedKeeper):
     """Stores one speech action's audio, once per event like a picture: the same step of the same run (for a repeat, the
     same item) handling an event twice finds the asset it made."""
 
+    EXTENSIONS = AUDIO_EXTENSIONS
+    kind, made, default_mime = "audio", "speech", "audio/mpeg"
+
     def __init__(self, session, group_id, result: dict, *, generated_by: str, args: dict, context: dict, user_id):
-        super().__init__(session, group_id, result, generated_by=generated_by, args=args, context=context, user_id=user_id, count=1)
         text = str(args.get("text") or args.get("prompt") or "")
-        if not str(args.get("name") or "").strip() and text.strip():
-            self.name = " ".join(text.split())[:SLUG_SOURCE_CHARS]  # a line is named for what it says, not for its workflow
+        super().__init__(session, group_id, result, words=text, generated_by=generated_by, args=args, context=context, user_id=user_id)
         self.facts = speech_facts(result)
         self.lineage = {**self.lineage, **({"text": text[:PROMPT_KEPT_CHARS]} if text else {}), **self.facts}
-        self.mime = str(result.get("mime") or "audio/mpeg").split(";")[0].strip().lower()
 
-    def _store(self, item: dict, slug: str, index: int):
-        from marvin.services.assets.asset_storage_service import AssetRejected
-
-        extension = AUDIO_EXTENSIONS.get(self.mime)
-        try:
-            if extension is None:
-                raise ValueError(f"“{self.mime}” isn't audio Marvin keeps")
-            data = _audio_bytes(item)
-            read = _storage(self.session, self.group_id).create_derivative(
-                source=None,
-                data=data,
-                group_id=self.group_id,
-                derivation=f"generated:{self.generated_by}",
-                slug=slug,
-                name=self.name,
-                user_id=self.uploader,
-                extra_metadata=dict(self.lineage),
-                extension=extension,
-            )
-        except (ValueError, AssetRejected) as e:  # a bad mime or base64, the upload limits, no uploader
-            raise AutomationActionError(f"{self.generated_by} made speech, but it can't be kept: {e}") from e
-        from marvin.db.models.platform.assets import Assets
-
-        return self.session.get(Assets, read.id)
-
-
-def _audio_bytes(item: dict) -> bytes:
-    """Audio's bytes from base64 (a data: URL's too)."""
-    return _b64_bytes(item["audio_b64"], MAX_AUDIO_BYTES, "audio")
+    def _bytes(self, item: dict) -> bytes:
+        return _b64_bytes(item["audio_b64"], MAX_AUDIO_BYTES, "audio")
 
 
 def _b64_bytes(b64: str, limit: int, what: str) -> bytes:
@@ -1188,57 +1224,27 @@ def keep_generated_video(
     asset's metadata beside how it was made, and `duration_seconds` on the reference too. The asset is named after the step's
     `name` arg, else the first words of its `prompt`; with a `source` (the still it was made from) its metadata says
     `made_from`. `attach_as` links it to the run's entry in that role."""
-    if not isinstance(result.get("video_b64"), str) or not result["video_b64"]:
-        return result
-    role = _attach_role({"attach_as": attach_as}, context)
-    entry_id = subject_entry_id(context)
-    if role and entry_id is None:
-        raise AutomationActionError("attach_as needs an entry: run this workflow on an entry (an entry event or an entry target)")
-    keep = _VideoKeeper(session, group_id, result, generated_by=generated_by, args=args, context=context, user_id=user_id, source=source)
-    ref = keep.one(result)
-    if "duration_seconds" in keep.facts:
-        ref["duration_seconds"] = keep.facts["duration_seconds"]
-    if names := tag_names(tags, context):
-        ref["tags"] = tag_asset(session, group_id, keep.rows[ref["id"]], names)
-    if role:
-        ref["attached"] = attach(session, group_id, entry_id, keep.rows[ref["id"]], role, context, user_id=user_id)
-    return {**{k: v for k, v in result.items() if k != "video_b64"}, "asset": ref}
+
+    def keeper():
+        return _VideoKeeper(session, group_id, result, generated_by=generated_by, args=args, context=context, user_id=user_id, source=source)
+
+    return _keep_encoded(
+        session, group_id, result, "video_b64", keeper, ("duration_seconds",), context, user_id=user_id, attach_as=attach_as, tags=tags
+    )
 
 
-class _VideoKeeper(_GeneratedKeeper):
+class _VideoKeeper(_EncodedKeeper):
     """Stores one video action's clip, once per event like a picture: the same step of the same run handling an event twice
     finds the asset it made. Not a version of its still (a clip is not another take of a picture): `made_from` names it."""
 
+    EXTENSIONS = VIDEO_EXTENSIONS
+    kind, made, default_mime = "video", "a video", "video/mp4"
+
     def __init__(self, session, group_id, result: dict, *, generated_by: str, args: dict, context: dict, user_id, source=None):
-        super().__init__(session, group_id, result, generated_by=generated_by, args=args, context=context, user_id=user_id, count=1)
         prompt = str(args.get("prompt") or "")
-        if not str(args.get("name") or "").strip() and prompt.strip():
-            self.name = " ".join(prompt.split())[:SLUG_SOURCE_CHARS]
+        super().__init__(session, group_id, result, words=prompt, generated_by=generated_by, args=args, context=context, user_id=user_id)
         self.facts = {k: result[k] for k in VIDEO_FACTS if result.get(k) not in (None, "")}
         self.lineage = {**self.lineage, **self.facts, **({"made_from": str(source.id)} if source is not None else {})}
-        self.mime = str(result.get("mime") or "video/mp4").split(";")[0].strip().lower()
 
-    def _store(self, item: dict, slug: str, index: int):
-        from marvin.services.assets.asset_storage_service import AssetRejected
-
-        extension = VIDEO_EXTENSIONS.get(self.mime)
-        try:
-            if extension is None:
-                raise ValueError(f"“{self.mime}” isn't video Marvin keeps")
-            data = _b64_bytes(item["video_b64"], max_video_bytes(), "video")
-            read = _storage(self.session, self.group_id).create_derivative(
-                source=None,
-                data=data,
-                group_id=self.group_id,
-                derivation=f"generated:{self.generated_by}",
-                slug=slug,
-                name=self.name,
-                user_id=self.uploader,
-                extra_metadata=dict(self.lineage),
-                extension=extension,
-            )
-        except (ValueError, AssetRejected) as e:  # a bad mime or base64, the upload limits, no uploader
-            raise AutomationActionError(f"{self.generated_by} made a video, but it can't be kept: {e}") from e
-        from marvin.db.models.platform.assets import Assets
-
-        return self.session.get(Assets, read.id)
+    def _bytes(self, item: dict) -> bytes:
+        return _b64_bytes(item["video_b64"], max_video_bytes(), "video")

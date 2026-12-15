@@ -128,7 +128,7 @@ export async function runIntegrationAction(
   return createSdkClient(authToken).integrations.runAction(id, actionKey, args);
 }
 
-// Integration error handling — not in the SDK yet, so plain API calls.
+// Integration error handling, as plain API calls: the SDK's error drops the server's message on 403 and 404.
 
 /** Mark the connection's open alerts (or just `alertId`) resolved ("I fixed it"); re-arms retries waiting on it. */
 export async function resolveAttention(

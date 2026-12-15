@@ -1,0 +1,38 @@
+---
+// A `form` step: some fields of the entry chosen earlier.
+import SchemaForm from "@/components/SchemaForm.astro";
+import { assetItems } from "@/lib/linkedItems";
+import type { MarvinAsset } from "@/lib/api/platform";
+import type { RefOption } from "@/lib/refFields";
+import { type Ctx, type Step, stepHref } from "@/lib/wizard";
+import type { Row } from "@/lib/wizardApi";
+
+interface Props {
+  step: Step;
+  slug: string;
+  ctx: Ctx;
+  entry: Row | null;
+  chooser: Step | null;
+  formFields: any[];
+  leftOut: any[];
+  refs: Record<string, RefOption[]>;
+  pickerAssets: MarvinAsset[];
+  submitLabel: string;
+}
+
+const { step, slug, ctx, entry, chooser, formFields, leftOut, refs, pickerAssets, submitLabel } = Astro.props;
+---
+
+{
+  entry ? (
+    <form method="post" class="form">
+      <SchemaForm schema={{ fields: formFields }} values={entry.dataJson ?? {}} refs={refs} assets={assetItems(pickerAssets)} />
+      {leftOut.length > 0 && <p class="muted">{leftOut.map((f) => f.label).join(", ")} can be edited in the <a href={`/workspace/entries/${entry.id}`}>entry itself</a>.</p>}
+      <div class="actions"><button class="button" type="submit">{submitLabel}</button></div>
+    </form>
+  ) : <div class="alert alert-info">Nothing is chosen for this step to work on yet. {chooser && <a href={stepHref(slug, ctx, chooser.id)}>Go to “{chooser.title}”</a>}</div>
+}
+
+<style>
+  @import "../styles/wizardStep.css";
+</style>

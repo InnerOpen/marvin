@@ -10,20 +10,8 @@ import json
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.ai.tool_gateway import READ_ONLY_REFUSAL, is_read_tool
 from marvin.services.ai.tools import list_tools
-from tests.test_remote_mcp_oauth import _connect, _mcp, _open_session, _rpc_body, client, on, ws  # noqa: F401 — fixtures
-
-
-def _call(client, token, session, method, params=None, rpc_id=2) -> dict:
-    return _rpc_body(_mcp(client, token, method, params, session=session, rpc_id=rpc_id))
-
-
-def _tools(client, token, session) -> list[dict]:
-    return _call(client, token, session, "tools/list")["result"]["tools"]
-
-
-def _tool(client, token, session, name, args=None) -> tuple[bool, dict]:
-    result = _call(client, token, session, "tools/call", {"name": name, "arguments": args or {}})["result"]
-    return result.get("isError", False), json.loads(result["content"][0]["text"])
+from tests._remote_mcp_oauth import _connect, _mcp, _open_session, client, on, ws  # noqa: F401
+from tests._remote_mcp_server import _call, _tool, _tools
 
 
 def _all_keys(value) -> set[str]:

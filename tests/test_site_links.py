@@ -10,7 +10,7 @@ from pytest import fixture
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.ai.tools import get_tool
 from marvin.services.site_links import probe_site_links, site_links_problems, workflow_url_issues
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 
 workspace = gates.workspace  # fixture: a workspace with a signed-in user (gates._sign_in)
 AD = WorkspaceRole.ADMIN

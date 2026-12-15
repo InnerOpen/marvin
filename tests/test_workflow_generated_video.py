@@ -24,8 +24,9 @@ pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not insta
 from marvin_integration_sdk import INTEGRATION_REGISTRY, Handle, IntegrationError, IntegrationProvider, ProviderAction, Retry  # noqa: E402
 
 from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
-from tests.test_workflow_authoring import workspace, ws  # noqa: E402, F401 — fixtures
-from tests.test_workflow_media import _entry, _png, _stored, _workflow, media  # noqa: E402, F401 — fixtures
+from tests._workflow_authoring import workspace, ws  # noqa: E402, F401 — fixtures
+from tests._workflow_media import _entry, _png, _stored, _workflow, media  # noqa: E402, F401 — fixtures
+from tests.retry_claims import claim_due  # noqa: E402
 
 MP4 = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + b"\x00" * 64  # an MP4-looking blob; the type comes from the mime
 MP4_B64 = base64.b64encode(MP4).decode()
@@ -123,12 +124,11 @@ def _retry_now(ws):
     """Make the pending retry due, claim it like the sweep does, and run it."""
     from marvin.services.automation.engine import run_retry
     from marvin.services.automation.recorder import ExecutionRecorder
-    from marvin.services.integrations import errors
 
     (row,) = [r for r in _retries(ws) if r.status == "pending"]
     row.next_attempt_at = datetime.now(UTC) - timedelta(seconds=1)
     ws.session.commit()
-    (claimed,) = errors.claim_due(ws.session)
+    (claimed,) = claim_due(ws.session)
     outcome = run_retry(ws.session, ws.gid, claimed, recorder=ExecutionRecorder(ws.session, ws.gid))
     ws.session.expire_all()
     return outcome
@@ -256,7 +256,7 @@ def _approved_run(movies, steps, entry=None):
         movies,
         {"trigger": {"type": "event", "event": "entry_published"}, "actions": [{"kind": "approval", "id": "spend", "message": "Make it?"}, *steps]},
     )
-    from tests.test_workflow_media import _fire
+    from tests._workflow_media import _fire
 
     _fire(movies, "entry_published", {"entry_id": str(entry.id)}, entity=entry.id, entity_type="entry", correlation_id=uuid.uuid4().hex)
     _approve(movies, _pending(movies)[0])
@@ -277,7 +277,7 @@ def test_a_video_becomes_a_video_asset_and_the_run_keeps_a_reference_and_its_fac
     # The still went to the provider as the picture to start from, for this call only.
     (key, args) = movies.movies.calls[0]
     assert args["image_mime"] == "image/png" and base64.b64decode(args["image_b64"]) == _png()
-    from tests.test_workflow_media import _last_run
+    from tests._workflow_media import _last_run
 
     output = _last_run(movies).actions[-1].output_snapshot
     assert output["asset"]["id"] == str(video.id) and output["asset"]["duration_seconds"] == 6 and output["asset"]["mime_type"] == "video/mp4"
@@ -308,7 +308,7 @@ def test_the_raised_cap_is_for_video_actions_only(movies):
         },
     )
     entry = _entry(movies)
-    from tests.test_workflow_media import _fire
+    from tests._workflow_media import _fire
 
     _fire(movies, "entry_published", {"entry_id": str(entry.id)}, entity=entry.id, entity_type="entry", correlation_id=uuid.uuid4().hex)
 
@@ -362,7 +362,7 @@ def test_a_moderated_generation_fails_the_step_with_the_providers_reason_and_is_
             "on_failure": on_failure,
         },
     )
-    from tests.test_workflow_media import _fire
+    from tests._workflow_media import _fire
 
     _fire(movies, "entry_published", {"entry_id": str(entry.id)}, entity=entry.id, entity_type="entry", correlation_id=uuid.uuid4().hex)
     _approve(movies, _pending(movies)[0])
@@ -453,7 +453,7 @@ def test_the_elevenlabs_plugin_makes_a_kept_video_through_the_step(movies, monke
         movies,
         {"trigger": {"type": "event", "event": "entry_published"}, "actions": [{"kind": "approval", "id": "spend", "message": "Make it?"}, make]},
     )
-    from tests.test_workflow_media import _fire, _last_run
+    from tests._workflow_media import _fire, _last_run
 
     _fire(movies, "entry_published", {"entry_id": str(entry.id)}, entity=entry.id, entity_type="entry", correlation_id=uuid.uuid4().hex)
     (spend,) = _pending(movies)

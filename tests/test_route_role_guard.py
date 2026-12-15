@@ -29,10 +29,9 @@ level down in a helper it calls. It recognises:
 - the Depends(require_workspace_role(...)) family in marvin.core.dependencies, read from the route's
   dependency tree;
 - a few controller-local helpers that predate checks.py (VETTED_LOCAL_GATES), such as the AI
-  operations controller's _require_role;
+  operations controller's _require_role (in services/ai/runs/access.py);
 - hand-written checks: an `if` comparing a role rank with a threshold above VIEWER (ROLE_AUTHOR and up,
-  an agent's or operation's `.min_role`, a WORKSPACE_ROLE_HIERARCHY rank > 1) whose body raises a 403,
-  or a membership loop whose `for ... else:` raises a 403;
+  an agent's or operation's `.min_role`, a WORKSPACE_ROLE_HIERARCHY rank > 1) whose body raises a 403;
 - may_talk, the AI agent permission matrix (enabled, caller's role >= the agent's min_role, source).
 
 A VIEWER-level check ("any member") is not a role gate. The static check proves a gate is called, not
@@ -49,7 +48,6 @@ import importlib
 import inspect
 import textwrap
 import types
-import uuid
 from functools import cache
 from types import SimpleNamespace
 
@@ -65,6 +63,7 @@ from marvin.routes._base import checks
 from marvin.services.ai.agents import may_talk
 from marvin.services.integrations import INTEGRATIONS_AVAILABLE
 from tests._routes import api_routes
+from tests._workspaces import throwaway_workspace
 
 SCOPED_PREFIXES = ("/api/groups/", "/api/platform/", "/api/automations", "/api/incoming-webhooks", "/api/ai/")
 WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
@@ -117,7 +116,7 @@ VETTED_LOCAL_GATES = {
     ("marvin.routes.groups.ai_settings_controller", "AISettingsController._require_admin"): "OWNER/ADMIN",
     ("marvin.routes.groups.email_template_controller", "EmailTemplateController._check_admin_access"): "OWNER/ADMIN",
     ("marvin.routes.groups.preferences_controller", "GroupPreferencesController._user_has_admin_access"): "OWNER/ADMIN",
-    ("marvin.routes.ai.operations_controller", "AIOperationsController._require_role"): "the ROLE_* it is passed (VIEWER doesn't count)",
+    ("marvin.services.ai.runs.access", "RunAccess._require_role"): "the ROLE_* it is passed (VIEWER doesn't count)",
 }
 
 GATE_FUNCTIONS = frozenset(
@@ -204,16 +203,11 @@ def _raises_403(stmts: list[ast.stmt]) -> bool:
 
 
 def _inline_role_checks(tree: ast.AST) -> list[str]:
-    """Hand-written gates: an `if <role comparison>:` that raises a 403, or a membership loop whose
-    `for ... else:` raises a 403 when no membership passed the role comparison."""
+    """Hand-written gates: an `if <role comparison>:` that raises a 403."""
     found = []
     for node in ast.walk(tree):
         if isinstance(node, ast.If) and any(_is_role_compare(n) for n in ast.walk(node.test)) and _raises_403(node.body):
             found.append(f"inline role check: {ast.unparse(node.test)}")
-        elif isinstance(node, ast.For) and _raises_403(node.orelse):
-            tests = [n.test for b in node.body for n in ast.walk(b) if isinstance(n, ast.If)]
-            if any(_is_role_compare(c) for t in tests for c in ast.walk(t)):
-                found.append("inline role check: membership loop")
     return found
 
 
@@ -389,47 +383,16 @@ IDIOM_SAMPLE = [
         {"recipient_email": "a@example.com"},
     ),
     ("GroupPreferencesController._user_has_admin_access", "PATCH", "/api/groups/{gid}/preferences", {}),
-    ("AIOperationsController._require_role", "DELETE", "/api/ai/agents/no-such-agent", None),
-    ("inline role check: membership loop", "DELETE", f"/api/ai/executions/{NOPE}", None),
-    ("inline role check: role < ROLE_AUTHOR", "POST", "/api/ai/revise-entry", {"entry": "no-such-entry", "instruction": "x"}),
+    ("RunAccess._require_role", "DELETE", "/api/ai/agents/no-such-agent", None),
+    ("inline role check: role < spec.min_role", "POST", "/api/ai/tools/attach_tag/invoke", {"args": {}}),
 ]
 
 
 @fixture
 def workspace(db_session):
     """A workspace with one user in it; tests sign that user in with whatever role they need."""
-    from marvin.db.models.groups import Groups
-    from marvin.db.models.users.users import Users
-
-    gid, uid = uuid.uuid4(), uuid.uuid4()
-    slug = f"guard-{gid.hex[:8]}"
-    group = Groups(session=db_session, name=slug, slug=slug)
-    group.id = gid
-    db_session.add(group)
-    db_session.flush()
-    db_session.execute(
-        Users.__table__.insert().values(
-            id=uid,
-            group_id=gid,
-            username=slug,
-            email=f"{slug}@t.test",
-            full_name="GUARD",
-            password="x",
-            is_superuser=False,
-            platform_role="NONE",
-            auth_method="MARVIN",
-        )
-    )
-    db_session.commit()
-    yield SimpleNamespace(gid=gid, uid=uid, slug=slug)
-    app.dependency_overrides.pop(get_current_user, None)
-    from marvin.services.group.group_purge import purge_group_dependents
-
-    db_session.rollback()
-    purge_group_dependents(db_session, gid)
-    db_session.query(Users).filter(Users.id == uid).delete()
-    db_session.query(Groups).filter(Groups.id == gid).delete()
-    db_session.commit()
+    with throwaway_workspace(db_session, "guard") as ws:
+        yield ws
 
 
 def _sign_in(workspace, role: WorkspaceRole) -> TestClient:
@@ -457,7 +420,11 @@ def _sign_in(workspace, role: WorkspaceRole) -> TestClient:
     return TestClient(app)
 
 
-@pytest.mark.parametrize(("idiom", "method", "path", "body"), IDIOM_SAMPLE, ids=[s[0] for s in IDIOM_SAMPLE])
+# The AI controller's gate moved to a mixin it inherits; the test keeps the name it has always had.
+IDIOM_IDS = [s[0].replace("RunAccess.", "AIOperationsController.") for s in IDIOM_SAMPLE]
+
+
+@pytest.mark.parametrize(("idiom", "method", "path", "body"), IDIOM_SAMPLE, ids=IDIOM_IDS)
 def test_viewer_is_refused_by_each_gate_idiom(workspace, idiom, method, path, body):
     url = path.format(gid=workspace.gid)
     kwargs = {"json": body} if body is not None else {}

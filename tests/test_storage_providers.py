@@ -2,19 +2,20 @@
 plugins by slug, unknown slugs refused), and per-row resolution serving local and remote rows side by
 side."""
 
-import importlib.metadata
 import io
 import uuid
 from types import SimpleNamespace
 
 import pytest
-from marvin_integration_sdk.storage import Setting, StorageConfigError, StoragePlugin
-from marvin_integration_sdk.storage.memory import MemoryStorageProvider
+from marvin_integration_sdk.storage import StorageConfigError, StoragePlugin
 from marvin_integration_sdk.storage.testing import StorageProviderContract
 
-from marvin.core.config import get_app_settings
 from marvin.services.storage import provider_factory, registry
 from marvin.services.storage.local_provider import LocalStorageProvider
+from tests import _storage_providers
+from tests._storage_providers import _EP, FAKE_PLUGIN, FakeRemote, _settings
+
+entry_points = _storage_providers.entry_points
 
 
 class TestLocalProviderConformance(StorageProviderContract):
@@ -29,61 +30,6 @@ def test_local_iter_keys_skips_symlinks(tmp_path):
     (tmp_path / "outside.txt").write_text("secret")
     (tmp_path / "store" / "ws" / "assets" / "link.txt").symlink_to(tmp_path / "outside.txt")
     assert list(store.iter_keys("ws/")) == ["ws/assets/a.txt"]
-
-
-# --------------------------------------------------------------------------------------------------
-# Registry
-# --------------------------------------------------------------------------------------------------
-
-
-class FakeRemote(MemoryStorageProvider):
-    """A stand-in cloud provider: one shared object store, URLs on a CDN host."""
-
-    slug = "fakes3"
-    settings = (Setting("FAKES3_PUBLIC_URL", default="https://cdn.example.test"),)
-    store: dict = {}
-
-    @classmethod
-    def from_config(cls, config):
-        provider = cls(config["FAKES3_PUBLIC_URL"])
-        provider.objects = cls.store
-        return provider
-
-
-class _EP:
-    def __init__(self, name, exported, dist="marvin-storage-fake", version="0.1.0"):
-        self.name, self._exported = name, exported
-        self.dist = SimpleNamespace(name=dist, version=version)
-
-    def load(self):
-        if isinstance(self._exported, Exception):
-            raise self._exported
-        return self._exported
-
-
-@pytest.fixture
-def entry_points(monkeypatch):
-    """Install stand-in `marvin.storage_providers` entry points; the registry reloads around the test."""
-    real = importlib.metadata.entry_points
-    installed: list[_EP] = []
-
-    def fake(group=None, **kw):
-        return list(installed) if group == "marvin.storage_providers" else real(group=group, **kw)
-
-    monkeypatch.setattr(importlib.metadata, "entry_points", fake)
-    registry.reset()
-    provider_factory.reset_provider_cache()
-    FakeRemote.store = {}
-    yield installed
-    registry.reset()
-    provider_factory.reset_provider_cache()
-
-
-FAKE_PLUGIN = StoragePlugin(slug="fakes3", name="Fake S3", provider=FakeRemote)
-
-
-def _settings(**update):
-    return get_app_settings().model_copy(update=update)
 
 
 def test_local_is_built_in(entry_points):
@@ -321,7 +267,7 @@ def test_delete_and_reads_use_the_rows_provider(db_session, workspace, remote_ac
     from marvin.services.assets.asset_storage_service import AssetStorageService
 
     service = AssetStorageService(get_repositories(db_session, group_id=workspace.gid), provider_factory.get_storage_provider())
-    assert service._get_provider_name() == "fakes3"  # what new uploads record
+    assert service.stored_as == "fakes3"  # what new uploads record
     assert service.read_bytes(db_session.get(Assets, workspace.old)) == b"from disk"
     assert service.read_bytes(db_session.get(Assets, workspace.new)) == b"from the cloud"
     assert service.delete_asset(workspace.old)

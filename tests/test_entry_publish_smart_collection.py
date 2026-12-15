@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.schemas.platform.entries import EntryRead
-from tests.test_content_role_gates import P, _sign_in, workspace  # noqa: F401 — `workspace` is a fixture
+from tests._content_role_gates import P, _sign_in, workspace  # noqa: F401 — `workspace` is a fixture
 
 E = WorkspaceRole.EDITOR
 

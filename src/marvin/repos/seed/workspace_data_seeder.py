@@ -11,6 +11,8 @@ from marvin.repos.repository_factory import AllRepositories
 class WorkspaceDataSeeder:
     """Seeds workspace entries from JSON files in the seeds directory.
 
+    Deprecated: a ``workspace-*.json`` or ``.zip`` bundle (WorkspaceSeedLoader) does the same and more.
+
     Expected JSON format:
     {
         "entry_types": [
@@ -87,6 +89,10 @@ class WorkspaceDataSeeder:
             self.logger.debug(f"No JSON files found in: {seed_dir}")
             return results
 
+        self.logger.warning(
+            f"Deprecated: entry-only seed files ({', '.join(f.name for f in json_files)}) in {seed_dir}. "
+            "Use a workspace-*.json or .zip bundle instead."
+        )
         self.logger.info(f"Processing {len(json_files)} seed file(s) from: {seed_dir}")
 
         for json_file in json_files:

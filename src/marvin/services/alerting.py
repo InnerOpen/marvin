@@ -309,6 +309,7 @@ def targets(scope: AlertScope, session: Session) -> list[Target]:
         return []
     from marvin.services.integrations import get_provider
     from marvin.services.integrations.alert_routing import message_actions
+    from marvin.services.integrations.invoke import requires_a_person
 
     found: list[Target] = []
     for conn in scope.connections(session):
@@ -317,6 +318,8 @@ def targets(scope: AlertScope, session: Session) -> list[Target]:
         except KeyError:
             continue  # not installed: nothing to run
         for action in message_actions(provider):
+            if requires_a_person(provider, action.key):
+                continue  # nobody is there to approve an alert
             found.append(
                 Target(
                     integration_id=conn.id,
@@ -649,9 +652,10 @@ def send_route(scope: AlertScope, session: Session, route: Route, message: Alert
     if problem:
         return Delivery(FAILED, problem)
 
-    from marvin.services.integrations import IntegrationContext, build_http, get_provider
-    from marvin.services.integrations.arg_secrets import MissingSecretError, resolve_arg_secrets
+    from marvin.services.integrations import get_provider
+    from marvin.services.integrations.arg_secrets import MissingSecretError, resolve_arg_secrets, resolved_values
     from marvin.services.integrations.errors import redact, secret_values
+    from marvin.services.integrations.invoke import action_context, run_provider_action
 
     conn = next(c for c in scope.connections(session) if c.id == route.integration_id)
     provider = get_provider(conn.provider)
@@ -661,12 +665,12 @@ def send_route(scope: AlertScope, session: Session, route: Route, message: Alert
         secret = conn.secret()
         resolved = resolve_arg_secrets(route.args, conn.group_id)
         args = {**resolved, **target.action.args(message.title, message.body)}
-        ctx = IntegrationContext(config=conn.config or {}, secret=secret, logger=logger, http=build_http())
-        provider.run_action(target.action.key, args, ctx)
+        context = action_context(conn.config, secret, logger=logger)
+        run_provider_action(provider, target.action.key, args, context, approved=False)
     except MissingSecretError as e:
         return Delivery(FAILED, str(e))
     except Exception as e:  # noqa: BLE001 — a failing route is reported, never raised into the bus
-        hidden = secret_values(secret, *(v for k, v in resolved.items() if route.args.get(k) != v))
+        hidden = secret_values(secret, *resolved_values(route.args, resolved))
         error = redact(str(e) or type(e).__name__, hidden)
         logger.warning(f"{scope.name}: {target.integration_name} → {target.action.key} failed: {error}")
         return Delivery(FAILED, f"{target.integration_name} → {target.action.label} failed: {error}")

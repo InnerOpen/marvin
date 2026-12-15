@@ -1,0 +1,78 @@
+---
+// The collections an entry is in, and the picker that adds one. The page's script acts on the classes and ids here.
+import Icon from "@/components/Icon.astro";
+import { keysHint } from "@/lib/disclosure";
+
+interface Props {
+  attachedCollections: any[];
+  sortedCollections: any[];
+  attachedCollectionIds: Set<any>;
+}
+
+const { attachedCollections, sortedCollections, attachedCollectionIds } = Astro.props;
+---
+
+<div class="sidebar-section">
+  <h3>Collections (<span id="collection-count">{attachedCollections.length}</span>)</h3>
+  <p class="section-help">Organize entry by collection</p>
+
+  <div id="attached-collections" class="attached-list">
+    {attachedCollections.map((coll: any, idx: number) => (
+      <div class="attachment-card" data-collection-id={coll.id}>
+        <div class="attachment-header">
+          <div class="attachment-preview" style={`background-color: ${coll.color || '#a94d3f'}`}>
+            <span class="attachment-icon" style="font-size:18px;">{coll.icon || <Icon name="folder" />}</span>
+          </div>
+          <div class="attachment-name">
+            <strong>{coll.name}</strong>
+            <span class="picker-meta">{coll.slug}</span>
+          </div>
+          <div class="attachment-actions">
+            <button type="button" class="remove-btn icon-btn" title="Remove">×</button>
+          </div>
+        </div>
+        <div class="attachment-fields">
+          <input type="hidden" name={`collection_attachments[${idx}].collection_id`} value={coll.id} form="entry-form" />
+          <div class="field-row">
+            <label>Role</label>
+            <input type="text" name={`collection_attachments[${idx}].role`} value={coll.role || ''} placeholder="e.g. primary, featured" form="entry-form" />
+          </div>
+          <details class="json-disclosure attachment-meta-disclosure" open={coll.metadataText !== undefined}>
+            <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{coll.metadataText !== undefined ? "not valid JSON; fix it to save" : (keysHint(coll.placementMetadata) || "none set")}</span></summary>
+            <textarea name={`collection_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"featured": true}' form="entry-form" class="attachment-metadata">{coll.metadataText ?? (coll.placementMetadata ? JSON.stringify(coll.placementMetadata, null, 2) : '')}</textarea>
+          </details>
+        </div>
+      </div>
+    ))}
+  </div>
+
+  <details class="add-picker">
+    <summary>Add Collection</summary>
+    <div class="add-picker-panel">
+      <div class="picker-search">
+        <input type="search" id="collection-search" placeholder="Search collections..." />
+      </div>
+      <div class="picker-list">
+        {sortedCollections.map((collection) => (
+          <div class="attachment-card add-collection-item" data-added={attachedCollectionIds.has(collection.id) ? "" : undefined} style={attachedCollectionIds.has(collection.id) ? "display: none" : undefined} data-collection-id={collection.id} data-collection-name={collection.name} data-collection-slug={collection.slug} data-collection-icon={collection.icon || ''} data-collection-color={collection.color || '#a94d3f'}>
+            <div class="attachment-header">
+              <div class="attachment-preview" style={`background-color: ${collection.color || '#a94d3f'}`}>
+                <span class="attachment-icon" style="font-size:18px;">{collection.icon || <Icon name="folder" />}</span>
+              </div>
+              <div class="attachment-name">
+                <strong>{collection.name}</strong>
+                <span class="picker-meta">{collection.slug}</span>
+              </div>
+              <div class="attachment-actions">
+                <button type="button" class="add-btn icon-btn" title="Add">+</button>
+              </div>
+            </div>
+          </div>
+        ))}
+        {sortedCollections.length === 0 && (
+          <p class="empty-message">No collections available. <a href="/workspace/collections/new">Create one</a>.</p>
+        )}
+      </div>
+    </div>
+  </details>
+</div>

@@ -7,7 +7,8 @@ event's data (``steps``) for anything that wants them structured.
 
 from typing import Any
 from urllib.parse import urlparse
-from uuid import UUID
+
+from marvin.core.coerce import as_uuid
 
 MAX_LISTED_STEPS = 3  # steps named in the message; the rest are counted
 MAX_ERROR_CHARS = 200  # a failed step's error as the message quotes it
@@ -151,19 +152,10 @@ def run_message(slug: str, ok: bool, steps: list[dict], *, retry_attempt: int | 
     return f"Automation '{slug}' ran — {listed}"
 
 
-def _uuid(value) -> UUID | None:
-    if isinstance(value, UUID):
-        return value
-    try:
-        return UUID(str(value)) if value else None
-    except (TypeError, ValueError):
-        return None
-
-
 def trigger_ref(context: dict) -> dict:
     """The triggering event's subject as automation event fields (all None for a manual/scheduled run)."""
     event = context.get("event") or {}
-    entity_id = _uuid(event.get("entity_id"))
+    entity_id = as_uuid(event.get("entity_id"))
     entity_type = event.get("entity_type") if entity_id else None
     if entity_id is None:
         return {"trigger_entity_type": None, "trigger_entity_id": None, "trigger_entity_label": None}

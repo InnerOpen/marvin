@@ -31,7 +31,7 @@ from marvin.services.automation.actions.integration import run_integration_actio
 from marvin.services.automation.authz import ROLE_ADMIN, ROLE_VIEWER  # noqa: E402
 from marvin.services.automation.engine import run_automations_for_event  # noqa: E402
 from marvin.services.automation.recorder import ExecutionRecorder  # noqa: E402
-from tests.test_content_role_gates import _sign_in, workspace  # noqa: E402, F401  (the `workspace` fixture)
+from tests._content_role_gates import _sign_in, workspace  # noqa: E402, F401  (the `workspace` fixture)
 
 API = "/api/groups/automation-results"
 WORDS = {"success": "succeeded", "error": "failed", "waiting": "in_flight"}

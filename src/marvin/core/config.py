@@ -26,7 +26,6 @@ def _flag(name: str) -> bool:
 PRODUCTION = _flag("PRODUCTION")
 TESTING = _flag("TESTING")
 DATA_DIR = os.getenv("DATA_DIR")
-PLUGIN_DIR = os.getenv("PLUGIN_DIR")
 SECRETS_DIR = Path(_secrets_dir) if (_secrets_dir := os.getenv("SECRETS_DIR")) else None
 
 
@@ -44,22 +43,10 @@ def determine_data_dir() -> Path:
     return Path(DATA_DIR if DATA_DIR else BASE_DIR.joinpath("dev", "data"))
 
 
-def determin_plugin_dir() -> Path:
-    """Determine the plugin directory based on the environment."""
-    global PRODUCTION, TESTING, BASE_DIR, DATA_DIR
-
-    if TESTING:
-        return BASE_DIR.joinpath(DATA_DIR if DATA_DIR else "tests", ".temp")
-    if PRODUCTION:
-        return Path(DATA_DIR if DATA_DIR else BASE_DIR.joinpath("app", "plugins"))
-
-    return BASE_DIR.joinpath("dev", "plugins")
-
-
 @lru_cache
 def get_app_dirs() -> AppDirectories:
     """Get the application directories."""
-    return AppDirectories(determine_data_dir(), determin_plugin_dir())
+    return AppDirectories(determine_data_dir())
 
 
 @lru_cache

@@ -1,4 +1,5 @@
 ---
+import { daysAgo } from "@/lib/format";
 import { statusBadge } from "@/lib/entryStatusBadge";
 import type { CollectionRead, EntryRead } from "@/lib/api/types";
 import PlayButton from "@/components/PlayButton.astro";
@@ -25,22 +26,6 @@ const entryCollections = entry.collections
 const reasons = entry.status === "needs_review" ? reviewReasons(entry.metadataJson) : [];
 const thumb = thumbOf(entry.assets, entry.title);
 const sound = extraSound(entry.assets, entry.title);
-
-// Format relative time
-function formatRelativeTime(timestamp: string | null | undefined): string {
-  if (!timestamp) return "";
-  const date = new Date(timestamp);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays}d ago`;
-  if (diffDays < 30) return `${Math.floor(diffDays / 7)}w ago`;
-  if (diffDays < 365) return `${Math.floor(diffDays / 30)}mo ago`;
-  return `${Math.floor(diffDays / 365)}y ago`;
-}
 ---
 
 <a href={`/workspace/entries/${entry.id}`} class="card">
@@ -64,7 +49,7 @@ function formatRelativeTime(timestamp: string | null | undefined): string {
     <div class="card-header">
       <h2 class="card-title">{entry.title}</h2>
       {entry.updateAt && (
-        <span class="timestamp">Updated {formatRelativeTime(entry.updateAt)}</span>
+        <span class="timestamp">Updated {daysAgo(entry.updateAt)}</span>
       )}
     </div>
     {entry.summary && <p class="card-summary">{entry.summary}</p>}

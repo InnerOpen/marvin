@@ -375,16 +375,8 @@ const countOf = (key: string) => tabs.find((tab) => tab.key === key)?.rows.lengt
     color: var(--muted);
     margin-right: auto;
   }
-  .button.danger {
-    color: var(--color-error);
-    border-color: var(--color-error);
-  }
   .button.danger:hover:not(:disabled) {
     background: var(--color-error-bg);
-  }
-  .button.small {
-    padding: 0.25rem 0.6rem;
-    font-size: 0.8rem;
   }
   .trash-list {
     list-style: none;
@@ -451,8 +443,5 @@ const countOf = (key: string) => tabs.find((tab) => tab.key === key)?.rows.lengt
     flex: 0 0 auto;
     display: flex;
     gap: 0.4rem;
-  }
-  .empty-icon {
-    font-size: 2rem;
   }
 </style>

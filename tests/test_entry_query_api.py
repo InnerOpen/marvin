@@ -12,7 +12,7 @@ from marvin.app import app
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.ai.tools import get_tool
 from marvin.services.ai.tools.base import ToolContext
-from tests.test_remote_mcp_oauth import ws  # noqa: F401 — the fixture
+from tests._remote_mcp_oauth import ws  # noqa: F401 — the fixture
 
 
 @pytest.fixture

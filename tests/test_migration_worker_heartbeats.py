@@ -3,9 +3,7 @@
 Rows are built from the real event payload, so the JSON keys the migration reads are the ones Marvin stores.
 """
 
-import importlib.util
 import uuid
-from pathlib import Path
 
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
@@ -14,11 +12,9 @@ from fastapi.encoders import jsonable_encoder
 
 import marvin.db.migration_types as mt
 from marvin.services.event_bus_service.event_types import EventEntryData, EventOperation
+from tests._migrations import load_migration
 
-_PATH = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_d7d1512b87a5_*.py"))
-_spec = importlib.util.spec_from_file_location("drop_worker_heartbeats", _PATH)
-mig = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mig)
+mig = load_migration("d7d1512b87a5")
 
 
 def _stored(entry_type: str, changed: list[str]) -> dict:

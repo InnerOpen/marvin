@@ -14,7 +14,7 @@ from marvin.services.automation.actions import AutomationActionError
 from marvin.services.automation.authoring import draft_issues, workspace_refs
 from marvin.services.automation.engine import match_context
 from marvin.services.automation.runner import run_operation_action
-from tests.test_workflow_library import _entry, _reload, ws  # noqa: F401 — the fixture
+from tests._workflow_library import _entry, _reload, ws  # noqa: F401 — the fixture
 
 SCHEMA = {
     "type": "object",

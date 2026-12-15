@@ -7,7 +7,7 @@ import uuid
 import pytest
 
 from marvin.db.models.users.roles import WorkspaceRole
-from tests.test_remote_mcp_oauth import ws  # noqa: F401 — the fixture
+from tests._remote_mcp_oauth import ws  # noqa: F401 — the fixture
 
 SCHEMA = {"fields": [{"key": "body", "label": "Body", "type": "text"}, {"key": "price", "label": "Price", "type": "number"}]}
 

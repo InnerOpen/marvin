@@ -3,7 +3,7 @@
 Generalizes the form-specific ``form_rate_limits`` (which FK's to ``forms.id``) to a plain
 ``subject_id`` so it can key off an entry type. No foreign key — the subject is a submittable
 entry type today, and the rows are ephemeral (windowed), so a dangling subject just expires.
-Replaces ``form_rate_limits`` once the legacy Forms tables are dropped (see
+Takes over from ``form_rate_limits``, which stays with the other legacy Forms tables for their rows (see
 tasks/forms-as-entry-types.md).
 """
 

@@ -22,9 +22,9 @@ from marvin.services.blueprints import packages as service
 from marvin.services.blueprints.apply import apply_blueprint
 from marvin.services.blueprints.packages import PackageError
 from marvin.services.blueprints.views import payload_problem
+from tests._packages import _manifest, workspace  # noqa: F401  (the fixture)
 from tests._routes import api_routes
-from tests.test_packages import _manifest, workspace  # noqa: F401  (the fixture)
-from tests.test_wizards import WIZARD, _wizard_blueprint
+from tests._wizards import WIZARD, _wizard_blueprint
 
 TIMELINE = {
     "kind": "timeline",

@@ -4,7 +4,10 @@ import secrets
 from collections.abc import Generator
 from pathlib import Path
 
-from pytest import MonkeyPatch, fixture
+from pytest import MonkeyPatch, fixture, register_assert_rewrite
+
+# The shared helper modules (tests/_*.py) hold assertions too: have pytest explain their failures like a test's own.
+register_assert_rewrite(*(f"tests.{p.stem}" for p in Path(__file__).parent.glob("_[!_]*.py")))
 
 mp = MonkeyPatch()
 mp.setenv("PRODUCTION", "False")  # Set to False for testing (enables debug handlers)
@@ -218,3 +221,13 @@ def db_session() -> Generator[Session, None, None]:
         yield session
     finally:
         session.close()
+
+
+@fixture(autouse=True)
+def _restore_dependency_overrides():
+    """A test that signs someone in (`app.dependency_overrides`) never leaves them signed in for the next one. What a
+    wider-scoped fixture set before the test stays."""
+    before = dict(app.dependency_overrides)
+    yield
+    app.dependency_overrides.clear()
+    app.dependency_overrides.update(before)

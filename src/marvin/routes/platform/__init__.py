@@ -29,7 +29,6 @@ from . import (
     entry_types_controller,
     event_connections_controller,
     events_controller,
-    forms_controller,
     media_embeds_controller,
     # END: PLATFORM_ROUTE_IMPORTS
     resources_controller,
@@ -53,7 +52,6 @@ router.include_router(api_clients_controller.router, tags=["Platform: API Client
 router.include_router(resources_controller.router, tags=["Platform: Resources"])
 router.include_router(assets_controller.router, tags=["Platform: Assets"])
 router.include_router(trash_controller.router, tags=["Platform: Trash"])
-router.include_router(forms_controller.router, tags=["Platform: Forms"])
 router.include_router(workspace_controller.router, tags=["Platform: Workspace"])
 router.include_router(workspace_members_controller.router, tags=["Platform: Workspace Members"])
 router.include_router(events_controller.router, tags=["Platform: Events"])

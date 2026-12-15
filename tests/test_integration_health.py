@@ -10,16 +10,16 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from fastapi.testclient import TestClient
 from pytest import fixture
 
-from marvin.app import app
-from marvin.core.dependencies import get_current_user
-from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
+from marvin.core.coerce import as_aware
+from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.integrations import INTEGRATIONS_AVAILABLE, errors, health
+from tests import _integration_health
+from tests._integration_health import API, NEEDS_SDK, _sign_in
 
-NEEDS_SDK = pytest.mark.skipif(not INTEGRATIONS_AVAILABLE, reason="integration routes need marvin_integration_sdk")
-API = "/api/groups/integrations"
+other = _integration_health.other
+ws = _integration_health.ws
 
 
 def _now() -> datetime:
@@ -29,98 +29,6 @@ def _now() -> datetime:
 # "Due now", give or take a wall clock that steps (WSL2 re-syncs its clock and can jump back seconds mid-test):
 # what matters is that the retry moved from its scheduled time (minutes away) to about now.
 NOW_SLACK = timedelta(seconds=30)
-
-
-def _group(db_session, prefix: str):
-    from marvin.db.models.groups import Groups
-
-    gid = uuid.uuid4()
-    slug = f"{prefix}-{gid.hex[:8]}"
-    group = Groups(session=db_session, name=slug, slug=slug)
-    group.id = gid
-    db_session.add(group)
-    db_session.flush()
-    return gid, slug
-
-
-def _workspace(db_session, prefix: str):
-    """A workspace with a user, a connection, a workflow and an entry."""
-    from marvin.db.models.groups.automations import WorkspaceAutomationModel
-    from marvin.db.models.groups.integrations import IntegrationModel
-    from marvin.db.models.platform import Entries, EntryTypes
-    from marvin.db.models.users.users import Users
-
-    gid, slug = _group(db_session, prefix)
-    uid = uuid.uuid4()
-    db_session.execute(
-        Users.__table__.insert().values(
-            id=uid,
-            group_id=gid,
-            username=slug,
-            email=f"{slug}@t.test",
-            full_name="Ada Admin",
-            password="x",
-            is_superuser=False,
-            platform_role="NONE",
-            auth_method="MARVIN",
-        )
-    )
-    integration = IntegrationModel(session=db_session, group_id=gid, provider="fake_shop", name="Shop", slug="shop", enabled=True, config={})
-    db_session.add(integration)
-    automation = WorkspaceAutomationModel(
-        session=db_session,
-        group_id=gid,
-        name="List it",
-        slug="list-it",
-        enabled=True,
-        definition={"trigger": {"type": "manual"}, "actions": [{"kind": "integration", "integration": "shop", "action": "create_listing"}]},
-    )
-    db_session.add(automation)
-    et = EntryTypes(session=db_session, group_id=gid, name="Product", slug="product", schema_json={"fields": []})
-    et.id = uuid.uuid4()
-    db_session.add(et)
-    db_session.flush()
-    entry = Entries(session=db_session, group_id=gid, entry_type_id=et.id, title="Mug", slug=f"mug-{slug}", data_json={}, status="draft")
-    db_session.add(entry)
-    db_session.commit()
-    return SimpleNamespace(gid=gid, uid=uid, slug=slug, integration=integration, automation=automation, entry_id=entry.id)
-
-
-def _purge(db_session, ws) -> None:
-    from marvin.db.models.groups import Groups
-    from marvin.db.models.groups.automation_executions import AutomationActionExecutionModel, AutomationExecutionModel
-    from marvin.db.models.groups.automations import WorkspaceAutomationModel
-    from marvin.db.models.groups.integration_errors import IntegrationAlertModel, IntegrationRetryModel
-    from marvin.db.models.groups.integrations import IntegrationModel
-    from marvin.db.models.platform import Entries
-    from marvin.db.models.users.users import Users
-    from marvin.services.group.group_purge import purge_group_dependents
-
-    db_session.rollback()
-    for model in (IntegrationRetryModel, IntegrationAlertModel, AutomationActionExecutionModel, AutomationExecutionModel):
-        db_session.query(model).filter(model.group_id == ws.gid).delete()
-    db_session.query(WorkspaceAutomationModel).filter(WorkspaceAutomationModel.group_id == ws.gid).delete()
-    db_session.query(Entries).filter(Entries.group_id == ws.gid).delete()
-    db_session.query(IntegrationModel).filter(IntegrationModel.group_id == ws.gid).delete()
-    purge_group_dependents(db_session, ws.gid)
-    db_session.query(Users).filter(Users.id == ws.uid).delete()
-    db_session.query(Groups).filter(Groups.id == ws.gid).delete()
-    db_session.commit()
-
-
-@fixture
-def ws(db_session):
-    workspace = _workspace(db_session, "health")
-    yield workspace
-    app.dependency_overrides.pop(get_current_user, None)
-    _purge(db_session, workspace)
-
-
-@fixture
-def other(db_session):
-    workspace = _workspace(db_session, "other")
-    yield workspace
-    _purge(db_session, workspace)
 
 
 @fixture
@@ -352,7 +260,7 @@ def test_retry_now_makes_a_pending_retry_due_without_running_it(db_session, ws):
 
     db_session.refresh(row)
     assert row.status == "pending" and row.attempt == 1  # nothing ran: the sweep picks it up
-    assert abs(errors._aware(row.next_attempt_at) - _now()) < NOW_SLACK  # was _now() + 10 minutes
+    assert abs(as_aware(row.next_attempt_at) - _now()) < NOW_SLACK  # was _now() + 10 minutes
     assert read.status == "pending" and abs(read.next_attempt_at - _now()) < NOW_SLACK
     # …and the sweep's claim takes it on its next tick (about a minute on).
     claimed = errors.claim_next(db_session, now=_now() + timedelta(minutes=1))
@@ -363,7 +271,7 @@ def test_retry_now_unparks_a_retry_waiting_for_recovery(db_session, ws):
     row = _retry(db_session, ws, status="parked")
     health.retry_now(db_session, ws.gid, row.id)
     db_session.refresh(row)
-    assert row.status == "pending" and abs(errors._aware(row.next_attempt_at) - _now()) < NOW_SLACK
+    assert row.status == "pending" and abs(as_aware(row.next_attempt_at) - _now()) < NOW_SLACK
 
 
 def test_retry_now_refuses_a_running_retry_and_leaves_its_lease_alone(db_session, ws):
@@ -374,7 +282,7 @@ def test_retry_now_refuses_a_running_retry_and_leaves_its_lease_alone(db_session
         health.retry_now(db_session, ws.gid, row.id)
 
     db_session.refresh(row)
-    assert row.status == "running" and row.attempt == 1 and abs((errors._aware(row.lease_until) - lease).total_seconds()) < 1
+    assert row.status == "running" and row.attempt == 1 and abs((as_aware(row.lease_until) - lease).total_seconds()) < 1
 
 
 def test_retry_now_refuses_a_finished_retry_and_another_workspaces(db_session, ws, other):
@@ -553,25 +461,6 @@ def test_a_passing_check_is_not_a_successful_action(db_session, ws):
     errors.connection_succeeded(ws.gid, ws.integration.id, resolution="check", session=db_session)
     db_session.expire_all()
     assert db_session.get(IntegrationModel, ws.integration.id).last_success_at is None
-
-
-# ── API ─────────────────────────────────────────────────────────────────────────
-
-
-def _sign_in(ws, role: WorkspaceRole | None) -> TestClient:
-    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
-        id=ws.uid,
-        group_id=ws.gid,
-        active_group_id=ws.gid,
-        admin=False,
-        is_superuser=False,
-        full_name="Ada Admin",
-        email=f"{ws.slug}@t.test",
-        platform_role=PlatformRole.NONE,
-        workspace_memberships=[],
-        get_workspace_role=lambda group_id: role if str(group_id) == str(ws.gid) else None,
-    )
-    return TestClient(app)
 
 
 NOPE = "00000000-0000-4000-8000-000000000000"

@@ -1,0 +1,184 @@
+---
+// The four panels of Settings → Integrations: configure or edit a connection, run an action, show what it returned, and confirm an
+// update that replaces changes made here. The page's script (lib/integrationsPage) fills and opens them by id.
+---
+
+<!-- Add panel (hidden until a provider is chosen) -->
+<div id="add-overlay" class="overlay" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="add-title">
+    <div class="panel-head">
+      <h3 id="add-title">Configure integration</h3>
+      <button type="button" class="icon-btn" id="add-close" aria-label="Close">×</button>
+    </div>
+    <form id="add-form">
+      <input type="hidden" name="provider" id="add-provider" />
+      <p class="panel-sub" id="add-provider-desc"></p>
+      <label class="field">
+        <span>Name</span>
+        <input type="text" name="name" id="add-name" required placeholder="e.g. Production site" />
+        <small>A label for this connection.</small>
+      </label>
+      <div id="add-fields"></div>
+      <div id="add-error" class="inline-error" hidden></div>
+      <div class="panel-actions">
+        <button type="submit" class="button" id="add-submit">Add integration</button>
+        <button type="button" class="button secondary" id="add-cancel">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Action panel (collects an action's inputs before firing) -->
+<div id="action-overlay" class="overlay" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="action-title">
+    <div class="panel-head">
+      <h3 id="action-title">Run action</h3>
+      <button type="button" class="icon-btn" id="action-close" aria-label="Close">×</button>
+    </div>
+    <p class="panel-sub" id="action-sub"></p>
+    <div id="action-fields"></div>
+    <div id="action-error" class="inline-error" hidden></div>
+    <div class="panel-actions">
+      <button type="button" class="button" id="action-run">Run</button>
+      <button type="button" class="button secondary" id="action-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Result panel (what an action returned, e.g. Square's locations) -->
+<div id="result-overlay" class="overlay" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="result-title">
+    <div class="panel-head">
+      <h3 id="result-title">Result</h3>
+      <button type="button" class="icon-btn" id="result-close" aria-label="Close">×</button>
+    </div>
+    <div id="result-media" class="result-media" hidden></div>
+    <pre id="result-body" class="result-body"></pre>
+    <div class="panel-actions">
+      <button type="button" class="button secondary" id="result-copy">Copy</button>
+      <button type="button" class="button" id="result-done">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Update confirm (shown before an Update replaces changes made in this workspace) -->
+<div id="update-overlay" class="overlay" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="update-title">
+    <div class="panel-head">
+      <h3 id="update-title">Replace your changes?</h3>
+      <button type="button" class="icon-btn" id="update-close" aria-label="Close">×</button>
+    </div>
+    <p class="panel-sub" id="update-sub"></p>
+    <div class="panel-actions">
+      <button type="button" class="button" id="update-go">Update and replace</button>
+      <button type="button" class="button secondary" id="update-cancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .result-media { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+  .panel :global(.result-media-item) { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .panel :global(.result-media-item img) { max-width: 100%; max-height: 40vh; border-radius: var(--radius); }
+  .panel :global(.result-media-item audio) { flex: 1; min-width: 200px; }
+  .result-body { max-height: 50vh; overflow: auto; background: var(--panel-2, var(--panel)); padding: 12px; border-radius: var(--radius); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+
+  /* add panel */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgb(0 0 0 / 0.4);
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 8vh 16px;
+    z-index: 50;
+  }
+  .overlay[hidden] { display: none; }
+  .panel {
+    width: 100%;
+    max-width: 480px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 22px 24px 24px;
+    max-height: 84vh;
+    overflow: auto;
+  }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .panel-head h3 { margin: 0; font-size: 17px; font-weight: 600; }
+  .panel-sub {
+    margin: 0 0 18px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  .icon-btn { background: none; border: none; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); }
+
+  /* NOTE: credential/config fields are injected via innerHTML, so they carry no Astro scope
+     attribute. Target them with :global() (bounded to .panel) or they render completely unstyled. */
+  .panel :global(.group-label) {
+    margin: 22px 0 12px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .panel :global(.group-label:first-child) { margin-top: 0; }
+  /* Credentials and Settings, when a form has both, are darker cards inside the panel (as on Publishing → Site). */
+  .panel :global(.field-group) { display: grid; gap: 14px; padding: 14px 16px 16px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); }
+  .panel :global(.field-group .group-label) { margin: 0; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+
+  .panel :global(.field) { display: grid; gap: 7px; margin-bottom: 16px; }
+  .panel :global(.field:last-of-type) { margin-bottom: 0; }
+  .panel :global(.field > span) { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; }
+  .panel :global(.field .req) {
+    font-style: normal;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 1px 7px;
+  }
+  .panel :global(.field input) {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    font-size: 14px;
+    color: var(--ink);
+    box-sizing: border-box;
+  }
+  .panel :global(.field input::placeholder) { color: var(--muted); opacity: 0.7; }
+  .panel :global(.field input:focus) { outline: none; border-color: var(--accent); }
+  .panel :global(.field small) { font-size: 12px; line-height: 1.45; color: var(--muted); }
+
+  .inline-error { margin-top: 16px; font-size: 13px; color: var(--color-error); }
+
+  .mv-toast {
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 60;
+    padding: 10px 18px;
+    border-radius: var(--radius);
+    font-size: 14px;
+    font-weight: 500;
+    color: #fff;
+    box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+  }
+  .mv-toast.ok { background: var(--good, #357a55); }
+  .mv-toast.err { background: var(--color-error, #c0392b); }
+  .panel-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+  .panel-actions .button { flex: 1; justify-content: center; }
+</style>

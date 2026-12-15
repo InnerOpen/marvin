@@ -3,7 +3,6 @@
   .social-inbox [hidden], .si-dialog [hidden] { display: none !important; }
   .social-inbox { display: grid; gap: 14px; }
   .si-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; justify-content: space-between; }
-  .si-lede { margin: 4px 0 0; color: var(--muted); max-width: 70ch; }
   .si-lede a { color: var(--accent); }
   .si-alert { padding: 10px 14px; border-radius: var(--radius); color: var(--color-error); background: var(--color-error-bg); }
 
@@ -137,4 +136,20 @@
     .sp-switch { width: 100%; }
     .sr-facts { grid-template-columns: 1fr; gap: 0; }
     .sr-facts dd { margin-bottom: 8px; }
+  }
+
+/* The counts over a list that filter it (Audience subscribers, Automation results). */
+  .si-tiles { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .si-tile { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: inherit; text-decoration: none; }
+  .si-tile:hover { border-color: var(--accent); }
+  .si-tile.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .si-tile.new .si-tile-count { color: var(--accent); }
+  .si-tile.good .si-tile-count { color: var(--good); }
+  .si-tile.warn .si-tile-count { color: var(--warn); }
+  .si-tile.bad .si-tile-count { color: var(--color-error); }
+  .si-tile-count { font-size: 22px; line-height: 1.1; }
+  .si-tile-label { font-size: 13px; color: var(--muted); }
+  @media (max-width: 640px) {
+    .si-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* two by two: the four counts stay readable on a phone */
+    .si-tile-count { font-size: 20px; }
   }

@@ -103,6 +103,12 @@ NEVER_SENT = {
     "entry_shared",
     "form_submission_processed",
     "form_submission_failed",
+    # the old Forms tables' management events: that system is retired
+    "form_created",
+    "form_updated",
+    "form_published",
+    "form_archived",
+    "form_deleted",
     "scheduled_task_cancelled",
     "storage_quota_warning",
     "storage_quota_exceeded",

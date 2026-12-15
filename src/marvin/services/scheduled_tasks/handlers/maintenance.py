@@ -112,6 +112,7 @@ class PruneExpiredSessionsHandler(ScheduledTaskHandler):
 
     name = "Prune Expired Sessions"
     description = "Remove expired user sessions (no-op: Marvin uses stateless JWTs)"
+    retired = True
 
     def execute(self, task: ScheduledTaskModel, event_bus: EventBusService) -> str | None:
         msg = "No-op: Marvin uses stateless JWT tokens — no session records to prune"
@@ -548,12 +549,17 @@ class ResyncSmartCollectionsHandler(ScheduledTaskHandler):
         return summary
 
 
+# A counter is only read within its window (minutes to hours as set up); this is far past any of them.
+_RATE_LIMIT_KEPT_DAYS = 31
+
+
 class PruneRevokedTokensHandler(ScheduledTaskHandler):
     """
     Delete revoked API tokens and revoked site clients (platform-wide).
 
     Admin-only. A revoked token can never authenticate again, so its row is kept only as a short
-    record of what existed; after `age_days` it goes.
+    record of what existed; after `age_days` it goes. It also deletes expired password-reset links and the public
+    submissions' rate-limit counters older than ``_RATE_LIMIT_KEPT_DAYS``.
 
     Configuration (task_config):
     - age_days: int (default: 30) - Delete tokens revoked more than this many days ago (0 = all revoked)
@@ -579,6 +585,7 @@ class PruneRevokedTokensHandler(ScheduledTaskHandler):
 
         from marvin.db.models.platform.api_clients import APIClients
         from marvin.db.models.users.users import LongLiveToken
+        from marvin.services.security.rate_limit_service import RateLimitService
 
         age_days = max(task.task_config.get("age_days", 30), 0)
         cutoff = datetime.now(UTC) - timedelta(days=age_days)
@@ -587,6 +594,7 @@ class PruneRevokedTokensHandler(ScheduledTaskHandler):
             clients = session.query(APIClients).filter(APIClients.revoked_at <= cutoff).delete(synchronize_session=False)
             resets = _delete_expired_reset_tokens(session)
             session.commit()
+            RateLimitService(session).cleanup_old_records(days=_RATE_LIMIT_KEPT_DAYS)
 
         if not tokens and not clients and not resets:
             return None  # the usual daily answer; not worth a row

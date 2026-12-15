@@ -1052,7 +1052,9 @@ class RepeatAction(_StepBase):
 # ones a repeat may): a run can't park mid-branch, and nesting stops at one level.
 MAX_PARALLEL_BRANCHES = 5
 MAX_BRANCH_STEPS = 5
-NOT_IN_A_BRANCH = ("wait", "approval", "repeat", "parallel")
+NOT_IN_A_CONTAINER = ("wait", "approval", "repeat", "parallel")
+"""The step kinds neither a repeat nor a parallel branch may hold (the union above refuses them; their executors refuse
+them too, for a stored definition that skipped it)."""
 
 
 class ParallelBranch(_DefnBase):
@@ -1067,7 +1069,7 @@ class ParallelBranch(_DefnBase):
     def _plain_steps_only(cls, data: Any) -> Any:
         steps = data.get("steps") if isinstance(data, dict) else None
         _no_agent_step(steps, "a parallel step's branches")
-        held = sorted({str(s.get("kind")) for s in steps if isinstance(s, dict)} & set(NOT_IN_A_BRANCH)) if isinstance(steps, list) else []
+        held = sorted({str(s.get("kind")) for s in steps if isinstance(s, dict)} & set(NOT_IN_A_CONTAINER)) if isinstance(steps, list) else []
         if held:
             raise ValueError(
                 f"a branch can't hold a {', '.join(held)} step: a run can't wait, or nest, in the middle of branches. "

@@ -40,7 +40,7 @@ describe("isVideoUrl and mediaKind", () => {
 // The guided setup draws an approval card in three places; each must show the media by its kind, so none draws its own player.
 test("every approval card of a guided setup shows its media the same way", () => {
   const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-  const page = read("../pages/workspace/setups/[slug].astro");
+  const page = read("../components/WizardStepGallery.astro") + read("../components/WizardStepRun.astro");
 
   assert.equal(page.match(/<WizardApprovalMedia url=\{c\.imageUrl\} \/>/g)?.length, page.match(/data-approval-card=\{c\.id\}/g).length);
   assert.doesNotMatch(page, /<(img|audio|video)[^>]*c\.imageUrl/);

@@ -204,28 +204,24 @@ def _pages(session, group_id, action: dict, src, context: dict, *, user_id, dry_
 
 
 def _store_page(session, group_id, src, image, page: int, args: dict, slug: str, context: dict, *, user_id):
-    from marvin.db.models.platform.assets import Assets
     from marvin.services.ai.media import ops
-    from marvin.services.assets.asset_storage_service import AssetRejected
 
-    from .media import _canonical, _storage, run_lineage
+    from .media import _canonical, keep_file, run_lineage
 
     encoded = ops._encode(image, args["format"], args.get("quality"))
-    try:
-        read = _storage(session, group_id).create_derivative(
-            source=src,
-            data=encoded,
-            group_id=group_id,
-            derivation=f"media:page:{_canonical({**args, 'page': page})}",
-            slug=slug,
-            name=f"{src.name or src.filename} (page {page})",
-            user_id=user_id,
-            extra_metadata={"media_op": "pages", "page": page, **run_lineage(context)},
-            extension=ops.FORMATS[args["format"]][2],
-        )
-    except AssetRejected as e:
-        raise AutomationActionError(f"page {page} of “{src.name}” can't be kept: {e}") from e
-    return session.get(Assets, read.id)
+    return keep_file(
+        session,
+        group_id,
+        failure=f"page {page} of “{src.name}” can't be kept",
+        source=src,
+        data=encoded,
+        derivation=f"media:page:{_canonical({**args, 'page': page})}",
+        slug=slug,
+        name=f"{src.name or src.filename} (page {page})",
+        user_id=user_id,
+        extra_metadata={"media_op": "pages", "page": page, **run_lineage(context)},
+        extension=ops.FORMATS[args["format"]][2],
+    )
 
 
 # ── find_sensitive / redact ──────────────────────────────────────────────────
@@ -331,31 +327,27 @@ def pixelate(data: bytes, boxes: list[list[float]], fmt: str | None = None, qual
 
 
 def _store_redacted(session, group_id, src, data: bytes, boxes, args: dict, slug: str, context: dict, *, user_id):
-    from marvin.db.models.platform.assets import Assets
     from marvin.services.ai.media import ops
-    from marvin.services.assets.asset_storage_service import AssetRejected
 
-    from .media import _canonical, _storage, run_lineage
+    from .media import _canonical, keep_file, run_lineage
 
     try:
         produced = pixelate(data, boxes, args.get("format"), args.get("quality"))
     except ops.NotAnImage as e:
         raise AutomationActionError(f"“{src.name}”: {e}") from e
-    try:
-        read = _storage(session, group_id).create_derivative(
-            source=src,
-            data=produced,
-            group_id=group_id,
-            derivation=f"media:redact:{_canonical(args)}",
-            slug=slug,
-            name=f"{src.name or src.filename} (blurred)",
-            user_id=user_id,
-            extra_metadata={"media_op": "redact", "regions": len(boxes), **run_lineage(context)},
-            extension=ops.FORMATS[ops.format_of(produced)][2],
-        )
-    except AssetRejected as e:
-        raise AutomationActionError(f"the blurred copy of “{src.name}” can't be kept: {e}") from e
-    return session.get(Assets, read.id)
+    return keep_file(
+        session,
+        group_id,
+        failure=f"the blurred copy of “{src.name}” can't be kept",
+        source=src,
+        data=produced,
+        derivation=f"media:redact:{_canonical(args)}",
+        slug=slug,
+        name=f"{src.name or src.filename} (blurred)",
+        user_id=user_id,
+        extra_metadata={"media_op": "redact", "regions": len(boxes), **run_lineage(context)},
+        extension=ops.FORMATS[ops.format_of(produced)][2],
+    )
 
 
 # ── zip ──────────────────────────────────────────────────────────────────────
@@ -495,27 +487,22 @@ def _zip_bytes(session, group_id, name: str, plan: list, items: list[dict], cont
 
 
 def _store_zip(session, group_id, name: str, data: bytes, slug: str, plan: list, context: dict, *, user_id):
-    from marvin.db.models.platform.assets import Assets
-    from marvin.services.assets.asset_storage_service import AssetRejected
-
-    from .media import _storage, run_lineage, uploader
+    from .media import keep_file, run_lineage, uploader
 
     lineage = {"generated_by": "zip", "bundled": [str(a.id) for _, a in plan][:100], **run_lineage(context)}
-    try:
-        read = _storage(session, group_id).create_derivative(
-            source=None,
-            data=data,
-            group_id=group_id,
-            derivation="zip",
-            slug=slug,
-            name=f"{name} (archive)",
-            user_id=uploader(session, context, user_id),
-            extra_metadata=lineage,
-            extension="zip",
-        )
-    except (AssetRejected, ValueError) as e:
-        raise AutomationActionError(f"the archive can't be kept: {e}") from e
-    return session.get(Assets, read.id)
+    return keep_file(
+        session,
+        group_id,
+        failure="the archive can't be kept",
+        source=None,
+        data=data,
+        derivation="zip",
+        slug=slug,
+        name=f"{name} (archive)",
+        user_id=uploader(session, context, user_id),
+        extra_metadata=lineage,
+        extension="zip",
+    )
 
 
 # ── watermark ────────────────────────────────────────────────────────────────
@@ -578,24 +565,20 @@ def _watermark(session, group_id, action: dict, src, context: dict, *, user_id, 
 
 def _keep_version(session, group_id, src, data: bytes, slug: str, op: str, args: dict, name: str, context: dict, *, user_id):
     """A made picture kept as a version of `src`, with its lineage (derivation media:<op>:<args>, the run)."""
-    from marvin.db.models.platform.assets import Assets
     from marvin.services.ai.media import ops
-    from marvin.services.assets.asset_storage_service import AssetRejected
 
-    from .media import _canonical, _storage, run_lineage
+    from .media import _canonical, keep_file, run_lineage
 
-    try:
-        read = _storage(session, group_id).create_derivative(
-            source=src,
-            data=data,
-            group_id=group_id,
-            derivation=f"media:{op}:{_canonical(args)}",
-            slug=slug,
-            name=name,
-            user_id=user_id,
-            extra_metadata={"media_op": op, **run_lineage(context)},
-            extension=ops.FORMATS[ops.format_of(data)][2],
-        )
-    except AssetRejected as e:
-        raise AutomationActionError(f"the {op} of “{src.name}” can't be kept: {e}") from e
-    return session.get(Assets, read.id)
+    return keep_file(
+        session,
+        group_id,
+        failure=f"the {op} of “{src.name}” can't be kept",
+        source=src,
+        data=data,
+        derivation=f"media:{op}:{_canonical(args)}",
+        slug=slug,
+        name=name,
+        user_id=user_id,
+        extra_metadata={"media_op": op, **run_lineage(context)},
+        extension=ops.FORMATS[ops.format_of(data)][2],
+    )

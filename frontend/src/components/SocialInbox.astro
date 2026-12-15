@@ -105,37 +105,10 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
   import { escapeHtml as esc } from "@/lib/html";
   import * as api from "@/lib/api/socialInbox";
   import { installLogoFallback, markHtml } from "@/lib/integrationLogo";
-  import {
-    type ActionButton,
-    actionButtons,
-    authorLabel,
-    type Can,
-    confirmText,
-    emptyNotice,
-    excerpt,
-    type Filters,
-    filtersToQuery,
-    hasFilters,
-    type InboxItem,
-    type InboxSummary,
-    kindLabel,
-    attachmentLinks,
-    itemText,
-    DIRECT_KINDS,
-    openHref,
-    replyAgainText,
-    replyBadge,
-    heldBadge,
-    heldText,
-    BUCKETS,
-    bucketBadge,
-    replyForm,
-    replyText,
-    type SocialNetwork,
-    statusBadge,
-    timeAgo,
-    errorMessage,
-  } from "@/lib/socialInbox";
+  import { type ActionButton, actionButtons, authorLabel, type Can, confirmText, emptyNotice, type Filters, filtersToQuery, hasFilters, type InboxItem, type InboxSummary, kindLabel, attachmentLinks, itemText, DIRECT_KINDS, openHref, replyAgainText, replyBadge, heldBadge, heldText, BUCKETS, bucketBadge, replyForm, replyText, type SocialNetwork, statusBadge } from "@/lib/socialInbox";
+  import { apiErrorText } from "@/lib/text";
+  import { timeAgo } from "@/lib/format";
+  import { excerpt } from "@/lib/text";
 
 
   const init = JSON.parse($("si-data").textContent || "{}");
@@ -207,7 +180,7 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
     render();
     },
     (e) => {
-    $("si-count").textContent = errorMessage(e);
+    $("si-count").textContent = apiErrorText(e);
     },
   );
 
@@ -221,7 +194,7 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
     } catch (e) {
       button.disabled = false;
       $("si-count").hidden = false;
-      $("si-count").textContent = errorMessage(e);
+      $("si-count").textContent = apiErrorText(e);
     }
   });
 
@@ -342,7 +315,7 @@ const chipHref = (value: string, active: boolean) => `${basePath}${filtersToQuer
     try {
       await work();
     } catch (e) {
-      say(esc(errorMessage(e)), false);
+      say(esc(apiErrorText(e)), false);
     } finally {
       busy(false);
     }

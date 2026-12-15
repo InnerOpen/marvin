@@ -62,8 +62,7 @@ class WorkspaceAgentModel(SqlAlchemyBase, BaseMixins):
     # the workspace's. Source as the workspace's: "generated" | "character" | "edited" (services/ai/bubble_lines.py).
     bubble_lines: Mapped[dict | None] = mapped_column(sa.JSON, nullable=True)
     bubble_lines_source: Mapped[str | None] = mapped_column(String, nullable=True)
-    # The Social Battery settings for this agent (schemas/group/ai_settings.py: MoodSettings). Stored only:
-    # nothing reads them until the meter is built.
+    # The Social Battery settings for this agent (schemas/group/ai_settings.py: MoodSettings).
     mood: Mapped[dict | None] = mapped_column(sa.JSON, nullable=True)
     # The Playbooks this agent may use (services/playbooks): {"names": [...] | None, "always": [...]}. None = every
     # published Playbook, none loaded up front; "names" a list = only those; "always" = up to three put in full in the system frame.

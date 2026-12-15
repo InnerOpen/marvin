@@ -91,8 +91,6 @@ Reads (lists, gets, counts, collection members) are open to every member.
 | Tags | create (find-or-create) | AUTHOR |
 | Tags | rename, delete, tag/untag an asset or resource | EDITOR |
 | Tags | tag/untag an entry | as editing that entry |
-| Forms | create, update, delete | ADMIN |
-| Forms | list submissions | EDITOR |
 | AI | `/ai/revise-entry` | as editing that entry |
 | AI | `/ai/compose-entry` | AUTHOR (creates the caller's own inbox draft) |
 
@@ -148,7 +146,7 @@ Workspace administrator with management capabilities.
   catalog, webhook and task-type lists, secret slugs, email templates, workspace preferences and
   AI settings, which member pages read.
 - Manage workspace members (invite/remove, see invite tokens)
-- Change the content structure: create, edit and delete entry types and forms
+- Change the content structure: create, edit and delete entry types (a submittable one is a form)
 - Schedule workspace task types; the `admin_only` platform maintenance types (temp-file cleanup,
   event-log, AI-execution and task-execution pruning, smart-collection resync) are refused with a 403
   unless the caller is a platform super admin

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { BACKUP_STALE_DAYS, formatAge, summarizeBackups, summarizeTasks } from "./overview.ts";
+import { BACKUP_STALE_DAYS, summarizeBackups, summarizeTasks } from "./overview.ts";
 
 const NOW = Date.parse("2026-10-03T12:00:00Z");
 const DAY_MS = 86_400_000;
@@ -47,14 +47,5 @@ describe("summarizeTasks", () => {
   test("test_summarize_tasks_reports_most_recent_run", () => {
     const summary = summarizeTasks([task({ lastRunAt: daysAgo(2) }), task({ lastRunAt: daysAgo(1) }), task({})]);
     assert.equal(summary.lastRunAt, daysAgo(1));
-  });
-});
-
-describe("formatAge", () => {
-  test("test_format_age_scales_units", () => {
-    assert.deepEqual(
-      [formatAge(new Date(NOW - 30_000).toISOString(), NOW), formatAge(new Date(NOW - 5 * 60_000).toISOString(), NOW), formatAge(daysAgo(0.5), NOW), formatAge(daysAgo(12), NOW)],
-      ["just now", "5m ago", "12h ago", "12d ago"],
-    );
   });
 });

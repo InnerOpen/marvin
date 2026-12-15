@@ -7,7 +7,8 @@ from marvin.db.models.platform.entry_types import EntryTypes
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.locked_entry_types import LOCKED_ENTRY_TYPES, lock_reason
 from marvin.services.playbooks import PLAYBOOK_TYPE, ensure_playbook_type
-from tests.test_audience_submissions import _client, site, verdict, workspace  # noqa: F401  (fixtures)
+from tests._audience_submissions import _client, site, verdict  # noqa: F401
+from tests._content_role_gates import workspace  # noqa: F401
 
 API = "/api/platform"
 

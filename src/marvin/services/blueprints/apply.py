@@ -225,7 +225,7 @@ def apply_blueprint(
             where = "already has every field and setting"
         else:
             where = f"with slug '{slug}' already exists"
-        result.detail = f"a {noun} {where} — left as it is"
+        result.leave("exists", f"a {noun} {where} — left as it is")
         if blueprint.kind == "entry_type" and (lacking := _fields_lacking(existing, blueprint)):
             # Same slug, different thing (a "job" type for job postings, say). Leave it alone, but do not report the blueprint as in place.
             result.fits = False
@@ -684,7 +684,7 @@ def update_blueprint(
         return result
     state = blueprint_state(row.definition, row.source_definition_hash, definition)
     if state == "current":
-        result.detail = "already up to date"
+        result.leave("current", "already up to date")
         if row.source_definition_hash != definition_hash(definition):
             # it matches the provider's, so it is unedited: a hand-made change that ended up the same is not an edit
             row.source_definition_hash = definition_hash(definition)
@@ -837,7 +837,7 @@ def update_entry_type(session, group_id, blueprint: Blueprint, row) -> Blueprint
     presets, preset_notes = preset_additions(row, blueprint)
     templates, template_notes = template_additions(row, blueprint)
     if schema is None and templates is None and presets is None:
-        result.detail = "already up to date"
+        result.leave("current", "already up to date")
         return result
     try:
         if schema is not None:

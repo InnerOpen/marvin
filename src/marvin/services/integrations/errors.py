@@ -41,6 +41,7 @@ from uuid import uuid4
 
 from sqlalchemy.exc import IntegrityError
 
+from marvin.core.coerce import as_aware
 from marvin.core.root_logger import get_logger
 from marvin.db.models.groups.integration_errors import RETRY_LIVE, IntegrationAlertModel, IntegrationRetryModel
 
@@ -72,11 +73,6 @@ _delivering_alert: ContextVar[bool] = ContextVar("integration_alert_delivery", d
 
 def _now() -> datetime:
     return datetime.now(UTC)
-
-
-def _aware(value: datetime | None) -> datetime | None:
-    """SQLite hands datetimes back naive; every stored one is UTC."""
-    return value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
 
 
 # ── policy ──────────────────────────────────────────────────────────────────────
@@ -446,7 +442,7 @@ def _continue_chain(session, group_id, error, policy, *, row, automation, contex
     row.codes = sorted({*(row.codes or [row.code]), error.code})
     row.code, row.handle = error.code, handle
     row.max_attempts = max(row.max_attempts or 0, _retry_attempts(retry))
-    timed_out = _now() - (_aware(row.created_at) or _now()) >= MAX_CHAIN_AGE
+    timed_out = _now() - (as_aware(row.created_at) or _now()) >= MAX_CHAIN_AGE
     if row.attempt < row.max_attempts and not timed_out:
         _arm(session, row, retry, error)
         applied.append(_chain_step(row))
@@ -490,7 +486,7 @@ def _record(error, policy, applied: list[str], summary: str, mode: str, row=None
             "status": row.status,
             "attempt": row.attempt,
             "max_attempts": row.max_attempts,
-            "next_attempt_at": _aware(row.next_attempt_at).isoformat() if row.next_attempt_at else None,
+            "next_attempt_at": as_aware(row.next_attempt_at).isoformat() if row.next_attempt_at else None,
         }
     return record
 
@@ -790,7 +786,7 @@ def retry_failed_plainly(session, row, message: str) -> None:
     end the chain and apply its `then` (notify admins when it has none), so it never ends silently."""
     handle = row.handle or {}
     retry = handle.get("retry")
-    timed_out = _now() - (_aware(row.created_at) or _now()) >= MAX_CHAIN_AGE
+    timed_out = _now() - (as_aware(row.created_at) or _now()) >= MAX_CHAIN_AGE
     if retry and row.attempt < row.max_attempts and not timed_out:
         row.last_error = message[:2000]
         delay = max(_retry_delay(retry, row.attempt + 1), MIN_RETRY_DELAY)
@@ -864,14 +860,6 @@ def claim_next(session, now: datetime | None = None) -> IntegrationRetryModel | 
             session.refresh(row)
             return row
         skipped.add(picked.id)
-
-
-def claim_due(session, now: datetime | None = None, limit: int = 25) -> list[IntegrationRetryModel]:
-    """Claim up to ``limit`` due retries (see :func:`claim_next`)."""
-    claimed = []
-    while len(claimed) < limit and (row := claim_next(session, now)) is not None:
-        claimed.append(row)
-    return claimed
 
 
 def prune(session, now: datetime | None = None) -> int:
@@ -987,7 +975,7 @@ def notify(
     alert.message = (message or "")[:2000]
     alert.samples = [*(alert.samples or []), sample][-MAX_SAMPLES:]
     hours = _reminder_hours(session, group_id)
-    remind = hours > 0 and (alert.notified_at is None or now - _aware(alert.notified_at) >= timedelta(hours=hours))
+    remind = hours > 0 and (alert.notified_at is None or now - as_aware(alert.notified_at) >= timedelta(hours=hours))
     if remind:
         alert.notified_at = now
         alert.channels = _merge_channels(alert.channels, alert_channels(session, group_id))
@@ -1128,7 +1116,7 @@ def _emit(session, alert: IntegrationAlertModel, event_name: str, *, reminder: b
         integration = session.get(IntegrationModel, alert.integration_id)
         name = getattr(integration, "name", None) or alert.integration_slug
         provider_name = _provider_name(alert.provider)
-        first_at = _aware(alert.first_at)
+        first_at = as_aware(alert.first_at)
         if event_name == NEEDED:
             title = f"{provider_name} needs attention"
             times = f" ({alert.count} failures since {first_at:%Y-%m-%d %H:%M} UTC)" if alert.count > 1 and first_at else ""
@@ -1153,7 +1141,7 @@ def _emit(session, alert: IntegrationAlertModel, event_name: str, *, reminder: b
                 error=alert.message if event_name == NEEDED else None,
                 count=alert.count,
                 first_at=first_at,
-                last_at=_aware(alert.last_at),
+                last_at=as_aware(alert.last_at),
                 reminder=reminder,
                 resolution=alert.resolution if event_name == RESOLVED else None,
                 title=title,

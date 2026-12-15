@@ -26,3 +26,16 @@ def test_a_failed_read_leaves_no_temporary_file(monkeypatch, tmp_path):
     with pytest.raises(OSError):
         service.upload_asset(upload, None, uuid.uuid4(), uuid.uuid4())
     assert list(Path(tmp_path).iterdir()) == []
+
+
+def test_a_derivative_with_no_uploader_is_refused_before_anything_is_stored(monkeypatch, tmp_path):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    stored = []
+    service = AssetStorageService.__new__(AssetStorageService)
+    service.repos = SimpleNamespace(groups=SimpleNamespace(get_one=lambda gid: object()))
+    service.storage = SimpleNamespace(put=lambda **kwargs: stored.append(kwargs))
+
+    with pytest.raises(ValueError, match="needs an uploader"):
+        service.create_derivative(source=None, data=b"zip", group_id=uuid.uuid4(), derivation="zip", slug="z", name="Z", extension="zip")
+
+    assert stored == [] and list(Path(tmp_path).iterdir()) == []

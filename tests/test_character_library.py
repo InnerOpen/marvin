@@ -804,7 +804,7 @@ def test_a_manifests_unknown_keys_are_ignored(admin):
 
 @pytest.fixture
 def provider(monkeypatch):
-    from tests.test_bubble_lines import FakeProvider
+    from tests._bubble_lines import FakeProvider
 
     fake = FakeProvider()
     monkeypatch.setattr("marvin.services.ai.factory.get_workspace_ai_provider", lambda session, gid: fake)

@@ -26,7 +26,7 @@ from marvin.scripts import backup as backup_cli
 from marvin.services import backup_health, cron
 from marvin.services.backup_engine import recorder
 from marvin.services.storage import healthcheck as hc
-from tests.test_storage_providers import _EP, entry_points  # noqa: F401  (fixture)
+from tests._storage_providers import _EP, entry_points  # noqa: F401  (fixture)
 
 NOW = datetime(2026, 10, 7, 16, 5, tzinfo=UTC)
 
@@ -942,7 +942,7 @@ class _S3PluginStandIn(MemoryStorageProvider):
 @pytest.fixture
 def storage_platform(entry_points, monkeypatch, tmp_path):  # noqa: F811
     from marvin.services.storage import provider_factory
-    from tests.test_storage_providers import _settings
+    from tests._storage_providers import _settings
 
     entry_points.append(_EP("s3", StoragePlugin(slug="s3", name="S3-compatible", provider=_S3PluginStandIn)))
 

@@ -1,35 +1,21 @@
 """Migration ``9d3b1c7e5a42`` (``metric_observations.unit``, string(16), not null, default empty) — down, up, down, up on a scratch
 SQLite, an observation recorded before it kept with no unit."""
 
-import importlib.util
-from pathlib import Path
-
 import pytest
 import sqlalchemy as sa
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
-from sqlalchemy.pool import StaticPool
 
-from marvin.db.models import SqlAlchemyBase
+from tests._migrations import load_migration, scratch_connection, step_runner
 
-_PATH = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_9d3b1c7e5a42_*.py"))
-_spec = importlib.util.spec_from_file_location("metric_unit_migration", _PATH)
-mig = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mig)
+mig = load_migration("9d3b1c7e5a42")
 
 
 @pytest.fixture
 def conn():
-    engine = sa.create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    SqlAlchemyBase.metadata.create_all(engine)  # the tables at head: the column already there
-    with engine.connect() as connection:
+    with scratch_connection() as connection:
         yield connection
-    engine.dispose()
 
 
-def _run(conn, step: str) -> None:
-    with Operations.context(MigrationContext.configure(conn)):
-        getattr(mig, step)()
+_run = step_runner(mig)
 
 
 def _columns(conn) -> dict:

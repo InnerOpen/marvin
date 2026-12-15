@@ -25,8 +25,10 @@ items with a live reply for 180 days, and the answer window is at most 90 days, 
 **The narrow approval path.** A workflow's ``social.reply`` needs an Approval step; a published rule *is* the approval of
 its text, so the engine sends without one — through exactly one door, ``_Network.call``:
 
-* only ``social.comments``, ``social.reply`` and ``social.like`` can pass through it (``ENGINE_CAPABILITIES``): message,
-  repost and delete are unreachable from here;
+* only ``social.comments``, ``social.reply``, ``social.like`` and ``social.message`` can pass through it
+  (``ENGINE_CAPABILITIES``): repost, hide and delete are unreachable from here;
+* a ``social.message`` goes only as approved (``_rule_approves_message``): it answers a direct message a published rule
+  matched, to its author, in that rule's words; anything else is refused;
 * a ``social.reply`` is routed as approved only when ``_rule_approves`` says so: the call carries a ``SocialRule`` that is
   published (checked against the entry again at the moment of sending) and the text is that rule's reply, verbatim — never
   a templated or computed text;
@@ -260,15 +262,16 @@ class PluginCaller:
 
         return capability_action(self.provider, capability, {}, approved=True) is not None
 
-    def _run(self, key: str, args: dict) -> dict:
-        from marvin.services.integrations import IntegrationContext, build_http, errors
-        from marvin.services.secrets.resolver import resolve_secret
+    def _run(self, key: str, args: dict, *, approved: bool) -> dict:
+        from marvin.services.integrations import errors
+
+        from .invoke import action_context, connection_secret, run_provider_action
 
         if self._ctx is None:
-            self._secret = resolve_secret(self.row.secret_ref, self.group_id) if self.row.secret_ref else None
-            self._ctx = IntegrationContext(config=self.row.config or {}, secret=self._secret, logger=logger, http=build_http())
+            self._secret = connection_secret(self.row.secret_ref, self.group_id)
+            self._ctx = action_context(self.row.config, self._secret, logger=logger)
         try:
-            result = self.provider.run_action(key, args, self._ctx)
+            result = run_provider_action(self.provider, key, args, self._ctx, approved=approved)
         except Exception as e:  # noqa: BLE001 — every plugin failure is the caller's to classify
             code = errors.error_code(e)
             detail = errors.redact(str(e) or type(e).__name__, errors.secret_values(self._secret))
@@ -297,7 +300,7 @@ class _Network(PluginCaller):
         found = capability_action(self.provider, capability, args, approved=approved)
         if found is None:
             raise EngineCallError(f"'{self.row.slug}' has no way to {capability} that a published rule approves", "unsupported")
-        return self._run(*found)
+        return self._run(*found, approved=approved)
 
 
 # ── rules and the log ─────────────────────────────────────────────────────────────────────────────────────────────

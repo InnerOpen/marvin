@@ -14,9 +14,11 @@ from .._model_utils.guid import GUID
 class FormSubmissions(SqlAlchemyBase, BaseMixins):
     """Form submission record.
 
-    Submissions are optionally persisted based on form settings.
     The data_json contains the actual submitted field values,
     and metadata_json tracks request context (IP, user agent, etc.).
+
+    Legacy: nothing writes or serves this table any more. It is kept so past submissions survive (read them from the
+    database or a full backup), and they are deleted with their workspace.
     """
 
     __tablename__ = "form_submissions"

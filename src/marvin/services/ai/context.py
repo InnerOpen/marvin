@@ -181,7 +181,7 @@ class ContextBuilder:
         return self
 
     def with_form_submission(self, submission_id: UUID4) -> "ContextBuilder":
-        """Load a submission of this workspace: an entry of a submittable type, or a legacy Forms row."""
+        """Load a submission of this workspace: an entry of a submittable type."""
         from marvin.services import form_submissions
 
         if sub := form_submissions.load(self._session, self._group_id, submission_id):

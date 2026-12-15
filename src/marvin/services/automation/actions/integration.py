@@ -205,14 +205,29 @@ def _run_on(session, group_id, row, action: dict, context: dict, *, user_id, dry
             # A social post (or reply, or message): the plugin is asked what it would send (args.dry_run; it sends nothing)
             # so the preview shows its answer — and its refusal, e.g. a text too long for the network.
             answer = _call_provider(
-                session, group_id, row, provider, key, args, src, keeps_images, action, context, user_id, dry_run=True, references=references
+                session,
+                group_id,
+                row,
+                provider,
+                key,
+                args,
+                src,
+                keeps_images,
+                action,
+                context,
+                user_id,
+                dry_run=True,
+                references=references,
+                approved=approved,
             )
             preview = {**answer, **preview}
         if gate is None:
             return preview
         return gate.skipped(preview) if gate.duplicate else {**preview, **gate.preview()}
     try:
-        out = _call_provider(session, group_id, row, provider, key, args, src, keeps_images, action, context, user_id, references=references)
+        out = _call_provider(
+            session, group_id, row, provider, key, args, src, keeps_images, action, context, user_id, references=references, approved=approved
+        )
     except BaseException:
         if gate is not None:
             gate.release()  # a call that failed is made again by the retry, not skipped as a duplicate
@@ -331,16 +346,18 @@ def _fan_out_one(session, group_id, row, provider, action: dict, context: dict, 
     return entry
 
 
-def _call_provider(session, group_id, row, provider, key, args, src, keeps_images, action, context, user_id, *, dry_run=False, references=()) -> dict:
+def _call_provider(
+    session, group_id, row, provider, key, args, src, keeps_images, action, context, user_id, *, approved: bool, dry_run=False, references=()
+) -> dict:
     """Make the provider call with the workspace's credentials and keep what it returns (the step's output)."""
-    from marvin.services.integrations import IntegrationContext, build_http
-    from marvin.services.secrets.resolver import resolve_secret
+    from marvin.services.integrations import build_http
+    from marvin.services.integrations.invoke import action_context, connection_secret, run_provider_action
 
     from .media import keep_generated_audio, keep_generated_images, keep_generated_video, max_video_bytes, returns_audio, returns_video, takes_audio
 
     slug = row.slug
     makes_video = returns_video(_declared_action(provider, key))
-    from marvin.services.integrations.arg_secrets import MissingSecretError, resolve_arg_secrets
+    from marvin.services.integrations.arg_secrets import MissingSecretError, resolve_arg_secrets, resolved_values
 
     try:
         # {{SLUG}} → the secret, for this call only, and only where the step's author wrote it
@@ -348,7 +365,7 @@ def _call_provider(session, group_id, row, provider, key, args, src, keeps_image
     except MissingSecretError as e:
         raise AutomationActionError(str(e)) from e
     # The values {{SLUG}} resolved to — scrubbed from any error the provider raises, like its credential.
-    arg_secrets = [v for k, v in resolved.items() if isinstance(v, str) and v != args.get(k)]
+    arg_secrets = resolved_values(args, resolved)
     plain_args, args = args, resolved  # what the workflow says (an image's lineage keeps its prompt without secrets)
     if src is not None:  # the picture, for this call only — never in the step's output or the image's lineage
         import base64
@@ -372,14 +389,14 @@ def _call_provider(session, group_id, row, provider, key, args, src, keeps_image
 
     from marvin.services.integrations import errors
 
-    secret = resolve_secret(row.secret_ref, group_id) if row.secret_ref else None
+    secret = connection_secret(row.secret_ref, group_id)
     # A retry resumes from the provider's partial progress with the same idempotency seed (SDK 0.5.0+).
     resume, seed = errors.resume_state(session, group_id, row.id, key, context)
     http = build_http(max_bytes=max_video_bytes() if makes_video else None)  # a clip is bigger than an API answer
-    ctx = IntegrationContext(config=row.config or {}, secret=secret, logger=_logger(), http=http, resume=resume, idempotency_seed=seed)
+    ctx = action_context(row.config, secret, logger=_logger(), http=http, resume=resume, idempotency_seed=seed)
     started = time.monotonic()
     try:
-        result = provider.run_action(key, args, ctx)
+        result = run_provider_action(provider, key, args, ctx, approved=approved)
     except Exception as e:  # noqa: BLE001 — every provider failure becomes a step failure the error policy can handle
         # A provider tags its error with a stable `code` (e.g. "blocked") — what its error policy and
         # on_failure steps branch on; anything untagged is "unknown".

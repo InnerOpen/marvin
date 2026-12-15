@@ -16,6 +16,9 @@ class FormRateLimits(SqlAlchemyBase, BaseMixins):
 
     Tracks submission counts per identifier (IP or API client) within
     sliding time windows to enforce rate limits per form.
+
+    Legacy: nothing writes this table any more (entry types use ``submission_rate_limits``); old rows are still
+    swept by the rate-limit cleanup.
     """
 
     __tablename__ = "form_rate_limits"

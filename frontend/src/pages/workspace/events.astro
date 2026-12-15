@@ -1,4 +1,5 @@
 ---
+import "@/styles/log-table.css";
 import LocalTime from "@/components/LocalTime.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuditSettings, getExcludedEventTypes } from "@/lib/api/auditSettings";
@@ -54,10 +55,6 @@ if (authed && !error) {
 }
 const auditGroups = auditSettings ? groupByCategory(auditSettings) : [];
 
-function fld(row: any, camel: string, snake: string) {
-  return row[camel] ?? row[snake];
-}
-
 // Legacy rows stored the enum ordinal; new rows store the name. Prettify both.
 function prettyType(t: any): string {
   const s = String(t ?? "");
@@ -80,11 +77,11 @@ const STATUS_ORDER = ["failed", "success", "removed", "info"];
 const STATUS_LABEL: Record<string, string> = { failed: "Failed", success: "Success", removed: "Removed", info: "Info" };
 
 // Distinct entity types present, for the filter chips.
-const entityTypes = Array.from(new Set(events.map((e) => fld(e, "entityType", "entity_type")).filter(Boolean))).sort();
+const entityTypes = Array.from(new Set(events.map((e) => e.entityType).filter(Boolean))).sort();
 
 // Statuses actually present (fixed order), for the status filter chips.
 const presentStatuses = STATUS_ORDER.filter((st) =>
-  events.some((e) => statusOf(fld(e, "eventType", "event_type"), fld(e, "messageTitle", "message_title")) === st),
+  events.some((e) => statusOf(e.eventType, e.messageTitle) === st),
 );
 ---
 
@@ -221,20 +218,20 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
               </thead>
               <tbody>
                 {events.map((ev: any, i: number) => {
-                  const eventId = fld(ev, 'eventId', 'event_id');
-                  const eventType = fld(ev, 'eventType', 'event_type');
-                  const occurredAt = fld(ev, 'occurredAt', 'occurred_at');
-                  const entityType = fld(ev, 'entityType', 'entity_type');
-                  const entityId = fld(ev, 'entityId', 'entity_id');
+                  const eventId = ev.eventId;
+                  const eventType = ev.eventType;
+                  const occurredAt = ev.occurredAt;
+                  const entityType = ev.entityType;
+                  const entityId = ev.entityId;
                   const subject = entityLink(entityType, entityId);
                   // A workflow run also names what triggered it (the entry, the incoming webhook, …).
                   const related = entityLink(
-                    fld(ev, 'relatedEntityType', 'related_entity_type'),
-                    fld(ev, 'relatedEntityId', 'related_entity_id'),
-                    fld(ev, 'relatedEntityLabel', 'related_entity_label'),
+                    ev.relatedEntityType,
+                    ev.relatedEntityId,
+                    ev.relatedEntityLabel,
                   );
-                  const title = fld(ev, 'messageTitle', 'message_title');
-                  const body = fld(ev, 'messageBody', 'message_body');
+                  const title = ev.messageTitle;
+                  const body = ev.messageBody;
                   const isLegacyType = /^\d+$/.test(String(eventType ?? ''));
                   const status = statusOf(eventType, title);
                   const search = `${title ?? ''} ${body ?? ''} ${isLegacyType ? '' : prettyType(eventType)} ${subject?.label ?? ''} ${related?.label ?? ''}`.toLowerCase();
@@ -279,7 +276,7 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
                           ) : <span class="muted">—</span>}
                         </td>
                       </tr>
-                      <tr class="detail-row" id={`detail-${i}`} style="display:none">
+                      <tr class="detail-row" id={`detail-${i}`} hidden>
                         <td colspan="6">
                           <div class="detail-body">
                             <div class="detail-section">
@@ -306,6 +303,7 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
   import { updateAuditSettings } from '@/lib/api/auditSettings';
   import { fetchApi } from '@/lib/api/client';
   import { type AuditEventSetting, excludedSummary, isOverridden, matchesFilter, overrideFor } from '@/lib/auditSettings';
+  import { bindExpandRows, setRowOpen } from '@/lib/expandRows';
 
   const loaded = new Set<string>();
 
@@ -334,28 +332,19 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
   }
 
   // Expand / collapse + lazy-load full payload
-  document.querySelectorAll('.expand-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const el = btn as HTMLElement;
-      const row = document.getElementById(el.dataset.target!);
-      if (!row) return;
-      const open = row.style.display !== 'none';
-      row.style.display = open ? 'none' : 'table-row';
-      el.textContent = open ? '▶' : '▼';
-
-      const eventId = el.dataset.eventId!;
-      if (open || loaded.has(eventId)) return;
-      loaded.add(eventId);
-      const pre = document.querySelector<HTMLElement>(`[data-payload-for="${eventId}"]`);
-      if (!pre) return;
-      try {
-        const full = await fetchApi<any>(`/api/platform/events/${eventId}`);
-        const payload = full?.eventData ?? full?.event_data ?? full;
-        pre.textContent = JSON.stringify(humanizePayload(payload), null, 2);
-      } catch (e: any) {
-        pre.textContent = `Failed to load payload: ${e.message}`;
-      }
-    });
+  bindExpandRows(async (el) => {
+    const eventId = el.dataset.eventId!;
+    if (loaded.has(eventId)) return;
+    loaded.add(eventId);
+    const pre = document.querySelector<HTMLElement>(`[data-payload-for="${eventId}"]`);
+    if (!pre) return;
+    try {
+      const full = await fetchApi<any>(`/api/platform/events/${eventId}`);
+      const payload = full?.eventData ?? full;
+      pre.textContent = JSON.stringify(humanizePayload(payload), null, 2);
+    } catch (e: any) {
+      pre.textContent = `Failed to load payload: ${e.message}`;
+    }
   });
 
   // Text + entity-type filtering (client-side over the loaded page)
@@ -378,7 +367,8 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
       row.style.display = visible ? '' : 'none';
       // Collapse any open detail row when its parent is hidden
       const detail = row.nextElementSibling as HTMLElement | null;
-      if (detail?.classList.contains('detail-row') && !visible) detail.style.display = 'none';
+      const button = row.querySelector<HTMLButtonElement>('.expand-btn');
+      if (detail && button && !visible) setRowOpen(button, detail, false);
       if (visible) shown++;
     });
     if (countNote) countNote.textContent = `${shown} event${shown === 1 ? '' : 's'} shown`;
@@ -497,25 +487,6 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
 </script>
 
 <style>
-  .page-header {
-    margin-bottom: 24px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .alert {
-    padding: 16px;
-    margin-bottom: 24px;
-    border-radius: var(--radius);
-    background: var(--color-error-bg);
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
-  }
-
-  .empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.3; }
-  .empty-title { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
-  .empty-desc { margin: 0; color: var(--muted); font-size: 14px; }
-
   .controls {
     display: flex;
     align-items: center;
@@ -555,77 +526,8 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
   .chip:hover { color: var(--ink); border-color: var(--ink); }
   .chip.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
-  .table-wrap { overflow-x: auto; }
-
-  .log-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-
-  .log-table th {
-    text-align: left;
-    padding: 10px 12px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-    border-bottom: 2px solid var(--line);
-    white-space: nowrap;
-  }
-
-  .log-table td {
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--line);
-    vertical-align: middle;
-  }
-
-  .log-row:hover td { background: var(--panel); }
   .log-row.linked td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
-  .expand-cell { width: 32px; padding: 10px 6px 10px 12px; }
-
-  .expand-btn {
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: var(--muted);
-    font-size: 11px;
-    padding: 2px 4px;
-    border-radius: 3px;
-  }
-
-  .expand-btn:hover { background: var(--line); color: var(--ink); }
-
-  .detail-row td { padding: 0; border-bottom: 1px solid var(--line); }
-
-  .detail-body {
-    padding: 16px 16px 16px 52px;
-    background: var(--panel);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .detail-section { display: flex; flex-direction: column; gap: 4px; }
-
-  .detail-label {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-  }
-
-  .payload-json {
-    font-size: 12px;
-    font-family: ui-monospace, monospace;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 12px;
-    margin: 0;
-    overflow-x: auto;
-    max-height: 400px;
-    overflow-y: auto;
-    white-space: pre;
-    color: var(--ink);
-  }
-
-  .nowrap { white-space: nowrap; }
   .muted { color: var(--muted); }
 
   .ev-badge {

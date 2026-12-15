@@ -34,7 +34,7 @@ from marvin.core.root_logger import get_logger
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.repos.all_repositories import get_repositories
 from marvin.services.event_bus_service.event_types import EventTypes
-from tests import test_event_connections as evc
+from tests import _event_connections as evc
 
 PASSWORD = "correct horse battery staple"
 LINK = re.compile(r"https?://[^\s\"'<>]+[?&]token=([A-Za-z0-9_\-]+)")

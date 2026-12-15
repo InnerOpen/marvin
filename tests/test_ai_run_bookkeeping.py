@@ -268,3 +268,37 @@ def test_a_provider_that_cannot_be_built_is_an_error_not_an_unconfigured_workspa
 
     monkeypatch.setattr(factory, "get_workspace_ai_provider", off)
     assert AIOperationsController._configured_provider(MagicMock()) is None
+
+
+def test_a_run_whose_session_broke_is_still_recorded_as_failed(db_session, workspace):
+    """Recording a failure rolls back first. The operation runner used to commit straight into the broken transaction,
+    which lost the failure and left the row "running"."""
+    from marvin.db.models.groups import Groups
+    from marvin.db.models.groups.ai_executions import AIExecutionModel
+    from marvin.services.ai.operations import OperationContext
+    from marvin.services.ai.operations.execute import OperationFailed, run_operation
+
+    answer = SimpleNamespace(prompt_tokens=1, completion_tokens=1, total_tokens=2)
+    provider = SimpleNamespace(provider_type="openai", execute_operation=lambda *a: ({"ok": True}, answer))
+    operation = SimpleNamespace(slug="op", output_schema={}, build_prompt=lambda op_input, ctx: [])
+
+    def refused_write(parsed):
+        taken = db_session.get(Groups, workspace)
+        db_session.add(Groups(session=db_session, name=taken.name, slug=taken.slug))
+        db_session.flush()
+
+    with pytest.raises(OperationFailed):
+        run_operation(
+            db_session,
+            workspace,
+            operation,
+            op_input={},
+            ctx=OperationContext(),
+            provider=provider,
+            model="m",
+            source="api",
+            finish=refused_write,
+        )
+
+    row = db_session.query(AIExecutionModel).filter_by(group_id=workspace).one()
+    assert row.status == "failed" and row.duration_ms is not None and len(row.error_message) <= 2000

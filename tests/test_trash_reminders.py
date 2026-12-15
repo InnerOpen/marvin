@@ -25,8 +25,9 @@ from marvin.services import alerting, push_notifications, web_push
 from marvin.services import trash as T
 from marvin.services import workspace_alerts as notes
 from marvin.services.entries import trash as entry_trash
-from tests.test_trash import _make_workspace, _row, _SpyBus, _svc
-from tests.test_trash_assets_resources import _add_items, storage  # noqa: F401 — the storage fixture
+from tests._trash import _make_workspace, _row, _SpyBus, _svc
+from tests._trash_assets_resources import _add_items, storage  # noqa: F401 — the storage fixture
+from tests.scheduler_registration import hourly_callbacks
 
 DAY = timedelta(days=1)
 
@@ -193,13 +194,9 @@ def test_the_claim_is_atomic(ws):
 
 
 def test_the_hourly_task_reminds_and_is_registered_hourly(ws, monkeypatch):
-    import inspect
+    from marvin.services.scheduler import tasks as scheduler_tasks
 
-    from marvin.app import start_scheduler
-
-    source = inspect.getsource(start_scheduler)
-    hourly = source[source.index("register_hourly(") :]
-    assert "scheduler_tasks.remind_trash_auto_empty" in hourly[: hourly.index(")")]  # hourly ticks run on the leader only
+    assert scheduler_tasks.remind_trash_auto_empty in hourly_callbacks(monkeypatch)
 
     task = importlib.import_module("marvin.services.scheduler.tasks.remind_trash_auto_empty")
     bus = _Bus()

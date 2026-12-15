@@ -27,6 +27,7 @@ from urllib.parse import quote
 
 from sqlalchemy.orm import Session
 
+from marvin.core.coerce import as_uuid
 from marvin.core.root_logger import get_logger
 from marvin.services import web_push
 from marvin.services.alerting import event_data
@@ -92,7 +93,7 @@ def _approval_token(session: Session, event, data: dict, owner) -> str | None:
     from marvin.db.models.groups.ai_threads import AIThreadModel
     from marvin.services import push_actions
 
-    thread_id = push_actions._uuid(_thread_id(event, data))
+    thread_id = as_uuid(_thread_id(event, data))
     if thread_id is None or not web_push.push_ready_users(session, [owner], web_push.APPROVALS):
         return None
     try:

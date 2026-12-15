@@ -7,8 +7,8 @@ waits for its turn, reads the entry again, finds it listed, and doesn't run."""
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from marvin.services.automation import engine
-from tests.test_workflow_library import _entry, _entry_doc, _fire, _reload, ws  # noqa: F401 — the fixture
+from marvin.services.automation import engine, entry_turn
+from tests._workflow_library import _entry, _entry_doc, _fire, _reload, ws  # noqa: F401 — the fixture
 
 LIST_FOR_SALE = {
     "trigger": {"type": "event", "event": "entry_updated"},
@@ -52,9 +52,9 @@ def _release_when_waited(ws, monkeypatch, then):  # noqa: F811
         ws.session.query(WorkflowEntryLockModel).filter_by(holder="other").delete()
         ws.session.commit()
 
-    # The engine's own `sleep` (not time.sleep: that is global, and any other thread or concurrent test calling it would
+    # The turn's own `sleep` (not time.sleep: that is global, and any other thread or concurrent test calling it would
     # run `then()` and delete the lock out from under this one).
-    monkeypatch.setattr(engine, "sleep", finish_other_run)
+    monkeypatch.setattr(entry_turn, "sleep", finish_other_run)
 
 
 def test_a_run_waits_for_its_turn_and_skips_an_entry_the_other_run_already_handled(ws, monkeypatch):  # noqa: F811

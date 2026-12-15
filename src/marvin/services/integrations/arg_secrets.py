@@ -33,7 +33,14 @@ def mark_authored(authored, filled):
     return filled
 
 
-def resolve_arg_secrets(args: dict | None, group_id, *, marked_only: bool = False) -> dict:
+def resolved_values(args: dict | None, resolved: dict) -> list[str]:
+    """The secret values `resolve_arg_secrets` put into `args`: what to scrub from anything a provider says back."""
+    return [value for key, value in resolved.items() if isinstance(value, str) and value != (args or {}).get(key)]
+
+
+def resolve_arg_secrets(args: dict | None, group_id, *, marked_only: bool = False, keep_unknown: bool = False) -> dict:
+    """`args` with each `{{SLUG}}` replaced by the secret. A slug that names none raises MissingSecretError, or with
+    `keep_unknown` stays as written (an event placeholder that had no value looks the same)."""
     from marvin.services.secrets.resolver import resolve_secret
 
     out = dict(args or {})
@@ -43,6 +50,8 @@ def resolve_arg_secrets(args: dict | None, group_id, *, marked_only: bool = Fals
             continue
         resolved = resolve_secret(match.group(1), group_id)
         if resolved is None:
+            if keep_unknown:
+                continue
             raise MissingSecretError(f"argument '{key}' names workspace secret '{match.group(1)}', which doesn't exist")
         out[key] = resolved
     return out

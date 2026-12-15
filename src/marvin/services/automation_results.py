@@ -25,12 +25,12 @@ The words are Marvin's: in_flight | succeeded | failed. The provider maps its ow
 from __future__ import annotations
 
 import re
-import uuid
 from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
 from sqlalchemy import func
 
+from marvin.core.coerce import as_aware, as_uuid
 from marvin.core.root_logger import get_logger
 from marvin.db.models.groups.automation_results import AutomationResultModel as Result
 from marvin.db.models.groups.automations import WorkspaceAutomationModel
@@ -64,12 +64,6 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _aware(value: datetime | None) -> datetime | None:
-    if value is not None and value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-    return value
-
-
 def _text(value, limit: int = FIELD_MAX) -> str | None:
     return None if value in (None, "") else str(value).strip()[:limit] or None
 
@@ -80,18 +74,9 @@ def _link(value) -> str | None:
     return text if text and re.match(r"https?://", text, re.IGNORECASE) else None
 
 
-def _uuid(value):
-    if isinstance(value, uuid.UUID):
-        return value
-    try:
-        return uuid.UUID(str(value))
-    except (ValueError, AttributeError, TypeError):
-        return None
-
-
 def is_no_reply(row: Result, now: datetime | None = None) -> bool:
     """In flight, sent more than ``NO_REPLY_AFTER`` ago, and still waited for (not dismissed)."""
-    return row.status == IN_FLIGHT and row.dismissed_at is None and _aware(row.sent_at) < (now or _now()) - NO_REPLY_AFTER
+    return row.status == IN_FLIGHT and row.dismissed_at is None and as_aware(row.sent_at) < (now or _now()) - NO_REPLY_AFTER
 
 
 # --- recording a hand-off (the engine's hook) ---
@@ -99,7 +84,7 @@ def is_no_reply(row: Result, now: datetime | None = None) -> bool:
 
 def _entry_id(context: dict):
     entry = context.get("entry") or {}
-    return _uuid(entry.get("id") or (context.get("event") or {}).get("entry_id"))
+    return as_uuid(entry.get("id") or (context.get("event") or {}).get("entry_id"))
 
 
 def _declaration(declared):
@@ -149,7 +134,7 @@ def _track(session, group_id, row, declared, hands_off, args: dict, context: dic
     now = _now()
     step = context.get("_step") or {}
     entry_id = _entry_id(context)
-    workflow_id = _uuid(step.get("automation_id"))
+    workflow_id = as_uuid(step.get("automation_id"))
     target = _text(args.get(hands_off.target)) if hands_off.target else None
     fields = {
         "group_id": group_id,
@@ -187,7 +172,7 @@ def _failed_attempt(session, context: dict, fields: dict) -> Result | None:
     undismissed one for the same workflow, entry, connection, action and target."""
     chosen = context.get("_result_retry")
     if chosen:
-        return session.get(Result, _uuid(chosen))
+        return session.get(Result, as_uuid(chosen))
     if not context.get("_retry"):
         return None
     query = session.query(Result).filter(
@@ -230,7 +215,7 @@ def settle(
         message = f"{said}. {message}" if message else said
     row, matched = find(session, group_id, integration, remote_id, entry_id)
     status = status or IN_FLIGHT
-    settled_at = _aware(finished_at) or now
+    settled_at = as_aware(finished_at) or now
     if row is None:
         row = Result(
             session=session,
@@ -283,7 +268,7 @@ def find(session, group_id, integration, remote_id: str | None, entry_id) -> tup
 
 def entry_in(session, group_id, value):
     """The id of the workspace entry a step names (a UUID), or None when it names none or one that isn't here."""
-    found = _uuid(value)
+    found = as_uuid(value)
     if found is None:
         return None
     return session.query(Entries.id).filter(Entries.id == found, Entries.group_id == group_id).scalar()
@@ -292,7 +277,7 @@ def entry_in(session, group_id, value):
 def parse_moment(value) -> datetime | None:
     """A report's finish time (ISO 8601, with or without a zone, or epoch seconds/milliseconds), aware UTC; None when unreadable."""
     if isinstance(value, datetime):
-        return _aware(value)
+        return as_aware(value)
     if isinstance(value, bool) or value in (None, ""):
         return None
     if isinstance(value, int | float) or (isinstance(value, str) and re.fullmatch(r"\d{9,13}(\.\d+)?", value.strip())):
@@ -302,7 +287,7 @@ def parse_moment(value) -> datetime | None:
         except (OverflowError, OSError, ValueError):
             return None
     try:
-        return _aware(datetime.fromisoformat(str(value).strip().replace("Z", "+00:00")))
+        return as_aware(datetime.fromisoformat(str(value).strip().replace("Z", "+00:00")))
     except ValueError:
         return None
 
@@ -415,7 +400,7 @@ def _search(session, q, text: str, limit: int, offset: int) -> tuple[list[Result
 
 
 def get(session, group_id, result_id) -> Result | None:
-    found = _uuid(result_id)
+    found = as_uuid(result_id)
     return None if found is None else _scope(session, group_id).filter(Result.id == found).first()
 
 
@@ -451,8 +436,8 @@ def reads(session, rows: list[Result], *, now: datetime | None = None) -> list[d
                 "remote_id": row.remote_id,
                 "remote_url": row.remote_url,
                 "message": row.message,
-                "sent_at": _aware(row.sent_at),
-                "finished_at": _aware(row.finished_at),
+                "sent_at": as_aware(row.sent_at),
+                "finished_at": as_aware(row.finished_at),
                 "attempt": row.attempt,
                 "dismissed": row.dismissed_at is not None,
                 "can_retry": can_retry(row),

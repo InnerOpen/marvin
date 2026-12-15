@@ -22,8 +22,9 @@ from marvin.services.automation import recipes
 from marvin.services.automation.authoring import authoring_guide, draft_issues
 from marvin.services.automation.engine import match_context, run_automation_now, run_automations_for_event
 from marvin.services.automation.selector import resolve_target_entities
-from tests import test_content_role_gates as gates
-from tests.test_workflow_authoring import AD, P, _rows, _tool, workspace, ws  # noqa: F401 — fixtures
+from tests import _content_role_gates as gates
+from tests._workflow_authoring import AD, P, _rows, _tool, workspace, ws  # noqa: F401 — fixtures
+from tests._workflow_item_targets import _asset, _resource
 from tests.workflow_fakes import fake_workflow
 
 # The owner's draft, as the agent saved it — a workflow that could never run.
@@ -39,34 +40,6 @@ OWNERS_JSON = {
     ],
 }
 MANUAL = {"type": "manual"}
-
-
-def _asset(ws, name, *, asset_type="image", mime="image/png", trashed=False, created=None, **extra):
-    from marvin.db.models.platform import Assets
-
-    slug = f"{name}-{uuid.uuid4().hex[:6]}"
-    row = Assets(
-        session=ws.session, group_id=ws.gid, slug=slug, name=name, original_filename=f"{name}.bin", filename=f"{name}.bin", extension="bin",
-        file_size=3, mime_type=mime, asset_type=asset_type, checksum=uuid.uuid4().hex, storage_provider="local", storage_key=f"it/{slug}",
-        uploaded_by=ws.uid, trashed_at=datetime.now(UTC) if trashed else None, **extra,
-    )  # fmt: skip
-    ws.session.add(row)
-    ws.session.flush()
-    if created:
-        row.created_at = created
-    return row
-
-
-def _resource(ws, name, *, resource_type="supplier", trashed=False, **extra):
-    from marvin.db.models.platform import Resources
-
-    row = Resources(
-        session=ws.session, group_id=ws.gid, slug=f"{name}-{uuid.uuid4().hex[:6]}", name=name, resource_type=resource_type,
-        created_by=ws.uid, trashed_at=datetime.now(UTC) if trashed else None, **extra,
-    )  # fmt: skip
-    ws.session.add(row)
-    ws.session.flush()
-    return row
 
 
 @pytest.fixture
@@ -528,7 +501,7 @@ AGENT_SWEEPS = [
 @pytest.mark.parametrize("definition", AGENT_SWEEPS)
 def test_the_agent_cannot_draft_a_trash_sweep_that_runs_on_its_own(ws, definition):
     """Nothing is saved; the agent is told to make it manual and leave any other trigger to the user, in the editor."""
-    from tests.test_workflow_authoring import _rows, _tool
+    from tests._workflow_authoring import _rows, _tool
 
     out = _tool(ws, "draft_workflow", {"name": "Trash unattached images", "definition": definition})
     assert out.get("workflow") is None and [r for r in _rows(ws) if r.name == "Trash unattached images"] == []
@@ -537,7 +510,7 @@ def test_the_agent_cannot_draft_a_trash_sweep_that_runs_on_its_own(ws, definitio
 
 
 def test_the_agents_sweep_drafted_manual_saves_off_without_a_warning(ws):
-    from tests.test_workflow_authoring import _tool
+    from tests._workflow_authoring import _tool
 
     out = _tool(ws, "draft_workflow", {"name": "Trash unattached images", "definition": {**AGENT_SWEEPS[1], "trigger": MANUAL}})
     assert out["workflow"]["enabled"] is False and "warnings" not in out

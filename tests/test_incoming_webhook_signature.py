@@ -8,11 +8,22 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from marvin.services.webhooks.incoming_signature import spec_for, verify_request, verify_signature
+from marvin.services.webhooks.incoming_signature import (
+    DEFAULT_SCHEME,
+    DEFAULT_SIGNATURE_HEADER,
+    PRESETS,
+    spec_for,
+    verify_request,
+)
 
 BODY = b'{"event_type":"subscriber.unsubscribed","data":{"email_address":"a@b.c"}}'
 KEY = "wh-signing-key"
 SIG = hmac.new(KEY.encode(), BODY, hashlib.sha256).hexdigest()
+
+
+def verify_signature(raw_body: bytes, header_value: str | None, key: str | None) -> bool:
+    """The default scheme on its own: `sha256=<hex>` (prefix optional, case-insensitive hex) of the raw body."""
+    return verify_request(PRESETS[DEFAULT_SCHEME], raw_body, {DEFAULT_SIGNATURE_HEADER: header_value or ""}, key)
 
 
 class TestVerifySignature:

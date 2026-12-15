@@ -71,13 +71,3 @@ export function summarizeTasks(tasks: TaskLike[]): TaskSummary {
     lastRunAt: latest(tasks.map((t) => t.lastRunAt)),
   };
 }
-
-/** Compact age, "just now" / "5m ago" / "3h ago" / "12d ago". */
-export function formatAge(iso: string, now: number = Date.now()): string {
-  const minutes = Math.floor((now - Date.parse(iso)) / MS_PER_MINUTE);
-  if (minutes < 1) return "just now";
-  if (minutes < MINUTES_PER_HOUR) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / MINUTES_PER_HOUR);
-  if (hours < HOURS_PER_DAY) return `${hours}h ago`;
-  return `${Math.floor(hours / HOURS_PER_DAY)}d ago`;
-}

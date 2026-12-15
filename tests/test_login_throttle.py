@@ -175,3 +175,15 @@ def test_the_refusal_event_is_published_although_the_request_is_refused(client, 
     assert _fail(client, user["username"], ip, 5) == [401] * 5
 
     assert len(published) == 1
+
+
+def test_signing_in_sets_the_configured_cookie(client, user, ip, monkeypatch):
+    from marvin.core.config import get_app_settings
+
+    monkeypatch.setattr(get_app_settings(), "AUTH_COOKIE_NAME", "custom.session")
+
+    response = _sign_in(client, user["username"], PASSWORD, ip)
+
+    assert response.status_code == 200
+    assert response.headers["set-cookie"].startswith("custom.session=")
+    client.cookies.clear()

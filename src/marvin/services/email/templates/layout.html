@@ -1,0 +1,88 @@
+{#- The one layout every bundled look shares. A palette file (branded.html, default.html) sets `theme`. #}
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ data.subject }}</title>
+</head>
+<body style="margin:0; padding:0; background-color:{{ theme.page }}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
+
+  <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color:{{ theme.page }};">
+    <tr>
+      <td align="center" style="padding: 40px 16px 32px;">
+
+        <!-- Outer card -->
+        <table border="0" cellpadding="0" cellspacing="0" width="560" style="max-width:560px; background-color:{{ theme.card }}; border-radius:12px; overflow:hidden; box-shadow:{{ theme.shadow }};">
+
+          <!-- Top accent bar -->
+          <tr>
+            <td style="height:{{ theme.accent_height }}; background-color:{{ data.brand_color or '#4f9c84' }};"></td>
+          </tr>
+
+          <!-- Header -->
+          <tr>
+            <td style="padding:{{ theme.header_padding }}; border-bottom:1px solid {{ theme.rule }};">
+              <table border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td>
+                    <span style="font-size:{{ theme.title_size }}; font-weight:700; color:{{ theme.title }}; letter-spacing:-0.3px;">{{ data.header_text }}</span>
+                  </td>
+                  <td align="right">
+                    <span style="font-size:{{ theme.brand_size }}; font-weight:{{ theme.brand_weight }}; color:{{ data.brand_color or '#4f9c84' }}; letter-spacing:{{ theme.brand_spacing }}; text-transform:uppercase;">{{ data.brand_name or 'Marvin' }}</span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td style="padding:{{ theme.body_padding }}; font-size:15px; line-height:{{ theme.body_line_height }}; color:{{ theme.text }};">
+              {{ data.message_top }}
+            </td>
+          </tr>
+
+          <!-- CTA Button -->
+          {% if data.button_link and data.button_text %}
+          <tr>
+            <td style="padding:{{ theme.button_row_padding }};">
+              <a href="{{ data.button_link }}"
+                 style="display:inline-block; background-color:{{ data.brand_color or '#4f9c84' }}; color:#ffffff; text-decoration:none; padding:{{ theme.button_padding }}; border-radius:{{ theme.button_radius }}; font-size:14px; font-weight:600; letter-spacing:0.2px;">
+                {{ data.button_text }}
+              </a>
+            </td>
+          </tr>
+          {% endif %}
+
+          <!-- Message bottom -->
+          {% if data.message_bottom %}
+          <tr>
+            <td style="padding:{{ theme.note_padding }}; font-size:13px; line-height:1.6; color:{{ theme.note }};">
+              {{ data.message_bottom }}
+            </td>
+          </tr>
+          {% endif %}
+
+          <!-- Footer -->
+          <tr>
+            <td style="padding:{{ theme.footer_padding }}; border-top:1px solid {{ theme.rule }}; background-color:{{ theme.footer }};">
+              <table border="0" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td style="font-size:{{ theme.footer_size }}; color:{{ theme.footer_text }}; line-height:1.5;">
+                    <span style="color:{{ data.brand_color or '#4f9c84' }}; font-weight:500;">{{ data.brand_footer or 'Sent by Marvin CMS' }}</span>
+                    {% if data.workspace_name %} &middot; {{ data.workspace_name }}{% endif %}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+        </table>
+
+      </td>
+    </tr>
+  </table>
+
+</body>
+</html>

@@ -120,64 +120,27 @@ class AssetStorageService(BaseService):
                 shutil.copyfileobj(upload_file.file, temp_file)
                 temp_file.flush()
 
-                # Extract metadata from temporary file
-                # The part's own type settles a sound-only .webm the extension would call a video; a caller's bare upload (a playbook's
-                # files, a phone's photo link) may not carry one
-                metadata = self.metadata_extractor.extract_metadata(temp_path, getattr(upload_file, "content_type", None))
-                check_allowed(metadata.size, metadata.mime_type)
-
-                # Generate storage key (opaque: no workspace slug, no filename)
-                storage_key = self.generate_storage_key(group_id, original_filename, metadata.mime_type)
-
-                # Reset file pointer and store via provider; the original name travels as the
-                # object's Content-Disposition where the provider stores one.
-                upload_file.file.seek(0)
-                self.storage.put(
-                    storage_key=storage_key,
-                    file_data=upload_file.file,
-                    content_type=metadata.mime_type,
-                    metadata=object_metadata(original_filename, upload_request.metadata_json),
-                )
-
-                # Get public URL
-                public_url = self.public_url(group_id, storage_key)
-
-                # Parse filename and extension
                 path = Path(original_filename)
-                extension = path.suffix.lstrip(".")
-                filename = path.stem
-
-                # Create internal schema for database
-                asset_create = AssetCreateInternal(
+                return self._store_file(
+                    temp_path,
+                    group_id=group_id,
+                    original_filename=original_filename,
+                    # The part's own type settles a sound-only .webm the extension would call a video; a caller's bare upload (a
+                    # playbook's files, a phone's photo link) may not carry one
+                    content_type=getattr(upload_file, "content_type", None),
+                    # The original name travels as the object's Content-Disposition where the provider stores one
+                    extra_object_metadata=upload_request.metadata_json,
+                    uploaded_by=user_id,
                     slug=upload_request.slug,
                     name=upload_request.name,
-                    original_filename=original_filename,
-                    filename=filename,
-                    extension=extension,
-                    file_size=metadata.size,
-                    mime_type=metadata.mime_type,
-                    asset_type=metadata.asset_type,
-                    checksum=metadata.checksum,
-                    width=metadata.width,
-                    height=metadata.height,
-                    orientation=metadata.orientation,
-                    storage_provider=self._get_provider_name(),
-                    storage_key=storage_key,
-                    public_url=public_url,
+                    filename=path.stem,
+                    extension=path.suffix.lstrip("."),
                     alt_text=upload_request.alt_text,
                     description=upload_request.description,
                     metadata_json=upload_request.metadata_json,
                     scope=upload_request.scope,
                     **self._lineage_of(upload_request.metadata_json, group_id),
                 )
-
-                # Create database record
-                asset_data = asset_create.model_dump(exclude_unset=True)
-                asset_data["group_id"] = group_id
-                asset_data["uploaded_by"] = user_id
-                asset = self.repos.assets.create(asset_data)
-
-                return AssetRead.model_validate(asset)
 
             finally:
                 # Clean up temporary file
@@ -230,66 +193,86 @@ class AssetStorageService(BaseService):
         # The bytes decide: the media pipeline's output isn't always the source's type (an AI-generated PNG made from a
         # JPEG), and the stored type is read from the extension.
         ext = EXTENSIONS.get(sniff_image_mime(data) or "") or (extension or getattr(source, "extension", None) or "jpg").lstrip(".")
-        original_filename = f"{slug}.{ext}"
+        # A derivative inherits the source asset's uploader when no actor is supplied (system/AI-produced images still
+        # need a non-null uploaded_by). Settled before anything is stored, so a refusal leaves no file behind.
+        uploaded_by = user_id or getattr(source, "uploaded_by", None)
+        if uploaded_by is None:
+            raise ValueError("a derivative needs an uploader: pass user_id when there is no source asset")
+        provenance = {
+            **({"derived_from": str(source.id)} if source is not None else {}),
+            "derivation": derivation,
+            **(extra_metadata or {}),
+        }
         with tempfile.NamedTemporaryFile(delete=False, suffix=f".{ext}") as temp_file:
             temp_path = Path(temp_file.name)
             try:
                 temp_file.write(data)
                 temp_file.flush()
-                metadata = self.metadata_extractor.extract_metadata(temp_path)
-                check_allowed(metadata.size, metadata.mime_type)
-                storage_key = self.generate_storage_key(group_id, original_filename, metadata.mime_type)
-                provenance = {
-                    **({"derived_from": str(source.id)} if source is not None else {}),
-                    "derivation": derivation,
-                    **(extra_metadata or {}),
-                }
-                with open(temp_path, "rb") as fh:
-                    self.storage.put(
-                        storage_key=storage_key,
-                        file_data=fh,
-                        content_type=metadata.mime_type,
-                        metadata=object_metadata(original_filename),
-                    )
-                public_url = self.public_url(group_id, storage_key)
-                asset_create = AssetCreateInternal(
+                return self._store_file(
+                    temp_path,
+                    group_id=group_id,
+                    original_filename=f"{slug}.{ext}",
+                    uploaded_by=uploaded_by,
                     slug=slug,
                     name=name,
-                    original_filename=original_filename,
                     filename=slug,
                     extension=ext,
-                    file_size=metadata.size,
-                    mime_type=metadata.mime_type,
-                    asset_type=metadata.asset_type,
-                    checksum=metadata.checksum,
-                    width=metadata.width,
-                    height=metadata.height,
-                    orientation=metadata.orientation,
-                    storage_provider=self._get_provider_name(),
-                    storage_key=storage_key,
-                    public_url=public_url,
                     alt_text=getattr(source, "alt_text", None),
                     metadata_json=provenance,
                     origin="derived" if source is not None else "generated",
                     source_asset_id=getattr(source, "id", None),
                 )
-                asset_data = asset_create.model_dump(exclude_unset=True)
-                asset_data["group_id"] = group_id
-                # A derivative inherits the source asset's uploader when no actor is supplied
-                # (system/AI-produced images still need a non-null uploaded_by).
-                asset_data["uploaded_by"] = user_id or getattr(source, "uploaded_by", None)
-                if asset_data["uploaded_by"] is None:
-                    raise ValueError("a derivative needs an uploader: pass user_id when there is no source asset")
-                asset = self.repos.assets.create(asset_data)
-                return AssetRead.model_validate(asset)
             finally:
                 temp_path.unlink(missing_ok=True)
+
+    def _store_file(
+        self,
+        temp_path: Path,
+        *,
+        group_id: UUID4,
+        original_filename: str,
+        uploaded_by: UUID4 | None,
+        content_type: str | None = None,
+        extra_object_metadata: dict | None = None,
+        **fields,
+    ) -> AssetRead:
+        """The one way a file becomes an asset: read what it is, apply the upload limits (AssetRejected), store it and
+        record the row. `fields` are the row's own columns (slug, name, provenance…)."""
+        metadata = self.metadata_extractor.extract_metadata(temp_path, content_type)
+        check_allowed(metadata.size, metadata.mime_type)
+        # Generate storage key (opaque: no workspace slug, no filename)
+        storage_key = self.generate_storage_key(group_id, original_filename, metadata.mime_type)
+        with open(temp_path, "rb") as fh:
+            self.storage.put(
+                storage_key=storage_key,
+                file_data=fh,
+                content_type=metadata.mime_type,
+                metadata=object_metadata(original_filename, extra_object_metadata),
+            )
+        asset_create = AssetCreateInternal(
+            original_filename=original_filename,
+            file_size=metadata.size,
+            mime_type=metadata.mime_type,
+            asset_type=metadata.asset_type,
+            checksum=metadata.checksum,
+            width=metadata.width,
+            height=metadata.height,
+            orientation=metadata.orientation,
+            storage_provider=self.stored_as,
+            storage_key=storage_key,
+            public_url=self.public_url(group_id, storage_key),
+            **fields,
+        )
+        asset_data = asset_create.model_dump(exclude_unset=True)
+        asset_data["group_id"] = group_id
+        asset_data["uploaded_by"] = uploaded_by
+        return AssetRead.model_validate(self.repos.assets.create(asset_data))
 
     def storage_for(self, asset) -> BaseStorageProvider:
         """The provider an existing asset row lives in: this service's own provider when the row is on
         it, else the row's (assets on different providers are served side by side)."""
         slug = getattr(asset, "storage_provider", None)
-        if not slug or slug == self._get_provider_name():
+        if not slug or slug == self.stored_as:
             return self.storage
         from marvin.services.storage.provider_factory import provider_for
 
@@ -360,15 +343,12 @@ class AssetStorageService(BaseService):
         """The URL a new file on this service's provider is served at (with the workspace's public domain)."""
         from marvin.services.storage.provider_factory import public_url_for
 
-        return public_url_for(self._get_provider_name(), storage_key, group_id, provider=self.storage)
+        return public_url_for(self.stored_as, storage_key, group_id, provider=self.storage)
 
     @property
     def stored_as(self) -> str:
-        """What a row for a file this service stores records as its ``storage_provider``."""
-        return self._get_provider_name()
-
-    def _get_provider_name(self) -> str:
-        """The slug new rows record as their ``storage_provider``: the workspace location, else the provider's slug."""
+        """What a row for a file this service stores records as its ``storage_provider``: the workspace location, else
+        the provider's slug."""
         if self.location:
             return self.location
         from marvin.services.storage.provider_factory import provider_slug

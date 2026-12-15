@@ -62,8 +62,6 @@ class EventTypes(EventTypeBase):
     # ==========================================================================
     # System Events
     # ==========================================================================
-    test_message = auto()
-    """A test message event, used for verifying event subscriptions."""
     webhook_task = auto()
     """An event that triggers scheduled webhook processing."""
 
@@ -72,8 +70,6 @@ class EventTypes(EventTypeBase):
     # ==========================================================================
     user_signup = auto()
     """Event dispatched when a new user signs up."""
-    user_authenticated = auto()
-    """Event dispatched when a user authenticates."""
     user_updated = auto()
     """Event dispatched when a user profile is updated."""
     user_deleted = auto()
@@ -360,12 +356,6 @@ class EventTypes(EventTypeBase):
     # ==========================================================================
     # Workflow & Automation Events
     # ==========================================================================
-    workflow_started = auto()
-    """Event dispatched when an automated workflow starts."""
-    workflow_completed = auto()
-    """Event dispatched when an automated workflow completes."""
-    workflow_failed = auto()
-    """Event dispatched when an automated workflow fails."""
     approval_requested = auto()
     """Event dispatched when content approval is requested."""
     approval_granted = auto()
@@ -394,30 +384,14 @@ class EventTypes(EventTypeBase):
     """Event dispatched when a scheduled task execution is cancelled."""
 
     # ==========================================================================
-    # Search & Indexing Events
-    # ==========================================================================
-    search_index_updated = auto()
-    """Event dispatched when the search index is updated."""
-    search_index_rebuilt = auto()
-    """Event dispatched when the search index is completely rebuilt."""
-
-    # ==========================================================================
     # Security & Audit Events
     # ==========================================================================
-    permission_changed = auto()
-    """Event dispatched when permissions are changed."""
-    role_assigned = auto()
-    """Event dispatched when a role is assigned to a user."""
-    role_revoked = auto()
-    """Event dispatched when a role is revoked from a user."""
     suspicious_activity_detected = auto()
     """Event dispatched when suspicious activity is detected."""
     login_failed_multiple_times = auto()
     """Event dispatched when multiple login failures occur."""
     submission_surge_detected = auto()
     """Event dispatched when one submittable entry type receives an unusual burst of submissions."""
-    session_expired = auto()
-    """Event dispatched when a user session expires."""
 
     # ==========================================================================
     # Storage & Backup Events
@@ -457,16 +431,6 @@ class EventTypes(EventTypeBase):
     """Event dispatched when a platform admin changes the public domain a workspace's remote assets are served from."""
     platform_settings_changed = auto()
     """Event dispatched when a platform admin changes a platform-wide setting (e.g. where platform alerts go)."""
-
-    # ==========================================================================
-    # Notification Events
-    # ==========================================================================
-    notification_sent = auto()
-    """Event dispatched when a notification is sent to a user."""
-    notification_read = auto()
-    """Event dispatched when a user reads a notification."""
-    digest_sent = auto()
-    """Event dispatched when a digest email is sent."""
 
     # ==========================================================================
     # AI Events
@@ -832,26 +796,6 @@ class EventScheduledPublishBlockedData(EventEntryData):
     """Each unmet requirement, as the publish gate words it."""
     publish_at: datetime | None = None
     """The Scheduled Publish time that has arrived."""
-
-
-class EventFormData(EventDocumentDataBase):
-    """Data payload for form-related events."""
-
-    document_type: EventDocumentTypeBase = EventDocumentType.form
-    operation: "EventOperation"
-    """The operation performed on the form."""
-    form_id: UUID4
-    """The unique identifier of the form."""
-    form_name: str
-    """The name of the form."""
-    workspace_id: UUID4
-    """The workspace containing the form."""
-    workspace_name: str | None = None
-    """The human-readable name of the workspace."""
-    author_id: UUID4 | None = None
-    """The user who created/modified the form."""
-    author_name: str | None = None
-    """The full name of the form author."""
 
 
 class EventFormSubmissionData(EventDocumentDataBase):

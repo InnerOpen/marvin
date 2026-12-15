@@ -13,10 +13,12 @@ from types import SimpleNamespace
 
 from pytest import fixture
 
+from marvin.core.coerce import as_aware
 from marvin.services.automation.actions.base import IntegrationStepError
 from marvin.services.automation.engine import run_automations_for_event, run_retry
 from marvin.services.automation.recorder import ExecutionRecorder
 from marvin.services.integrations import errors
+from tests.retry_claims import claim_due
 
 PREP = {"kind": "webhook", "id": "prep", "url": "https://example.test/prep"}
 LIST = {"kind": "integration", "id": "list", "integration": "shop", "action": "create_listing", "args": {}}
@@ -171,7 +173,7 @@ def _retry_now(db_session, shop, runner):
     (row,) = [r for r in _retries(db_session, shop) if r.status == "pending"]
     row.next_attempt_at = datetime.now(UTC) - timedelta(seconds=1)
     db_session.commit()
-    (claimed,) = errors.claim_due(db_session)
+    (claimed,) = claim_due(db_session)
     outcome = run_retry(db_session, shop.gid, claimed, run_action=runner, recorder=ExecutionRecorder(db_session, shop.gid))
     db_session.expire_all()
     return outcome
@@ -327,7 +329,7 @@ def test_retry_resumes_at_the_failed_step_with_its_partial_progress(db_session, 
     (row,) = _retries(db_session, shop)
     assert (row.status, row.attempt, row.max_attempts, row.code) == ("pending", 0, 2, "unavailable")
     assert row.partial == {"item_id": "I1"} and row.idempotency_seed == "seed-1"
-    due_in = (errors._aware(row.next_attempt_at) - datetime.now(UTC)).total_seconds()
+    due_in = (as_aware(row.next_attempt_at) - datetime.now(UTC)).total_seconds()
     assert 100 < due_in <= 120
     assert row.snapshot["steps"]["prep"] == {"output": {"ok": "prep"}}
     (first,) = _runs(db_session, shop)
@@ -356,7 +358,7 @@ def test_a_retry_that_fails_again_backs_off_then_applies_then(db_session, shop, 
 
     _publish(db_session, shop, runner)
     (row,) = _retries(db_session, shop)
-    assert (errors._aware(row.next_attempt_at) - datetime.now(UTC)).total_seconds() > 250  # the remote's retry_after wins
+    assert (as_aware(row.next_attempt_at) - datetime.now(UTC)).total_seconds() > 250  # the remote's retry_after wins
 
     assert _retry_now(db_session, shop, runner) == "failed"
     (row,) = _retries(db_session, shop)
@@ -657,7 +659,7 @@ def test_retries_of_a_disabled_workflow_wait_for_it(db_session, shop, events):
     shop.automation.enabled = False
     db_session.commit()
 
-    assert errors.claim_due(db_session) == []
+    assert claim_due(db_session) == []
     (row,) = _retries(db_session, shop)
     assert (row.status, row.attempt) == ("pending", 0)
 
@@ -674,7 +676,7 @@ def test_a_reclaimed_lease_counts_as_an_attempt(db_session, shop, events):
     row.status, row.attempt, row.lease_until = "running", 1, datetime.now(UTC) - timedelta(seconds=1)
     db_session.commit()
 
-    (claimed,) = errors.claim_due(db_session)
+    (claimed,) = claim_due(db_session)
 
     assert claimed.attempt == 2 and claimed.attempt > claimed.max_attempts  # the sweep ends it instead of running it
 
@@ -704,7 +706,7 @@ def test_attempts_are_at_least_a_minute_apart(db_session, shop, events):
 
     (row,) = _retries(db_session, shop)
     assert row.status == "pending"
-    assert (errors._aware(row.next_attempt_at) - datetime.now(UTC)).total_seconds() > 55
+    assert (as_aware(row.next_attempt_at) - datetime.now(UTC)).total_seconds() > 55
 
 
 def test_parked_retries_without_an_open_alert_go_back_to_pending(db_session, shop, events):

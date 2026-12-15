@@ -5,7 +5,6 @@ Driven through the real submit function against the test database. Submission pr
 pinned per test (clean or flagged) so platform settings other tests write can't change the outcome.
 """
 
-import asyncio
 import uuid
 from types import SimpleNamespace
 
@@ -73,7 +72,7 @@ def _submit(db_session, ws, data: dict, cfg: SubmissionConfig | None = None):
     cfg = cfg or SubmissionConfig(success_message="Thanks!", redirect_url="/thanks", match_field="email")
     request = SimpleNamespace(headers={"user-agent": "pytest"}, client=SimpleNamespace(host="203.0.113.7"))
     bg = BackgroundTasks()
-    response = asyncio.run(forms_controller._submit_to_entry_type(ws.entry_type, cfg, dict(data), request, ws.group, bg, db_session))
+    response = forms_controller._submit_to_entry_type(ws.entry_type, cfg, dict(data), request, ws.group, bg, db_session)
     events = [(t.kwargs["event"].event_type.name, t.kwargs["event"].document_data) for t in bg.tasks]
     return response, events
 

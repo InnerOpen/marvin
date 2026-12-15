@@ -8,7 +8,7 @@ import uuid
 from unittest.mock import MagicMock
 
 from marvin.routes.ai.operations_controller import AIOperationsController
-from tests.test_remote_mcp_oauth import ws  # noqa: F401 — the fixture
+from tests._remote_mcp_oauth import ws  # noqa: F401 — the fixture
 
 
 def _ctrl(row=None):

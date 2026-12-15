@@ -1,0 +1,664 @@
+---
+// One connected integration on Settings → Integrations: its status and alerts, the content it declares, what it installed, its
+// recipes and actions, how its errors are handled, and the buttons. The page's script (lib/integrationsPage) acts on the classes here.
+import IntegrationMark from "@/components/IntegrationMark.astro";
+import LocalTime from "@/components/LocalTime.astro";
+import Icon from "@/components/Icon.astro";
+import type { Blueprint } from "@/lib/api/blueprints";
+import type { IntegrationWithHealth, ProviderActionInfo, ProviderInfo } from "@/lib/api/integrations";
+import { CATEGORY_LABEL } from "@/lib/integrationCategories";
+import { footprintIsEmpty, footprintSections, footprintSummary, type IntegrationFootprint } from "@/lib/integrationFootprint";
+import { policyRows } from "@/lib/integrationPolicy";
+import { playbookCardNote } from "@/lib/playbookBlueprint";
+import { alsoGives, SYSTEM_PATH } from "@/lib/playbooks";
+import { type Recipe, recipeHref } from "@/lib/workflowLibrary";
+
+interface Props {
+  it: IntegrationWithHealth;
+  prov: ProviderInfo | undefined;
+  integrations: IntegrationWithHealth[];
+  footprints: Map<string, IntegrationFootprint>;
+  needsByProvider: Map<string, Blueprint[]>;
+  recipesByProvider: Map<string, Recipe[]>;
+  entryTypeOptions: { slug: string; name: string }[];
+  collectionOptions: { slug: string; name: string }[];
+}
+
+const { it, prov, integrations, footprints, needsByProvider, recipesByProvider, entryTypeOptions, collectionOptions } = Astro.props;
+
+// What the card says about an applied workflow that isn't `current` (see the API's `state`).
+const STATE_TAG: Record<string, string> = {
+  update: "Update available",
+  edited: "Edited in this workspace",
+  edited_update: "Edited here · update available",
+  differs: "Differs from the integration's version",
+};
+
+const KIND_NOUN: Record<string, string> = {
+  entry_type: "entry type",
+  entry_fields: "fields on a type",
+  collection: "collection",
+  scheduled_task: "scheduled task",
+  event_subscription: "event connection",
+  incoming_webhook: "incoming webhook",
+  workflow: "workflow",
+  playbook: "Playbook",
+};
+
+function statusMeta(status: string): { text: string; cls: string } {
+  if (status === "ok") return { text: "Connected", cls: "ok" };
+  if (status === "error") return { text: "Error", cls: "err" };
+  if (status === "unavailable") return { text: "Unavailable", cls: "err" };
+  return { text: "Not configured", cls: "warn" };
+}
+const st = statusMeta(it.status);
+---
+
+<article class={`conn-card ${it.enabled ? "" : "is-disabled"}`} data-id={it.id}>
+  <div class="conn-top">
+    <div class="conn-id">
+      <strong class="int-named">
+        {prov && <IntegrationMark slug={prov.slug} icon={prov.icon} hasLogo={prov.hasLogo} />}
+        {it.name}
+      </strong>
+      <span class="conn-sub">
+        {prov?.name ?? it.provider}
+        {prov && ` · ${CATEGORY_LABEL[prov.category] ?? prov.category}`}
+      </span>
+    </div>
+    <div class="conn-status">
+      <span class={`badge ${st.cls}`}>{st.text}</span>
+      {(it.attention?.length ?? 0) > 0 && <span class="badge warn">Needs attention</span>}
+      <label class="toggle" title={it.enabled ? "Enabled. Click to disable" : "Disabled. Click to enable"}>
+        <input type="checkbox" class="js-toggle" checked={it.enabled} data-id={it.id} />
+        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+      </label>
+    </div>
+  </div>
+  {it.lastError && <p class="conn-error">{it.lastError}</p>}
+  {(it.attention?.length ?? 0) > 0 && (
+    <div class="attention" data-status-icon="warn" role="status">
+      {(it.attention ?? []).map((a) => (
+        <p class="attention-line">
+          <code>{a.code}</code> {a.message}
+          <span class="attention-count">
+            {" "}· {a.count} {a.count === 1 ? "failure" : "failures"} since <LocalTime iso={a.firstAt} fallback="" />
+          </span>
+        </p>
+      ))}
+      <div class="attention-btns">
+        <button type="button" class="button small secondary js-check" data-id={it.id} title="Run the health check. A pass resolves this">
+          Test
+        </button>
+        <button type="button" class="button small js-resolve" data-id={it.id} title="I fixed it: resolve, and retry what was waiting for it">
+          Resolve
+        </button>
+      </div>
+    </div>
+  )}
+  {(it as { credentialSecret?: string }).credentialSecret && (
+    <p class="conn-meta">Credential: workspace secret <code>{`{{${(it as { credentialSecret?: string }).credentialSecret}}}`}</code></p>
+  )}
+
+  {(() => {
+    const needs = needsByProvider.get(it.provider) ?? [];
+    if (needs.length === 0) return null;
+    // Two different things: content an action genuinely reads or writes, and worked
+    // examples of how you *could* use it. Only the first is a problem when absent.
+    const required = needs.filter((b) => b.required);
+    const suggested = needs.filter((b) => !b.required);
+    const missingRequired = required.filter((b) => !b.applied);
+    // Parameterised items carry their inputs in the row (prefilled with defaults), so every
+    // missing item can be added — the Add buttons read those inputs.
+    const askable = missingRequired;
+
+    const row = (b: Blueprint) => (
+      <li class={b.applied ? (b.outdated ? "is-there is-outdated" : "is-there") : "is-missing"}>
+        <span class="tick" title={b.outdated ? STATE_TAG[b.state ?? "update"] : undefined}>{b.applied ? (b.outdated ? "↑" : "✓") : "○"}</span>
+        <span class="needs-name">
+          {b.name}
+          {b.applied && b.state && b.state !== "current" && <span class="needs-tag">{STATE_TAG[b.state]}</span>}
+          {(() => {
+            const note = playbookCardNote(b);
+            if (!note) return null;
+            return note.href ? <a class="needs-tag playbook-note" href={note.href}>{note.text}</a> : <span class="needs-tag">{note.text}</span>;
+          })()}
+        </span>
+        <span class="needs-kind">{KIND_NOUN[b.kind] ?? b.kind}</span>
+        <span class="needs-desc">{b.description}{!b.applied && b.conflict && <span class="needs-conflict" data-testid="blueprint-conflict">{b.conflict}</span>}</span>
+        {!b.applied && b.parameters.length > 0 && (
+          <span class="needs-params">
+            {b.parameters.map((p) => {
+              // Pickers for what the workspace already has; the default is pre-selected —
+              // for an integration, the card it's shown on.
+              const options =
+                p.kind === "entry_type"
+                  ? entryTypeOptions
+                  : p.kind === "collection"
+                    ? collectionOptions
+                    : p.kind === "integration"
+                      ? integrations.filter((x) => x.provider === it.provider).map((x) => ({ slug: x.slug, name: x.name }))
+                      : null;
+              const selected = p.kind === "integration" ? it.slug : p.default ?? "";
+              return (
+                <label title={p.help || ""}>
+                  <span>{p.label}</span>
+                  {options && options.length > 0 ? (
+                    <select class="input tiny" data-bp={b.slug} data-param={p.key} required={p.required}>
+                      {!options.some((o) => o.slug === selected) && <option value="">Choose…</option>}
+                      {options.map((o) => (
+                        <option value={o.slug} selected={o.slug === selected}>{o.name}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input class="input tiny" data-bp={b.slug} data-param={p.key} value={selected} required={p.required} />
+                  )}
+                </label>
+              );
+            })}
+          </span>
+        )}
+        {b.applied && b.outdated && (
+          <button
+            type="button"
+            class="button tiny secondary js-update-blueprint"
+            data-source={it.provider}
+            data-slug={b.slug}
+            data-name={b.name}
+            data-kind={b.kind}
+            data-integration={it.id}
+            data-replaces={b.state === "update" ? undefined : "1"}
+            title={`The integration ships a newer version of this ${KIND_NOUN[b.kind] ?? "item"}`}
+          >
+            Update
+          </button>
+        )}
+        {!b.applied && !b.conflict && (
+          <button
+            type="button"
+            class="button tiny secondary js-apply-needs"
+            data-source={it.provider}
+            data-slugs={JSON.stringify([b.slug])}
+          >
+            Add
+          </button>
+        )}
+      </li>
+    );
+
+    return (
+      <details class="needs" open={missingRequired.length > 0}>
+        <summary>
+          Content
+          <span class={`badge ${missingRequired.length ? "warn" : "ok"}`}>
+            {missingRequired.length ? `${missingRequired.length} missing` : "ready"}
+          </span>
+        </summary>
+
+        {required.length > 0 && (
+          <>
+            <h5 class="needs-head">Needed to work</h5>
+            <ul>{required.map(row)}</ul>
+            {askable.length > 0 && (
+              <button
+                type="button"
+                class="button small js-apply-needs"
+                data-source={it.provider}
+                data-slugs={JSON.stringify(askable.map((b) => b.slug))}
+              >
+                Add {askable.length} missing {askable.length === 1 ? "item" : "items"}
+              </button>
+            )}
+          </>
+        )}
+
+        {suggested.length > 0 && (
+          <>
+            <h5 class="needs-head">Optional: set these up if you want them</h5>
+            <ul>{suggested.map(row)}</ul>
+          </>
+        )}
+
+        <p class="needs-note">
+          Applying only creates what is missing. Anything you have already changed is left alone.
+        </p>
+      </details>
+    );
+  })()}
+
+  {(() => {
+    const also = alsoGives(prov?.systemPlaybooks);
+    return also ? (
+      <p class="conn-meta" data-testid="also-gives">
+        {also.text}. <a href={SYSTEM_PATH}>See them</a>
+      </p>
+    ) : null;
+  })()}
+
+  {(() => {
+    const footprint = footprints.get(it.id);
+    if (!footprint) return null;
+    const sections = footprintSections(footprint);
+    return (
+      <details class="needs installed" data-footprint={it.id}>
+        <summary>
+          What it installed
+          <span class="badge">{footprintSummary(footprint)}</span>
+        </summary>
+        {footprintIsEmpty(footprint) ? (
+          <p class="needs-note">Nothing yet. What an integration's blueprints create here is listed once you add them above.</p>
+        ) : (
+          <>
+            {sections.map((section) => (
+              <div class="installed-kind" data-kind={section.kind}>
+                <h5 class="needs-head"><a href={section.href}>{section.heading}</a></h5>
+                <ul class="installed-items">
+                  {section.items.map((item) => (
+                    <li class={item.enabled === false ? "is-off" : ""}>
+                      {item.name || "Untitled"}
+                      {item.enabled === false && <span class="needs-kind">{section.kind === "playbooks" ? "draft" : "off"}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {footprint.fieldChanges.length > 0 && (
+              <ul class="installed-items installed-fields">
+                {footprint.fieldChanges.map((c) => <li>{c.label}</li>)}
+              </ul>
+            )}
+          </>
+        )}
+      </details>
+    );
+  })()}
+
+  {(recipesByProvider.get(it.provider) ?? []).length > 0 && (
+    <details class="needs">
+      <summary>
+        Recipes <span class="badge">{recipesByProvider.get(it.provider)!.length}</span>
+      </summary>
+      <ul>
+        {recipesByProvider.get(it.provider)!.map((r) => (
+          <li class="recipe-row">
+            <span class="needs-name"><a href={recipeHref(r.id)}>{r.title}</a></span>
+            <span class="needs-desc">{r.outcome}</span>
+          </li>
+        ))}
+      </ul>
+      <p class="needs-note">Each opens in the workflow editor, filled in for this workspace. It saves switched off.</p>
+    </details>
+  )}
+
+  {(() => {
+    const actions = prov?.actions ?? [];
+    const emits = prov?.emits ?? [];
+    if (actions.length === 0 && emits.length === 0) return null;
+    const args = (a: ProviderActionInfo) => {
+      const props = Object.keys(a.inputSchema?.properties ?? {});
+      return props.length ? props.join(", ") : "nothing";
+    };
+    return (
+      <details class="needs possibilities">
+        <summary>
+          What you can do with this
+          <span class="badge">{actions.length} {actions.length === 1 ? "action" : "actions"}</span>
+        </summary>
+        <ul class="acts">
+          {actions.map((a) => (
+            <li>
+              <div class="act-head">
+                <strong>{a.label}</strong>
+                <code>{a.key}</code>
+                {a.capability && <span class="badge">{a.capability}</span>}
+                {a.requiresApproval && <span class="badge warn">needs approval</span>}
+                {a.costHint && <span class="badge">{a.costHint}</span>}
+              </div>
+              {a.description && <p class="act-desc">{a.description}</p>}
+              <p class="act-args">takes: {args(a)}</p>
+            </li>
+          ))}
+        </ul>
+        {emits.length > 0 && (
+          <>
+            <h5 class="needs-head">Events it can raise</h5>
+            <ul class="acts">
+              {emits.map((e) => (
+                <li>
+                  <div class="act-head">
+                    <strong>{e.label}</strong>
+                    <code>{e.key}</code>
+                  </div>
+                  {e.description && <p class="act-desc">{e.description}</p>}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <p class="needs-note">
+          Run any of these three ways: from an <strong>automation</strong> when something happens, on a
+          <strong> schedule</strong> (a Run Integration Action task), or ad hoc with the buttons below. The
+          optional content above is ready-made wiring for the common cases.
+        </p>
+      </details>
+    );
+  })()}
+
+  {(() => {
+    const labels = Object.fromEntries((prov?.actions ?? []).map((a) => [a.key, a.label]));
+    const rows = policyRows(prov?.errorPolicy, labels, it.errorOverrides);
+    if (rows.length === 0) return null;
+    return (
+      <details class="needs possibilities policy" data-id={it.id}>
+        <summary>
+          How errors are handled
+          <span class="badge">{rows.length} {rows.length === 1 ? "error" : "errors"}</span>
+          {rows.some((r) => r.overridden) && <span class="badge warn js-policy-adjusted">adjusted</span>}
+        </summary>
+        <table class="policy-table">
+          <thead>
+            <tr>
+              <th>Error</th>
+              <th>What {prov?.name ?? it.provider} does</th>
+              <th title="Send the entry to Needs review">Review</th>
+              <th title="Mark this connection Needs attention and alert admins">Alert</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr data-code={r.code} data-default-review={String(r.defaults.review)} data-default-notify={String(r.defaults.notify)}>
+                <td class="policy-code"><code>{r.label}</code></td>
+                <td class="policy-whatcell">
+                  {r.declared.map((d) => (
+                    <div class="policy-what"><span class="policy-scope">{d.scope}:</span> {d.summary}</div>
+                  ))}
+                </td>
+                {(["review", "notify"] as const).map((flag) => (
+                  <td class="policy-flag" data-label={flag === "review" ? "Review" : "Alert"}>
+                    <input type="checkbox" class="js-policy" data-flag={flag} checked={r.effective[flag]} aria-label={`${flag === "review" ? "Review" : "Alert"} on ${r.label}`} />
+                    <span class="policy-default">default {r.defaults[flag] ? "on" : "off"}</span>
+                  </td>
+                ))}
+                <td class="policy-reset"><button type="button" class="link-btn js-policy-reset" hidden={!r.overridden}>Reset to default</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p class="needs-note">
+          <strong>Review</strong> sends the entry to Needs review with the reason. <strong>Alert</strong> marks this
+          connection "Needs attention" and tells admins once per error, not once per item (where it goes: Settings →
+          Automation → Notifications). Retries stay as {prov?.name ?? it.provider} declares them. A workflow with
+          its own on-failure steps, or with <code>integration_errors: "fail"</code>, handles failures itself. The alert
+          still fires.
+        </p>
+      </details>
+    );
+  })()}
+
+  <div class="conn-foot">
+    <code class="conn-slug" title="Reference this integration from automations">{it.slug}</code>
+    <div class="conn-btns">
+      {(prov?.actions ?? []).map((a) => (
+        <button type="button" class="button small secondary js-action" data-id={it.id} data-provider={it.provider} data-action={a.key} title={a.description}>
+          {a.label}
+        </button>
+      ))}
+      <button
+        type="button"
+        class="icon-btn-sm js-edit"
+        data-provider={it.provider}
+        data-integration={JSON.stringify({ id: it.id, name: it.name, config: it.config ?? {}, hasCredential: it.hasCredential, credentialSecret: (it as { credentialSecret?: string }).credentialSecret ?? null })}
+        title="Edit integration"
+        aria-label="Edit integration"
+      ><Icon name="pencil" /></button>
+      <button type="button" class="button small secondary js-check" data-id={it.id} title="Try the connection now. The key and settings are checked against the service and the status above updates">Check connection</button>
+      <button type="button" class="icon-btn-sm danger js-delete" data-id={it.id} data-name={it.name} title="Delete integration" aria-label="Delete integration"><Icon name="trash-2" /></button>
+    </div>
+  </div>
+</article>
+
+<style>
+  .conn-meta { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+  .needs li.is-outdated { opacity: 1; }
+  .needs li.is-outdated .tick { color: var(--accent); }
+  .needs-tag { margin-left: 0.4rem; padding: 0 0.4rem; border: 1px solid var(--line); border-radius: 6px; font-size: 0.7rem; font-weight: 400; color: var(--muted); white-space: normal; }
+  .needs li > .js-update-blueprint,
+  .needs li > .js-apply-needs { grid-column: -2; grid-row: 1; justify-self: end; align-self: center; }
+  .needs-conflict { display: block; margin-top: 2px; color: #b45309; font-size: 12px; }
+  .needs-tag.playbook-note { color: var(--accent); text-decoration: none; }
+  .needs-params { display: flex; flex-wrap: wrap; gap: 6px 14px; grid-column: 2 / -2; grid-row: 2; }
+  .needs-params label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+  .needs-params .input.tiny { padding: 3px 6px; font-size: 12px; min-width: 12ch; max-width: 24ch; }
+  .conn-card { overflow-wrap: anywhere; }
+
+  .conn-card {
+    padding: 14px 16px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  .conn-card.is-disabled { opacity: 0.62; }
+  .installed-items { list-style: none; margin: 2px 0 8px; padding: 0 0 0 4px; font-size: 0.85rem; }
+  /* Not the .needs checklist grid (its first column is a 1rem tick): an installed item is just its name and an "off" tag. */
+  .needs .installed-items li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.45rem; padding: 1px 0; overflow-wrap: anywhere; }
+  .installed-items li.is-off { opacity: 0.65; }
+  .installed-kind .needs-head a { color: inherit; }
+  .installed-fields { margin-top: 4px; }
+
+  .conn-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .conn-id { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .conn-id strong { font-size: 15px; }
+  .conn-sub { font-size: 13px; color: var(--muted); }
+  .conn-status { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+
+  .conn-error { margin: 10px 0 0; font-size: 13px; color: var(--color-error); }
+  /* A connection that needs attention: open alerts from the provider's error policy. */
+  .attention {
+    margin: 10px 0 0;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    font-size: 13px;
+  }
+  .attention-line { margin: 0 0 4px; }
+  .attention-count { color: var(--muted); }
+  .attention-btns { display: flex; gap: 8px; margin-top: 6px; }
+  /* "How errors are handled" */
+  .policy-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
+  .policy-table th { text-align: left; font-weight: 600; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+  .policy-table td { padding: 6px; vertical-align: top; border-bottom: 1px solid var(--line); }
+  .policy-scope { opacity: 0.7; }
+  .policy-flag { white-space: nowrap; }
+  .policy-default { display: block; font-size: 11px; opacity: 0.65; }
+  /* On a phone the five columns can't fit: each error becomes a small card — name, what happens, then the switches. */
+  @media (max-width: 640px) {
+    .policy-table thead { display: none; }
+    .policy-table, .policy-table tbody, .policy-table tr, .policy-table td { display: block; width: auto; }
+    .policy-table tr { border-bottom: 1px solid var(--line); padding: 8px 0; }
+    .policy-table td { border-bottom: 0; padding: 2px 0; overflow-wrap: anywhere; }
+    .policy-table td.policy-flag { display: inline-flex; align-items: center; gap: 6px; margin-right: 16px; white-space: normal; }
+    .policy-table td.policy-flag::before { content: attr(data-label); font-weight: 600; }
+    .policy-table td.policy-flag .policy-default { display: inline; }
+    .policy-table td.policy-reset:has(button[hidden]) { display: none; }
+  }
+  .link-btn { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font-size: 12px; }
+
+  .conn-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  /* The slug never breaks (the card's overflow-wrap: anywhere split "slack" into "slac / k" on a phone). */
+  .conn-slug { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); flex: none; white-space: nowrap; }
+  .conn-btns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  @media (max-width: 640px) {
+    .conn-btns { flex: 1 1 100%; justify-content: flex-start; }
+  }
+
+  .icon-btn-sm {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 14px;
+    cursor: pointer;
+    transition: color 0.12s, border-color 0.12s;
+  }
+  .icon-btn-sm:hover { color: var(--ink); border-color: var(--muted); }
+  .icon-btn-sm.danger:hover { color: var(--color-error); border-color: var(--color-error); }
+  .icon-btn-sm.busy { opacity: 0.5; pointer-events: none; }
+  .icon-btn-sm:disabled { opacity: 0.5; cursor: default; }
+
+  .badge {
+    font-size: 12px;
+    font-weight: 500;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+  }
+  .badge.ok { color: var(--good); border-color: var(--good); background: rgb(53 122 85 / 0.08); }
+  .badge.err { color: var(--color-error); border-color: var(--color-error); background: var(--color-error-bg); }
+  .badge.warn { color: #9a7b00; border-color: #d9c07a; background: rgb(217 192 122 / 0.12); }
+
+  /* buttons + toggle (local, minimal — align with app tokens) */
+  .toggle { position: relative; display: inline-flex; cursor: pointer; }
+  .toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .toggle-track { width: 36px; height: 20px; background: var(--line); border-radius: 999px; position: relative; transition: background 0.15s; }
+  .toggle-thumb { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: #fff; border-radius: 50%; transition: transform 0.15s; }
+  .toggle input:checked + .toggle-track { background: var(--accent); }
+  .toggle input:checked + .toggle-track .toggle-thumb { transform: translateX(16px); }
+
+  .needs {
+    border-top: 1px solid var(--line);
+    margin-top: 0.75rem;
+    padding-top: 0.6rem;
+    font-size: 0.85rem;
+  }
+  .needs summary {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 600;
+  }
+  .needs ul {
+    list-style: none;
+    margin: 0.6rem 0;
+    padding: 0;
+    display: grid;
+    gap: 0.3rem;
+  }
+  .needs li {
+    display: grid;
+    /* tick, name, kind, description, and a column of its own for the Add / Update button (it used to sit on the description) */
+    grid-template-columns: 1rem auto auto minmax(0, 1fr) auto;
+    gap: 0.45rem;
+    align-items: baseline;
+  }
+  /* On a phone the name and kind won't shrink, which squeezed the description to a sliver: stack them instead. */
+  @media (max-width: 640px) {
+    .needs ul > li.recipe-row { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; }
+    .needs ul > li.recipe-row > .needs-name { overflow-wrap: anywhere; }
+    .needs li:not(.recipe-row) { grid-template-columns: 1rem minmax(0, 1fr) auto; }
+    .needs li:not(.recipe-row) > .needs-name { grid-column: 2; grid-row: 1; overflow-wrap: anywhere; }
+    .needs li:not(.recipe-row) > .needs-kind { grid-column: 2; grid-row: 2; }
+    .needs li:not(.recipe-row) > .needs-desc { grid-column: 2 / -1; grid-row: 3; }
+    .needs li:not(.recipe-row) > .needs-params { grid-column: 2 / -1; grid-row: 4; }
+    .needs li:not(.recipe-row) > .js-update-blueprint,
+    .needs li:not(.recipe-row) > .js-apply-needs { grid-column: 3; grid-row: 1; }
+  }
+  .needs li.recipe-row { grid-template-columns: auto minmax(0, 1fr); }
+  .needs li.recipe-row a { color: var(--accent); }
+  .needs li.is-missing .needs-name {
+    font-weight: 600;
+  }
+  .needs li.is-there {
+    opacity: 0.65;
+  }
+  .needs .tick {
+    color: var(--good);
+  }
+  .needs li.is-missing .tick {
+    color: #b45309;
+  }
+  .needs-kind {
+    font-size: 0.7rem;
+    text-transform: capitalize;
+    color: var(--muted);
+  }
+  .needs-desc {
+    color: var(--muted);
+  }
+  .needs-note {
+    margin: 0.5rem 0 0;
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+
+  .needs-head {
+    margin: 0.75rem 0 0.25rem;
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+  .needs li {
+    grid-template-columns: 1rem auto auto 1fr auto;
+  }
+  .link-btn {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    cursor: pointer;
+    font-size: 0.8rem;
+  }
+
+  .button.tiny {
+    padding: 0.1rem 0.45rem;
+    font-size: 0.72rem;
+    line-height: 1.5;
+  }
+  .possibilities .acts {
+    display: grid;
+    gap: 0.6rem;
+    margin: 0.6rem 0;
+    padding: 0;
+    list-style: none;
+  }
+  .possibilities .acts li {
+    display: block;
+    min-width: 0;
+    /* action keys and the "takes:" list are long code-style words: let them break so the section fits a phone */
+    overflow-wrap: anywhere;
+  }
+  .act-head {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+  .act-head code {
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  .act-desc {
+    margin: 0.15rem 0 0;
+    color: var(--muted);
+  }
+  .act-args {
+    margin: 0.15rem 0 0;
+    font-size: 0.75rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--muted);
+  }
+</style>

@@ -31,44 +31,22 @@ from marvin.services.integrations import social_inbox
 from marvin.services.integrations import social_inbox_actions as actions
 from marvin.services.integrations.social_engagement import Settings, run_engagement
 from marvin.services.integrations.social_rules import suggest_keywords
-from tests import test_content_role_gates as gates
-from tests import test_social_engagement as se
+from tests import _content_role_gates as gates
+from tests import _social_engagement as se
+from tests import _social_inbox  # noqa: E402
+from tests._social_inbox import ANNOUNCE_ONLY, API, REHEARSAL, by_id, listed, poll, post, rows, seed  # noqa: E402
 
-NOW, item, rule, logs = se.NOW, se.item, se.rule, se.logs
-ws, nets, _types = se.ws, se.nets, se._types
-LIVE, REHEARSAL, ANNOUNCE_ONLY = "on", "rehearsal", "off"  # the auto-reply mode every network is set to for a poll
-API = "/api/groups/social-inbox"
-ADMIN, EDITOR, VIEWER = WorkspaceRole.ADMIN, WorkspaceRole.EDITOR, WorkspaceRole.VIEWER
-
-
-def rows(ws, **filters):
-    ws.session.expire_all()
-    return ws.session.query(Item).filter_by(group_id=ws.gid, **filters).order_by(Item.posted_at).all()
-
-
-def by_id(ws, integration="m-main"):
-    return {r.item_id: r for r in rows(ws, integration_slug=integration)}
-
-
-def poll(ws, feed, *, settings=LIVE, network="mastodon", now=NOW):
-    ws.nets[network].feed = feed
-    se.mode(ws, settings)
-    return run_engagement(ws.session, ws.gid, Settings(), now=now)
-
-
-@pytest.fixture
-def api(ws):
-    """A client signed in as a member with a given role."""
-    me = SimpleNamespace(gid=ws.gid, uid=ws.uid, slug="inbox")
-    yield lambda role=ADMIN: gates._sign_in(me, role)
-    app.dependency_overrides.pop(get_current_user, None)
-
-
-def seed(ws, feed=None, *, network="mastodon", **kw):
-    """Poll once (a rule so the poll reads) and return the stored rows by item id."""
-    rule(ws, keywords="zzz-never-matches")
-    poll(ws, feed if feed is not None else [item("c1"), item("c2", "Love it", handle="bob")], network=network, **kw)
-    return by_id(ws, {"mastodon": "m-main", "bluesky": "b-main", "instagram": "ig"}[network])
+ADMIN = _social_inbox.ADMIN
+EDITOR = _social_inbox.EDITOR
+NOW = _social_inbox.NOW
+VIEWER = _social_inbox.VIEWER
+_types = _social_inbox._types
+api = _social_inbox.api
+item = _social_inbox.item
+logs = _social_inbox.logs
+nets = _social_inbox.nets
+rule = _social_inbox.rule
+ws = _social_inbox.ws
 
 
 # ── the poll keeps what it reads ─────────────────────────────────────────────────────────────────────────────────
@@ -265,15 +243,6 @@ def test_the_prune_handler_deletes_by_the_tasks_retention_and_refuses_a_workspac
     assert sorted(by_id(ws)) == ["recent"]
 
 
-# ── the list ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
-
-def listed(client, **params):
-    res = client.get(API, params=params)
-    assert res.status_code == 200, res.text
-    return res.json()
-
-
 def ids(body):
     return [i["id"] for i in body["items"]]
 
@@ -438,14 +407,6 @@ def test_marking_seen_moves_only_new_items_by_id_or_all_or_one_integration(ws, a
     assert listed(client)["new"] == 1
     assert client.post(f"{API}/seen", json={"all": True}).json() == {"changed": 1}
     assert listed(client)["new"] == 0 and listed(client, status="new")["total"] == 0
-
-
-# ── the actions ──────────────────────────────────────────────────────────────────────────────────────────────────
-
-
-def post(client, ws, cid, action, body=None, *, integration="m-main"):
-    row = by_id(ws, integration)[cid]
-    return client.post(f"{API}/{row.id}/{action}", json=body) if body is not None else client.post(f"{API}/{row.id}/{action}")
 
 
 def test_a_private_reply_is_sent_by_the_capability_recorded_on_the_item_and_marks_it_replied(ws, api):

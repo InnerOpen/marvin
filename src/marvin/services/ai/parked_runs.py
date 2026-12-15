@@ -16,12 +16,12 @@ Plain session-taking functions, like services/ai/threads.py.
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
+from marvin.core.coerce import as_uuid
 from marvin.db.models.groups.ai_executions import AIExecutionModel
 from marvin.db.models.groups.ai_threads import THREAD_STATUS_AWAITING, AIThreadModel
 
@@ -50,15 +50,6 @@ _END = {
 MAX_TREE_DEPTH = 16
 
 
-def _uuid(value) -> uuid.UUID | None:
-    if isinstance(value, uuid.UUID):
-        return value
-    try:
-        return uuid.UUID(str(value))
-    except (ValueError, TypeError, AttributeError):
-        return None
-
-
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -72,7 +63,7 @@ def _record(thread: AIThreadModel) -> dict | None:
 def parent_thread_of(session: Session, thread: AIThreadModel) -> AIThreadModel | None:
     """The thread a parked specialist's decision belongs to, or None (a root, or not parked)."""
     record = _record(thread) or {}
-    tid = _uuid((record.get("parent") or {}).get("thread_id"))
+    tid = as_uuid((record.get("parent") or {}).get("thread_id"))
     return session.get(AIThreadModel, tid) if tid else None
 
 
@@ -112,7 +103,7 @@ def child_threads(session: Session, record: dict | None) -> list[tuple[dict, AIT
     out = []
     for c in (record or {}).get("calls") or []:
         if isinstance(c, dict) and c.get("kind") == PENDING_HANDOFF:
-            tid = _uuid((c.get("child") or {}).get("thread_id"))
+            tid = as_uuid((c.get("child") or {}).get("thread_id"))
             out.append((c, session.get(AIThreadModel, tid) if tid else None))
     return out
 
@@ -130,7 +121,7 @@ def tree_threads(session: Session, root: AIThreadModel) -> list[AIThreadModel]:
 
 
 def execution_of(session: Session, record: dict | None) -> AIExecutionModel | None:
-    eid = _uuid((record or {}).get("execution_id"))
+    eid = as_uuid((record or {}).get("execution_id"))
     return session.get(AIExecutionModel, eid) if eid else None
 
 
@@ -262,9 +253,9 @@ def approval_event_data(
         calls=calls,
         decisions=decisions,
         via_agent=via_agent,
-        child_thread_id=_uuid(child_thread_id),
-        child_execution_id=_uuid(child_execution_id),
-        decided_by=_uuid(decided_by),
+        child_thread_id=as_uuid(child_thread_id),
+        child_execution_id=as_uuid(child_execution_id),
+        decided_by=as_uuid(decided_by),
         surface=surface,
         reason=reason,
         workspace_id=root.group_id,

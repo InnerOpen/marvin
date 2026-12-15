@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { approvalCardHtml, argsPreview, bulkPreviewHtml, decidedSummary, decisionsFrom, groupPending, viaText } from "./askApprovals.ts";
+import { approvalCardHtml, approvalGroupsHtml, argsPreview, bulkPreviewHtml, decidedSummary, decisionsFrom, groupPending, viaText } from "./askApprovals.ts";
 
 const esc = (s) =>
   String(s ?? "")
@@ -156,4 +156,19 @@ describe("a bulk write's card", () => {
     assert.match(html, /class="mv-approval-bulk"/);
     assert.match(html, /red, blue/);
   });
+});
+
+test("the Ask page's list: its own classes, the specialist's name, and what the page adds under a group and a row", () => {
+  const pending = [{ id: "c1/c7", tool: "attach_tag", arguments: { tag: "a" }, via: "materials", childThreadId: "t2" }];
+  const html = approvalGroupsHtml(pending, esc, {
+    prefix: "approval",
+    chipClass: "via-chip",
+    argsClass: "step-args",
+    nameOf: (slug) => slug.toUpperCase(),
+    groupExtra: (g) => ` <i>${g.childThreadId}</i>`,
+    rowExtra: (c) => `<details>${c.id}</details>`,
+  });
+  assert.match(html, /<div class="approval-via"><span class="via-chip">via materials<\/span> <i>t2<\/i><\/div>/);
+  assert.match(html, /<ul class="approval-list"><li class="approval-row"><label><input type="checkbox" data-call-id="c1\/c7" checked \/>/);
+  assert.match(html, /<span class="step-args">tag: a<\/span><\/label><details>c1\/c7<\/details>/);
 });

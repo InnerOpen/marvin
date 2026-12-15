@@ -8,11 +8,11 @@ pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not insta
 # ruff: noqa: E402, F811 — fixtures are imported from the engine's and the inbox's tests
 from marvin.services.integrations import social_inbox
 from marvin.services.integrations.social_buckets import BUCKETS, heuristic_bucket
-from tests import test_social_comment_trigger as trig
-from tests import test_social_engagement as se
-from tests import test_social_inbox as inbox
-from tests.test_social_engagement import _types, nets, ws  # noqa: F401
-from tests.test_social_inbox import api  # noqa: F401
+from tests import _social_comment_trigger as trig
+from tests import _social_engagement as se
+from tests import _social_inbox as inbox
+from tests._social_engagement import _types, nets, ws  # noqa: F401
+from tests._social_inbox import api  # noqa: F401
 
 ADMIN, EDITOR, VIEWER = inbox.ADMIN, inbox.EDITOR, inbox.VIEWER
 item, API = se.item, inbox.API
@@ -63,7 +63,7 @@ def test_a_draft_rule_sorts_nothing(ws):
 
 
 def test_an_item_a_webhook_pushed_is_sorted_by_the_rules_too(ws):
-    from tests import test_social_inbox_webhooks as hooks
+    from tests import _social_inbox_webhooks as hooks
 
     hooks._dm_rule(ws, keywords="price", networks="instagram", kinds="message")  # names DMs; published before they were sent
     hooks._parser(ws, [hooks._dm("m1", text="whats the price"), hooks._dm("m2", text="❤️", sender="u-bea")])

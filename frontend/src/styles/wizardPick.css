@@ -1,0 +1,38 @@
+/* biome-ignore-all lint/style/noDescendingSpecificity: the rules keep the order they had in the page */
+/* Choosing on a guided step: tiles, cards with pictures, and lists.
+   Imported inside a component's scoped <style>, so each rule reaches that component's own elements only. */
+
+.choices { display: grid; gap: 8px; }
+/* A pick with pictures: the art leads. The radio is hidden; the tile shows the choice with a tint and a check. */
+.pick-search { max-width: 28rem; }
+.tile[hidden], .choice[hidden] { display: none; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+/* A multi-select: each card has its own checkbox, top left, and the card itself toggles it. */
+.tiles.multi .tile input { inset: auto; top: 10px; left: 10px; width: 20px; height: 20px; opacity: 1; accent-color: var(--accent); z-index: 1; }
+.tiles.multi .tile:has(input:checked)::after { content: none; }
+.multibar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.multibar .label { margin-right: auto; }
+.picked { font-size: 14px; font-weight: 500; }
+.picked.over { color: var(--color-error, #c0392b); }
+.multipager { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; color: var(--muted); }
+.enter-stays { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); border: 0; padding: 0; }
+.tile { position: relative; display: grid; justify-items: center; align-content: start; gap: 8px; padding: 14px 10px 12px; text-align: center; cursor: pointer; border: 1px solid transparent; border-radius: calc(var(--radius) + 4px); background: var(--bg); font-size: 15px; transition: border-color 0.15s, background-color 0.15s; }
+.tile:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.tile input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.tile:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--bg)); box-shadow: 0 0 0 1px var(--accent); }
+.tile:has(input:checked)::after { content: "✓"; position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; font-weight: 700; }
+.tile:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tile strong { font-weight: 600; }
+.tpic { width: 112px; height: 112px; display: grid; place-items: center; border-radius: var(--radius); overflow: hidden; background: var(--panel-2); }
+.tpic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tpic .gnone { font-size: 44px; }
+@media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
+/* Everything you can pick in a step is a darker panel with no outline; the accent outline shows on hover and on the one picked. */
+.choice { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; padding: 10px 14px; border: 1px solid transparent; border-radius: var(--radius); background: var(--bg); }
+.choice:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.choice:has(input:checked) { border-color: var(--accent); }
+.gnone { font-size: 40px; font-weight: 700; color: var(--muted); }
+.gsub { font-size: 12px; }
+.choice-text { display: grid; gap: 2px; min-width: 0; }
+.cmark { justify-self: start; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
+.choice-text .gsub { font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }

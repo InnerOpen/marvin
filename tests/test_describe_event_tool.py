@@ -15,7 +15,7 @@ from marvin.services.ai.tools import get_tool
 from marvin.services.ai.tools.base import ToolContext
 from marvin.services.ai.tools.categories import CATEGORY_BY_TOOL, category_writes
 from marvin.services.events import connections
-from tests import test_event_connections as evc
+from tests import _event_connections as evc
 
 world = evc.world  # the shared two-workspace fixture
 
@@ -80,7 +80,7 @@ def test_a_hint_resolves_through_the_catalog(db_session, world, hint, event_type
 def test_a_hint_with_several_matches_lists_the_others(db_session, world):
     out = _ask(db_session, world, "published")
     assert out["eventType"] == "entry_published"
-    assert "form_published" in {m["eventType"] for m in out["otherMatches"]}
+    assert "entry_scheduled_publish_blocked" in {m["eventType"] for m in out["otherMatches"]}
 
 
 @pytest.mark.parametrize("event", ["webhook_delivery_succeeded", "site_published", "no such thing", "user_signup"])

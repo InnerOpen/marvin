@@ -64,7 +64,7 @@ export function timecode(seconds: number): string {
 }
 
 /** The row playing at `time`: the last one that has started and not yet ended (a line with no end counts until the next row). */
-export function rowAt(rows: TimelineRow[], time: number): number {
+export function rowAt(rows: readonly Pick<TimelineRow, "start" | "end">[], time: number): number {
   let found = -1;
   rows.forEach((row, i) => {
     if (row.start <= time && (row.end === null || time < row.end)) found = i;

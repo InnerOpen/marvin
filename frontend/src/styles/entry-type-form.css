@@ -1,0 +1,11 @@
+/* What New and Edit entry type share (their phone rules stay with each page).
+   Under .entry-type-page (a wrapper that draws no box of its own), so the rules weigh what the pages' own do. */
+.entry-type-page { display: contents; }
+.entry-type-page .form-section { max-width: 42rem; }
+.entry-type-page .form { display: grid; gap: 1.5rem; padding: 2rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.entry-type-page .schema-section { padding-top: 1.5rem; border-top: 1px solid var(--line); }
+.entry-type-page .config-section { padding-top: 1.5rem; border-top: 1px solid var(--line); }
+.entry-type-page .section-heading { font-weight: 600; font-size: 0.875rem; color: var(--ink); cursor: pointer; user-select: none; padding: 0.25rem 0; }
+.entry-type-page .config-fields { display: grid; gap: 1rem; padding-top: 1rem; }
+.entry-type-page .checkbox-label input[type="checkbox"] { width: 16px; height: 16px; }
+.entry-type-page .form-actions { display: flex; gap: 0.75rem; padding-top: 1rem; border-top: 1px solid var(--line); }

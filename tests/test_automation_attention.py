@@ -7,21 +7,14 @@ from datetime import UTC, datetime, timedelta
 
 from marvin.db.models.groups.automation_executions import AutomationExecutionModel
 from marvin.db.models.groups.automations import WorkspaceAutomationModel
-from marvin.db.models.groups.integrations import IntegrationModel
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.automation import attention
-from tests import test_content_role_gates as gates
-from tests.test_content_role_gates import workspace  # noqa: F401 — fixture
+from tests import _content_role_gates as gates
+from tests._automation_attention import _integration
+from tests._content_role_gates import workspace  # noqa: F401 — fixture
 
 NOW = datetime(2026, 10, 21, 12, 0, tzinfo=UTC)
 DEFINITION = {"trigger": {"type": "manual"}, "actions": []}
-
-
-def _integration(session, gid, enabled=True):
-    row = IntegrationModel(session=session, group_id=gid, provider="acme", name="Acme", slug=f"acme-{uuid.uuid4().hex[:4]}", enabled=enabled)
-    session.add(row)
-    session.commit()
-    return row
 
 
 def _workflow(session, gid, name, *, enabled=True, integration=None, blueprint=None):

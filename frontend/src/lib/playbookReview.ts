@@ -2,6 +2,7 @@
 // (services/playbooks/importer.py: `metadataJson.importReview`) turned into the rows and sentences the panel shows. No DOM and no
 // fetch, so `npm test` covers it (playbookReview.test.mjs). The panel is a prompt to read the Playbook, never a security verdict.
 
+import { formatBytes } from "./format.ts";
 export interface ReviewTool { name: string; tool: string | null; available: boolean }
 export interface ReviewLink { target: string; kind: "url" | "file"; found: boolean | null; line: number }
 export interface ReviewFile { path: string; size: number; script: boolean; referenced: boolean }
@@ -67,11 +68,6 @@ export function reviewFromMetadata(meta: Record<string, unknown> | null | undefi
 
 export function warningLabel(kind: string): string {
   return WARNING_LABELS[kind] ?? "Worth a look";
-}
-
-export function sizeLabel(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  return bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -156,7 +152,7 @@ export function reviewView(review: ImportReview): ReviewView {
     })),
     files: review.files.map((f) => ({
       path: f.path,
-      size: sizeLabel(f.size),
+      size: formatBytes(f.size),
       script: f.script,
       note: f.script ? "script: unsupported, never run" : f.referenced ? "mentioned in the instructions" : "not mentioned in the instructions",
     })),

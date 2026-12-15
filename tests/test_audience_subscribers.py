@@ -24,18 +24,8 @@ from marvin.services.automation.actions import entry as entry_action
 from marvin.services.automation.authz import ROLE_ADMIN
 from marvin.services.entries import trash as entry_trash
 from marvin.services.entries.entry_service import EntryService
-from tests.test_audience_submissions import (  # noqa: F401  (the `site` and `verdict` fixtures)
-    API,
-    P,
-    _back_date,
-    _caps,
-    _client,
-    _sign_in,
-    _type,
-    site,
-    verdict,
-    workspace,
-)
+from tests._audience_submissions import API, P, _back_date, _caps, _client, _type, site, verdict  # noqa: F401
+from tests._content_role_gates import _sign_in, workspace  # noqa: F401
 
 SUBSCRIBERS = f"{P}/subscribers"
 

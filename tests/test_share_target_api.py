@@ -15,7 +15,7 @@ import pytest
 from marvin.core.config import get_app_settings
 from marvin.db.models.platform import Assets, EntryAssets
 from marvin.db.models.users.roles import WorkspaceRole
-from tests.test_trash_assets_resources import http, storage  # noqa: F401 — the committed workspace and its storage
+from tests._trash_assets_resources import http, storage  # noqa: F401 — the committed workspace and its storage
 
 A, E, R = "/api/platform/assets", "/api/platform/entries", "/api/platform/resources"
 

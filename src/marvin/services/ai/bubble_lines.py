@@ -340,9 +340,8 @@ def write_lines(session, group_id, name: str, persona: str, user_id=None, *, sou
     from marvin.db.models.groups.ai_executions import AIExecutionModel
     from marvin.services.ai import budget
     from marvin.services.ai.base import CompletionOptions
-    from marvin.services.ai.executions import logging_policy
+    from marvin.services.ai.executions import announce_crossing, logging_policy, record_failure, record_success
     from marvin.services.ai.factory import default_model, get_workspace_ai_provider
-    from marvin.services.ai.pricing import cost_of
 
     op_input = {"assistant_name": name, "persona": _norm(persona)}
     try:
@@ -374,26 +373,13 @@ def write_lines(session, group_id, name: str, persona: str, user_id=None, *, sou
         opts = CompletionOptions(temperature=get_app_settings().AI_DEFAULT_TEMPERATURE, max_tokens=budget.max_output_tokens(session, group_id))
         parsed, completion = provider.execute_operation(OPERATION.build_prompt(op_input, OperationContext()), model, OPERATION.output_schema, opts)
     except Exception as e:  # noqa: BLE001 — the provider's error is the readable part
-        execution.status = "failed"
-        execution.error_message = str(e)
-        execution.completed_at = datetime.now(UTC)
-        execution.duration_ms = int((time.monotonic() - start_clock) * 1000)
-        session.commit()
+        record_failure(session, execution, str(e), start_clock)
         raise BubbleLinesError(f"The model call failed: {e}") from e
 
-    execution.status = "completed"
-    execution.completed_at = datetime.now(UTC)
-    execution.duration_ms = int((time.monotonic() - start_clock) * 1000)
+    record_success(execution, provider.provider_type, model, start_clock, completion)
     execution.output_json = parsed if log_outputs else None
-    execution.prompt_tokens = completion.prompt_tokens
-    execution.completion_tokens = completion.completion_tokens
-    execution.total_tokens = completion.total_tokens
-    execution.cached_prompt_tokens = getattr(completion, "cached_prompt_tokens", 0) or 0
-    execution.cache_write_tokens = getattr(completion, "cache_write_tokens", 0) or 0
-    execution.estimated_cost_usd = cost_of(provider.provider_type, model, completion)
     session.commit()
-    if crossing := budget.crossing_after(session, group_id, execution.estimated_cost_usd):
-        budget.emit_crossing(group_id, crossing, user_id=user_id, source=source)
+    announce_crossing(session, group_id, execution.estimated_cost_usd, user_id=user_id, source=source)
 
     try:
         return clean_generated(parsed)

@@ -31,7 +31,7 @@ class ProviderOption:
     slug: str
     name: str
     source: str
-    """``builtin``, ``core`` (core's temporary s3), or the plugin entry point that adds it."""
+    """``builtin``, or the plugin entry point that adds it."""
     available: bool
     error: str | None = None
     assets: int = 0

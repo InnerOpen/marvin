@@ -27,6 +27,8 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from marvin.core.coerce import counted
+
 # More links than this (targets × items) in one call asks first.
 BULK_WRITE_ASK_THRESHOLD = 20
 # More distinct items (tags) than this onto more than one target asks first, however small the
@@ -62,16 +64,12 @@ def needs_approval(write: BulkWrite | None, threshold: int = BULK_WRITE_ASK_THRE
     return len(write.items) > BULK_WRITE_ASK_ITEMS and len(write.target_ids) > 1
 
 
-def _plural(n: int, word: str) -> str:
-    return f"{n} {word}" if n == 1 else f"{n} {word}s"
-
-
 def summary(write: BulkWrite) -> str:
     verb = "Attach" if write.action == "attach" else "Detach"
     prep = "to" if write.action == "attach" else "from"
     return (
-        f"{verb} {_plural(len(write.items), write.item_kind)} {prep} {_plural(len(write.target_ids), write.target_type)} "
-        f"({_plural(write.links, 'link')})"
+        f"{verb} {counted(len(write.items), write.item_kind)} {prep} {counted(len(write.target_ids), write.target_type)} "
+        f"({counted(write.links, 'link')})"
     )
 
 

@@ -1,8 +1,7 @@
-"""Execute a single Flavor B action against a workspace.
+"""Execute an ``operation`` action against a workspace (the other step kinds are in ``actions/``).
 
-v1 supports one action kind: ``operation`` — run an AI operation (e.g. ``generate-summary``) on an
-entry and optionally apply its write-back. Runs under the ``"automation"`` invocation source, so the
-same gate that protects the MCP/agent surfaces protects automations.
+It runs an AI operation (e.g. ``generate-summary``) on an entry and optionally applies its write-back. Runs
+under the ``"automation"`` invocation source, so the same gate that protects the MCP/agent surfaces protects automations.
 
 The provider call and its execution record are the shared runner's (``services/ai/operations/execute.py``,
 also behind the interactive route); this module keeps the step's own gates, context, dry run and write-back.

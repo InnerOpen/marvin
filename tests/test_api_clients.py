@@ -3,7 +3,6 @@ them, editing permissions sticks, deleting needs a disabled client, and the admi
 is exactly what the publishing routes enforce."""
 
 import re
-import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -15,6 +14,7 @@ from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.core.permissions import Permissions
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
+from tests._workspaces import throwaway_workspace
 
 BASE = "/api/platform/api-clients"
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -24,40 +24,10 @@ FRONTEND_PERMISSIONS = REPO_ROOT / "frontend" / "src" / "lib" / "apiClientPermis
 @fixture
 def workspace(db_session):
     """A workspace with one user in it; tests sign that user in with whatever role they need."""
-    from marvin.db.models.groups import Groups
     from marvin.db.models.platform.api_clients import APIClients
-    from marvin.db.models.users.users import Users
 
-    gid, uid = uuid.uuid4(), uuid.uuid4()
-    marker = gid.hex[:8]
-    group = Groups(session=db_session, name=f"ac-{marker}", slug=f"ac-{marker}")
-    group.id = gid
-    db_session.add(group)
-    db_session.flush()
-    db_session.execute(
-        Users.__table__.insert().values(
-            id=uid,
-            group_id=gid,
-            username=f"ac-{marker}",
-            email=f"ac-{marker}@t.test",
-            full_name="AC",
-            password="x",
-            is_superuser=False,
-            platform_role="NONE",
-            auth_method="MARVIN",
-        )
-    )
-    db_session.commit()
-    yield SimpleNamespace(gid=gid, uid=uid)
-    app.dependency_overrides.pop(get_current_user, None)
-    from marvin.services.group.group_purge import purge_group_dependents
-
-    db_session.rollback()
-    db_session.query(APIClients).filter(APIClients.group_id == gid).delete()
-    purge_group_dependents(db_session, gid)
-    db_session.query(Users).filter(Users.id == uid).delete()
-    db_session.query(Groups).filter(Groups.id == gid).delete()
-    db_session.commit()
+    with throwaway_workspace(db_session, "ac", not_purged=(APIClients,)) as ws:
+        yield ws
 
 
 def _sign_in(workspace, role: WorkspaceRole | None = WorkspaceRole.OWNER, platform_role: PlatformRole = PlatformRole.NONE) -> TestClient:

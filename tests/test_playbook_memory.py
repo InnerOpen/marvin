@@ -6,9 +6,9 @@ returns) against the scripted fake model from test_playbooks, which also records
 """
 
 from marvin.db.models.users.roles import WorkspaceRole
-from tests import test_content_role_gates as gates
-from tests import test_playbooks as base
-from tests.test_playbooks import BENCH, BENCH_BODY, _playbook, _turn, model  # noqa: F401 — fixture
+from tests import _content_role_gates as gates
+from tests import _playbooks as base
+from tests._playbooks import BENCH, BENCH_BODY, _playbook, _turn, model  # noqa: F401 — fixture
 
 workspace = gates.workspace  # fixture: a workspace with a signed-in user
 

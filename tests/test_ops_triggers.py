@@ -29,7 +29,7 @@ from marvin.services.events.event_catalog import (
     operational_fields,
     trigger_groups,
 )
-from tests import test_workspace_notifications as wn
+from tests import _workspace_notifications as wn
 
 world = wn.world  # a workspace with one member per role; email captured
 

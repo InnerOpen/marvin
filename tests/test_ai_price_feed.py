@@ -12,8 +12,8 @@ import pytest
 
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
 from marvin.services.ai import price_feed, price_overrides, pricing
-from tests import test_event_connections as evc
-from tests.test_event_connections import world  # noqa: F401 — the fixture
+from tests import _event_connections as evc
+from tests._event_connections import world  # noqa: F401 — the fixture
 
 # Real entries from model_prices_and_context_window.json (2026-10-10), plus ones that must be left out.
 FEED = {

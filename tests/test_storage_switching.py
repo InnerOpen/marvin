@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from marvin.db.models.users.roles import PlatformRole
 from marvin.services.storage import provider_factory, registry
 from marvin.services.storage.local_provider import LocalStorageProvider
-from tests.test_storage_providers import _EP, FAKE_PLUGIN, FakeRemote, _settings, entry_points  # noqa: F401  (fixture)
+from tests._storage_providers import _EP, FAKE_PLUGIN, FakeRemote, _settings, entry_points  # noqa: F401  (fixture)
 
 STORAGE_URL = "/api/admin/storage"
 

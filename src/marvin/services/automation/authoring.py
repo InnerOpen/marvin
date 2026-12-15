@@ -481,7 +481,7 @@ def _step_doc(kind: str) -> dict:
     return _kind_doc(ACTION_MODELS[kind])
 
 
-def _actions() -> dict:
+def _actions(max_steps: int | None = None) -> dict:
     from marvin.schemas.group.automation_definition import ACTION_MODELS
 
     from .actions.entry import ENTRY_OPS, OP_SENDS, REVIEW_STATUS
@@ -507,7 +507,7 @@ def _actions() -> dict:
         "entry_ops": entry_ops,
         "entry_ops_note": entry_ops_note + CREATE_NOTE,
         "asset_resource_ops": _item_ops(),
-        "max_steps": MAX_ACTIONS,
+        "max_steps": max_steps or MAX_ACTIONS,
         "step_id": "Give a step an `id` to read its output later as ${steps.<id>.output.<key>}; any step takes `when` (run only if).",
         "when": WHEN_NOTE,
         "collect": COLLECT_NOTE,
@@ -653,7 +653,7 @@ MEDIA_NOTE = (
     "low, roughly under 100); palette outputs colors ['#rrggbb']. attach_as links the new asset to the run's entry in that "
     "role (attach_to: another entry, e.g. one the run created); tags tags the new asset. render fills a template — "
     "template: one of card, quote, poster, "
-    "trading-card, meme, side-by-side, comic-4, newspaper (section=media lists each one's fields and images), or html: your "
+    "trading-card, meme, side-by-side, comic-4, newspaper, grid, moodboard, guide (section=media lists each one's fields and images), or html: your "
     "own HTML/CSS with {{ fields.<name> }} / {{ images.<name> }} — with fields (text) and images (name → an asset, as source "
     "takes), at width × height (the template's own size by default), and saves the screenshot as a new asset; no network or "
     "script runs in it. An integration action with an image.* capability (openai_images.generate) "
@@ -808,6 +808,8 @@ def authoring_guide(session, group_id, section: str | None = None, recipe: str |
     entry type slugs and how many recipes it can run); with ``section`` — one name, or several comma-separated — those
     sections in full. ``recipe`` names one Library recipe to show in full (the examples section). Raises ValueError
     for an unknown section."""
+    from .engine import workflow_max_steps
+
     if recipe and not section:
         section = "examples"
     if not section:
@@ -828,7 +830,7 @@ def authoring_guide(session, group_id, section: str | None = None, recipe: str |
     if "conditions" in want:
         out["conditions"] = _conditions()
     if "actions" in want:
-        out["actions"] = _actions()
+        out["actions"] = _actions(workflow_max_steps(session, group_id))
     if "media" in want:
         out["media"] = {"step": _step_doc("media"), "note": MEDIA_NOTE, "render_templates": _render_templates()}
     if "email" in want:
@@ -875,15 +877,17 @@ def _index(session, group_id) -> dict:
     from marvin.schemas.group.automation_definition import ACTION_MODELS
 
     from . import recipes
+    from .engine import workflow_max_steps
 
     refs = workspace_refs(session, group_id)
+    steps = workflow_max_steps(session, group_id)
     return {
         "step_kinds": {kind: _first_sentence(_doc(model)) for kind, model in ACTION_MODELS.items()},
         "start": (
-            "A workflow (automation) is a trigger, optional conditions and up to ten steps; draft one with draft_workflow(name, "
-            "definition) — it is created switched off, for the person to enable. Read the sections this request needs, several in "
-            "one call (section=shape,actions,workspace,templates), then draft; a Library recipe may already do it (section=examples, "
-            "then draft_workflow with recipe + vars)."
+            f"A workflow (automation) is a trigger, optional conditions and up to {steps} steps; "
+            "draft one with draft_workflow(name, definition) — it is created switched off, for the person to enable. Read the "
+            "sections this request needs, several in one call (section=shape,actions,workspace,templates), then draft; a Library "
+            "recipe may already do it (section=examples, then draft_workflow with recipe + vars)."
         ),
         "sections": dict(SECTION_GUIDE),
         "workspace": {
@@ -1056,17 +1060,11 @@ def _target_issues(target: dict, refs: WorkspaceRefs, issues: _Issues) -> None:
 
 
 def _condition_issues(node: Any, path: str, issues: _Issues) -> None:
-    from .matcher import _OPS
+    from .matcher import _OPS, condition_leaves
 
-    if isinstance(node, list):
-        for i, c in enumerate(node):
-            _condition_issues(c, f"{path}[{i}]", issues)
-    elif isinstance(node, dict):
-        for group in ("all", "any", "not"):
-            if group in node:
-                _condition_issues(node[group], f"{path}.{group}", issues)
-        if "field" in node and node.get("op", "eq") not in _OPS:
-            issues.add(f"{path}.op", "condition", f"Unknown condition operator “{node.get('op')}”. Operators: {', '.join(_OPS)}.")
+    for leaf_path, leaf in condition_leaves(node, path):
+        if "field" in leaf and leaf.get("op", "eq") not in _OPS:
+            issues.add(f"{leaf_path}.op", "condition", f"Unknown condition operator “{leaf.get('op')}”. Operators: {', '.join(_OPS)}.")
 
 
 def _operation_step_issues(step: dict, refs: WorkspaceRefs, subject: str, bad) -> None:

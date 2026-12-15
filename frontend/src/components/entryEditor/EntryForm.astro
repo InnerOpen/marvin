@@ -1,0 +1,166 @@
+---
+// The entry editor's main column: title, the type's fields, the raw JSON and metadata boxes, and Save. The Save posts `entry-form`.
+import AudioTimeline from "@/components/AudioTimeline.astro";
+import Icon from "@/components/Icon.astro";
+import SchemaForm from "@/components/SchemaForm.astro";
+import type { CueOption } from "@/components/schema-fields/CueListField.astro";
+import type { WordCueData } from "@/components/schema-fields/WordCueField.astro";
+import type { EntryRead } from "@/lib/api/entries";
+import type { EntryTypeRead } from "@/lib/api/entryTypes";
+import type { AudioTimeline as Timeline } from "@/lib/audioTimeline";
+import type { CueSpec } from "@/lib/cueFields";
+import { keysHint } from "@/lib/disclosure";
+import { assetItems, resourceItem } from "@/lib/linkedItems";
+import type { RefOption } from "@/lib/refFields";
+
+interface Props {
+  entry: EntryRead;
+  entryType: EntryTypeRead | null;
+  canEditThis: boolean;
+  canPublish: boolean;
+  backHref: string;
+  audioTimeline: Timeline | null;
+  timelineLinks: Record<string, string>;
+  hasSchema: boolean;
+  allAssets: any[];
+  allResources: any[];
+  cues: Record<string, { spec: CueSpec; options: CueOption[] }>;
+  wordCues: Record<string, WordCueData>;
+  refs: Record<string, RefOption[]>;
+  submittedMetadataText: string | null;
+}
+
+const { entry, entryType, canEditThis, canPublish, backHref, audioTimeline, timelineLinks, hasSchema, allAssets, allResources, cues, wordCues, refs, submittedMetadataText } = Astro.props;
+---
+
+<section class="main-editor">
+  <form id="entry-form" method="POST" class="form">
+    <input type="hidden" name="_back" value={backHref} />
+    {/* Read-only for a caller who can't change this entry; display:contents keeps the layout. */}
+    <fieldset disabled={!canEditThis} style="display:contents;">
+    <div class="form-group">
+      <label for="title">Title *</label>
+      <input
+        type="text"
+        id="title"
+        name="title"
+        required
+        value={entry.title}
+        class="title-input"
+      />
+    </div>
+
+    {audioTimeline && <AudioTimeline timeline={audioTimeline} links={timelineLinks} />}
+
+    {/* Schema-driven content fields */}
+    {hasSchema ? (
+      <div class="schema-content-section">
+        <h3 style="margin:0 0 1rem;font-size:1rem;font-weight:600;">Content Fields</h3>
+        <SchemaForm
+          schema={entryType.schemaJson}
+          values={entry.dataJson || {}}
+          assets={assetItems(allAssets)}
+          resources={allResources.map(resourceItem)}
+          cues={cues}
+          wordCues={wordCues}
+          refs={refs}
+        />
+      </div>
+    ) : (
+      <details class="legacy-content-section">
+        <summary class="migration-notice">
+          <strong><Icon name="triangle-alert" /> Legacy Content Mode</strong>
+          <span style="font-size:0.8rem;color:var(--muted);margin-left:0.5rem;">
+            No schema defined.
+            <a href={`/workspace/entry-types/${entry.entryTypeId}`}>Add a schema</a>
+          </span>
+        </summary>
+
+        <div class="form-group" style="margin-top:1rem;">
+          <label for="content_markdown">Content (Markdown)</label>
+          <textarea
+            id="content_markdown"
+            name="dataJson.body"
+            rows="20"
+            placeholder="Write your content in Markdown..."
+            class="content-markdown-field"
+          >{entry.dataJson?.body || ""}</textarea>
+        </div>
+      </details>
+    )}
+
+    {/* Raw JSON is for power users: collapsed so it doesn't crowd (or intimidate) the form. A closed
+        <details> still submits its fields, and the JSON sync below works either way. */}
+    <details class="json-disclosure" data-remember="entry-data-json">
+      <summary>
+        Advanced: raw JSON of the fields
+        <span class="json-disclosure-hint">copy/paste all fields</span>
+      </summary>
+      <div class="json-disclosure-body">
+        <p class="form-help">View or edit schema field data as JSON. Paste complete JSON to populate form fields.</p>
+        <textarea
+          id="data_json_editor"
+          aria-label="Data JSON (schema fields)"
+          rows="8"
+          placeholder='{"text_field": "value", "number_field": 42}'
+          class="data-json-editor"
+        >{entry.dataJson ? JSON.stringify(entry.dataJson, null, 2) : "{}"}</textarea>
+        <button type="button" id="apply-data-json-btn" class="button secondary" style="margin-top: 0.5rem;">Apply JSON to Form</button>
+        <small style="font-size: 11px; color: var(--muted); display: block; margin-top: 0.5rem;">
+          Changes here will update the form fields above when you click "Apply JSON to Form"
+        </small>
+      </div>
+    </details>
+
+    {/* Opens by itself when a save was refused for invalid metadata JSON, so the error is in view. */}
+    <details class="json-disclosure" data-remember="entry-metadata-json" open={submittedMetadataText !== null}>
+      <summary>
+        Metadata (JSON)
+        <span class="json-disclosure-hint">{submittedMetadataText !== null ? "not valid JSON; fix it to save" : (keysHint(entry.metadataJson) || "none set")}</span>
+      </summary>
+      <div class="json-disclosure-body">
+        <p class="form-help">Custom JSON metadata for this entry</p>
+        <textarea
+          id="metadata_json"
+          aria-label="Metadata (JSON)"
+          name="metadata_json"
+          rows="8"
+          placeholder='{"key": "value"}'
+          form="entry-form"
+          class="metadata-editor"
+        >{submittedMetadataText ?? (entry.metadataJson ? JSON.stringify(entry.metadataJson, null, 2) : "")}</textarea>
+        <small style="font-size: 11px; color: var(--muted);">
+          Must be valid JSON. Example: {`{"seo_title": "My Title", "featured": true}`}
+        </small>
+
+        {entry.metadataJson && Object.keys(entry.metadataJson).length > 0 && (
+          <div class="metadata-preview">
+            <p class="metadata-preview-title">Current Metadata:</p>
+            <dl class="metadata-preview-list">
+              {Object.entries(entry.metadataJson).map(([key, value]) => (
+                <div class="metadata-preview-item">
+                  <dt>{key}</dt>
+                  <dd>{typeof value === 'object' ? JSON.stringify(value, null, 2) : String(value)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+      </div>
+    </details>
+
+    </fieldset>
+    {canEditThis && (
+      <div class="form-actions">
+        <button type="submit" id="save-button" class="button">
+          Save
+        </button>
+        {canPublish && (
+          <button type="button" id="publish-button" class="button secondary">
+            Publish
+          </button>
+        )}
+      </div>
+    )}
+  </form>
+</section>

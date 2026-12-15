@@ -171,7 +171,7 @@ class PublicAuthenticiationController(BasePublicController):
 
         # Set the access token as an HTTPOnly cookie for web clients
         response.set_cookie(
-            key="marvin.access_token",
+            key=self.settings.AUTH_COOKIE_NAME,
             value=access_token,
             httponly=True,  # Helps prevent XSS attacks
             max_age=int(expires_seconds) if expires_seconds is not None else None,
@@ -311,7 +311,7 @@ class PublicAuthenticiationController(BasePublicController):
             status_code=302,
         )
         redirect.set_cookie(
-            key="marvin.access_token",
+            key=self.settings.AUTH_COOKIE_NAME,
             value=access_token,
             httponly=True,
             max_age=int(expires_seconds) if expires_seconds is not None else None,
@@ -324,7 +324,7 @@ class PublicAuthenticiationController(BasePublicController):
 @controller(user_router)
 class UserAuthenticationController(BaseUserController):
     @user_router.get("/refresh", response_model=MarvinAuthToken, summary="Refresh Access Token")
-    async def refresh_token(self, current_user: PrivateUser = Depends(session_user)) -> dict[str, str]:
+    def refresh_token(self, current_user: PrivateUser = Depends(session_user)) -> dict[str, str]:
         """
         Refreshes an access token for an currently authenticated user.
 

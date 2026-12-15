@@ -25,11 +25,12 @@ from pytest import fixture
 from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
+from tests import _content_role_gates
+from tests._content_role_gates import AD, A, E, P, V, _sign_in
+
+workspace = _content_role_gates.workspace
 
 NOPE = "00000000-0000-4000-8000-000000000000"
-P = "/api/platform"
-
-V, A, E, AD = WorkspaceRole.VIEWER, WorkspaceRole.AUTHOR, WorkspaceRole.EDITOR, WorkspaceRole.ADMIN
 
 # (gate role, method, path, json body). Bodies are valid so FastAPI's validation (which runs before the
 # handler) can't answer first.
@@ -77,11 +78,6 @@ GATED = [
     (E, "DELETE", f"{P}/tags/{NOPE}/assets/{NOPE}", None),
     (E, "POST", f"{P}/tags/{NOPE}/resources/{NOPE}", None),
     (E, "DELETE", f"{P}/tags/{NOPE}/resources/{NOPE}", None),
-    # forms: ADMIN; submissions EDITOR
-    (AD, "POST", f"{P}/forms", {"name": "Gate form"}),
-    (AD, "PATCH", f"{P}/forms/{NOPE}", {}),
-    (AD, "DELETE", f"{P}/forms/{NOPE}", None),
-    (E, "GET", f"{P}/forms/{NOPE}/submissions", None),
 ]
 
 # Reads any member may make.
@@ -93,71 +89,9 @@ OPEN = [
     f"{P}/assets",
     f"{P}/resources",
     f"{P}/tags",
-    f"{P}/forms",
 ]
 
 BELOW = {A: V, E: A, AD: E}
-
-
-@fixture
-def workspace(db_session):
-    """A workspace with two users in it (`uid` signs in; `other` owns entries the caller didn't write)."""
-    from marvin.db.models.groups import Groups
-    from marvin.db.models.users.users import Users
-
-    gid, uid, other = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-    slug = f"cgate-{gid.hex[:8]}"
-    group = Groups(session=db_session, name=slug, slug=slug)
-    group.id = gid
-    db_session.add(group)
-    db_session.flush()
-    for user_id, name in ((uid, slug), (other, f"{slug}-other")):
-        db_session.execute(
-            Users.__table__.insert().values(
-                id=user_id,
-                group_id=gid,
-                username=name,
-                email=f"{name}@t.test",
-                full_name="GATE",
-                password="x",
-                is_superuser=False,
-                platform_role="NONE",
-                auth_method="MARVIN",
-            )
-        )
-    db_session.commit()
-    yield SimpleNamespace(gid=gid, uid=uid, other=other, slug=slug)
-    app.dependency_overrides.pop(get_current_user, None)
-    from marvin.db.models.platform.assets import Assets
-    from marvin.db.models.platform.resources import Resources
-    from marvin.services.group.group_purge import purge_group_dependents
-
-    db_session.rollback()
-    purge_group_dependents(db_session, gid)
-    # Not purged by group, and they hold NOT NULL user references.
-    db_session.query(Assets).filter(Assets.group_id == gid).delete()
-    db_session.query(Resources).filter(Resources.group_id == gid).delete()
-    db_session.query(Users).filter(Users.id.in_([uid, other])).delete()
-    db_session.query(Groups).filter(Groups.id == gid).delete()
-    db_session.commit()
-
-
-def _sign_in(workspace, role: WorkspaceRole | None, platform_role: PlatformRole = PlatformRole.NONE, user_id=None) -> TestClient:
-    """Make a workspace user the caller, holding `role` in it (None = not a member)."""
-    members = [SimpleNamespace(group_id=workspace.gid, workspace_role=role)] if role else []
-    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
-        id=user_id or workspace.uid,
-        group_id=workspace.gid,
-        active_group_id=workspace.gid,
-        admin=False,
-        is_superuser=False,
-        full_name="GATE",
-        email=f"{workspace.slug}@t.test",
-        platform_role=platform_role,
-        workspace_memberships=members,
-        get_workspace_role=lambda group_id: role if str(group_id) == str(workspace.gid) else None,
-    )
-    return TestClient(app)
 
 
 def _call(client: TestClient, method: str, path: str, body):

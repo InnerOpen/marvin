@@ -270,7 +270,7 @@ const typeHere = Astro.url.searchParams.get("type");
 // any settings page (elsewhere, a person's last choice — remembered on the device).
 // `href`: a tab that is one page opens it directly; the others open the settings hub's section for the tab (`?tab=`).
 const SETTINGS_TABS: { tab: string; label: string; icon: IconName; paths: string[]; badge?: number; href?: string }[] = [
-  { tab: "general", label: "General", icon: "settings", paths: ["/workspace/settings/general", "/workspace/settings/environment", "/workspace/settings/secrets", "/workspace/settings/backups"] },
+  { tab: "general", label: "General", icon: "settings", paths: ["/workspace/settings/general", "/workspace/settings/environment", "/workspace/settings/backups"] },
   { tab: "members", label: "Members", icon: "users", paths: ["/workspace/members", "/workspace/invites"] },
   { tab: "entry-types", label: "Content model", icon: "shapes", paths: ["/workspace/entry-types", "/workspace/tags"] },
   { tab: "email", label: "Email", icon: "mail", paths: ["/workspace/settings/email"] },

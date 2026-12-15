@@ -17,7 +17,7 @@ from marvin.db.models.groups import Groups
 from marvin.db.models.platform.event_log import EventLogModel
 from marvin.db.models.users.users import LongLiveToken, Users
 from marvin.db.models.users.workspace_members import WorkspaceMembers
-from tests.test_no_workspace import _client, _group, _join, _user
+from tests._no_workspace import _client, _group, _join, _user
 
 
 @pytest.fixture

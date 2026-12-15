@@ -303,12 +303,12 @@ def _normalize_box(box) -> list[float] | None:
 
 
 def _integrations_providing(kind: str, group_id) -> list[CapabilityHandler]:
-    """Defensive seam over the integrations-team-owned ``integrations_providing(kind, group_id)``.
+    """Defensive seam over ``marvin.services.integrations.integrations_providing(kind, group_id)``.
 
     That function returns enabled integrations advertising ``kind`` as pre-authorized
-    ``CapabilityHandler``s, highest-priority first (disabled/orphaned filtered out). It does not
-    exist yet — until it lands this returns ``[]`` so routing runs today and lights up when theirs
-    ships. This is the ONE place the media pipeline touches the integrations side.
+    ``CapabilityHandler``s, highest-priority first (disabled/orphaned filtered out). A failure there
+    (or the module not importing) gives ``[]``, so capability routing goes on without integrations.
+    This is the ONE place the media pipeline touches the integrations side.
     """
     try:
         from marvin.services.integrations import integrations_providing  # type: ignore

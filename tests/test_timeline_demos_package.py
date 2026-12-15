@@ -13,7 +13,7 @@ from pathlib import Path
 from marvin.db.models.platform.entry_types import EntryTypes
 from marvin.services.blueprints import packages as service
 from marvin.services.blueprints.views import payload_problem
-from tests.test_packages import workspace  # noqa: F401  (the fixture)
+from tests._packages import workspace  # noqa: F401  (the fixture)
 
 PACKAGE = Path(__file__).resolve().parents[1] / "docs" / "examples" / "timeline-demos.marvin-package.json"
 

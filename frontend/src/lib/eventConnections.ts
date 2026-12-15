@@ -4,7 +4,7 @@
  * the Events catalog and the admin Events page share. Run the tests with `npm test`.
  */
 
-import { parseUtc } from "./localDatetime.ts";
+import { timeAgo } from "./format.ts";
 
 export type ReactionKind = "workflow" | "integration_action" | "email" | "webhook" | "builtin";
 export type SenderKind = "marvin" | "workflow" | "incoming_webhook" | "scheduled_task";
@@ -192,7 +192,7 @@ export function countsTitle(c: EventConnectionCounts | undefined, now: Date = ne
       : "No reactions in this workspace",
   ];
   if (c.builtinReactions) parts.push(`${c.builtinReactions} built-in`);
-  if (c.lastOccurredAt) parts.push(`last ${formatWhen(c.lastOccurredAt, now)}`);
+  if (c.lastOccurredAt) parts.push(`last ${timeAgo(c.lastOccurredAt, now)}`);
   return parts.join(" · ");
 }
 
@@ -201,20 +201,6 @@ export function isConnected(c: EventConnectionCounts | undefined): boolean {
   return !!c && c.reactions > 0;
 }
 
-/** "just now", "5 min ago", "3 hours ago", "2 days ago", then the date. */
-export function formatWhen(iso: string, now: Date = new Date()): string {
-  const d = parseUtc(iso);
-  if (!d) return iso;
-  const secs = Math.round((now.getTime() - d.getTime()) / 1000);
-  if (secs < 60) return "just now";
-  const mins = Math.floor(secs / 60);
-  if (mins < 60) return `${mins} min ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${plural(hours, "hour")} ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${plural(days, "day")} ago`;
-  return d.toISOString().slice(0, 10);
-}
 
 /** Where a recent event opens: its row in the workspace Event Log. */
 export function eventLogHref(eventId: string): string {

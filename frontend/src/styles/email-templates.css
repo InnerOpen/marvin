@@ -1,0 +1,54 @@
+/* The template cards, dialogs and branding form that Settings → Email and Admin → Email both have. Under .email-page
+   (a wrapper that draws no box of its own), so the rules weigh what the pages' own do and reach nothing else. */
+.email-page { display: contents; }
+.email-page .branding-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 20px; }
+.email-page .branding-color { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+.email-page .branding-status { font-size: 13px; color: var(--muted); }
+.email-page .branding-status.error { color: var(--color-error); }
+.email-page .input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 14px; }
+.email-page .templates-list { display: grid; gap: 12px; }
+.email-page .template-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); }
+.email-page .template-info { flex: 1; }
+.email-page .template-header { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.email-page .template-header strong { font-size: 15px; font-weight: 600; }
+.email-page .template-info p { margin: 0; font-size: 13px; color: var(--muted); }
+.email-page .template-actions { display: flex; gap: 8px; }
+.email-page .badge { padding: 4px 10px; border-radius: 4px; font-size: 11px; font-weight: 600; text-transform: capitalize; }
+.email-page .badge-active { background: rgb(53 122 85 / 0.1); color: var(--good); }
+.email-page .button.small { padding: 6px 12px; font-size: 13px; }
+.email-page .empty-state p { margin: 0 0 8px; font-size: 15px; font-weight: 500; }
+.email-page .empty-state small { font-size: 13px; color: var(--muted); }
+.email-page .badge-type { background: rgb(59 130 246 / 0.1); color: rgb(59 130 246); font-family: monospace; }
+.email-page .badge-inactive { background: rgb(107 114 128 / 0.1); color: var(--muted); }
+.email-page .button.danger { background: var(--color-error); color: white; }
+.email-page .button.danger:hover { background: var(--color-error-dark); }
+.email-page .modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1000; }
+.email-page .modal.show { display: block; }
+.email-page .modal-overlay { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(4px); }
+.email-page .modal-content { position: relative; max-width: 750px; max-height: 90vh; margin: 5vh auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); }
+.email-page .modal-small { max-width: 500px; }
+.email-page .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 24px; border-bottom: 1px solid var(--line); }
+.email-page .modal-header h3 { margin: 0; font-size: 18px; font-weight: 600; }
+.email-page .modal-close { background: none; border: none; font-size: 28px; line-height: 1; color: var(--muted); cursor: pointer; padding: 0; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; }
+.email-page .modal-close:hover { color: var(--ink); }
+.email-page .modal form { padding: 0; }
+.email-page .form-section { padding: 24px; border-bottom: 1px solid var(--line); }
+.email-page .form-section:last-of-type { border-bottom: none; }
+.email-page .form-section-compact { padding: 16px 24px; }
+.email-page .section-label { margin: 0 0 20px; font-size: 15px; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; }
+.email-page .modal .form-group textarea { resize: vertical; font-family: 'SF Mono', 'Monaco', 'Cascadia Code', 'Roboto Mono', 'Courier New', monospace; font-size: 13px; line-height: 1.5; }
+.email-page .modal .form-group small { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); line-height: 1.4; }
+.email-page .checkbox-label { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; cursor: pointer; user-select: none; }
+.email-page .checkbox-label input[type="checkbox"] { margin: 0; cursor: pointer; }
+.email-page .modal-actions { display: flex; gap: 12px; justify-content: flex-end; padding: 20px 24px; background: var(--panel-2); border-top: 1px solid var(--line); }
+.email-page .button.primary { background: var(--accent); color: white; }
+.email-page .button.primary:hover { opacity: 0.9; }
+@media (max-width: 640px) {
+  .email-page .template-card { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px 16px; }
+  .email-page .template-header { flex-wrap: wrap; gap: 6px 8px; }
+  .email-page .template-header strong { flex-basis: 100%; overflow-wrap: anywhere; }
+  .email-page .template-actions { flex-wrap: wrap; }
+  .email-page .modal-header, .email-page .form-section { padding: 16px; }
+  .email-page .modal-close { width: 40px; height: 40px; margin: -8px -8px -8px 0; }
+  .email-page .modal-actions { flex-wrap: wrap; padding: 16px; }
+}

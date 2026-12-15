@@ -102,7 +102,7 @@ class InboxActor(PluginCaller):
             checked = engagement_args(capability, args, dry_run=False)
         except SocialPostError as e:
             raise EngineCallError(str(e), "refused") from e
-        return self._run(action.key, checked)
+        return self._run(action.key, checked, approved=True)  # the person who clicked (`approved_by`)
 
 
 # ── what an item offers ───────────────────────────────────────────────────────────────────────────────────────────

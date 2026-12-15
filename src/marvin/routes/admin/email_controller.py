@@ -390,29 +390,7 @@ class AdminEmailController(BaseAdminController):
                 detail=f"Email template not found: {template_id}",
             )
 
-        # Send test email
-        email_service = EmailService()
+        from marvin.services.email.template_admin import sample_variables, send_template_test
 
-        # Build test variables
-        test_variables = {
-            "workspace_name": "Test Workspace",
-            "button_link": str(self.settings.BASE_URL),
-            "invitation_url": str(self.settings.BASE_URL),
-        }
-
-        try:
-            success = email_service._send_db_template(data.recipient_email, template, test_variables)
-
-            if not success:
-                raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail="Failed to send test email. Check SMTP configuration.",
-                )
-
-            return {"message": f"Test email sent to {data.recipient_email}"}
-
-        except Exception as e:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Error sending test email: {str(e)}",
-            ) from e
+        variables = sample_variables(str(self.settings.BASE_URL), data.recipient_email, "Test Workspace")
+        return send_template_test(EmailService(), template, data.recipient_email, variables)

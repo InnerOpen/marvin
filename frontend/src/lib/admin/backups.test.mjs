@@ -1,7 +1,7 @@
 // Admin → Backups table rows (backups.ts). Run with `npm test`.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { BACKUP_COLUMNS, backupCells, backupDownloadHref } from "./backups.ts";
+import { BACKUP_COLUMNS, backupCells, backupColumns, backupDownloadHref, importSummary, workspaceDownloadHref } from "./backups.ts";
 
 const size = (n) => `${n} B`;
 const date = (iso) => `on ${iso}`;
@@ -48,4 +48,17 @@ describe("backupCells", () => {
   test("the download path encodes the filename", () => {
     assert.equal(backupDownloadHref("a b/c?.zip"), "/api/admin/backups/a%20b%2Fc%3F.zip");
   });
+});
+
+test("a workspace's own list has no Workspace column, and downloads from its own route", () => {
+  const cells = backupCells({ filename: "a b.zip", size: 1, created_at: "x", workspace_slug: "acme" }, size, date, { workspace: false, href: workspaceDownloadHref });
+  assert.equal(cells.length, backupColumns(false).length);
+  assert.equal(cells[0].className, "filename-cell");
+  assert.equal(cells.at(-1).link.href, "/api/platform/workspace/backups/a%20b.zip");
+});
+
+test("an import says what it brought in", () => {
+  assert.equal(importSummary({ entries: 3, tags: 0, assets: 2 }), "3 entries, 2 assets");
+  assert.equal(importSummary({ entries: 0 }), "nothing new");
+  assert.equal(importSummary(undefined), "nothing new");
 });

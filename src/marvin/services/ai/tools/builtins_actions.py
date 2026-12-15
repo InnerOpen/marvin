@@ -356,14 +356,13 @@ def _recipe_roles_for_entry(ctx: ToolContext, entry_id) -> list:
     """The entry type's declared asset roles (e.g. [hero, gallery]) for role-by-position attach."""
     from marvin.db.models.platform.entries import Entries
     from marvin.db.models.platform.entry_types import EntryTypes
-    from marvin.schemas.platform.entry_type_recipe import EntryTypeRecipe
+    from marvin.schemas.platform.entry_type_recipe import asset_roles
 
     entry = ctx.session.get(Entries, entry_id) if entry_id else None
     if not entry:
         return []
     et = ctx.session.get(EntryTypes, entry.entry_type_id)
-    recipe = EntryTypeRecipe.model_validate((et.recipe_json if et else {}) or {})
-    return [r.role for r in recipe.assets.roles] if (recipe.assets and recipe.assets.roles) else []
+    return asset_roles(et.recipe_json if et else None)
 
 
 def _ingest_one_image(ctx: ToolContext, spec: dict):
@@ -534,15 +533,15 @@ def import_asset(ctx: ToolContext, args: dict) -> str:
     attached: list[dict] = []
     if args.get("attach_to"):
         entry_id = resolve_entity_id(ctx.session, ctx.group_id, "entry", args["attach_to"])
+        from marvin.schemas.platform.entry_type_recipe import role_at
+
         roles = _recipe_roles_for_entry(ctx, entry_id)
         svc = _service(ctx)
         for j, asset in enumerate(assets):
             if single and args.get("role"):  # back-compat: explicit single-image role wins
                 role = args["role"]
-            elif roles:
-                role = roles[j] if j < len(roles) else roles[-1]  # overflow reuses the last role
             else:
-                role = None
+                role = role_at(roles, j)
             status_ = svc.attach_asset(entry_id, asset.id, role=role)
             attached.append({"asset_id": str(asset.id), "role": role, "status": status_})
 

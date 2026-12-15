@@ -89,7 +89,7 @@ A form submission records where it came from on the entry (`metadata_json.submis
 - the snapshot diff (a restore's before and after);
 - the Event Log's detail for a form submission event (its payload carries the address).
 
-Saving an entry never overwrites the stored address with the masked form a member read: whatever a non-admin sends back for `metadata.submission.ip_address` is replaced by what was recorded (an admin may change it). The publishing API, which serves a site rather than a member, never carries the address at all. Workspace exports are admin-only and carry it whole. The legacy Forms submissions list (editors and above) is a separate older table and still shows it.
+Saving an entry never overwrites the stored address with the masked form a member read: whatever a non-admin sends back for `metadata.submission.ip_address` is replaced by what was recorded (an admin may change it). The publishing API, which serves a site rather than a member, never carries the address at all. Workspace exports are admin-only and carry it whole. Submissions stored by the [old Forms system](forms-and-submission-protection.md#retired-forms) are in a separate table that no screen or route reads.
 
 ## API {#api}
 

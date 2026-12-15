@@ -19,12 +19,13 @@ from pytest import fixture
 from marvin.db.models.platform import Entries, EntryTypes
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.ai.agent import AgentTool, ResumeState, run_agent_loop
-from marvin.services.ai.base import AIProvider, CompletionResult, Message, ToolCall
+from marvin.services.ai.base import Message, ToolCall
 from marvin.services.ai.operations.base import ROLE_EDITOR
 from marvin.services.ai.tools import bulk_writes, get_tool
 from marvin.services.ai.tools.base import ToolContext
 from marvin.services.ai.tools.builtins_archive import MAX_ARCHIVE_BATCH
 from marvin.services.ai.tools.categories import category_of
+from tests._archive_entries_tool import _Provider, _result
 
 
 class _SpyBus:
@@ -225,38 +226,6 @@ def test_published_entry_needs_approval_and_drafts_do_not(ws):
     assert flagged.preview["targets"] == ["Spring Sale (published)", "Test Signup 1"]
     assert ask(_ctx(ws), {"entries": [str(ws.ids["test1"]), str(ws.ids["gone"])]}) is None
     assert _status(ws, "live") == "published"  # looking never writes
-
-
-class _Provider(AIProvider):
-    provider_type = "fake"
-    display_name = "Fake"
-    supports_tool_calls = True
-
-    def __init__(self, results):
-        self._results = list(results)
-        self.seen_tools: list = []
-        self.seen_messages: list = []
-
-    def complete_with_tools(self, messages, model, tools, options=None, tool_choice="auto"):
-        self.seen_tools.append(tools)
-        self.seen_messages.append(list(messages))
-        return self._results.pop(0)
-
-    def complete(self, messages, model, options=None):  # pragma: no cover
-        raise NotImplementedError
-
-    def complete_structured(self, messages, model, output_schema, options=None):  # pragma: no cover
-        raise NotImplementedError
-
-    def list_models(self):  # pragma: no cover
-        return []
-
-    def test_connection(self):  # pragma: no cover
-        return True, ""
-
-
-def _result(content="", tool_calls=None):
-    return CompletionResult(content=content, prompt_tokens=1, completion_tokens=1, total_tokens=2, model="m", tool_calls=tool_calls or [])
 
 
 def _agent_tool(ws, *, can_park=True) -> AgentTool:

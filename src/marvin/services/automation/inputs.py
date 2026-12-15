@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from marvin.core.coerce import as_uuid
+
 MAX_TEXT_CHARS = 2000
 MAX_TEXTAREA_CHARS = 20_000  # a written brief (a sound, a scene, a picture to make), not a one-line value
 
@@ -80,12 +82,12 @@ def _value(session, group_id, spec: dict, raw):
 
 
 def _entry_id(session, group_id, label: str, ref: str) -> str:
+    from marvin.core.coerce import uuids
     from marvin.db.models.platform.entries import Entries
-    from marvin.services.entries.query import _uuids
 
     found = (
         session.query(Entries.id)
-        .filter(Entries.group_id == group_id, Entries.status != "trashed", (Entries.slug == ref) | Entries.id.in_(_uuids([ref])))
+        .filter(Entries.group_id == group_id, Entries.status != "trashed", (Entries.slug == ref) | Entries.id.in_(uuids([ref])))
         .first()
     )
     if found is None:
@@ -107,24 +109,14 @@ def _asset_id(session, group_id, label: str, ref: str) -> str:
         segments = [unquote(part) for part in url.path.split("/") if part]
         page_id = next((segments[i + 1] for i, part in enumerate(segments[:-1]) if part == "assets"), "")
         match = (Assets.public_url == ref) | (Assets.storage_key == "/".join(segments))
-        if _is_uuid(page_id):
+        if as_uuid(page_id):
             match = match | (Assets.id == uuid.UUID(page_id))
-    elif _is_uuid(ref):
+    elif as_uuid(ref):
         match = match | (Assets.id == uuid.UUID(ref))
     found = session.query(Assets.id).filter(Assets.group_id == group_id, Assets.trashed_at.is_(None), match).first()
     if found is None:
         raise RunInputError(f"“{label}”: no asset {ref!r} in this workspace (use its slug, id or link)")
     return str(found[0])
-
-
-def _is_uuid(text: str) -> bool:
-    import uuid
-
-    try:
-        uuid.UUID(text)
-    except ValueError:
-        return False
-    return True
 
 
 def describe(automation) -> list[dict]:

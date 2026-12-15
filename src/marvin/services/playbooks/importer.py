@@ -91,7 +91,7 @@ class GithubSource(TypedDict):
 class ImportSource(TypedDict):
     """``review["source"]``: how the Playbook arrived. A GitHub import also carries the ``GithubSource`` keys."""
 
-    kind: str  # "skill_md" | "zip" | "github" | "integration"
+    kind: str  # "skill_md" | "zip" | "github" | "integration" | "package" | "system"
     filename: NotRequired[str]
     importedAt: NotRequired[str]
     url: NotRequired[str]
@@ -125,7 +125,7 @@ class PackageFile:
 
 @dataclass
 class Package:
-    kind: str  # "skill_md" | "zip" | "github" | "integration"
+    kind: str  # "skill_md" | "zip" | "github" | "integration" | "system"
     doc: SkillDoc
     text: str
     files: list[PackageFile] = field(default_factory=list)

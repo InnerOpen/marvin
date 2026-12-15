@@ -7,8 +7,8 @@ is written; the editor itself saves through the ordinary entries API. Playbooks 
 
 from marvin.db.models.platform.entry_types import EntryTypes
 from marvin.db.models.users.roles import WorkspaceRole
-from tests import test_content_role_gates as gates
-from tests.test_playbooks import BENCH, BENCH_DESCRIPTION, _playbook
+from tests import _content_role_gates as gates
+from tests._playbooks import BENCH, BENCH_DESCRIPTION, _playbook
 
 workspace = gates.workspace  # fixture: a workspace with a signed-in user
 

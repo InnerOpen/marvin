@@ -23,6 +23,7 @@ from marvin.db.models.users.roles import WorkspaceRole  # noqa: E402
 from marvin.services.automation.engine import run_automations_for_event, run_retry  # noqa: E402
 from marvin.services.automation.recorder import ExecutionRecorder  # noqa: E402
 from marvin.services.integrations import errors  # noqa: E402
+from tests.retry_claims import claim_due  # noqa: E402
 
 WORKFLOW = {
     "trigger": {"type": "event", "event": "entry_published"},
@@ -146,7 +147,7 @@ def test_a_retry_gets_the_chains_partial_and_the_same_idempotency_seed(db_sessio
     assert row.status == "pending" and row.handle["then"]["review"] is True  # the action's own policy wins
     row.next_attempt_at = datetime.now(UTC) - timedelta(seconds=1)
     db_session.commit()
-    (claimed,) = errors.claim_due(db_session)
+    (claimed,) = claim_due(db_session)
 
     assert run_retry(db_session, shop.gid, claimed, recorder=ExecutionRecorder(db_session, shop.gid)) == "succeeded"
 
@@ -338,7 +339,7 @@ def test_an_idempotency_key_and_a_retry_do_not_fight(db_session, shop):
     (row,) = _retries(db_session, shop)
     row.next_attempt_at = datetime.now(UTC) - timedelta(seconds=1)
     db_session.commit()
-    (claimed,) = errors.claim_due(db_session)
+    (claimed,) = claim_due(db_session)
 
     assert run_retry(db_session, shop.gid, claimed, recorder=ExecutionRecorder(db_session, shop.gid)) == "succeeded"
 

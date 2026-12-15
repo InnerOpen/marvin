@@ -11,10 +11,8 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
-from pytest import fixture
 
 from marvin.db.models.groups.automations import WorkspaceAutomationModel
-from marvin.db.models.groups.groups import Groups
 from marvin.db.models.groups.incoming_webhooks import WorkspaceIncomingWebhookModel
 from marvin.db.models.platform.entry_types import EntryTypes
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
@@ -22,6 +20,9 @@ from marvin.routes._base.checks import OperationChecks
 from marvin.schemas.platform.blueprints import Blueprint
 from marvin.services.blueprints import already_applied, apply_blueprint, apply_many, blueprint_state, outdated, update_blueprint
 from marvin.services.blueprints.apply import definition_hash
+from tests import _blueprint_kinds
+
+workspace = _blueprint_kinds.workspace
 
 ARTWORK_FIELDS = Blueprint(
     kind="entry_fields",
@@ -59,45 +60,6 @@ WORKFLOW = Blueprint(
         }
     },
 )
-
-
-@fixture
-def workspace(db_session):
-    """A workspace with an `artwork` type (whose `status` is a customised select) and one user."""
-    from marvin.db.models.users.users import Users
-
-    gid = uuid.uuid4()
-    marker = gid.hex[:8]
-    group = Groups(session=db_session, name=f"bk-{marker}", slug=f"bk-{marker}")
-    group.id = gid
-    db_session.add(group)
-    db_session.flush()
-    status_field = {"key": "status", "label": "Status", "type": "select", "options": ["available", "sold"]}
-    db_session.add(EntryTypes(session=db_session, group_id=gid, name="Artwork", slug="artwork", schema_json={"fields": [status_field]}))
-    uid = uuid.uuid4()
-    db_session.execute(
-        Users.__table__.insert().values(
-            id=uid,
-            group_id=gid,
-            username=f"u-{marker}",
-            email=f"u-{marker}@t.test",
-            full_name="U",
-            password="x",
-            is_superuser=False,
-            platform_role="NONE",
-            auth_method="MARVIN",
-        )
-    )
-    db_session.commit()
-    yield SimpleNamespace(id=gid, user_id=uid, status_field=status_field)
-
-    from marvin.services.group.group_purge import purge_group_dependents
-
-    db_session.rollback()
-    purge_group_dependents(db_session, gid)
-    db_session.query(Users).filter(Users.group_id == gid).delete()
-    db_session.query(Groups).filter(Groups.id == gid).delete()
-    db_session.commit()
 
 
 def _artwork(db_session, gid):
