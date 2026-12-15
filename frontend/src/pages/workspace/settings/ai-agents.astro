@@ -1,4 +1,8 @@
 ---
+import AgentAccessFields from "@/components/agents/AgentAccessFields.astro";
+import AgentIdentityFields from "@/components/agents/AgentIdentityFields.astro";
+import AgentSuggestionsField from "@/components/agents/AgentSuggestionsField.astro";
+import AgentToolsField from "@/components/agents/AgentToolsField.astro";
 import CharacterPicker from "@/components/CharacterPicker.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { matrixState } from "@/lib/agentMatrix";
@@ -6,7 +10,7 @@ import { type Agent, type Catalog, getAgent, getCatalog, listAgents } from "@/li
 import { getTones } from "@/lib/api/aiTones";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { createSdkClient } from "@/lib/sdk";
-import { BUILTIN_TONES, type Tone, toneOptions } from "@/lib/tones";
+import { BUILTIN_TONES, type Tone } from "@/lib/tones";
 import Icon from "@/components/Icon.astro";
 
 const authToken = getAuthToken(Astro.cookies);
@@ -55,6 +59,7 @@ try {
   error = e instanceof Error ? e.message : String(e);
 }
 
+const ALWAYS_MAX = 3; // services/playbooks ALWAYS_MAX
 const ROLES = [
   [1, "Viewer"],
   [2, "Author"],
@@ -92,84 +97,12 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
         </div>
       </div>
       <form id="new-form" class="agent-form">
-        <div class="form-row icon-name">
-          <div class="form-field">
-            <label class="label" for="n-icon">Icon</label>
-            <input class="input" id="n-icon" name="icon" placeholder="Emoji" maxlength="4" />
-          </div>
-          <div class="form-field">
-            <label class="label" for="n-name">Name</label>
-            <input class="input" id="n-name" name="name" placeholder="Workshop" required />
-          </div>
-          <div class="form-field">
-            <label class="label" for="n-slug">Slug <span class="muted">(URL-safe id)</span></label>
-            <input class="input mono" id="n-slug" name="slug" placeholder="workshop" pattern="[a-z0-9][a-z0-9-]{1,63}" required />
-          </div>
-        </div>
-        <p class="hint new-character-hint">A bubble character can be chosen once the agent exists: <strong>Edit</strong> → Bubble character, under Icon and Name.</p>
-        <div class="form-field">
-          <label class="label" for="n-desc">Description <span class="muted">(shown in pickers)</span></label>
-          <textarea class="input" id="n-desc" name="description" rows="2" placeholder="What this agent is for"></textarea>
-        </div>
-        <div class="form-field">
-          <label class="label" for="n-handoff">Hand off when… <span class="muted">(one line: when the main assistant should route a question here)</span></label>
-          <input class="input" id="n-handoff" name="handoffHint" maxlength="300" placeholder="the question is about materials, suppliers or stock" />
-        </div>
-        <div class="form-field">
-          <label class="label" for="n-prompt">Instructions <span class="muted">(system prompt)</span></label>
-          <textarea class="input" id="n-prompt" name="systemPrompt" rows="6" placeholder="How it should behave, what it should and shouldn't do. Leave empty for the main assistant's default instructions."></textarea>
-        </div>
-        <div class="form-field">
-          <label class="label" for="n-sugg">Suggested prompts <span class="muted">(one per line, up to 8; shown as chips in Ask)</span></label>
-          <textarea class="input" id="n-sugg" name="suggestions" rows="3" placeholder="What's on the bench right now?"></textarea>
-        </div>
-        <div class="form-row four">
-          <div class="form-field">
-            <label class="label" for="n-model">Model</label>
-            <select class="input" id="n-model" name="modelOverride">
-              <option value="">Workspace default</option>
-              {models.map((m) => <option value={m.id}>{m.label}{m.tools ? "" : " (no tools)"}</option>)}
-            </select>
-          </div>
-          <div class="form-field">
-            <label class="label" for="n-kind">Kind</label>
-            <select class="input" id="n-kind" name="kind">
-              <option value="persona">Persona: instructions + tools</option>
-              <option value="model">Model: plain chat, no tools</option>
-            </select>
-          </div>
-          <div class="form-field">
-            <label class="label" for="n-register">Default tone</label>
-            <select class="input" id="n-register" name="defaultRegister" set:html={toneOptions(tones, "", { inherit: "Workspace default" })}></select>
-          </div>
-          <div class="form-field">
-            <label class="label" for="n-role">Who may talk to it</label>
-            <select class="input" id="n-role" name="minRole">
-              {ROLES.map(([v, n]) => <option value={v}>{n} and above</option>)}
-            </select>
-          </div>
-        </div>
-        <div class="form-row toggles">
-          <label class="toggle-label">
-            <input type="checkbox" id="n-writes" name="allowWrites" class="toggle-input" />
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            <span class="toggle-text">Allow writes <span class="muted">(authoring, links, AI operations, external tools)</span></span>
-          </label>
-          <label class="toggle-label">
-            <input type="checkbox" id="n-enabled" name="enabled" class="toggle-input" checked />
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            <span class="toggle-text">Enabled</span>
-          </label>
-          <label class="toggle-label" title="Before it answers, Marvin checks for failed tools and drafts that can't be published yet, and the agent goes through the Done when list of the Playbooks it follows.">
-            <input type="checkbox" id="n-check-work" name="checkWork" class="toggle-input" />
-            <span class="toggle-track"><span class="toggle-thumb"></span></span>
-            <span class="toggle-text">Check its work before finishing</span>
-          </label>
-        </div>
-        <div class="form-field">
-          <div class="section-title"><h4>Tools</h4><p>Each row inherits the group default (reads allow; with writes on, every write group asks first). Override per group or per tool. Ask first binds the tool but pauses the run for your approval on the Ask page; where there is no conversation to pause (bubble, MCP, hand-off children) it behaves like Block.</p></div>
-          <div class="matrix" data-role="matrix"></div>
-        </div>
+        <AgentIdentityFields ids slug>
+          <p class="hint new-character-hint">A bubble character can be chosen once the agent exists: <strong>Edit</strong> → Bubble character, under Icon and Name.</p>
+        </AgentIdentityFields>
+        <AgentSuggestionsField ids />
+        <AgentAccessFields ids models={models} tones={tones} roles={ROLES} />
+        <AgentToolsField />
         <div class="form-actions">
           <button type="submit" class="button">Save agent</button>
           <button type="button" id="new-preview" class="button secondary">Preview prompt</button>
@@ -305,6 +238,38 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
         </div>
       </div>
     )}
+
+    <template id="agent-edit-template">
+      <form class="agent-form">
+        <details class="e-sec" open><summary><span class="e-sec-title">Basics</span><span class="e-sec-hint">Name, description, instructions</span></summary>
+          <AgentIdentityFields />
+        </details>
+        <details class="e-sec" data-role="sec-character"><summary><span class="e-sec-title">Character</span><span class="e-sec-hint">How it speaks, bubble lines, mood, suggested prompts</span></summary>
+          <div class="form-field"><label class="label">Character <span class="muted">(who it is and how it speaks; empty uses the workspace's)</span></label><textarea class="input" name="personaPrompt" rows="4" maxlength="8000"></textarea></div>
+          <div class="form-field"><label class="label">Bubble lines <span class="muted">(while it talks; an empty list uses the workspace's)</span></label><div data-role="lines"></div><div><button type="button" class="button secondary small e-lines">Write lines from the Character</button> <span class="save-status" data-role="lstatus"></span></div></div>
+          <div class="form-field" data-role="mood"></div>
+          <AgentSuggestionsField />
+        </details>
+        <details class="e-sec"><summary><span class="e-sec-title">Model and access</span><span class="e-sec-hint">Model, kind, tone, who may talk to it, writes</span></summary>
+          <AgentAccessFields models={models} tones={tones} roles={ROLES} />
+        </details>
+        <details class="e-sec"><summary><span class="e-sec-title">Playbooks</span><span class="e-sec-hint">Which procedures it can load</span></summary>
+          <div class="form-field"><div class="section-title"><p>Written procedures this agent can load. Pick all published ones or a chosen set. Up to {ALWAYS_MAX} can be always loaded: their full text rides along with every run (the prompt preview warns when that gets long). A Playbook marked manual-only is never offered or loaded unless the person's message names it. System Playbooks (shipped by Marvin and its plugins) are picked by name like your own.</p></div>
+            <div class="form-row">
+              <div class="form-field"><label class="label">Available</label><select class="input" name="playbooksMode"><option value="all">All published Playbooks</option><option value="chosen">Only these</option></select></div>
+              <div class="form-field" data-role="pb-always-field"><label class="label">Always load <span class="muted">(names, one per line or comma-separated; up to {ALWAYS_MAX})</span></label><textarea class="input mono" name="playbookAlways" rows="2" placeholder="bench-note-voice"></textarea></div>
+            </div>
+            <div class="form-field" data-role="playbook-names"><label class="label">Chosen Playbooks <span class="muted">(names, one per line)</span></label><textarea class="input mono" name="playbookNames" rows="3"></textarea></div>
+            <div class="form-field pb-pick" data-role="pb-pick" hidden><div class="pb-pick-head"><span class="label">Playbooks</span><span class="muted" data-role="pb-always-count"></span></div><div data-role="pb-pick-groups"></div><div class="pb-missing" data-role="pb-missing" hidden></div><p class="muted" data-role="pb-off" hidden></p></div>
+          </div>
+        </details>
+        <details class="e-sec"><summary><span class="e-sec-title">Tools</span><span class="e-sec-hint">What it may do, and what asks first</span></summary>
+          <AgentToolsField />
+        </details>
+        <div class="form-actions"><button type="submit" class="button small">Save changes</button><button type="button" class="button secondary small e-preview">Preview prompt</button><button type="button" class="button secondary small e-cancel">Cancel</button><span class="save-status" data-role="estatus"></span></div>
+        <div class="prompt-preview" data-role="epreview" hidden aria-live="polite"></div>
+      </form>
+    </template>
   </div>
 </AppLayout>
 
@@ -318,30 +283,8 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
   .section-title h3, .section-header h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
   .section-title h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
   .section-title p, .section-header p { margin: 0; font-size: 13px; color: var(--muted); }
-  .agent-form { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
-  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
-  .form-row.icon-name { grid-template-columns: 90px 1fr 1fr; }
-  .form-row.four { grid-template-columns: repeat(4, 1fr); }
-  .form-row.toggles { display: flex; gap: 28px; flex-wrap: wrap; }
-  .form-field { display: grid; gap: 8px; align-content: start; margin-bottom: 16px; }
-  .form-row .form-field { margin-bottom: 0; }
-  .label { font-size: 13px; font-weight: 500; }
-  .muted { color: var(--muted); font-weight: 400; }
-  .input { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 14px; background: var(--bg); color: var(--ink); box-sizing: border-box; font-family: inherit; }
-  .input:focus { border-color: var(--accent); outline: none; }
-  .mono, .slug { font-family: ui-monospace, monospace; }
+  .slug { font-family: ui-monospace, monospace; }
   .slug { font-size: 12px; color: var(--muted); }
-  .form-actions { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
-  .save-status { font-size: 13px; color: var(--muted); }
-  .save-status.success { color: var(--accent); }
-  .save-status.error { color: var(--color-error); }
-  .toggle-label { display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
-  .toggle-input { position: absolute; opacity: 0; width: 0; height: 0; }
-  .toggle-track { display: inline-block; width: 40px; height: 22px; background: var(--line); border-radius: 11px; position: relative; transition: background 0.2s; flex-shrink: 0; }
-  .toggle-input:checked + .toggle-track { background: var(--accent); }
-  .toggle-thumb { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: white; border-radius: 50%; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
-  .toggle-input:checked + .toggle-track .toggle-thumb { transform: translateX(18px); }
-  .toggle-text { font-size: 14px; }
   .empty { font-size: 14px; color: var(--muted); padding: 8px 0; }
   .agent { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; background: var(--bg); }
   .agent-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
@@ -359,8 +302,6 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
   .agent-preview { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
   /* On the card (Character button) it's a section of its own; inside the Edit form it sits under Icon and Name. */
   .character-box { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
-  .edit .character-box { margin: 0 0 16px; padding-top: 0; border-top: 0; }
-  .new-character-hint { margin: -6px 0 16px; font-size: 12px; color: var(--muted); }
   .agent-character { height: 28px; width: auto; max-width: 56px; object-fit: contain; }
   /* Injected via innerHTML → :global */
   :global(.pb-pick .pb-pick-group) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
@@ -390,70 +331,75 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
     :global(.pb-pick.pb-mode-all .pb-row) { grid-template-columns: minmax(0, 1fr); }
     :global(.pb-pick.pb-mode-all .pb-always) { grid-column: 1; }
   }
-  .matrix :global(.mx-group), .perms :global(.mx-group) { border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; overflow: hidden; }
-  .matrix :global(.mx-head), .perms :global(.mx-head) { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: var(--panel-2); font-size: 13px; }
-  .matrix :global(.mx-head strong), .perms :global(.mx-head strong) { font-weight: 600; }
-  .matrix :global(.mx-head .mx-desc), .perms :global(.mx-head .mx-desc) { color: var(--muted); font-weight: 400; }
-  .matrix :global(.mx-row), .perms :global(.mx-row) { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 13px; }
-  .matrix :global(.mx-row code), .perms :global(.mx-row code) { font-size: 12px; }
-  .matrix :global(.mx-row .mx-tdesc), .perms :global(.mx-row .mx-tdesc) { color: var(--muted); font-size: 12px; margin-left: 8px; display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-  .matrix :global(select.mx-sel) { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font-size: 12px; flex-shrink: 0; }
-  .matrix :global(select.mx-sel.block) { color: var(--color-error); border-color: var(--color-error); }
-  .matrix :global(select.mx-sel.allow) { color: var(--accent); border-color: var(--accent); }
-  .matrix :global(select.mx-sel.ask) { color: var(--warn); border-color: var(--warn); }
-  .perms :global(.mx-dec) { font-size: 11px; text-transform: capitalize; flex-shrink: 0; }
-  .perms :global(.mx-dec.allow) { color: var(--accent); }
-  .perms :global(.mx-dec.ask) { color: var(--warn); }
-  .perms :global(.mx-dec.block) { color: var(--color-error); }
-  .perms :global(.mx-why) { color: var(--muted); font-size: 12px; margin-left: 6px; }
-  .perms :global(.mx-title) { font-size: 13px; margin-bottom: 10px; color: var(--muted); }
-  .edit :global(.agent-form) { margin-top: 0; padding-top: 0; border-top: 0; }
-  /* The Edit form's collapsible sections (built via innerHTML → :global) */
-  .edit :global(.e-sec) { border: 1px solid var(--line); border-radius: 10px; padding: 0 16px; margin-bottom: 12px; }
-  .edit :global(.e-sec > summary) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0 -16px; padding: 12px 16px; cursor: pointer; list-style: none; }
-  .edit :global(.e-sec > summary::-webkit-details-marker) { display: none; }
-  .edit :global(.e-sec > summary::before) { content: "▸"; color: var(--muted); transition: transform 0.15s; }
-  .edit :global(.e-sec[open] > summary::before) { transform: rotate(90deg); }
-  .edit :global(.e-sec[open] > summary) { border-bottom: 1px solid var(--line); margin-bottom: 14px; }
-  .edit :global(.e-sec-title) { font-size: 14px; font-weight: 600; }
-  .edit :global(.e-sec-hint) { font-size: 12px; color: var(--muted); }
-  .edit :global(.e-sec .character-box) { margin: 0 0 16px; padding-top: 0; border-top: 0; }
-  .edit :global(.form-row) { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
-  .edit :global(.form-row.icon-name) { grid-template-columns: 90px 1fr; }
-  .edit :global(.form-row.four) { grid-template-columns: repeat(4, 1fr); }
-  .edit :global(.form-row.toggles) { display: flex; gap: 28px; flex-wrap: wrap; }
-  .edit :global(.form-field) { display: grid; gap: 8px; align-content: start; margin-bottom: 16px; }
-  .edit :global(.form-row .form-field) { margin-bottom: 0; }
-  .edit :global(.label) { font-size: 13px; font-weight: 500; }
-  .edit :global(.input) { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 14px; background: var(--bg); color: var(--ink); box-sizing: border-box; font-family: inherit; }
-  .edit :global(.form-actions) { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
-  .edit :global(.toggle-label) { display: flex; align-items: center; gap: 10px; cursor: pointer; }
-  .edit :global(.toggle-input) { position: absolute; opacity: 0; width: 0; height: 0; }
-  .edit :global(.toggle-track) { display: inline-block; width: 40px; height: 22px; background: var(--line); border-radius: 11px; position: relative; }
-  .edit :global(.toggle-input:checked + .toggle-track) { background: var(--accent); }
-  .edit :global(.toggle-thumb) { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: white; border-radius: 50%; transition: transform 0.2s; }
-  .edit :global(.toggle-input:checked + .toggle-track .toggle-thumb) { transform: translateX(18px); }
-  .edit :global(.section-title h4) { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
-  .edit :global(.section-title p) { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
-  .edit :global(.matrix .mx-group) { border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; overflow: hidden; }
-  .edit :global(.matrix .mx-head) { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: var(--panel-2); font-size: 13px; }
-  .edit :global(.matrix .mx-row) { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 13px; }
-  .edit :global(.matrix select.mx-sel) { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font-size: 12px; }
-  .edit :global(.matrix select.mx-sel.block) { color: var(--color-error); border-color: var(--color-error); }
-  .edit :global(.matrix select.mx-sel.allow) { color: var(--accent); border-color: var(--accent); }
-  .edit :global(.matrix select.mx-sel.ask) { color: var(--warn); border-color: var(--warn); }
-  /* A row's text gives way to its select on a narrow screen instead of pushing the page sideways. */
-  /* The matrix is injected (no scope attribute), so the Edit forms' copy needs its own rules: one-line tool
-     descriptions as in the New form, and a row's text giving way to its select on a narrow screen. */
-  .edit :global(.matrix .mx-row code) { font-size: 12px; }
-  .edit :global(.matrix .mx-head .mx-desc) { color: var(--muted); font-weight: 400; }
-  .edit :global(.matrix .mx-row .mx-tdesc) { color: var(--muted); font-size: 12px; margin-left: 8px; display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-  .matrix, .edit :global(.matrix) { min-width: 0; }
-  .matrix :global(.mx-head > div), .matrix :global(.mx-row > div), .perms :global(.mx-head > div), .perms :global(.mx-row > div), .edit :global(.matrix .mx-head > div), .edit :global(.matrix .mx-row > div) { min-width: 0; overflow-wrap: anywhere; }
+</style>
+
+<style is:global>
+  /* The forms (New, Edit, a built-in's permissions) and the tool rows the script draws: global, under the page's root,
+     because their markup comes from components, a <template> and innerHTML. */
+  .agents-root .agent-form { margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .agents-root .edit .agent-form { margin-top: 0; padding-top: 0; border-top: 0; }
+  .agents-root .agent-form .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  .agents-root .agent-form .form-row.icon-name { grid-template-columns: 90px 1fr; }
+  .agents-root .agent-form .form-row.icon-name.with-slug { grid-template-columns: 90px 1fr 1fr; }
+  .agents-root .agent-form .form-row.four { grid-template-columns: repeat(4, 1fr); }
+  .agents-root .agent-form .form-row.toggles { display: flex; gap: 28px; flex-wrap: wrap; }
+  .agents-root .agent-form .form-field { display: grid; gap: 8px; align-content: start; margin-bottom: 16px; }
+  .agents-root .agent-form .form-row .form-field { margin-bottom: 0; }
+  .agents-root .agent-form .label { font-size: 13px; font-weight: 500; }
+  .agents-root .muted { color: var(--muted); font-weight: 400; }
+  .agents-root .mono { font-family: ui-monospace, monospace; }
+  .agents-root .agent-form .input { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 14px; background: var(--bg); color: var(--ink); box-sizing: border-box; font-family: inherit; }
+  .agents-root .agent-form .input:focus { border-color: var(--accent); outline: none; }
+  .agents-root .agent-form .form-actions { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .agents-root .agent-form .section-title h4 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+  .agents-root .agent-form .section-title p { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+  .agents-root .new-character-hint { margin: -6px 0 16px; font-size: 12px; color: var(--muted); }
+  .agents-root .save-status { font-size: 13px; color: var(--muted); }
+  .agents-root .save-status.success { color: var(--accent); }
+  .agents-root .save-status.error { color: var(--color-error); }
+  .agents-root .toggle-label { display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
+  .agents-root .toggle-input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .agents-root .toggle-track { display: inline-block; width: 40px; height: 22px; background: var(--line); border-radius: 11px; position: relative; transition: background 0.2s; flex-shrink: 0; }
+  .agents-root .toggle-input:checked + .toggle-track { background: var(--accent); }
+  .agents-root .toggle-thumb { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: white; border-radius: 50%; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+  .agents-root .toggle-input:checked + .toggle-track .toggle-thumb { transform: translateX(18px); }
+  .agents-root .toggle-text { font-size: 14px; }
+  .agents-root .edit .character-box { margin: 0 0 16px; padding-top: 0; border-top: 0; }
+  /* The Edit form's collapsible sections */
+  .agents-root .e-sec { border: 1px solid var(--line); border-radius: 10px; padding: 0 16px; margin-bottom: 12px; }
+  .agents-root .e-sec > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0 -16px; padding: 12px 16px; cursor: pointer; list-style: none; }
+  .agents-root .e-sec > summary::-webkit-details-marker { display: none; }
+  .agents-root .e-sec > summary::before { content: "▸"; color: var(--muted); transition: transform 0.15s; }
+  .agents-root .e-sec[open] > summary::before { transform: rotate(90deg); }
+  .agents-root .e-sec[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+  .agents-root .e-sec-title { font-size: 14px; font-weight: 600; }
+  .agents-root .e-sec-hint { font-size: 12px; color: var(--muted); }
+  /* The tool matrix and the permissions list; a row's text gives way to its select on a narrow screen. */
+  .agents-root .matrix { min-width: 0; }
+  .agents-root .mx-group { border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; overflow: hidden; }
+  .agents-root .mx-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: var(--panel-2); font-size: 13px; }
+  .agents-root .mx-head strong { font-weight: 600; }
+  .agents-root .mx-head .mx-desc { color: var(--muted); font-weight: 400; }
+  .agents-root .mx-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 13px; }
+  .agents-root .mx-row code { font-size: 12px; }
+  .agents-root .mx-row .mx-tdesc { color: var(--muted); font-size: 12px; margin-left: 8px; display: -webkit-box; -webkit-line-clamp: 1; line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .agents-root .mx-head > div, .agents-root .mx-row > div { min-width: 0; overflow-wrap: anywhere; }
+  .agents-root select.mx-sel { padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font-size: 12px; flex-shrink: 0; }
+  .agents-root select.mx-sel.block { color: var(--color-error); border-color: var(--color-error); }
+  .agents-root select.mx-sel.allow { color: var(--accent); border-color: var(--accent); }
+  .agents-root select.mx-sel.ask { color: var(--warn); border-color: var(--warn); }
+  .agents-root .mx-dec { font-size: 11px; text-transform: capitalize; flex-shrink: 0; }
+  .agents-root .mx-dec.allow { color: var(--accent); }
+  .agents-root .mx-dec.ask { color: var(--warn); }
+  .agents-root .mx-dec.block { color: var(--color-error); }
+  .agents-root .mx-why { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .agents-root .mx-title { font-size: 13px; margin-bottom: 10px; color: var(--muted); }
   @media (max-width: 600px) {
-    .matrix :global(.mx-head), .matrix :global(.mx-row), .edit :global(.matrix .mx-head), .edit :global(.matrix .mx-row) { flex-wrap: wrap; }
+    .agents-root .mx-head, .agents-root .mx-row { flex-wrap: wrap; }
   }
-  @media (max-width: 900px) { .form-row, .form-row.four, .form-row.icon-name { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) {
+    .agents-root .agent-form .form-row, .agents-root .agent-form .form-row.four, .agents-root .agent-form .form-row.icon-name, .agents-root .agent-form .form-row.icon-name.with-slug { grid-template-columns: 1fr; }
+  }
 </style>
 
 <script>
@@ -471,10 +417,10 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
     resetAgentToolPolicy,
     updateAgent,
     type Agent,
-    type AgentPlaybooks,
     type Catalog,
     type PolicyValue,
   } from "@/lib/api/aiAgents";
+  import { agentFields } from "@/lib/agentForm";
   import { inheritedDefaults, inheritLabel, matrixCategories, matrixTools, policyFromChoices } from "@/lib/agentMatrix";
   import { keepCurrentOption } from "@/lib/modelPicker";
   import { agentPreviewView, promptPreviewHtml, promptPreviewMessage } from "@/lib/promptPreview";
@@ -670,38 +616,39 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
 
     // ── Form helpers ──
     function readForm(form: HTMLFormElement, matrix: HTMLElement) {
-      const fd = new FormData(form);
-      const str = (k: string) => String(fd.get(k) ?? "").trim();
-      const sugg = str("suggestions").split("\n").map((s) => s.trim()).filter(Boolean).slice(0, 8);
-      return {
-        icon: str("icon") || null,
-        name: str("name"),
-        description: str("description") || null,
-        handoffHint: str("handoffHint") || null,
-        systemPrompt: str("systemPrompt") || null,
-        personaPrompt: str("personaPrompt") || null,
-        bubbleLines: readLines(form),
-        mood: readMood(form),
-        suggestions: sugg.length ? sugg : null,
-        modelOverride: str("modelOverride") || null,
-        kind: (str("kind") || "persona") as "persona" | "model",
-        defaultRegister: str("defaultRegister") || null,
-        minRole: Number(str("minRole") || 1),
-        allowWrites: fd.get("allowWrites") === "on",
-        enabled: fd.get("enabled") === "on",
-        // Sent only by forms that have the switch (a custom agent's New and Edit forms).
-        ...(form.querySelector('[name="checkWork"]') ? { checkWork: fd.get("checkWork") === "on" } : {}),
-        toolPolicy: collectPolicy(matrix),
-        // Only the Edit form has the Playbooks fields; the New form leaves them out (all published, none always).
-        ...(form.querySelector('[name="playbooksMode"]') ? { playbooks: readPlaybooks(form) } : {}),
-      };
+      return { ...agentFields(new FormData(form)), bubbleLines: readLines(form), mood: readMood(form), toolPolicy: collectPolicy(matrix) };
     }
-    const lines = (v: FormDataEntryValue | null) => [...new Set(String(v ?? "").split(/[\n,]/).map((s) => s.trim().toLowerCase()).filter(Boolean))];
-    function readPlaybooks(form: HTMLFormElement): AgentPlaybooks | null {
-      const fd = new FormData(form);
-      const names = fd.get("playbooksMode") === "chosen" ? lines(fd.get("playbookNames")) : null;
-      const always = lines(fd.get("playbookAlways"));
-      return names === null && !always.length ? null : { names, always };
+
+    /** The Edit form's clone, holding the agent as it is saved. */
+    function fillEditForm(form: HTMLFormElement, agent: Agent) {
+      const at = <T extends Element = HTMLInputElement>(name: string) => form.querySelector<T & Element>(`[name="${name}"]`)!;
+      const set = (name: string, value: string) => (at<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(name).value = value);
+      const tick = (name: string, on: boolean) => (at(name).checked = on);
+      set("icon", agent.icon ?? "");
+      set("name", agent.name);
+      set("description", agent.description ?? "");
+      set("handoffHint", agent.handoffHint ?? "");
+      set("systemPrompt", agent.systemPrompt ?? "");
+      set("personaPrompt", agent.personaPrompt ?? "");
+      at("personaPrompt").insertAdjacentHTML("afterend", fromNote(agent));
+      form.querySelector('[data-role="lines"]')!.innerHTML = linesFieldsHtml(agent.bubbleLines, voiceFor(agent.name));
+      form.querySelector('[data-role="mood"]')!.innerHTML = moodFieldsHtml(agent.mood);
+      set("suggestions", (agent.suggestions ?? []).join("\n"));
+      // A model or tone the workspace no longer offers stays picked, so saving doesn't silently change it.
+      const model = at<HTMLSelectElement>("modelOverride");
+      const listed = Array.from(model.options, (o) => ({ value: o.value, label: o.textContent ?? "" }));
+      model.replaceChildren(...keepCurrentOption(listed, agent.modelOverride).map((o) => new Option(o.label, o.value)));
+      set("modelOverride", agent.modelOverride ?? "");
+      at<HTMLSelectElement>("defaultRegister").innerHTML = toneOptions(tones, agent.defaultRegister, { inherit: "Workspace default" });
+      set("kind", agent.kind);
+      set("minRole", String(agent.minRole));
+      tick("allowWrites", agent.allowWrites);
+      tick("enabled", agent.enabled);
+      tick("checkWork", !!(agent as { checkWork?: boolean }).checkWork);
+      set("playbooksMode", agent.playbooks?.names ? "chosen" : "all");
+      set("playbookAlways", (agent.playbooks?.always ?? []).join("\n"));
+      set("playbookNames", (agent.playbooks?.names ?? []).join("\n"));
+      form.querySelector<HTMLElement>('[data-role="playbook-names"]')!.hidden = !agent.playbooks?.names;
     }
     const allowWritesOf = (form: HTMLFormElement) => (form.querySelector<HTMLInputElement>('[name="allowWrites"]')?.checked ?? false);
 
@@ -991,60 +938,11 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
           editBox.hidden = true;
           return;
         }
-        const listed = Array.from(document.querySelectorAll<HTMLOptionElement>("#n-model option"), (o) => ({ value: o.value, label: o.textContent ?? "" }));
-        const modelOptions = keepCurrentOption(listed, agent.modelOverride)
-          .map((o) => `<option value="${esc(o.value)}"${o.value === (agent.modelOverride ?? "") ? " selected" : ""}>${esc(o.label)}</option>`)
-          .join("");
-        const roleOptions = [1, 2, 3, 4, 5]
-          .map((v) => `<option value="${v}"${v === agent.minRole ? " selected" : ""}>${["", "Viewer", "Author", "Editor", "Admin", "Owner"][v]} and above</option>`)
-          .join("");
         if (characterBox) card.append(characterBox);
-        editBox.innerHTML = `<form class="agent-form">
-          <details class="e-sec" open><summary><span class="e-sec-title">Basics</span><span class="e-sec-hint">Name, description, instructions</span></summary>
-          <div class="form-row icon-name">
-            <div class="form-field"><label class="label">Icon</label><input class="input" name="icon" maxlength="4" value="${esc(agent.icon ?? "")}" /></div>
-            <div class="form-field"><label class="label">Name</label><input class="input" name="name" required value="${esc(agent.name)}" /></div>
-          </div>
-          <div class="form-field"><label class="label">Description</label><textarea class="input" name="description" rows="2">${esc(agent.description ?? "")}</textarea></div>
-          <div class="form-field"><label class="label">Hand off when…</label><input class="input" name="handoffHint" maxlength="300" value="${esc(agent.handoffHint ?? "")}" /></div>
-          <div class="form-field"><label class="label">Instructions</label><textarea class="input" name="systemPrompt" rows="6">${esc(agent.systemPrompt ?? "")}</textarea></div>
-          </details>
-          <details class="e-sec" data-role="sec-character"><summary><span class="e-sec-title">Character</span><span class="e-sec-hint">How it speaks, bubble lines, mood, suggested prompts</span></summary>
-          <div class="form-field"><label class="label">Character <span class="muted">(who it is and how it speaks; empty uses the workspace's)</span></label><textarea class="input" name="personaPrompt" rows="4" maxlength="8000">${esc(agent.personaPrompt ?? "")}</textarea>${fromNote(agent)}</div>
-          <div class="form-field"><label class="label">Bubble lines <span class="muted">(while it talks; an empty list uses the workspace's)</span></label>${linesFieldsHtml(agent.bubbleLines, voiceFor(agent.name))}<div><button type="button" class="button secondary small e-lines">Write lines from the Character</button> <span class="save-status" data-role="lstatus"></span></div></div>
-          <div class="form-field">${moodFieldsHtml(agent.mood)}</div>
-          <div class="form-field"><label class="label">Suggested prompts (one per line)</label><textarea class="input" name="suggestions" rows="3">${esc((agent.suggestions ?? []).join("\n"))}</textarea></div>
-          </details>
-          <details class="e-sec"><summary><span class="e-sec-title">Model and access</span><span class="e-sec-hint">Model, kind, tone, who may talk to it, writes</span></summary>
-          <div class="form-row four">
-            <div class="form-field"><label class="label">Model</label><select class="input" name="modelOverride">${modelOptions}</select></div>
-            <div class="form-field"><label class="label">Kind</label><select class="input" name="kind"><option value="persona"${agent.kind === "persona" ? " selected" : ""}>Persona: instructions + tools</option><option value="model"${agent.kind === "model" ? " selected" : ""}>Model: plain chat</option></select></div>
-            <div class="form-field"><label class="label">Default tone</label><select class="input" name="defaultRegister">${toneOptions(tones, agent.defaultRegister, { inherit: "Workspace default" })}</select></div>
-            <div class="form-field"><label class="label">Who may talk to it</label><select class="input" name="minRole">${roleOptions}</select></div>
-          </div>
-          <div class="form-row toggles">
-            <label class="toggle-label"><input type="checkbox" name="allowWrites" class="toggle-input"${agent.allowWrites ? " checked" : ""} /><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text">Allow writes</span></label>
-            <label class="toggle-label"><input type="checkbox" name="enabled" class="toggle-input"${agent.enabled ? " checked" : ""} /><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text">Enabled</span></label>
-            <label class="toggle-label" title="Before it answers, Marvin checks for failed tools and drafts that can't be published yet, and the agent goes through the Done when list of the Playbooks it follows."><input type="checkbox" name="checkWork" class="toggle-input"${(agent as any).checkWork ? " checked" : ""} /><span class="toggle-track"><span class="toggle-thumb"></span></span><span class="toggle-text">Check its work before finishing</span></label>
-          </div>
-          </details>
-          <details class="e-sec"><summary><span class="e-sec-title">Playbooks</span><span class="e-sec-hint">Which procedures it can load</span></summary>
-          <div class="form-field"><div class="section-title"><p>Written procedures this agent can load. Pick all published ones or a chosen set. Up to ${ALWAYS_MAX} can be always loaded: their full text rides along with every run (the prompt preview warns when that gets long). A Playbook marked manual-only is never offered or loaded unless the person's message names it. System Playbooks (shipped by Marvin and its plugins) are picked by name like your own.</p></div>
-            <div class="form-row">
-              <div class="form-field"><label class="label">Available</label><select class="input" name="playbooksMode"><option value="all"${agent.playbooks?.names ? "" : " selected"}>All published Playbooks</option><option value="chosen"${agent.playbooks?.names ? " selected" : ""}>Only these</option></select></div>
-              <div class="form-field" data-role="pb-always-field"><label class="label">Always load <span class="muted">(names, one per line or comma-separated; up to ${ALWAYS_MAX})</span></label><textarea class="input mono" name="playbookAlways" rows="2" placeholder="bench-note-voice">${esc((agent.playbooks?.always ?? []).join("\n"))}</textarea></div>
-            </div>
-            <div class="form-field" data-role="playbook-names"${agent.playbooks?.names ? "" : " hidden"}><label class="label">Chosen Playbooks <span class="muted">(names, one per line)</span></label><textarea class="input mono" name="playbookNames" rows="3">${esc((agent.playbooks?.names ?? []).join("\n"))}</textarea></div>
-            <div class="form-field pb-pick" data-role="pb-pick" hidden><div class="pb-pick-head"><span class="label">Playbooks</span><span class="muted" data-role="pb-always-count"></span></div><div data-role="pb-pick-groups"></div><div class="pb-missing" data-role="pb-missing" hidden></div><p class="muted" data-role="pb-off" hidden></p></div>
-          </div>
-          </details>
-          <details class="e-sec"><summary><span class="e-sec-title">Tools</span><span class="e-sec-hint">What it may do, and what asks first</span></summary>
-          <div class="form-field"><div class="section-title"><p>Inherit follows the group default (with writes on, write groups ask first); override per group or per tool. Ask first binds the tool but pauses the run for your approval on the Ask page; where there is no conversation to pause (bubble, MCP, hand-off children) it behaves like Block.</p></div><div class="matrix" data-role="matrix"></div></div>
-          </details>
-          <div class="form-actions"><button type="submit" class="button small">Save changes</button><button type="button" class="button secondary small e-preview">Preview prompt</button><button type="button" class="button secondary small e-cancel">Cancel</button><span class="save-status" data-role="estatus"></span></div>
-          <div class="prompt-preview" data-role="epreview" hidden aria-live="polite"></div>
-        </form>`;
+        const template = document.getElementById("agent-edit-template") as HTMLTemplateElement;
+        editBox.replaceChildren(template.content.cloneNode(true));
         const form = editBox.querySelector("form") as HTMLFormElement;
+        fillEditForm(form, agent);
         if (characterBox) {
           form.querySelector('[data-role="sec-character"] > summary')?.after(characterBox);
           characterBox.hidden = false;
