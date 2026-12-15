@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock
 
-from marvin.routes.ai.operations_controller import AIOperationsController
+from marvin.services.ai.runs.write_back import write_back
 
 
 def _operation(writeback):
@@ -10,6 +10,23 @@ def _operation(writeback):
     op.writeback = writeback
     op.slug = "generate-summary"
     return op
+
+
+def _write_back(ctrl, operation, entity_type, entity_id, output, execution_id, mode):
+    return write_back(
+        session=ctrl.session,
+        group_id=ctrl.group_id,
+        repos=ctrl.repos,
+        operation=operation,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        output_json=output,
+        execution_id=execution_id,
+        may_change=lambda *_: True,
+        approval_mode=lambda: mode,
+        emit_entry_updated=ctrl._emit_entry_updated,
+        logger=ctrl.logger,
+    )
 
 
 def _call(status, mode, writeback=None, output=None, entity_type="entry"):
@@ -25,8 +42,7 @@ def _call(status, mode, writeback=None, output=None, entity_type="entry"):
     entry.id = "e1"
     entry.title = "T"
     ctrl.session.get.return_value = entry
-    ctrl._approval_mode.return_value = mode
-    return AIOperationsController._write_back(ctrl, _operation(writeback), entity_type, "e1", output, "exec1")
+    return _write_back(ctrl, _operation(writeback), entity_type, "e1", output, "exec1", mode)
 
 
 def test_unsupported_entity_returns_none():
@@ -68,7 +84,6 @@ def test_a_write_back_that_fails_says_so():
     ctrl = MagicMock()
     ctrl.group_id = "g1"
     ctrl.session.get.return_value = MagicMock(status="draft", group_id="g1")
-    ctrl._approval_mode.return_value = "allow-automatic-update"
     ctrl.repos.entries.apply_fields.side_effect = ValueError("refused")
 
-    assert AIOperationsController._write_back(ctrl, _operation({"summary": "summary"}), "entry", "e1", {"summary": "s"}, "x") == "failed"
+    assert _write_back(ctrl, _operation({"summary": "summary"}), "entry", "e1", {"summary": "s"}, "x", "allow-automatic-update") == "failed"
