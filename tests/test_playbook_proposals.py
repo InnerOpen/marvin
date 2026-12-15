@@ -130,7 +130,7 @@ def _scheduled_change(db_session, gid, live_status="published", **data):
 
 
 def test_a_scheduled_change_whose_playbook_is_gone_is_skipped_and_the_run_goes_on(workspace, db_session):
-    from tests.test_scheduled_publishing import run_task
+    from tests._scheduled_publishing import run_task
 
     live, change = _scheduled_change(db_session, workspace.gid, live_status="draft")
     other = _playbook(db_session, workspace.gid, "label-voice", status="approved")
@@ -147,7 +147,7 @@ def test_a_scheduled_change_whose_playbook_is_gone_is_skipped_and_the_run_goes_o
 
 
 def test_a_scheduled_change_publishes_through_the_hook_when_its_playbook_is_live(workspace, db_session):
-    from tests.test_scheduled_publishing import run_task
+    from tests._scheduled_publishing import run_task
 
     live, change = _scheduled_change(db_session, workspace.gid)
 
