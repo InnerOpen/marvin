@@ -23,7 +23,7 @@ from marvin.services.ai.operations.base import ROLE_AUTHOR
 from tests import _bubble_agent_permissions as bub
 from tests import _bulk_tag_tool as bulk
 from tests import _content_role_gates as gates
-from tests import test_invoke_follows_matrix as inv
+from tests import _invoke_follows_matrix as inv
 
 ws = bulk.ws  # fixture: a workspace with assets to tag
 ctl = bub.ctl  # fixture: an AI operations controller over a fresh workspace, the loop scripted

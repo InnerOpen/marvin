@@ -12,8 +12,8 @@ from marvin.db.models.users.roles import WorkspaceRole
 from marvin.schemas.group.agent import AgentCreate
 from marvin.services.ai import agents
 from tests import _content_role_gates as gates
+from tests import _invoke_follows_matrix as inv
 from tests import test_builtin_agent_matrix as matrix
-from tests import test_invoke_follows_matrix as inv
 
 workspace = matrix.workspace  # fixture: a workspace with a signed-in user
 _drop_ai_settings = matrix._drop_ai_settings  # fixture (autouse): removes the AI settings row the overrides create
