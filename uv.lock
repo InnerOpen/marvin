@@ -3,7 +3,7 @@ revision = 5
 requires-python = "==3.12.*"
 
 [manifest]
-overrides = [{ name = "marvin-integration-sdk", git = "https://github.com/InnerOpen/marvin-integration-sdk?rev=v0.22.0" }]
+overrides = [{ name = "marvin-integration-sdk", git = "https://github.com/InnerOpen/marvin-integration-sdk?rev=v0.23.0" }]
 
 [[package]]
 name = "aiohappyeyeballs"
@@ -1176,7 +1176,7 @@ requires-dist = [
     { name = "isodate", specifier = ">=0.7.2" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "jsonschema", specifier = ">=4.26,<5" },
-    { name = "marvin-integration-sdk", git = "https://github.com/InnerOpen/marvin-integration-sdk?rev=v0.22.0" },
+    { name = "marvin-integration-sdk", git = "https://github.com/InnerOpen/marvin-integration-sdk?rev=v0.23.0" },
     { name = "mcp", extras = ["cli"], specifier = ">=1.30.0,<2" },
     { name = "numpy", specifier = ">=2.2.6" },
     { name = "pillow", specifier = ">=11.1.0" },
@@ -1226,30 +1226,30 @@ dev = [
 ]
 ldap = [{ name = "python-ldap", specifier = ">=3.4.5" }]
 plugins = [
-    { name = "marvin-ai-anthropic", git = "https://github.com/InnerOpen/marvin-ai-anthropic?rev=v0.5.2" },
-    { name = "marvin-ai-google", git = "https://github.com/InnerOpen/marvin-ai-google?rev=v0.4.2" },
-    { name = "marvin-ai-ollama", git = "https://github.com/InnerOpen/marvin-ai-ollama?rev=v0.3.1" },
-    { name = "marvin-ai-openai", git = "https://github.com/InnerOpen/marvin-ai-openai?rev=v0.3.4" },
+    { name = "marvin-ai-anthropic", git = "https://github.com/InnerOpen/marvin-ai-anthropic?rev=v0.6.0" },
+    { name = "marvin-ai-google", git = "https://github.com/InnerOpen/marvin-ai-google?rev=v0.5.0" },
+    { name = "marvin-ai-ollama", git = "https://github.com/InnerOpen/marvin-ai-ollama?rev=v0.4.0" },
+    { name = "marvin-ai-openai", git = "https://github.com/InnerOpen/marvin-ai-openai?rev=v0.4.0" },
     { name = "marvin-integration-apprise", git = "https://github.com/InnerOpen/marvin-integration-apprise?rev=v0.3.2" },
-    { name = "marvin-integration-bluesky", git = "https://github.com/InnerOpen/marvin-integration-bluesky?rev=v0.6.1" },
-    { name = "marvin-integration-buttondown", git = "https://github.com/InnerOpen/marvin-integration-buttondown?rev=v0.10.1" },
-    { name = "marvin-integration-cloudflare-pages", git = "https://github.com/InnerOpen/marvin-integration-cloudflare-pages?rev=v0.6.0" },
-    { name = "marvin-integration-elevenlabs", git = "https://github.com/InnerOpen/marvin-integration-elevenlabs?rev=v0.4.1" },
-    { name = "marvin-integration-facebook", git = "https://github.com/InnerOpen/marvin-integration-facebook?rev=v0.7.0" },
+    { name = "marvin-integration-bluesky", git = "https://github.com/InnerOpen/marvin-integration-bluesky?rev=v0.7.0" },
+    { name = "marvin-integration-buttondown", git = "https://github.com/InnerOpen/marvin-integration-buttondown?rev=v0.11.0" },
+    { name = "marvin-integration-cloudflare-pages", git = "https://github.com/InnerOpen/marvin-integration-cloudflare-pages?rev=v0.7.0" },
+    { name = "marvin-integration-elevenlabs", git = "https://github.com/InnerOpen/marvin-integration-elevenlabs?rev=v0.5.0" },
+    { name = "marvin-integration-facebook", git = "https://github.com/InnerOpen/marvin-integration-facebook?rev=v0.8.0" },
     { name = "marvin-integration-instagram", git = "https://github.com/InnerOpen/marvin-integration-instagram?rev=v0.13.0" },
-    { name = "marvin-integration-mastodon", git = "https://github.com/InnerOpen/marvin-integration-mastodon?rev=v0.6.0" },
-    { name = "marvin-integration-n8n", git = "https://github.com/InnerOpen/marvin-integration-n8n?rev=v0.4.1" },
-    { name = "marvin-integration-openai-images", git = "https://github.com/InnerOpen/marvin-integration-openai-images?rev=v0.7.0" },
+    { name = "marvin-integration-mastodon", git = "https://github.com/InnerOpen/marvin-integration-mastodon?rev=v0.7.0" },
+    { name = "marvin-integration-n8n", git = "https://github.com/InnerOpen/marvin-integration-n8n?rev=v0.5.0" },
+    { name = "marvin-integration-openai-images", git = "https://github.com/InnerOpen/marvin-integration-openai-images?rev=v0.8.0" },
     { name = "marvin-integration-slack", git = "https://github.com/InnerOpen/marvin-integration-slack?rev=v0.5.2" },
-    { name = "marvin-integration-square", git = "https://github.com/InnerOpen/marvin-integration-square?rev=v0.8.2" },
+    { name = "marvin-integration-square", git = "https://github.com/InnerOpen/marvin-integration-square?rev=v0.9.0" },
     { name = "marvin-storage-s3", git = "https://github.com/InnerOpen/marvin-storage-s3?rev=v0.5.0" },
 ]
 vault = [{ name = "hvac", specifier = ">=2.0" }]
 
 [[package]]
 name = "marvin-ai-anthropic"
-version = "0.5.2"
-source = { git = "https://github.com/InnerOpen/marvin-ai-anthropic?rev=v0.5.2#e94681a170ee44d6019b99dd5b55fb8762d1476a" }
+version = "0.6.0"
+source = { git = "https://github.com/InnerOpen/marvin-ai-anthropic?rev=v0.6.0#f1385dabe91bbf2f00e6c681766eb4248d8f42d7" }
 dependencies = [
     { name = "anthropic" },
     { name = "marvin-integration-sdk" },
@@ -1257,8 +1257,8 @@ dependencies = [
 
 [[package]]
 name = "marvin-ai-google"
-version = "0.4.2"
-source = { git = "https://github.com/InnerOpen/marvin-ai-google?rev=v0.4.2#04ef8efb334a967c32cf52b43396616cf7d3070b" }
+version = "0.5.0"
+source = { git = "https://github.com/InnerOpen/marvin-ai-google?rev=v0.5.0#322e56ae387df6e8682e50ff199dde90238c0147" }
 dependencies = [
     { name = "google-genai" },
     { name = "marvin-integration-sdk" },
@@ -1266,8 +1266,8 @@ dependencies = [
 
 [[package]]
 name = "marvin-ai-ollama"
-version = "0.3.1"
-source = { git = "https://github.com/InnerOpen/marvin-ai-ollama?rev=v0.3.1#8e444ac8b9a366b937308deb8040476a92b1bf2b" }
+version = "0.4.0"
+source = { git = "https://github.com/InnerOpen/marvin-ai-ollama?rev=v0.4.0#046a75cbd5c4edda6e3c866f525febedfaa04d64" }
 dependencies = [
     { name = "httpx" },
     { name = "marvin-integration-sdk" },
@@ -1275,8 +1275,8 @@ dependencies = [
 
 [[package]]
 name = "marvin-ai-openai"
-version = "0.3.4"
-source = { git = "https://github.com/InnerOpen/marvin-ai-openai?rev=v0.3.4#327255d7658349c7b21362ef34825cddce987b53" }
+version = "0.4.0"
+source = { git = "https://github.com/InnerOpen/marvin-ai-openai?rev=v0.4.0#85ca090f9cc3c0f6afa79bf41e04b23723786bf5" }
 dependencies = [
     { name = "marvin-integration-sdk" },
     { name = "openai" },
@@ -1293,8 +1293,8 @@ dependencies = [
 
 [[package]]
 name = "marvin-integration-bluesky"
-version = "0.6.1"
-source = { git = "https://github.com/InnerOpen/marvin-integration-bluesky?rev=v0.6.1#e13c28b768310f01109719183dbb461ce2488ab0" }
+version = "0.7.0"
+source = { git = "https://github.com/InnerOpen/marvin-integration-bluesky?rev=v0.7.0#761a75f2fa8271c1230c28642c3dc1fa64f7ef71" }
 dependencies = [
     { name = "marvin-integration-sdk" },
     { name = "regex" },
@@ -1302,32 +1302,32 @@ dependencies = [
 
 [[package]]
 name = "marvin-integration-buttondown"
-version = "0.10.1"
-source = { git = "https://github.com/InnerOpen/marvin-integration-buttondown?rev=v0.10.1#29bdc5ded6b26aa78da96ac72fc4585aeff1d240" }
+version = "0.11.0"
+source = { git = "https://github.com/InnerOpen/marvin-integration-buttondown?rev=v0.11.0#414f07c654ad6c95eea569cf2d808c30bc802c80" }
 dependencies = [
     { name = "marvin-integration-sdk" },
 ]
 
 [[package]]
 name = "marvin-integration-cloudflare-pages"
-version = "0.6.0"
-source = { git = "https://github.com/InnerOpen/marvin-integration-cloudflare-pages?rev=v0.6.0#0ed44f8cae0fbabfeefc6c0dd9cf4d9fe806d7c2" }
+version = "0.7.0"
+source = { git = "https://github.com/InnerOpen/marvin-integration-cloudflare-pages?rev=v0.7.0#e7eeb433e51b3ff8700deb431f190f5d4d4c2b9a" }
 dependencies = [
     { name = "marvin-integration-sdk" },
 ]
 
 [[package]]
 name = "marvin-integration-elevenlabs"
-version = "0.4.1"
-source = { git = "https://github.com/InnerOpen/marvin-integration-elevenlabs?rev=v0.4.1#c76e0bf92e1cdcc1123139468150fc48643ecc40" }
+version = "0.5.0"
+source = { git = "https://github.com/InnerOpen/marvin-integration-elevenlabs?rev=v0.5.0#0dbc6a0ebe9dc039ce422eb4619be27e35489df7" }
 dependencies = [
     { name = "marvin-integration-sdk" },
 ]
 
 [[package]]
 name = "marvin-integration-facebook"
-version = "0.7.0"
-source = { git = "https://github.com/InnerOpen/marvin-integration-facebook?rev=v0.7.0#e0966bd3c3687ad0a7105765bf7951ae99c57e24" }
+version = "0.8.0"
+source = { git = "https://github.com/InnerOpen/marvin-integration-facebook?rev=v0.8.0#644ff9fd33b05b052f417dc49068baf9dd0f27b8" }
 dependencies = [
     { name = "marvin-integration-sdk" },
 ]
@@ -1342,32 +1342,32 @@ dependencies = [
 
 [[package]]
 name = "marvin-integration-mastodon"
-version = "0.6.0"
-source = { git = "https://github.com/InnerOpen/marvin-integration-mastodon?rev=v0.6.0#4ad7c37116f74b082619b9d776654bf7aa08b494" }
+version = "0.7.0"
+source = { git = "https://github.com/InnerOpen/marvin-integration-mastodon?rev=v0.7.0#bc6d9fde32a2abb707f99bae94f870444051bfd6" }
 dependencies = [
     { name = "marvin-integration-sdk" },
 ]
 
 [[package]]
 name = "marvin-integration-n8n"
-version = "0.4.1"
-source = { git = "https://github.com/InnerOpen/marvin-integration-n8n?rev=v0.4.1#4f2ee3bdbe7d61fd997165131cc35e9387f5ab7a" }
+version = "0.5.0"
+source = { git = "https://github.com/InnerOpen/marvin-integration-n8n?rev=v0.5.0#ce5f225408c43591ca4da5cfccc514dad73acebc" }
 dependencies = [
     { name = "marvin-integration-sdk" },
 ]
 
 [[package]]
 name = "marvin-integration-openai-images"
-version = "0.7.0"
-source = { git = "https://github.com/InnerOpen/marvin-integration-openai-images?rev=v0.7.0#f659573a19aefdfd1187cbf1434e04cadf0be302" }
+version = "0.8.0"
+source = { git = "https://github.com/InnerOpen/marvin-integration-openai-images?rev=v0.8.0#b84ac04775fe093bc17f946b11e5c5ed02cd4a95" }
 dependencies = [
     { name = "marvin-integration-sdk" },
 ]
 
 [[package]]
 name = "marvin-integration-sdk"
-version = "0.22.0"
-source = { git = "https://github.com/InnerOpen/marvin-integration-sdk?rev=v0.22.0#99541d4677c5dfcb2a9a3cb581ec12d6e399fc59" }
+version = "0.23.0"
+source = { git = "https://github.com/InnerOpen/marvin-integration-sdk?rev=v0.23.0#322bb486787f8c249e101c2acbc12bef1b95bd9d" }
 
 [[package]]
 name = "marvin-integration-slack"
@@ -1379,8 +1379,8 @@ dependencies = [
 
 [[package]]
 name = "marvin-integration-square"
-version = "0.8.2"
-source = { git = "https://github.com/InnerOpen/marvin-integration-square?rev=v0.8.2#b94d8bc675925e49199760af9697a235f4a7198d" }
+version = "0.9.0"
+source = { git = "https://github.com/InnerOpen/marvin-integration-square?rev=v0.9.0#6426f14caa22ba551d151eba78fb7631ec5f9547" }
 dependencies = [
     { name = "marvin-integration-sdk" },
 ]
