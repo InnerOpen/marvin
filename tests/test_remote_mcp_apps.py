@@ -13,7 +13,7 @@ from mcp import types
 
 from marvin.services.mcp_remote import viewer
 from tests._remote_mcp_oauth import _connect, _open_session, client, on, ws
-from tests.test_remote_mcp_server import _call, _tools
+from tests._remote_mcp_server import _call, _tools
 
 
 def _setup(client, ws, access="read"):

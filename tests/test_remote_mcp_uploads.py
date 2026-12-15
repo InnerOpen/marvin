@@ -22,8 +22,8 @@ from marvin.services import platform_policy
 from marvin.services.mcp_remote import limits, uploads
 from tests._opaque_storage_keys import platform
 from tests._remote_mcp_oauth import _connect, _open_session, client, on, ws
+from tests._remote_mcp_server import _call, _tool, _tools
 from tests._storage_providers import entry_points
-from tests.test_remote_mcp_server import _call, _tool, _tools
 
 
 def png(size=(40, 30), color="teal") -> bytes:
