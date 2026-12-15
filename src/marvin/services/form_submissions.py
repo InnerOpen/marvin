@@ -1,9 +1,8 @@
 """A form submission as a workflow and an AI operation read it.
 
-A submission is one of two things: an entry of a submittable entry type (the public form route makes one for
-every submission — "a submittable entry type IS a form") or a row of the legacy Forms table. `load` finds either
-by id, inside one workspace, and returns the same small shape — what `${form_submission.*}` reads in a workflow
-and what an operation such as classify-form-submission is shown.
+A submission is an entry of a submittable entry type (the public form route makes one for every submission — "a
+submittable entry type IS a form"). `load` finds it by id, inside one workspace, and returns a small shape — what
+`${form_submission.*}` reads in a workflow and what an operation such as classify-form-submission is shown.
 """
 
 import uuid
@@ -53,22 +52,6 @@ def load(session: Session, group_id, submission_id) -> dict | None:
     from marvin.db.models.platform.entries import Entries
 
     entry = session.get(Entries, sid)
-    if entry is not None and entry.group_id == group_id and (found := from_entry(entry)):
-        return found
-    from marvin.db.models.platform.form_submissions import FormSubmissions
-    from marvin.db.models.platform.forms import Forms
-
-    row = session.get(FormSubmissions, sid)
-    if row is None or row.group_id != group_id:
+    if entry is None or entry.group_id != group_id:
         return None
-    form = session.get(Forms, row.form_id)
-    return {
-        "id": str(row.id),
-        "form": form.name if form else "",
-        "form_slug": form.slug if form else "",
-        "data": row.data_json or {},
-        "status": row.status or "",
-        "submitted_at": str(_iso(row.submitted_at) or ""),
-        "flagged": False,
-        "review_reasons": [],
-    }
+    return from_entry(entry)

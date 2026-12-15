@@ -10,12 +10,8 @@ from marvin.core.dependencies import get_publishing_context
 from marvin.core.permissions import Permissions
 from marvin.db.db_setup import generate_session
 from marvin.db.models.platform.entry_types import EntryTypes
-from marvin.db.models.platform.form_submissions import FormSubmissions
-from marvin.db.models.platform.forms import Forms
-from marvin.repos.all_repositories import get_repositories
 from marvin.schemas.platform.entry_type_rendering import CapabilitiesDefinition, SubmissionConfig
 from marvin.schemas.platform.entry_type_schema import EntryTypeSchemaDefinition
-from marvin.schemas.platform.forms import FormSchemaDefinition
 from marvin.schemas.publishing import FormSubmissionResponse, PublishedFormRead
 from marvin.services.content_validator import ContentValidationError, ContentValidator
 from marvin.services.entries.entry_service import EntryService
@@ -29,7 +25,7 @@ from marvin.services.event_bus_service.event_types import (
 )
 from marvin.services.secrets.resolver import resolve
 from marvin.services.security.captcha_service import CaptchaService
-from marvin.services.security.client_info import ClientInfo, get_client_ip
+from marvin.services.security.client_info import ClientInfo
 from marvin.services.security.rate_limit_service import RateLimitService
 from marvin.services.security.submission_protection import SubmissionProtectionService, evaluate
 from marvin.services.templating import render_workspace_template
@@ -76,6 +72,16 @@ def _published_form_from_entry_type(entry_type: EntryTypes, cfg: SubmissionConfi
             "captcha": captcha,
         },
     )
+
+
+def _submittable_type(session: Session, group_id, form_slug: str) -> tuple[EntryTypes, SubmissionConfig]:
+    """The workspace's submittable entry type with this slug and its submission settings, or a 404."""
+    entry_type = session.query(EntryTypes).filter(EntryTypes.group_id == group_id, EntryTypes.slug == form_slug).first()
+    if entry_type is not None:
+        caps = CapabilitiesDefinition(**(entry_type.capabilities_json or {}))
+        if caps.submittable:
+            return entry_type, caps.submission or SubmissionConfig()
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Form not found")
 
 
 def _detect_surge(protection: SubmissionProtectionService, policy, entry_type: EntryTypes, group, bus: EventBusService) -> None:
@@ -302,7 +308,7 @@ def get_form(
     session: Session = Depends(generate_session),
 ) -> PublishedFormRead:
     """
-    Get published form definition for rendering.
+    Get a form's definition for rendering: the form is the submittable entry type with this slug.
 
     **Authentication**: Requires API client token
     **Permissions**: read:published_entries
@@ -312,34 +318,8 @@ def get_form(
     # Check permission
     perms.require_any_permission([Permissions.READ_PUBLISHED_ENTRIES, Permissions.READ_ALL_ENTRIES], "form definition")
 
-    # Prefer a submittable entry type with this slug (forms-as-entry-types); fall back to legacy Forms.
-    entry_type = session.query(EntryTypes).filter(EntryTypes.group_id == group.id, EntryTypes.slug == form_slug).first()
-    if entry_type is not None:
-        caps = CapabilitiesDefinition(**(entry_type.capabilities_json or {}))
-        if caps.submittable:
-            return _published_form_from_entry_type(entry_type, caps.submission or SubmissionConfig())
-
-    # Get form
-    form = (
-        session.query(Forms)
-        .filter(
-            Forms.group_id == group.id,
-            Forms.slug == form_slug,
-            Forms.status == "published",
-        )
-        .first()
-    )
-
-    if not form:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Form not found")
-
-    return PublishedFormRead(
-        slug=form.slug,
-        name=form.name,
-        description=form.description,
-        form_schema=form.schema_json,
-        metadata=form.metadata_json,
-    )
+    found = _submittable_type(session, group.id, form_slug)
+    return _published_form_from_entry_type(*found)
 
 
 @router.post(
@@ -357,7 +337,7 @@ async def submit_form(
     session: Session = Depends(generate_session),
 ) -> FormSubmissionResponse:
     """
-    Submit data to a published form.
+    Submit data to a form: the submittable entry type with this slug.
 
     **Authentication**: Requires API client token
     **Permissions**: write:form_submissions
@@ -365,141 +345,8 @@ async def submit_form(
     """
     api_client, group, perms = context
 
-    # Either permission grants submit: public-entry submit (the new entry-type path) or the legacy
-    # form-submissions permission (which existing site tokens already hold).
+    # Either permission grants submit: public-entry submit, or the form-submissions one existing site tokens hold.
     perms.require_any_permission([Permissions.WRITE_PUBLIC_ENTRIES, Permissions.WRITE_FORM_SUBMISSIONS], "form submission")
 
-    # Forms are folding into submittable entry types: if a submittable entry type matches this slug,
-    # the submission becomes an inbox entry of that type. Otherwise fall through to the legacy Forms
-    # path (keeps existing forms working during migration; the submit URL is unchanged either way).
-    entry_type = session.query(EntryTypes).filter(EntryTypes.group_id == group.id, EntryTypes.slug == form_slug).first()
-    if entry_type is not None:
-        caps = CapabilitiesDefinition(**(entry_type.capabilities_json or {}))
-        if caps.submittable:
-            return await _submit_to_entry_type(entry_type, caps.submission or SubmissionConfig(), submission_data, request, group, bg_tasks, session)
-
-    # Get form
-    form = (
-        session.query(Forms)
-        .filter(
-            Forms.group_id == group.id,
-            Forms.slug == form_slug,
-            Forms.status == "published",
-        )
-        .first()
-    )
-
-    if not form:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Form not found")
-
-    # Get settings
-    settings = form.settings_json or {}
-
-    # Rate limiting check
-    ip_address = get_client_ip(request)
-    rate_limit_service = RateLimitService(session)
-    if not rate_limit_service.check_limit(form.id, ip_address, settings):
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Rate limit exceeded. Please try again later.",
-        )
-
-    # CAPTCHA verification (if enabled)
-    security_settings = settings.get("security", {})
-    if security_settings.get("enableCaptcha"):
-        captcha_service = CaptchaService()
-        captcha_token = submission_data.pop("captchaToken", None)
-        captcha_provider = security_settings.get("captchaProvider", "hcaptcha")
-        captcha_secret = security_settings.get("captchaSecretKey")
-
-        if not await captcha_service.verify(captcha_token, captcha_provider, captcha_secret):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="CAPTCHA verification failed",
-            )
-
-    # Honeypot check (if enabled)
-    if security_settings.get("enableHoneypot"):
-        honeypot_field = security_settings.get("honeypotFieldName", "_website")
-        if submission_data.get(honeypot_field):
-            # Silent success - likely spam
-            return FormSubmissionResponse(
-                success=True,
-                message=settings.get("successMessage", "Thank you for your submission"),
-            )
-        # Remove honeypot field from data
-        submission_data.pop(honeypot_field, None)
-
-    # Validate submission against schema
-    if form.schema_json and form.schema_json.get("fields"):
-        validator = ContentValidator()
-        try:
-            schema_def = FormSchemaDefinition.model_validate(form.schema_json)
-            validator.validate_form_submission(schema_def, submission_data)
-        except ContentValidationError as e:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Validation failed: {e.message}",
-            ) from e
-        except Exception as e:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid submission data: {str(e)}",
-            ) from e
-
-    # Create submission (if persistence enabled)
-    submission_id = None
-    if settings.get("persistSubmissions", True):
-        submission = FormSubmissions(
-            session=session,
-            form_id=form.id,
-            group_id=group.id,
-            data_json=submission_data,
-            metadata_json={
-                "api_client_id": str(api_client.id),
-                "referrer": request.headers.get("referer"),
-            },
-            ip_address=ip_address,
-            user_agent=request.headers.get("user-agent"),
-            submitted_at=datetime.now(UTC),
-        )
-        session.add(submission)
-        # The count goes up in SQL, in the submission's own transaction: submissions arriving together all count.
-        get_repositories(session, group_id=group.id).forms.increment_submission_count(form.id)
-        submission_id = submission.id
-
-    # Notify subscribers (e.g. an admin email via EmailEventListener). Runs in the background so a
-    # notification failure never fails the visitor's submission; the honeypot path returned earlier,
-    # so confirmed spam never dispatches. Delivery requires a form_submission_received subscription.
-    try:
-        bus = EventBusService(bg_tasks=bg_tasks, session=session)
-        bus.dispatch(
-            integration_id="form_management",
-            group_id=group.id,
-            event_type=EventTypes.form_submission_received,
-            document_data=EventFormSubmissionData(
-                operation=EventOperation.create,
-                form_id=form.id,
-                form_name=form.name,
-                submission_id=submission_id,
-                submission_data=submission_data,
-                workspace_id=group.id,
-                workspace_name=group.name,
-            ),
-            message=f"Form '{form.name}' submission received",
-            entity_id=form.id,
-            entity_type="form",
-        )
-    except Exception as e:
-        logger.error(f"Failed to dispatch form_submission_received event: {e}", exc_info=True)
-
-    # Return response
-    success_message = settings.get("successMessage", "Thank you for your submission")
-    redirect_url = settings.get("redirectUrl")
-
-    return FormSubmissionResponse(
-        success=True,
-        message=success_message,
-        submission_id=submission_id,
-        redirect_url=redirect_url,
-    )
+    entry_type, cfg = _submittable_type(session, group.id, form_slug)
+    return await _submit_to_entry_type(entry_type, cfg, submission_data, request, group, bg_tasks, session)

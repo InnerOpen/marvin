@@ -18,6 +18,9 @@ from .entry_snapshots import EntrySnapshotModel
 from .entry_tags import EntryTags
 from .entry_types import EntryTypes
 from .event_log import EventLogModel
+from .form_rate_limits import FormRateLimits
+from .form_submissions import FormSubmissions
+from .forms import Forms
 from .media_embed_cache import MediaEmbedCacheModel
 from .oauth import McpUploadLinkModel, OAuthAuthorizationRequestModel, OAuthClientModel, OAuthGrantModel, OAuthTokenModel
 from .platform_settings import PlatformSettingsModel
@@ -38,6 +41,9 @@ __all__ = [
     "AssetTags",
     "Assets",
     "BackupRunModel",
+    "FormRateLimits",
+    "Forms",
+    "FormSubmissions",
     "CharacterPackModel",
     "CollectionAssets",
     "CollectionResources",

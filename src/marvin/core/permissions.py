@@ -83,7 +83,4 @@ class Permissions:
     READ_COLLECTIONS = "read:collections"
 
     # Form permissions
-    READ_FORMS = "read:forms"
-    WRITE_FORMS = "write:forms"
     WRITE_FORM_SUBMISSIONS = "write:form_submissions"
-    READ_FORM_SUBMISSIONS = "read:form_submissions"

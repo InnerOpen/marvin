@@ -10,6 +10,7 @@ from fastapi import APIRouter
 
 from marvin.core.release_checker import get_latest_version
 from marvin.core.settings.static import APP_VERSION  # Current application version
+from marvin.db.models.platform import FormSubmissions
 from marvin.routes._base import BaseAdminController, controller  # Base controller for admin routes
 from marvin.schemas.admin.about import (  # Pydantic schemas for response models
     AdminAboutInfo,
@@ -142,7 +143,7 @@ class AdminAboutController(BaseAdminController):
             total_integrations=self.repos.integrations.count_all(),
             total_scheduled_tasks=self.repos.scheduled_tasks.count_all(),
             total_incoming_webhooks=session.query(WorkspaceIncomingWebhookModel).count(),
-            total_form_submissions=self.repos.form_submissions.count_all(),
+            total_form_submissions=session.query(FormSubmissions).count(),
             connected_apps=session.query(OAuthGrantModel).filter(OAuthGrantModel.revoked_at.is_(None)).count(),
         )
 

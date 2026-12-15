@@ -77,11 +77,6 @@ GATED = [
     (E, "DELETE", f"{P}/tags/{NOPE}/assets/{NOPE}", None),
     (E, "POST", f"{P}/tags/{NOPE}/resources/{NOPE}", None),
     (E, "DELETE", f"{P}/tags/{NOPE}/resources/{NOPE}", None),
-    # forms: ADMIN; submissions EDITOR
-    (AD, "POST", f"{P}/forms", {"name": "Gate form"}),
-    (AD, "PATCH", f"{P}/forms/{NOPE}", {}),
-    (AD, "DELETE", f"{P}/forms/{NOPE}", None),
-    (E, "GET", f"{P}/forms/{NOPE}/submissions", None),
 ]
 
 # Reads any member may make.
@@ -93,7 +88,6 @@ OPEN = [
     f"{P}/assets",
     f"{P}/resources",
     f"{P}/tags",
-    f"{P}/forms",
 ]
 
 BELOW = {A: V, E: A, AD: E}

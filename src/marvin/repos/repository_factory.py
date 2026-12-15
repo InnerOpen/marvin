@@ -54,8 +54,6 @@ from .platform import (
     EntriesRepository,
     EntryTypesRepository,
     EventLogRepository,
-    FormsRepository,
-    FormSubmissionsRepository,
     # END: FACTORY_REPO_IMPORTS
     ResourcesRepository,
     ScheduledTaskExecutionLogRepository,
@@ -295,13 +293,3 @@ class AllRepositories:
         return ScheduledTaskExecutionLogRepository(self.session, self.group_id)
 
     # END: FACTORY_REPO_PROPERTIES
-
-    @cached_property
-    def forms(self) -> FormsRepository:
-        """Provides access to workspace-scoped forms."""
-        return FormsRepository(self.session, self.group_id)
-
-    @cached_property
-    def form_submissions(self) -> FormSubmissionsRepository:
-        """Provides access to workspace-scoped form submissions."""
-        return FormSubmissionsRepository(self.session, self.group_id)

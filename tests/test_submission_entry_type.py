@@ -2,8 +2,7 @@
 
 Covers the pure pieces of the public submit → inbox-entry path: the entry-title derivation and the
 `SubmissionConfig` that hangs off a submittable entry type's capabilities. The full HTTP flow
-(submit → EntryService.create) is exercised as an integration test once the legacy Forms fallback
-is removed (Phase 3).
+(submit → EntryService.create) is in test_public_form_url.py.
 """
 
 from types import SimpleNamespace

@@ -2,9 +2,11 @@
 ``GET /api/publish/{workspace}/forms/{slug}`` and ``POST .../submit``. The slug is a submittable entry type's.
 
 Sites hard-code these URLs, so the definition, the response bodies, the CAPTCHA, the rate limit, the accepted
-permissions and the events are pinned here.
+permissions and the events are pinned here. The old Forms tables still hold rows, which none of these URLs reach.
 """
 
+import subprocess
+import sys
 import uuid
 from types import SimpleNamespace
 
@@ -16,9 +18,10 @@ from marvin.app import app
 from marvin.core.permissions import Permissions
 from marvin.db.models.groups import Groups
 from marvin.db.models.groups.preferences import GroupPreferencesModel
-from marvin.db.models.platform import APIClients, Entries, EntryTypes
+from marvin.db.models.platform import APIClients, Entries, EntryTypes, Forms, FormSubmissions
 from marvin.db.models.users.users import Users
 from marvin.repos.all_repositories import get_repositories
+from marvin.services import form_submissions
 from marvin.services.event_bus_service.event_bus_service import EventBusService
 from marvin.services.group.group_purge import purge_group_dependents
 from marvin.services.security.captcha_service import CaptchaService
@@ -252,3 +255,59 @@ def test_an_unknown_slug_is_not_found(site, events):
     assert caller.get(_url(site, "nope")).status_code == 404
     response = caller.post(_url(site, "nope", "/submit"), json={"email": "a@example.com"})
     assert response.status_code == 404 and response.json() == {"detail": "Form not found"}
+
+
+# ── The retired Forms system: its rows are kept, and no URL reaches them ──
+
+
+@fixture
+def old_form(site):
+    """A published row of the old Forms table with one stored submission, as an upgraded install still has."""
+    form = Forms(session=site.session, group_id=site.id, name="Old contact", slug="contact", status="published")
+    form.id = uuid.uuid4()
+    site.session.add(form)
+    site.session.flush()
+    submission = FormSubmissions(session=site.session, form_id=form.id, group_id=site.id, data_json={"message": "from then"})
+    site.session.add(submission)
+    site.session.commit()
+    return SimpleNamespace(id=form.id, submission_id=submission.id)
+
+
+def _kept(site, old_form) -> list[dict]:
+    site.session.expire_all()
+    return [row.data_json for row in site.session.query(FormSubmissions).filter(FormSubmissions.form_id == old_form.id)]
+
+
+@pytest.mark.parametrize("entry_type_takes_the_slug", [False, True])
+def test_a_slug_only_an_old_form_has_is_not_found(site, events, old_form, entry_type_takes_the_slug):
+    if entry_type_takes_the_slug:  # an entry type that takes no submissions is not a form either
+        site.session.add(EntryTypes(session=site.session, group_id=site.id, name="Contact page", slug="contact", schema_json=SCHEMA))
+        site.session.commit()
+    caller = _caller(site, Permissions.READ_PUBLISHED_ENTRIES, Permissions.WRITE_FORM_SUBMISSIONS)
+
+    definition = caller.get(_url(site, "contact"))
+    submitted = caller.post(_url(site, "contact", "/submit"), json={"message": "now"})
+
+    assert (definition.status_code, submitted.status_code) == (404, 404)
+    assert definition.json() == submitted.json() == {"detail": "Form not found"}
+    assert _kept(site, old_form) == [{"message": "from then"}] and not events
+
+
+def test_an_old_submission_is_no_longer_read_by_workflows(site, old_form):
+    assert form_submissions.load(site.session, site.id, old_form.submission_id) is None
+
+
+def test_the_management_routes_are_gone(client):
+    assert not [path for path in app.openapi()["paths"] if path.startswith("/api/platform/forms")]
+    assert client.get("/api/platform/forms").status_code == 404
+    assert client.get(f"/api/platform/forms/{uuid.uuid4()}/submissions").status_code == 404
+
+
+def test_the_old_tables_stay_in_the_models_metadata():
+    """Backup, engine copy and schema comparison read the metadata. No route imports these models now, so the models
+    package has to: checked in a fresh interpreter, where nothing else has imported them."""
+    code = "from marvin.db.models import SqlAlchemyBase as B; print(sorted(t for t in B.metadata.tables if t.startswith('form')))"
+
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+
+    assert result.stdout.strip().splitlines()[-1] == "['form_rate_limits', 'form_submissions', 'forms']"

@@ -64,8 +64,7 @@ Permissions are a JSON map of key to boolean checked by `PermissionChecker` (`sr
 | `read:draft_entries` | nothing: no publishing route checks it; `read:all_entries` grants drafts. No longer offered in the admin form | `false` |
 | `read:all_entries` | every entry regardless of status | `false` |
 | `write:public_entries` | public submit to a submittable entry type (**Submit Public Entries** in the form) | `false` |
-| `read:forms`, `write:forms` | legacy forms | `false` |
-| `read:form_submissions`, `write:form_submissions` | legacy form submissions; submit also accepts `write:form_submissions` (**Submit Forms** in the form) | `false` |
+| `write:form_submissions` | public form submit, like `write:public_entries` (**Submit Forms** in the form) | `false` |
 
 The create and edit forms group the keys the routes check under **Content** and **Forms**, and list any other key a client holds under **Other** so it can be removed (see [Publishing API → Permission keys](whats-new/publishing-api.md#permission-keys)).
 

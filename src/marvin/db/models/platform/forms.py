@@ -14,12 +14,9 @@ from .._model_utils.guid import GUID
 class Forms(SqlAlchemyBase, BaseMixins):
     """Workspace-scoped form definition.
 
-    Forms are schema-driven submission endpoints. The schema_json defines
-    what fields the form accepts, and settings_json controls behavior like
-    notifications, rate limiting, and CAPTCHA.
-
-    Forms emit events on submission that Actions (email, webhooks, Slack)
-    subscribe to - Forms are generic and don't embed action logic.
+    Legacy: the Forms system is retired (a form is a submittable entry type now). No route creates or serves these;
+    the table is kept so existing rows survive. Workspace export and restore still carry the definitions, and the rows
+    are deleted with their workspace.
     """
 
     __tablename__ = "forms"

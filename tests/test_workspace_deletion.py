@@ -27,7 +27,14 @@ from marvin.core.config import get_app_dirs
 from marvin.core.security import create_access_token
 from marvin.db.models.groups import Groups
 from marvin.db.models.groups.storage_settings import WorkspaceStorageConnectionModel
-from marvin.db.models.platform import Assets, DeletedWorkspaceStorageModel, StorageKeyAliasModel
+from marvin.db.models.platform import (
+    Assets,
+    DeletedWorkspaceStorageModel,
+    FormRateLimits,
+    Forms,
+    FormSubmissions,
+    StorageKeyAliasModel,
+)
 from marvin.db.models.platform.event_log import EventLogModel
 from marvin.db.models.users.users import Users
 from marvin.services.secrets.platform import get_platform_secret
@@ -174,6 +181,24 @@ def _event(db_session, world, event_type: str, title: str):
             integration_id="test", event_data={}, message_title=f"{title} {world.marker}",
         )
     )  # fmt: skip
+
+
+def test_the_old_forms_rows_go_with_the_workspace(world, db_session):
+    """The Forms system is retired, but its tables still hold rows: deleting a workspace deletes its own."""
+    form = Forms(session=db_session, group_id=world.gid, name="Old", slug="old", status="published")
+    form.id = uuid.uuid4()
+    db_session.add(form)
+    db_session.flush()
+    db_session.add(FormSubmissions(session=db_session, form_id=form.id, group_id=world.gid, data_json={"email": "a@t.test"}))
+    db_session.add(FormRateLimits(session=db_session, form_id=form.id, identifier="203.0.113.7", window_start=datetime.now(UTC), submission_count=1))
+    db_session.commit()
+    form_id = form.id
+
+    assert _delete(world, skip_backup="true").status_code == 200
+
+    db_session.expire_all()
+    for model, column in ((Forms, Forms.id), (FormSubmissions, FormSubmissions.form_id), (FormRateLimits, FormRateLimits.form_id)):
+        assert db_session.query(model).filter(column == form_id).count() == 0, model.__tablename__
 
 
 def test_platform_events_survive_the_delete_and_workspace_events_do_not(world, db_session, backup_dir):

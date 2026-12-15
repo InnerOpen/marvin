@@ -1150,7 +1150,7 @@ class TestGeneralizedTriggers:
         for et in (
             EventTypes.asset_uploaded,
             EventTypes.resource_created,
-            EventTypes.form_published,
+            EventTypes.form_submission_received,
             EventTypes.collection_updated,
             EventTypes.entry_type_created,
         ):

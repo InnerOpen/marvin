@@ -145,7 +145,7 @@
       "name": "Form-submission classification from workflows",
       "priority": "P0",
       "capabilities_md": "Typed output contracts",
-      "acceptance": "Delivered 2026-10-18: a run on a form submission — a form_submission_received event, or any event on an entry of a submittable type — binds `${form_submission.*}` (id, form, form_slug, data.<field>, status, submitted_at, flagged, review_reasons: the entry the public form saved, or a legacy Forms row), and an operation step with op classify-form-submission reads it by itself (entity_type and entity_id default to the run's submission). Its answer — category, confidence, is_spam, sentiment, tags, action_required — is `${steps.<id>.output.<key>}` for a `when` or a template; a dry run previews with a stand-in answer and asks no AI. describe_event and the authoring guide list the fields."
+      "acceptance": "Delivered 2026-10-18: a run on a form submission — a form_submission_received event, or any event on an entry of a submittable type — binds `${form_submission.*}` (id, form, form_slug, data.<field>, status, submitted_at, flagged, review_reasons: the entry the public form saved), and an operation step with op classify-form-submission reads it by itself (entity_type and entity_id default to the run's submission). Its answer — category, confidence, is_spam, sentiment, tags, action_required — is `${steps.<id>.output.<key>}` for a `when` or a template; a dry run previews with a stand-in answer and asks no AI. describe_event and the authoring guide list the fields."
     },
     "data-change-detection": {
       "name": "Data-field change detection",
@@ -7490,8 +7490,7 @@
       "dependencies": [],
       "notes": [
         "To classify submissions (spam, category, sentiment) as they arrive, use form-submission-sorter, which sorts with an AI step; this desk stays free of AI.",
-        "Marvin already creates the entry (status inbox, or needs_review when protection flagged it) and pushes form_submission_received to people with the app.",
-        "Legacy Forms (the Forms table) also send this event, but with no entry — the `entry.entry_type` condition keeps the recipe to submittable entry types."
+        "Marvin already creates the entry (status inbox, or needs_review when protection flagged it) and pushes form_submission_received to people with the app."
       ],
       "verification": {
         "level": "fixture-executed",
