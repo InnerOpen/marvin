@@ -17,7 +17,7 @@ from marvin.services.storage import workspace as ws_storage
 from marvin.services.storage import workspace_admin
 from tests._opaque_storage_keys import platform  # noqa: F401  (fixture)
 from tests._storage_providers import entry_points  # noqa: F401  (fixture)
-from tests.test_workspace_storage import R2, BucketProvider, _upload, byo  # noqa: F401  (fixture)
+from tests._workspace_storage import R2, BucketProvider, _upload, byo  # noqa: F401  (fixture)
 
 BASE = "/api/groups/storage-settings"
 FIELDS = {"B_BUCKET": "theirs", "B_ENDPOINT": R2, "B_PUBLIC": "https://files.example.com"}
@@ -454,7 +454,7 @@ def test_a_backup_bucket_is_checked_privately_chosen_and_backed_up_to(api, db_se
     from marvin.services.event_bus_service.event_bus_service import EventBusService
     from marvin.services.event_bus_service.event_types import EventTypes
     from marvin.services.scheduled_tasks import TaskHandlerRegistry
-    from tests.test_workspace_storage import BucketTarget
+    from tests._workspace_storage import BucketTarget
 
     events = []
     monkeypatch.setattr(EventBusService, "dispatch", lambda self, **kw: events.append(kw))
@@ -531,7 +531,7 @@ def test_the_daily_bundles_also_go_to_a_workspaces_own_backup_bucket(api, db_ses
     from marvin.services.event_bus_service.event_bus_service import EventBusService
     from marvin.services.event_bus_service.event_types import EventTypes
     from marvin.services.scheduled_tasks import TaskHandlerRegistry
-    from tests.test_workspace_storage import BucketTarget
+    from tests._workspace_storage import BucketTarget
 
     events = []
     monkeypatch.setattr(EventBusService, "dispatch", lambda self, **kw: events.append(kw))
