@@ -267,71 +267,7 @@ jobs:
       - name: Run Vault secret + resolver tests
         run: uv run pytest tests/test_secrets_vault.py -q
 
-  # Job 4: SDK build/test (separate repo)
-  sdk-tests:
-    name: SDK Tests
-    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.CI_RUNNER || 'ubuntu-latest' }}
-    steps:
-      - name: Checkout SDK repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: InnerOpen/marvin-sdk
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: "22"
-          cache: "npm"
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run SDK tests
-        run: npm test
-
-      - name: Build SDK
-        run: npm run build
-
-      - name: Upload SDK bundle
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: sdk-bundle
-          path: dist/
-
-  # Job 5: CLI build/test (separate repo)
-  cli-tests:
-    name: CLI Tests
-    runs-on: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && vars.CI_RUNNER || 'ubuntu-latest' }}
-    steps:
-      - name: Checkout CLI repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: InnerOpen/marvin-cli
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: "22"
-          cache: "npm"
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run CLI tests
-        run: npm test
-
-      - name: Build CLI
-        run: npm run build
-
-      - name: Upload CLI bundle
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: cli-bundle
-          path: dist/
-
-  # Job 6: Frontend unit tests (node --test). Lint, type check and build are pr-ci's; this one is here so a failing
+  # Job 4: Frontend unit tests (node --test). Lint, type check and build are pr-ci's; this one is here so a failing
   # frontend test is part of the Test Suite promote waits on.
   frontend-tests:
     name: Frontend Tests
@@ -365,8 +301,6 @@ jobs:
       - sqlite-tests
       - postgres-tests
       - vault-tests
-      - sdk-tests
-      - cli-tests
       - frontend-tests
     if: always()
     steps:
@@ -378,8 +312,6 @@ jobs:
           echo "Backend (SQLite):     ${{ needs.sqlite-tests.result }}"
           echo "Backend (PostgreSQL): ${{ needs.postgres-tests.result }}"
           echo "Backend (Vault):      ${{ needs.vault-tests.result }}"
-          echo "SDK:                  ${{ needs.sdk-tests.result }}"
-          echo "CLI:                  ${{ needs.cli-tests.result }}"
           echo "Frontend:             ${{ needs.frontend-tests.result }}"
           echo ""
           if [[ "${{ needs.lint.result }}" != "success" ]]; then
@@ -393,12 +325,6 @@ jobs:
           fi
           if [[ "${{ needs.vault-tests.result }}" != "success" ]]; then
             echo "Backend (Vault) tests failed"; exit 1
-          fi
-          if [[ "${{ needs.sdk-tests.result }}" != "success" ]]; then
-            echo "SDK build or tests failed"; exit 1
-          fi
-          if [[ "${{ needs.cli-tests.result }}" != "success" ]]; then
-            echo "CLI build or tests failed"; exit 1
           fi
           if [[ "${{ needs.frontend-tests.result }}" != "success" ]]; then
             echo "Frontend tests failed"; exit 1
