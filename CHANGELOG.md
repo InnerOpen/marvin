@@ -6,6 +6,357 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 <!-- version list -->
 
+## v2.0.0 (2026-12-15)
+
+### Bug Fixes
+
+- **api**: Form submits and hook deliveries do their database work off the event loop (B6-09)
+  ([`da59b23`](https://github.com/InnerOpen/marvin/commit/da59b23d0f03d9f6865dfe21b520d24578eb248e))
+
+- **frontend**: A saved cue row's play button names its sound, not its slug (F5-14)
+  ([`a3485ad`](https://github.com/InnerOpen/marvin/commit/a3485ad8a3a4b984b0a2db89fec1afc7fbc87fea))
+
+- **frontend**: Cascade slips in the moved styles (F4-16, F4-17, F6-18)
+  ([`87c2334`](https://github.com/InnerOpen/marvin/commit/87c23344849fedb5c44c5e11742b71291030c4e2))
+
+- **frontend**: Keep the server's words on 403 and 404 (F5-04)
+  ([`f5f8217`](https://github.com/InnerOpen/marvin/commit/f5f8217999aa63b699c488b3a80e3e0333611f30))
+
+- **frontend**: Page headers only go side by side when they hold actions (F4-17)
+  ([`9f491e6`](https://github.com/InnerOpen/marvin/commit/9f491e6a221695225bb1f8386f5a0da89dd35d87))
+
+- **publishing**: An entry link with spaces round its id still resolves (B3-13)
+  ([`71698f5`](https://github.com/InnerOpen/marvin/commit/71698f59485d620b0367dff88659014dded90ef4))
+
+- **scheduler**: Text that only looks like a secret reference stays as written (B4-08)
+  ([`8c0f410`](https://github.com/InnerOpen/marvin/commit/8c0f4108569f3ce97850d3197c62575333b69630))
+
+### Build System
+
+- **plugins**: Take the plugin releases built on the shared SDK helpers
+  ([`8dbadeb`](https://github.com/InnerOpen/marvin/commit/8dbadeb19db4be10c36816eb0603891e70d873a5))
+
+- **plugins**: Take the releases with the 2.6 image models and the tidy-up
+  ([`531d32c`](https://github.com/InnerOpen/marvin/commit/531d32c71cf59a734cfb82b944ead223e926b0fb))
+
+### Chores
+
+- **frontend**: Tidy the leftovers of the merges (F4-12, F6-23)
+  ([`3028cc5`](https://github.com/InnerOpen/marvin/commit/3028cc5f051156724f92e0aaaa3a810799faddca))
+
+### Documentation
+
+- The image edit no longer sends an input fidelity setting
+  ([`076adfe`](https://github.com/InnerOpen/marvin/commit/076adfea51b47fb5db68238a5262c50a19ce19b8))
+
+- **automation**: Say how condition_leaves differs from _eval (B2-14)
+  ([`eafb39f`](https://github.com/InnerOpen/marvin/commit/eafb39f24e95bf65d59af7101b41fc0341921e2d))
+
+### Refactoring
+
+- One module per event bus listener subject (B4-15)
+  ([`8420307`](https://github.com/InnerOpen/marvin/commit/84203075b610ae91a73d81f8a23ebd4fd8ea3877))
+
+- Retire the legacy Forms system
+  ([`4e8f11a`](https://github.com/InnerOpen/marvin/commit/4e8f11a7c4f970a15c5744baa1db0f0f130f0617))
+
+- Split the AI operations controller by route subject and run concern (B1-14)
+  ([`dbb48fb`](https://github.com/InnerOpen/marvin/commit/dbb48fbe817e2baae058622927f17ab2dccd9838))
+
+- Split the automation engine by what a run does (B2-15)
+  ([`3f18d63`](https://github.com/InnerOpen/marvin/commit/3f18d635bb57f1a90a28a4fc554fef86e3b3fc1e))
+
+- Split the workspace exporter to mirror the loader (B5-17)
+  ([`be191e6`](https://github.com/InnerOpen/marvin/commit/be191e6e5181c8d15137abd1cce78d308fdd5b87))
+
+- Split the workspace seed loader by what it restores (B5-17)
+  ([`d262ef0`](https://github.com/InnerOpen/marvin/commit/d262ef0dafed9502092e549654d2a30cd5d72eac))
+
+- **ai**: Drop the controller's and authoring's private copies (B1-16)
+  ([`386bb90`](https://github.com/InnerOpen/marvin/commit/386bb90ad58e273472f5fbe6d3c874482b5ca04a))
+
+- **ai**: One way an execution is marked completed or failed (B1-13)
+  ([`dc819f4`](https://github.com/InnerOpen/marvin/commit/dc819f4c943f88ac359e5874f0941b5ff6904678))
+
+- **assets**: Uploads and derivatives store a file the same way (B3-14)
+  ([`57248bb`](https://github.com/InnerOpen/marvin/commit/57248bb346ce1397528254ae9c7dea6bf5a761d2))
+
+- **automation**: One condition walker and one container nesting rule (B2-14)
+  ([`3fb12a2`](https://github.com/InnerOpen/marvin/commit/3fb12a216e444c2d59bdaaa6b4d3d66721616630))
+
+- **email**: One update and one test send for email templates (B6-05)
+  ([`0025fea`](https://github.com/InnerOpen/marvin/commit/0025fea8aaab30a18c1b605d4776ee6634c758f3))
+
+- **email**: The two bundled looks share one layout (B4-18)
+  ([`428fefe`](https://github.com/InnerOpen/marvin/commit/428fefe4771fbdda6f747446d4c64717223f87f3))
+
+- **frontend**: A crashed backup call says its status, not a JSON error (F4-16)
+  ([`d84a5a9`](https://github.com/InnerOpen/marvin/commit/d84a5a93aaa57fff8948a2ecb6d7586ac83aef94))
+
+- **frontend**: Admin and workspace Backups share their parts (F4-16)
+  ([`74133fb`](https://github.com/InnerOpen/marvin/commit/74133fb6cb3dc808436e9386582ac7c1540e1d69))
+
+- **frontend**: Call the SDK where it has the method (F5-04)
+  ([`ce1e200`](https://github.com/InnerOpen/marvin/commit/ce1e200b6f654791ed2a204fbe3fa33cb61598b8))
+
+- **frontend**: Drop the import the asset list no longer uses (F5-04)
+  ([`c9b2a58`](https://github.com/InnerOpen/marvin/commit/c9b2a581dcffbe5379a8e9c3ee465f9c2fcd6cf4))
+
+- **frontend**: Move the bubble's position and attachment code out of Marvin.astro (F5-12)
+  ([`125350a`](https://github.com/InnerOpen/marvin/commit/125350a585a179b11b5af8b2ea99e881ef2a95fe))
+
+- **frontend**: One agent form, filled for Edit (F4-11)
+  ([`b2ffc64`](https://github.com/InnerOpen/marvin/commit/b2ffc64029d202d11ad1d7a0ee46392717e7ac94))
+
+- **frontend**: One approval list for the Ask page and the bubble (F4-12)
+  ([`f2a274d`](https://github.com/InnerOpen/marvin/commit/f2a274dadde61b55e1d5b57a15cf1444fed3205c))
+
+- **frontend**: One collection row, shared entry-type section wiring (F3-18)
+  ([`63d9f89`](https://github.com/InnerOpen/marvin/commit/63d9f8972ff7e149f8b03a5b9d2834e30bcf8d74))
+
+- **frontend**: One layout for the signed-out pages (F6-18)
+  ([`c428bf8`](https://github.com/InnerOpen/marvin/commit/c428bf8cbee746f1fa74f3d591726f83f53786af))
+
+- **frontend**: One list editor for picture presets and templates (F3-16)
+  ([`d3f8668`](https://github.com/InnerOpen/marvin/commit/d3f86686624da25bab30593becb9269a6a080bf2))
+
+- **frontend**: One pending-invite list for Members and Invites (F4-18)
+  ([`9305846`](https://github.com/InnerOpen/marvin/commit/93058461e2b9bc370387ef3752262c238e592a3e))
+
+- **frontend**: One place for relative times and sizes (F1-08, F2-07, F6-23)
+  ([`e60bccb`](https://github.com/InnerOpen/marvin/commit/e60bccb0a0d71705ded56cac0f5ff6f6d0a71039))
+
+- **frontend**: One scheduled-task log and one log-table kit (F6-15)
+  ([`e48be45`](https://github.com/InnerOpen/marvin/commit/e48be457d9bb4e961399a6a089bccaa803935a1b))
+
+- **frontend**: One set of count tiles; one play button for cue rows (F5-10, F5-14)
+  ([`ce76d95`](https://github.com/InnerOpen/marvin/commit/ce76d9583d9f5e89397d4a4cae25bb816e8dd908))
+
+- **frontend**: Secrets live on Environment only (F4-10)
+  ([`a52c75c`](https://github.com/InnerOpen/marvin/commit/a52c75c8661261bb30f16c3f1dd73c32998396cf))
+
+- **frontend**: Shared error text, slug follow and escaper (F4-23)
+  ([`125f9dc`](https://github.com/InnerOpen/marvin/commit/125f9dcd58e14b8ef3d45b578fad634ab2fc0d90))
+
+- **frontend**: Shared page pieces live in global.css (F3-17, F4-17, F6-18)
+  ([`1b21870`](https://github.com/InnerOpen/marvin/commit/1b21870c448413a004841771bbe79b24a789ca25))
+
+- **frontend**: Shared styles for the AI settings and entry type pages (F4-17, F3-18)
+  ([`7019b21`](https://github.com/InnerOpen/marvin/commit/7019b216c669ae9366bc93316ebc6717fad46b20))
+
+- **frontend**: Split the entry editor (F3-14)
+  ([`da24ed1`](https://github.com/InnerOpen/marvin/commit/da24ed10634f95a503b3c86a0b154d186963bdba))
+
+- **frontend**: Split the guided setup page by step kind (F4-13)
+  ([`c96156c`](https://github.com/InnerOpen/marvin/commit/c96156cadb626dbedf577a41081db9807435738f))
+
+- **frontend**: Split the Integrations settings page (F4-14)
+  ([`3eefe8c`](https://github.com/InnerOpen/marvin/commit/3eefe8c43290125cc2b27c6541a0d246da078d03))
+
+- **frontend**: Split the workflow builder's script (F6-12)
+  ([`9707e40`](https://github.com/InnerOpen/marvin/commit/9707e40765ca361231253e5e5aa2a14a8825d4b3))
+
+- **frontend**: Split timeline.ts by concern (F2-06)
+  ([`88f7235`](https://github.com/InnerOpen/marvin/commit/88f7235ccffdfc55902e516a21bc95200e76c32f))
+
+- **frontend**: Take loading, helpers and the player out of the view page (F3-15)
+  ([`bc2777f`](https://github.com/InnerOpen/marvin/commit/bc2777fb3c195c792cd864b8e10358692aa86401))
+
+- **frontend**: The two email pages share their card and dialog styles (F4-16)
+  ([`ff4866b`](https://github.com/InnerOpen/marvin/commit/ff4866bea0dae13c9bc9d6d0e5fbd3a7a0cb5b66))
+
+- **integrations**: Every provider action goes through one call, with its approval rule (B4-08)
+  ([`88b1049`](https://github.com/InnerOpen/marvin/commit/88b1049c54eb195c7db6243f36dc9bea81838415))
+
+- **members**: Both get routes use the shared lookup; test both URL sets (B6-11)
+  ([`c93be62`](https://github.com/InnerOpen/marvin/commit/c93be621f41c5ccf40b82d787e997a90e24207b7))
+
+- **services**: Consolidate small repeats (B3-19)
+  ([`6a8d2f0`](https://github.com/InnerOpen/marvin/commit/6a8d2f07da438f67266de8701f980e2ee92d6d40))
+
+- **services**: One home for the UTC, UUID, plural and id-or-slug helpers (B3-13)
+  ([`baac92d`](https://github.com/InnerOpen/marvin/commit/baac92d07b51264c90d220f8ef35ca51c420caee))
+
+- **workflows**: One way a media step keeps what it made (B2-21)
+  ([`997e052`](https://github.com/InnerOpen/marvin/commit/997e05247323e2308d5823651681e741d013a57f))
+
+### Testing
+
+- Move what other modules share out of test_agent_approval (T1-02)
+  ([`2d8879e`](https://github.com/InnerOpen/marvin/commit/2d8879e14ee0bd183a1cf5db3da85d6931581cf2))
+
+- Move what other modules share out of test_agent_loop (T1-02)
+  ([`622f9d4`](https://github.com/InnerOpen/marvin/commit/622f9d439ea7fca8e37a31c39320597f2b1666c8))
+
+- Move what other modules share out of test_approval_estimate (T1-02)
+  ([`67c2986`](https://github.com/InnerOpen/marvin/commit/67c2986ef7659da3ad0b6c54c50a255eb7dd1009))
+
+- Move what other modules share out of test_archive_entries_tool (T1-02)
+  ([`7b1f631`](https://github.com/InnerOpen/marvin/commit/7b1f631ca55332b2432320117e1346c6428df5f8))
+
+- Move what other modules share out of test_audience_submissions (T1-02)
+  ([`342720d`](https://github.com/InnerOpen/marvin/commit/342720d25b746f10d2d45bc3a831451c88f35284))
+
+- Move what other modules share out of test_audit_settings (T1-02)
+  ([`c40ef0d`](https://github.com/InnerOpen/marvin/commit/c40ef0d633c982b8caa00c495fbeac51ee31223a))
+
+- Move what other modules share out of test_automation_attention (T1-02)
+  ([`2027d1f`](https://github.com/InnerOpen/marvin/commit/2027d1f928fbe0b8743f469f3653c81142055ba4))
+
+- Move what other modules share out of test_blueprint_kinds (T1-02)
+  ([`f39c370`](https://github.com/InnerOpen/marvin/commit/f39c370b0c4f0fa232034852a2c0b297dba79913))
+
+- Move what other modules share out of test_bubble_agent_permissions (T1-02)
+  ([`203df03`](https://github.com/InnerOpen/marvin/commit/203df032afa061108e7f875373dd9a1562504de5))
+
+- Move what other modules share out of test_bubble_lines (T1-02)
+  ([`f3a2645`](https://github.com/InnerOpen/marvin/commit/f3a264533bbb1c07b0d16810f3cce88748a95882))
+
+- Move what other modules share out of test_builtin_agent_matrix (T1-02)
+  ([`438cf2d`](https://github.com/InnerOpen/marvin/commit/438cf2d776af1279b9362e9dfb996b4972db821e))
+
+- Move what other modules share out of test_bulk_tag_tool (T1-02)
+  ([`4df6841`](https://github.com/InnerOpen/marvin/commit/4df6841e6bf1ca427398c02eb2fb80a156f4f196))
+
+- Move what other modules share out of test_content_role_gates (T1-02)
+  ([`286ac7b`](https://github.com/InnerOpen/marvin/commit/286ac7b15e6613de17f61aa26f27a6983176c4ec))
+
+- Move what other modules share out of test_dashboard_panels (T1-02)
+  ([`4983b84`](https://github.com/InnerOpen/marvin/commit/4983b84205d3bc736734c8d7f04af6476a543318))
+
+- Move what other modules share out of test_entry_service_links (T1-02)
+  ([`434b411`](https://github.com/InnerOpen/marvin/commit/434b41166e6dac40ec3dd136924a9b3650f70c33))
+
+- Move what other modules share out of test_entry_templates (T1-02)
+  ([`03c34cc`](https://github.com/InnerOpen/marvin/commit/03c34cc59556c333c65e8b4eebf72ecfbb1f712a))
+
+- Move what other modules share out of test_event_connections (T1-02)
+  ([`5bc0a49`](https://github.com/InnerOpen/marvin/commit/5bc0a4986e88f874e830ab724efe82fe3d8f37f5))
+
+- Move what other modules share out of test_fresh_install_journey (T1-02)
+  ([`7fa2d08`](https://github.com/InnerOpen/marvin/commit/7fa2d08f2d5d3f46d0eca0f9dd2e9b4f8c5892e7))
+
+- Move what other modules share out of test_integration_health (T1-02)
+  ([`8f45d62`](https://github.com/InnerOpen/marvin/commit/8f45d62714523c0dd148dda92e6208bd016830c4))
+
+- Move what other modules share out of test_internal_entry_types (T1-02)
+  ([`dc07ac7`](https://github.com/InnerOpen/marvin/commit/dc07ac73c088f06b9344ce20bf4f29a911261b98))
+
+- Move what other modules share out of test_invoke_follows_matrix (T1-02)
+  ([`5f4c80b`](https://github.com/InnerOpen/marvin/commit/5f4c80bba69395bfeff21592e19b6aa88d05ead4))
+
+- Move what other modules share out of test_no_workspace (T1-02)
+  ([`8f9cfaa`](https://github.com/InnerOpen/marvin/commit/8f9cfaaf4a9e67c835d31543a0db55f1efae7a87))
+
+- Move what other modules share out of test_opaque_storage_keys (T1-02)
+  ([`b739b8d`](https://github.com/InnerOpen/marvin/commit/b739b8de7adf12068dbb34ff64843207d1d3eaaa))
+
+- Move what other modules share out of test_packages (T1-02)
+  ([`878d812`](https://github.com/InnerOpen/marvin/commit/878d812938af28f1f9b7567e4eb8d38d8e66c16c))
+
+- Move what other modules share out of test_playbook_import (T1-02)
+  ([`73f3ca7`](https://github.com/InnerOpen/marvin/commit/73f3ca74c856d2da39d56d891124d062d6665f20))
+
+- Move what other modules share out of test_playbook_roles (T1-02)
+  ([`be96dd4`](https://github.com/InnerOpen/marvin/commit/be96dd45572a3569f6517ffe7b73ddf8ec7517b6))
+
+- Move what other modules share out of test_playbooks (T1-02)
+  ([`7e47e36`](https://github.com/InnerOpen/marvin/commit/7e47e3685e6b5e38fbe510232060c21078492cd7))
+
+- Move what other modules share out of test_publishing_expand (T1-02)
+  ([`8f32879`](https://github.com/InnerOpen/marvin/commit/8f32879cabe144e9c8f359965caca1fc5050caf8))
+
+- Move what other modules share out of test_remote_mcp_oauth (T1-02)
+  ([`ca5d299`](https://github.com/InnerOpen/marvin/commit/ca5d299f6aa43a4d8283d3a60b1190992a4bc302))
+
+- Move what other modules share out of test_remote_mcp_server (T1-02)
+  ([`8a4506d`](https://github.com/InnerOpen/marvin/commit/8a4506d645c2dbb4bf3cc196920d4b289376c36b))
+
+- Move what other modules share out of test_scheduled_publishing (T1-02)
+  ([`eace006`](https://github.com/InnerOpen/marvin/commit/eace006c6fdb22779f594477d6ce868d55359708))
+
+- Move what other modules share out of test_social_comment_trigger (T1-02)
+  ([`93991dd`](https://github.com/InnerOpen/marvin/commit/93991dd8a3433a26cd57fa46264908c0d2e79742))
+
+- Move what other modules share out of test_social_engagement (T1-02)
+  ([`3ad9637`](https://github.com/InnerOpen/marvin/commit/3ad96375ef2ead9c2777614ffc9b17e4198d2347))
+
+- Move what other modules share out of test_social_inbox (T1-02)
+  ([`3ac47b0`](https://github.com/InnerOpen/marvin/commit/3ac47b0af13e09f4725653b4920e6f879d05cb33))
+
+- Move what other modules share out of test_social_inbox_webhooks (T1-02)
+  ([`6b074b5`](https://github.com/InnerOpen/marvin/commit/6b074b5f11569e9d09edf4eaed7982024a6d413f))
+
+- Move what other modules share out of test_storage_providers (T1-02)
+  ([`23beee8`](https://github.com/InnerOpen/marvin/commit/23beee81f4f535f029a0079a09debb467f1816e9))
+
+- Move what other modules share out of test_tool_gateway (T1-02)
+  ([`9b35e41`](https://github.com/InnerOpen/marvin/commit/9b35e418feabf9fb316055d6f6970f1f8f992ba4))
+
+- Move what other modules share out of test_trash (T1-02)
+  ([`94cec8c`](https://github.com/InnerOpen/marvin/commit/94cec8c580318ea46f73f04acf0f259f58d89da2))
+
+- Move what other modules share out of test_trash_assets_resources (T1-02)
+  ([`9b45125`](https://github.com/InnerOpen/marvin/commit/9b45125db2cfc0b53cffb2e3e6ad2a309be692d5))
+
+- Move what other modules share out of test_wizards (T1-02)
+  ([`a6d83a1`](https://github.com/InnerOpen/marvin/commit/a6d83a1a8b9ad71b092572250dbbfc2743751a72))
+
+- Move what other modules share out of test_workflow_agent_step (T1-02)
+  ([`5bc90e7`](https://github.com/InnerOpen/marvin/commit/5bc90e76f493ad32c1b9a5f72b0c66eca2929575))
+
+- Move what other modules share out of test_workflow_approval_fields (T1-02)
+  ([`33ca27b`](https://github.com/InnerOpen/marvin/commit/33ca27ba4a94b67b69d3a2f47b164fe8629e1e2f))
+
+- Move what other modules share out of test_workflow_approvals (T1-02)
+  ([`ed1d601`](https://github.com/InnerOpen/marvin/commit/ed1d601bcff831de37dea25e205d91e8e350f03b))
+
+- Move what other modules share out of test_workflow_approvals_api (T1-02)
+  ([`2dd952d`](https://github.com/InnerOpen/marvin/commit/2dd952de24e97f9bb98ba3161dc4cdf1e6e13b5d))
+
+- Move what other modules share out of test_workflow_authoring (T1-02)
+  ([`1636187`](https://github.com/InnerOpen/marvin/commit/1636187094e9258828a354798406d1c2994794ce))
+
+- Move what other modules share out of test_workflow_fetch (T1-02)
+  ([`4a8b616`](https://github.com/InnerOpen/marvin/commit/4a8b616892d64811119b59ad0f1f9691e03c966e))
+
+- Move what other modules share out of test_workflow_item_targets (T1-02)
+  ([`6bdb8b9`](https://github.com/InnerOpen/marvin/commit/6bdb8b9a5966b84dd8326a5575eee1b3495d41ae))
+
+- Move what other modules share out of test_workflow_library (T1-02)
+  ([`882c134`](https://github.com/InnerOpen/marvin/commit/882c134ec5669583ab86ca450a07da5d5ed8f62f))
+
+- Move what other modules share out of test_workflow_library_api (T1-02)
+  ([`cd81307`](https://github.com/InnerOpen/marvin/commit/cd81307007689991731009f04796ff7fdefd61f0))
+
+- Move what other modules share out of test_workflow_media (T1-02)
+  ([`d4064b9`](https://github.com/InnerOpen/marvin/commit/d4064b90a705460f24acec752372ce71868bd1b9))
+
+- Move what other modules share out of test_workflow_media_documents (T1-02)
+  ([`2acfa7c`](https://github.com/InnerOpen/marvin/commit/2acfa7c53ee7d4f4e2f05756ba0da9172da23ec3))
+
+- Move what other modules share out of test_workspace_notifications (T1-02)
+  ([`fc988d6`](https://github.com/InnerOpen/marvin/commit/fc988d61c1988e2f9be4162db0489118a52f4036))
+
+- Move what other modules share out of test_workspace_storage (T1-02)
+  ([`a56f7b5`](https://github.com/InnerOpen/marvin/commit/a56f7b549a7d4aa139adff6b49209439cb7e39d9))
+
+- One harness for the data-migration tests (T1-09)
+  ([`f5e30c7`](https://github.com/InnerOpen/marvin/commit/f5e30c7eefe47f910b765c220e7172a0dd4fce3b))
+
+- One throwaway-workspace shell, and sign-ins never outlive their test (T1-01)
+  ([`237781e`](https://github.com/InnerOpen/marvin/commit/237781edfcd49b8c110cdc3021bb0f1b05184f84))
+
+- Rewrite assertions in shared helper modules too (T1-02)
+  ([`4337322`](https://github.com/InnerOpen/marvin/commit/43373224e6f4002886cb33ab04a8bbcd175e5a4e))
+
+- **auth**: The role guard no longer trusts a membership-loop gate nothing uses (B1-16)
+  ([`c19ac56`](https://github.com/InnerOpen/marvin/commit/c19ac569fb429d6f379e502c6da438608ce04c3e))
+
+- **forms**: Pin the public form URL a site posts to
+  ([`14b3175`](https://github.com/InnerOpen/marvin/commit/14b3175ecc432c52b77ce1aad2ae247a12705b7d))
+
+
 ## v1.1.3 (2026-12-14)
 
 ### Build System
