@@ -10,7 +10,7 @@ from marvin.db.models.platform import Entries
 from marvin.db.models.platform.entry_assets import EntryAssets
 from marvin.services.ai.tools import get_tool
 from marvin.services.ai.tools.base import ToolContext
-from tests.test_entry_templates import _count, ws  # noqa: F401 — the workspace fixture
+from tests._entry_templates import _count, ws  # noqa: F401 — the workspace fixture
 
 
 def _call(w, name, args) -> dict:

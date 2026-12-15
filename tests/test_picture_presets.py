@@ -29,7 +29,7 @@ from marvin.services.assets import picture_presets as P
 from marvin.services.automation.actions import media
 from marvin.services.entries import templates as T
 from marvin.services.event_bus_service.event_bus_service import EventBusService as RealEventBus
-from tests.test_entry_templates import ORNAMENT, SCHEMA, _sign_in, ws  # noqa: F401 — fixtures and helpers
+from tests._entry_templates import ORNAMENT, SCHEMA, _sign_in, ws  # noqa: F401 — fixtures and helpers
 
 LOOK = {
     "slug": "ornament-look",
