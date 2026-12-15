@@ -1,8 +1,9 @@
 # Production environment overrides
 # Usage: helm upgrade --install marvin ./marvin-chart -f values-production.yaml
 
-# Production requires multiple replicas for availability
-replicaCount: 2
+# One replica: remote MCP keeps its sessions and rate limits in process memory, so a second backend pod would answer
+# unknown-session 404s and double the limits (audit B4-16). Scale out only after moving that state into the database.
+replicaCount: 1
 
 # Always pull in production to ensure correct version
 image:
@@ -11,7 +12,7 @@ image:
 # Production configuration
 config:
   production: true
-  dbEngine: postgres  # pinned: the chart default is sqlite (one replica); production runs 2 on the cluster below
+  dbEngine: postgres  # pinned: the chart default is sqlite (one replica); production runs 1 on the cluster below
   allowSignup: false  # Restrict signups in production
   logLevel: INFO  # Production logging level
 

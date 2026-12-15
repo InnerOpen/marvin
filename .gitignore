@@ -151,3 +151,6 @@ src/dev/character_kit/characters/*/poses.png
 src/dev/character_kit/characters/*/layout-guide.png
 # Windows marks downloaded files with a Zone.Identifier sidecar when they're copied into WSL
 *:Zone.Identifier
+
+# Generated character builds (the kit only writes prompts; Marvin builds packs)
+src/dev/character_kit/characters/*/out/
