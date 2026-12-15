@@ -13,8 +13,8 @@ from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services import push_actions, push_notifications, web_push
 from marvin.services.automation import approvals
 from marvin.services.automation.authz import ROLE_EDITOR
+from tests._workflow_approvals import _install
 from tests._workflow_library import _entry, _entry_doc, _fire, ws  # noqa: F401 — the fixture
-from tests.test_workflow_approvals import _install
 
 APPROVED = {"field": "steps.ok.output.decision", "op": "eq", "value": "approved"}
 ASK = {"kind": "approval", "id": "ok", "message": "Feature “${entry.title}”?"}

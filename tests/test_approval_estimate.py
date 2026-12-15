@@ -10,8 +10,8 @@ import pytest
 from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction
 
 from marvin.services.integrations.estimate import approval_estimate, combine
+from tests._workflow_approvals import _install, _published, _waiting  # noqa: F401
 from tests._workflow_library import _entry_doc, _fire, ws  # noqa: F401 — the fixture
-from tests.test_workflow_approvals import _install, _published, _waiting  # noqa: F401
 
 
 class _Studio(IntegrationProvider):

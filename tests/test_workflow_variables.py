@@ -13,8 +13,8 @@ from marvin.services.automation.authoring import variable_warnings
 from marvin.services.automation.authz import ROLE_EDITOR
 from marvin.services.automation.engine import _variables_context
 from marvin.services.automation.matcher import interpolate
+from tests._workflow_approvals import _install, _published
 from tests._workflow_library import _entry_doc, _fire, ws  # noqa: F401 — the fixture
-from tests.test_workflow_approvals import _install, _published
 
 VARS = {"vars": {"SHOP_URL": "https://mashburn.co", "TEAM": "Mash & Burn"}, "entry": {"title": "Brass lantern"}}
 

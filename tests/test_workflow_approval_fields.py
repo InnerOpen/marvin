@@ -10,8 +10,8 @@ import pytest
 from marvin.services.automation import approvals
 from marvin.services.automation.authoring import draft_issues
 from marvin.services.automation.authz import ROLE_EDITOR
+from tests._workflow_approvals import _install, _published, _runs, _waiting, signoff  # noqa: F401 — the fixture
 from tests._workflow_library import _entry_doc, _fire, _reload, ws  # noqa: F401 — the fixture
-from tests.test_workflow_approvals import _install, _published, _runs, _waiting, signoff  # noqa: F401 — the fixture
 
 # Spaces and line breaks at either end are part of the text: the box holds exactly what the step after it sends.
 PROMPT = "  A knife chopping “${entry.title}”, close up.\n"

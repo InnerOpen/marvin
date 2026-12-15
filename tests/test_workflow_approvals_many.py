@@ -8,9 +8,9 @@ import pytest
 
 from marvin.services.automation import approvals
 from marvin.services.automation.authz import ROLE_EDITOR
+from tests._workflow_approvals import _install, _published, signoff  # noqa: F401 — the fixture
 from tests._workflow_library import _entry_doc, _fire, ws  # noqa: F401 — the fixture
 from tests.test_workflow_approval_fields import ASK, SEND, _flow
-from tests.test_workflow_approvals import _install, _published, signoff  # noqa: F401 — the fixture
 
 
 @pytest.fixture
