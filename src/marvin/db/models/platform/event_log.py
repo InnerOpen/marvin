@@ -45,8 +45,8 @@ class EventLogModel(SqlAlchemyBase, BaseMixins):
     workspace_id: Mapped[GUID | None] = mapped_column(GUID, ForeignKey("groups.id"), index=True, nullable=True)
     """The workspace this event pertains to (None for platform/system-scoped events, e.g. a global scheduled task)."""
 
-    user_id: Mapped[GUID | None] = mapped_column(GUID, ForeignKey("users.id"), index=True, nullable=True)
-    """The user who triggered this event (None for system events)."""
+    user_id: Mapped[GUID | None] = mapped_column(GUID, ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True)
+    """The user who triggered this event (None for system events, and once that user is deleted: the log keeps the row)."""
 
     entity_id: Mapped[GUID | None] = mapped_column(GUID, index=True, nullable=True)
     """The ID of the primary entity this event is about (entry, asset, etc.)."""

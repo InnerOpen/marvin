@@ -56,7 +56,8 @@ class Assets(SqlAlchemyBase, BaseMixins):
     # Pending AI-proposed changes staged for human review (write-back), keyed by target field —
     # mirrors Entries.suggestion_json. e.g. {"tags": [...], "_meta": {"operation": "generate-tags"}}.
     suggestion_json: Mapped[dict | None] = mapped_column(sa.JSON(none_as_null=True), nullable=True)
-    uploaded_by: Mapped[GUID] = mapped_column(GUID, sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=False)
+    # NULL once the user who uploaded it is deleted (the asset stays, authorless).
+    uploaded_by: Mapped[GUID | None] = mapped_column(GUID, sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # The Trash (services/trash.py): set while the row is in it — hidden from every listing, the publishing API and
     # the AI until restored (both cleared) or the Trash is emptied. trashed_by: who moved it there (no FK, like an
     # entry's metadata_json.trash record).
