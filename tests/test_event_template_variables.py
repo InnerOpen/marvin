@@ -9,7 +9,7 @@ import pytest
 from marvin.services.event_bus_service import event_types as T
 from marvin.services.events.event_catalog import CATALOG, COMMON_VARS
 from marvin.services.events.event_variables import build_event_variables
-from tests.test_entry_service_links import workspace  # noqa: F401 — fixture
+from tests._entry_service_links import workspace  # noqa: F401 — fixture
 
 # Event type (or a prefix ending in "_") → the payload class its sender builds. The first match wins.
 _SENDERS: list[tuple[str, str]] = [
