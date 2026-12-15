@@ -46,7 +46,7 @@ from marvin.services.automation.recorder import ExecutionRecorder  # noqa: E402
 from marvin.services.email import email_senders  # noqa: E402
 from tests._workflow_fetch import _web  # noqa: E402
 from tests._workflow_item_targets import _asset, _resource  # noqa: E402
-from tests.test_workflow_media_documents import _Vision, pdf  # noqa: E402
+from tests._workflow_media_documents import _Vision, pdf  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 LIBRARY = ROOT / "docs" / "workflow-library"
@@ -1827,7 +1827,7 @@ class TestExecution:
 
         from marvin.db.models.platform import Assets, Collections, EntryAssets
         from marvin.db.models.platform.entry_collections import EntryCollections
-        from tests.test_workflow_media_documents import _bytes_of
+        from tests._workflow_media_documents import _bytes_of
 
         row = _install(ws, "archive-packager")
         featured = ws.session.query(Collections).filter_by(group_id=ws.gid, slug="featured").one()
@@ -1851,7 +1851,7 @@ class TestExecution:
     @needs_browser
     def test_workshop_field_guide(self, ws, store):
         from marvin.services.ai.media import documents
-        from tests.test_workflow_media_documents import _bytes_of
+        from tests._workflow_media_documents import _bytes_of
 
         row = _install(ws, "workshop-field-guide")
         lantern = _entry(ws, "project", "Brass lantern", status="published", data={"stage": "complete"})
