@@ -250,8 +250,9 @@ def matches(conditions, context: dict) -> bool:
 
 
 def condition_leaves(node: Any, path: str = "") -> Iterator[tuple[str, dict]]:
-    """Every leaf under a condition node or list of them, with its path below `path`, read as `_eval` reads them: a node
-    with a group key is that group (a `field` beside it is never compared). What checks a definition walks this."""
+    """Every leaf under a condition node or list of them, with its path below `path`: what a check of a definition walks.
+    A node with a group key is that group, as `_eval` reads it (a `field` beside it is never compared); where a node has
+    several group keys every one is walked, though `_eval` takes only the first."""
     if isinstance(node, list):
         for i, child in enumerate(node):
             yield from condition_leaves(child, f"{path}[{i}]")
