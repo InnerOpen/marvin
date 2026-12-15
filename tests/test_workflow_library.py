@@ -3318,7 +3318,7 @@ class TestExecution:
         assert sorted(board.metadata_json["rendered_from"]["tiles"]) == sorted([str(sea.id), str(sand.id)])
 
     def test_agent_on_publish(self, ws, monkeypatch):
-        from tests.test_workflow_agent_step import DRAFT_ARGS, Scripted, _agent, _turn
+        from tests._workflow_agent_step import DRAFT_ARGS, Scripted, _agent, _turn
 
         fake = Scripted(_turn("", ("create_draft", DRAFT_ARGS)), _turn("Drafted the post."))
         monkeypatch.setattr("marvin.services.ai.factory.get_workspace_ai_provider", lambda *a, **k: fake)
@@ -3344,7 +3344,7 @@ class TestExecution:
 
         from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
         from marvin.services.automation.workflows import sync_schedule
-        from tests.test_workflow_agent_step import Scripted, _agent, _turn
+        from tests._workflow_agent_step import Scripted, _agent, _turn
 
         fake = Scripted(_turn("Two typos in Chore coat; the rest is fine."))
         monkeypatch.setattr("marvin.services.ai.factory.get_workspace_ai_provider", lambda *a, **k: fake)
