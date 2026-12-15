@@ -272,19 +272,21 @@ class EntriesController(BaseUserController):
         nor those of an internal type); a type with none is left out. Declared before `/{item_id}`."""
         return count_by_type(self.session, self.group_id)
 
-    @router.get("/trash", summary="Trash summary")
+    @router.get("/trash", summary="Trash summary", deprecated=True)
     def trash_summary(self) -> dict:
         """How many entries are in the Trash and how long it keeps them (`effective_days`, 0 = until
-        emptied; the platform default and this workspace's override beside it). Declared before `/{item_id}`."""
+        emptied; the platform default and this workspace's override beside it). Declared before `/{item_id}`.
+
+        Deprecated: use `/platform/trash`."""
         return {
             "count": len(trash.trashed_ids(self.session, self.group_id)),
             **trash.auto_empty_status(self.session, self.group_id),
         }
 
-    @router.post("/trash/empty", summary="Empty the Trash")
+    @router.post("/trash/empty", summary="Empty the Trash", deprecated=True)
     def empty_trash(self) -> dict:
         """Delete every entry in the Trash forever (ADMIN/OWNER). Each goes through the normal delete, so
-        `entry_deleted` fires per entry. Returns `{deleted: n}`."""
+        `entry_deleted` fires per entry. Returns `{deleted: n}`. Deprecated: use `/platform/trash`."""
         require_workspace_admin(self.user, self.group_id)
         deleted = trash.empty_trash(self.session, self.group_id, actor_id=self.user.id, event_bus=self.event_bus)
         return {"status": "ok", "deleted": deleted}

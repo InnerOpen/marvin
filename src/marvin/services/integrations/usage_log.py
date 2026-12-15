@@ -7,7 +7,8 @@ keeps out of the monthly total, the limits and the unpriced list: those are for 
 What a call used is kept in ``metadata_json`` (``unit``, ``units``, ``multiplier``, and when the provider measured it ``credits``,
 ``credits_remaining``, ``credits_limit``, ``credits_resets_at``) for the tally that card shows, and what was sent and
 what came back in ``input_json`` / ``output_json`` (audio and other base64 reduced to a size note, long text cut), so a row can be read
-back later without the run's own record.
+back later without the run's own record. Each is kept only when the workspace's AI logging switch allows it (inputs off, outputs on by
+default), the same rule as every other AI-execution row.
 """
 
 from __future__ import annotations
@@ -80,6 +81,9 @@ def record_call(session, group_id, row, operation: str, out: dict, *, user_id=No
     input_tokens, output_tokens = int(_number(usage.get("input_tokens"))), int(_number(usage.get("output_tokens")))
     try:
         with session.begin_nested():
+            from marvin.services.ai.executions import logging_policy
+
+            log_inputs, log_outputs = logging_policy(session, group_id)  # the workspace's logging switch, as for every other AI row
             session.add(
                 AIExecutionModel(
                     session=session,
@@ -97,8 +101,8 @@ def record_call(session, group_id, row, operation: str, out: dict, *, user_id=No
                     estimated_cost_usd=_price(
                         str(usage.get("provider_type") or row.provider), str(usage.get("model") or "unknown"), input_tokens, output_tokens
                     ),
-                    input_json={"args": clip(args)} if args else None,
-                    output_json=clip(out),
+                    input_json={"args": clip(args)} if args and log_inputs else None,
+                    output_json=clip(out) if log_outputs else None,
                     metadata_json={
                         "integration": row.slug,
                         "integration_id": str(row.id),

@@ -62,9 +62,9 @@ class WorkspaceController(BaseUserController):
             },
         )
 
-    @router.get("/export/pretty", summary="Export Workspace (Pretty)")
+    @router.get("/export/pretty", summary="Export Workspace (Pretty)", deprecated=True)
     def export_workspace_pretty(self, include_system_types: bool = False) -> Response:
-        """Export workspace with pretty-printed JSON.
+        """Export workspace with pretty-printed JSON. Deprecated: same payload as `/export`.
 
         Args:
             include_system_types: Whether to include system entry types
