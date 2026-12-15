@@ -244,6 +244,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     let threadId: string | null = null;
     // An entity a page sent us to ask about (`?entity=entry:<id>`): the context of every question in this visit.
     let linkedEntity: { entityType: string; entityId: string } | null = null;
+    // The question in the box came from `?q=`: once the person sends it, the conversation is remembered for the bubble.
+    let rememberAfterSend = false;
     // Files attached to this conversation (@/lib/marvin/attachments): sent with every run until removed.
     let attachments: Attachment[] = [];
     const AGENT_KEY = "ask.agent";
@@ -940,6 +942,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
         });
         stopWatching();
         handleRunResult(res, placeholder, { refreshThreads: wasNew });
+        if (rememberAfterSend && threadId) rememberThread(agentSel.value, threadId);
+        rememberAfterSend = false;
       } catch (e) {
         stopWatching();
         placeholder.remove();
@@ -958,9 +962,10 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     // `?thread=<id>` opens that conversation — how the Marvin bubble links here (e.g. to approve a
     // paused run, or to follow one it stopped waiting for).
     // `?entity=entry:<id>&q=<question>` is a page's Ask Marvin button with the bubble switched off: the
-    // question is asked here, about that entity, in the bubble's own conversation when the tab has one
-    // (`thread`) — and a conversation started here is remembered for the bubble, so the two surfaces stay
-    // one thread.
+    // question is put in the box here, about that entity, and the person presses Send (a link never sends
+    // for them: it would run an agent turn as them on page load). It goes in the bubble's own conversation
+    // when the tab has one (`thread`) — and a conversation started here is remembered for the bubble, so
+    // the two surfaces stay one thread.
     const params = new URLSearchParams(location.search);
     const linkedThread = params.get("thread");
     const entityRef = /^([a-z_]+):([0-9a-f-]{36})$/i.exec(params.get("entity") ?? "");
@@ -970,8 +975,8 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
       if (linkedThread) await openThread(linkedThread);
       if (!linkedQuestion) return;
       questionEl.value = linkedQuestion;
-      await send();
-      if (threadId) rememberThread(agentSel.value, threadId);
+      rememberAfterSend = true;
+      questionEl.focus();
     })();
 
     // ── Reindex (kept from the RAG page) ──

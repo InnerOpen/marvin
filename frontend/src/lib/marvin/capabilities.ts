@@ -10,6 +10,7 @@
  */
 
 import DOMPurify from "dompurify";
+import { ANSWER_FORBID_ATTR, stripRemoteResources } from "@/lib/answerSanitize";
 import {
   type AgentRunResult,
   getRunProgress,
@@ -110,7 +111,16 @@ function takeRegister(): MarvinRegister | undefined {
  */
 export function renderMarkdown(text: unknown, sources?: readonly CitedSource[] | null): string {
   // With the reply's sources, a time in it that belongs to a cited recording becomes a link to that moment (lib/askTimeLinks.ts).
-  return DOMPurify.sanitize(answerMarkdownHtml(String(text ?? ""), sources));
+  // Nothing in an answer may load from another origin on its own (an image url is a request that can carry workspace data
+  // out); lib/answerSanitize.ts. The hook is added only for this call: DOMPurify is shared with the media embeds.
+  const origin = globalThis.location?.origin ?? "";
+  const hook = (node: Element) => stripRemoteResources(node, origin);
+  DOMPurify.addHook("afterSanitizeAttributes", hook);
+  try {
+    return DOMPurify.sanitize(answerMarkdownHtml(String(text ?? ""), sources), { FORBID_ATTR: ANSWER_FORBID_ATTR });
+  } finally {
+    DOMPurify.removeHook("afterSanitizeAttributes", hook);
+  }
 }
 
 /** An entity's page; an asset cited from a timestamped transcript opens its recording at `startSeconds` (lib/mediaTime.ts). */
