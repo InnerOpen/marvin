@@ -169,7 +169,7 @@ def test_entries_follows_a_field_to_the_entry_it_names(media):
 
 def test_asset_and_resource_find_the_entries_that_use_them(media):
     from marvin.db.models.platform.entry_resources import EntryResources
-    from tests.test_workflow_item_targets import _resource
+    from tests._workflow_item_targets import _resource
 
     lantern, coat, _other = _entry(media, "Brass lantern"), _entry(media, "Chore coat"), _entry(media, "Loom")
     photo = _stored(media, "lantern-photo", _png())
