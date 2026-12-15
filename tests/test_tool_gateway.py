@@ -11,7 +11,6 @@ import inspect
 import json
 import re
 from dataclasses import replace
-from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -20,49 +19,20 @@ from fastapi.testclient import TestClient
 from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY, WorkspaceRole
-from tests import _content_role_gates as gates
+from tests import _tool_gateway
+from tests._tool_gateway import _user
 
-workspace = gates.workspace  # fixture: a workspace with a signed-in user
+echo_tools = _tool_gateway.echo_tools
+workspace = _tool_gateway.workspace
 
 ROLES = [WorkspaceRole.VIEWER, WorkspaceRole.AUTHOR, WorkspaceRole.EDITOR, WorkspaceRole.ADMIN, WorkspaceRole.OWNER]
 # Not a member of any workspace — the legacy `admin` flag alone doesn't make one — so there is no workspace to run in.
 NO_WORKSPACE_ROLES = [None, "admin"]
 
 
-def _user(ws, role):
-    admin = role == "admin"
-    member = None if admin else role
-    return SimpleNamespace(
-        id=ws.uid,
-        group_id=ws.gid,
-        active_group_id=ws.gid,
-        admin=admin,
-        is_superuser=admin,
-        full_name="GATE",
-        email=f"{ws.slug}@t.test",
-        platform_role=gates.PlatformRole.NONE,
-        workspace_memberships=[SimpleNamespace(group_id=ws.gid, workspace_role=member)] if member else [],
-        get_workspace_role=lambda group_id: member if str(group_id) == str(ws.gid) else None,
-    )
-
-
 def _client(user) -> TestClient:
     app.dependency_overrides[get_current_user] = lambda: user
     return TestClient(app)
-
-
-def _echo(ctx, args):
-    return json.dumps({"ran": True, "args": args, "provider": ctx.provider is not None, "gid": str(ctx.group_id)})
-
-
-@pytest.fixture
-def echo_tools(monkeypatch):
-    """Every registry handler swapped for an echo, so a call shows only what the gates decided."""
-    from marvin.services.ai.tools import TOOL_REGISTRY
-
-    for name, spec in list(TOOL_REGISTRY.items()):
-        monkeypatch.setitem(TOOL_REGISTRY, name, replace(spec, handler=_echo))
-    return sorted(TOOL_REGISTRY)
 
 
 # ── The controller's logic before the extraction (frozen) ─────────────────────

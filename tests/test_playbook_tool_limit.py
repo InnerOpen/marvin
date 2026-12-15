@@ -17,7 +17,7 @@ from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.ai.tool_gateway import ALWAYS_ALLOWED, invoke_unattended, playbook_refusal, playbook_tool_limit, visible_tools
 from marvin.services.playbooks import loaded_playbook_names, parse_allowed_tools, playbooks_in_effect
 from tests._playbooks import BENCH, _ask, _playbook, _tools_called, model  # noqa: F401 — `model` is a fixture
-from tests.test_tool_gateway import _echo, _user, echo_tools, workspace  # noqa: F401 — fixtures
+from tests._tool_gateway import _echo, _user, echo_tools, workspace  # noqa: F401 — fixtures
 
 KNOWN = {"find_entries", "list_tags", "create_draft", "trash_entries", "load_playbook", "list_playbooks", "read_playbook_file", "load_tools"}
 
