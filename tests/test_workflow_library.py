@@ -44,7 +44,7 @@ from marvin.services.automation.engine import run_automation_now, run_automation
 from marvin.services.automation.library import RecipeConfigError, configure, placeholders  # noqa: E402
 from marvin.services.automation.recorder import ExecutionRecorder  # noqa: E402
 from marvin.services.email import email_senders  # noqa: E402
-from tests.test_workflow_fetch import _web  # noqa: E402
+from tests._workflow_fetch import _web  # noqa: E402
 from tests.test_workflow_item_targets import _asset, _resource  # noqa: E402
 from tests.test_workflow_media_documents import _Vision, pdf  # noqa: E402
 
