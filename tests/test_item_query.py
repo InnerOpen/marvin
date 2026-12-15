@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from marvin.db.models.platform import Assets, AssetTags, CollectionAssets, Collections, EntryAssets, EntryResources, Resources, Tags
 from marvin.services import item_query
 from marvin.services import trash as T
-from tests.test_trash_assets_resources import storage, ws  # noqa: F401 — the workspace fixture (and its storage)
+from tests._trash_assets_resources import storage, ws  # noqa: F401 — the workspace fixture (and its storage)
 
 
 def _ids(w, kind, spec, **kw) -> set:

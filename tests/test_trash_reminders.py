@@ -26,8 +26,8 @@ from marvin.services import trash as T
 from marvin.services import workspace_alerts as notes
 from marvin.services.entries import trash as entry_trash
 from tests._trash import _make_workspace, _row, _SpyBus, _svc
+from tests._trash_assets_resources import _add_items, storage  # noqa: F401 — the storage fixture
 from tests.scheduler_registration import hourly_callbacks
-from tests.test_trash_assets_resources import _add_items, storage  # noqa: F401 — the storage fixture
 
 DAY = timedelta(days=1)
 

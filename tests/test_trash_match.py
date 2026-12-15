@@ -20,7 +20,7 @@ from marvin.services.ai.base import Message, ToolCall
 from marvin.services.ai.tools import builtins_trash, bulk_writes, get_tool
 from marvin.services.ai.tools.bulk_writes import PREVIEW_MAX_TARGETS
 from tests._trash import _ctx
-from tests.test_trash_assets_resources import storage, ws  # noqa: F401 — the workspace fixture (and its storage)
+from tests._trash_assets_resources import storage, ws  # noqa: F401 — the workspace fixture (and its storage)
 
 ALL_ASSETS = {"match": {"kind": "assets", "all": True}}
 
