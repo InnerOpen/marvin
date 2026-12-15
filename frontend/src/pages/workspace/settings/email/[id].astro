@@ -450,75 +450,38 @@ for (const evtType of connectedEventTypes) {
         document.getElementById('body-html-field').style.display = mode === 'html' ? 'block' : 'none';
         document.getElementById('body-preview-field').style.display = mode === 'preview' ? 'block' : 'none';
 
-        if (mode === 'html') {
-          // Auto-populate HTML from markdown if the HTML field is empty
-          const htmlArea = document.getElementById('tpl-custom-html');
-          if (!htmlArea.value.trim()) {
-            const md = document.getElementById('tpl-body-markdown').value;
-            if (md.trim()) {
-              htmlArea.value = markdownToHtmlDocument(md);
-            }
-          }
-        }
-
-        if (mode === 'preview') {
-          const iframe = document.getElementById('body-preview-iframe');
-          const html = activeBodyMode === 'html'
-            ? (document.getElementById('tpl-custom-html').value || '<p style="color:#aaa;padding:24px">No HTML content</p>')
-            : markdownToHtmlDocument(document.getElementById('tpl-body-markdown').value);
-          iframe.srcdoc = html;
-        }
+        if (mode === 'preview') showPreview();
       });
     });
 
-    function markdownToHtmlDocument(md) {
-      if (!md || !md.trim()) return '<p style="color:#aaa;padding:24px">No content</p>';
-
-      // Preserve {{ variables }} — replace with placeholder before escaping
-      const vars = [];
-      let safe = md.replace(/\{\{([^}]+)\}\}/g, (_, v) => {
-        vars.push(v.trim());
-        return `\x00VAR${vars.length - 1}\x00`;
-      });
-
-      // Headings
-      safe = safe.replace(/^### (.+)$/gm, '<h3>$1</h3>');
-      safe = safe.replace(/^## (.+)$/gm, '<h2>$1</h2>');
-      safe = safe.replace(/^# (.+)$/gm, '<h1>$1</h1>');
-
-      // Bold / italic
-      safe = safe.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-      safe = safe.replace(/\*(.+?)\*/g, '<em>$1</em>');
-
-      // Links
-      safe = safe.replace(/\[(.+?)\]\((.+?)\)/g, '<a href="$2" style="color:#4f9c84">$1</a>');
-
-      // Bare URLs (not already linked)
-      safe = safe.replace(/(?<![">])(https?:\/\/[^\s<>"']+)/g, '<a href="$1" style="color:#4f9c84">$1</a>');
-
-      // Restore variables as styled chips
-      safe = safe.replace(/\x00VAR(\d+)\x00/g, (_, i) =>
-        `<code style="background:#f0f8f5;color:#2d7a5e;padding:1px 5px;border-radius:3px;font-size:0.9em">{{${vars[i]}}}</code>`
-      );
-
-      // Paragraphs
-      const blocks = safe.split(/\n{2,}/).map(block => {
-        block = block.trim();
-        if (!block) return '';
-        if (block.startsWith('<h') || block.startsWith('<ul') || block.startsWith('<ol')) return block;
-        return `<p style="margin:0 0 16px;line-height:1.7">${block.replace(/\n/g, '<br>')}</p>`;
-      }).filter(Boolean).join('\n');
-
-      return `<!DOCTYPE html><html><head><meta charset="UTF-8"></head>
-<body style="margin:0;padding:0;background:#f4f6f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px;">
-    <table width="560" cellpadding="0" cellspacing="0" style="background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.08);">
-      <tr><td style="height:4px;background:#4f9c84"></td></tr>
-      <tr><td style="padding:28px 40px;font-size:15px;color:#444;line-height:1.7">${blocks}</td></tr>
-      <tr><td style="padding:16px 40px;border-top:1px solid #f0f0f0;background:#fafafa;font-size:12px;color:#aaa">Sent by Marvin CMS</td></tr>
-    </table>
-  </td></tr></table>
-</body></html>`;
+    // The preview is the server's render of what's in the editor: the same code that sends the email, so the
+    // workspace's brand and real markdown show here, not an approximation.
+    let previewSeq = 0;
+    async function showPreview() {
+      const iframe = document.getElementById('body-preview-iframe');
+      const seq = ++previewSeq;
+      const note = (text) => `<p style="font-family:sans-serif;color:#888;padding:24px">${text}</p>`;
+      const usingHtml = activeBodyMode === 'html';
+      const body = (document.getElementById(usingHtml ? 'tpl-custom-html' : 'tpl-body-markdown')).value;
+      if (!body.trim()) { iframe.srcdoc = note('No content'); return; }
+      iframe.srcdoc = note('Rendering…');
+      try {
+        const res = await fetch(`${apiUrl}/api/platform/workspaces/${GROUP_ID}/email-templates/preview`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({
+            subject: document.getElementById('tpl-subject').value,
+            body_markdown: usingHtml ? null : body,
+            custom_html: usingHtml ? body : null,
+          }),
+        });
+        if (!res.ok) throw new Error(`Preview failed (${res.status})`);
+        const { html } = await res.json();
+        if (seq === previewSeq) iframe.srcdoc = html;
+      } catch (e) {
+        if (seq === previewSeq) iframe.srcdoc = note('Could not render the preview.');
+      }
     }
 
     // ── Form save (template + subscriptions) ──────────────────────────────────

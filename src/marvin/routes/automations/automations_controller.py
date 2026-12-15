@@ -301,6 +301,7 @@ class AutomationsController(BaseUserController):
         """
         _require_admin(self.user, self.group_id)
         from marvin.services.automation.actions import available_kinds
+        from marvin.services.automation.actions.handler import AUTOMATION_ALLOWED_HANDLERS
         from marvin.services.automation.authoring import automation_operations
         from marvin.services.automation.matcher import _OPS
         from marvin.services.events.event_catalog import offered_emittable, trigger_groups
@@ -369,6 +370,7 @@ class AutomationsController(BaseUserController):
             condition_ops=list(_OPS),
             condition_fields=condition_fields,
             action_kinds=available_kinds(),
+            handlers=sorted(AUTOMATION_ALLOWED_HANDLERS),
             operations=operations,
             webhooks=webhooks,
             automations=targets,

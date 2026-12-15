@@ -171,6 +171,7 @@ class AutomationOptions(_MarvinModel):
     # silently pair an entry.* condition with a trigger that has no entry.
     condition_fields: dict[str, list[AutomationConditionField]] = {}
     action_kinds: list[str] = []  # operation / emit_event / handler / webhook
+    handlers: list[str] = []  # task names the `handler` action may run (the backend allowlist), for its name picker
     operations: list[AutomationActionOption] = []
     webhooks: list[AutomationWebhookOption] = []  # the workspace's configured (outgoing) webhooks
     automations: list[AutomationTargetOption] = []  # other automations (chained/on-error targets)

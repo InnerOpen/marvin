@@ -12,6 +12,8 @@ from marvin.routes._base.base_controllers import BaseUserController
 from marvin.routes._base.controller import controller
 from marvin.schemas.group.email_template import (
     EmailTemplateCreate,
+    EmailTemplatePreviewRead,
+    EmailTemplatePreviewRequest,
     EmailTemplateRead,
     EmailTemplateSummary,
     EmailTemplateUpdate,
@@ -432,6 +434,28 @@ class EmailTemplateController(BaseUserController):
         workspace = self.session.get(Groups, group_id)
         variables = sample_variables(str(self.settings.BASE_URL), data.recipient_email, workspace.name if workspace else "Test Workspace")
         return send_template_test(EmailService(group_id=str(group_id)), template, data.recipient_email, variables)
+
+    @router.post("/preview", response_model=EmailTemplatePreviewRead, summary="Preview an Email Template")
+    def preview_template(self, group_id: UUID4, data: EmailTemplatePreviewRequest) -> EmailTemplatePreviewRead:
+        """The email this subject and body would send, rendered by the code that sends it (this workspace's brand,
+        the same sandboxed Jinja) with sample values. Nothing is saved or sent. Workspace OWNER/ADMIN, as editing is."""
+        self._check_admin_access(group_id)
+
+        from marvin.services.email.email_service import EmailService
+        from marvin.services.email.template_admin import render_template_preview, sample_variables
+
+        workspace = self.session.get(Groups, group_id)
+        variables = sample_variables(str(self.settings.BASE_URL), "recipient@example.com", workspace.name if workspace else "Test Workspace")
+        subject, html = render_template_preview(
+            EmailService(group_id=str(group_id)),
+            group_id,
+            variables,
+            template_type=data.template_type,
+            subject=data.subject,
+            body_markdown=data.body_markdown,
+            custom_html=data.custom_html,
+        )
+        return EmailTemplatePreviewRead(subject=subject, html=html)
 
     def _template_or_404(self, group_id: UUID4, template_id: UUID4) -> EmailTemplateRead:
         """The template if it belongs to `group_id` or is a system template (no workspace).

@@ -2,6 +2,8 @@
 `/platform/email/templates` ones and the admin's system-template test. Each route still finds its own row and refuses
 what it refuses."""
 
+from types import SimpleNamespace
+
 from fastapi import HTTPException, status
 
 from marvin.core.root_logger import get_logger
@@ -75,6 +77,17 @@ def sample_variables(base_url: str, recipient: str, workspace_name: str, overrid
         "message_body": "This is a test email from Marvin.",
         **(overrides or {}),
     }
+
+
+def render_template_preview(
+    email_service: EmailService, group_id, variables: dict, *, template_type: str, subject: str, body_markdown: str | None, custom_html: str | None
+) -> tuple[str, str]:
+    """``(subject, html)`` of a template as it stands in the editor, rendered as a send renders it (`render_db_template`).
+    Nothing is stored. Like a test send, a missing required variable is not a refusal."""
+    draft = SimpleNamespace(
+        template_type=template_type, group_id=group_id, subject=subject, body_markdown=body_markdown, custom_html=custom_html, name="Preview"
+    )
+    return email_service.render_db_template(draft, variables, require_vars=False)
 
 
 def send_template_test(email_service: EmailService, template, recipient: str, variables: dict) -> dict:

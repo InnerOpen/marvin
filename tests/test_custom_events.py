@@ -342,6 +342,13 @@ def test_the_trigger_picker_and_emit_step_offer_registered_events(db_session, wo
     assert "custom.milestone" in options["emittable"]
 
 
+def test_the_options_list_every_handler_the_handler_step_may_run(workspace):
+    from marvin.services.automation.actions.handler import AUTOMATION_ALLOWED_HANDLERS
+
+    options = _sign_in(workspace, WorkspaceRole.ADMIN).get("/api/automations/options").json()
+    assert options["handlers"] == sorted(AUTOMATION_ALLOWED_HANDLERS) and "media_enrich" in options["handlers"]
+
+
 def test_subscription_pickers_list_them_with_their_fields_and_a_payload_example(db_session, workspace):
     _register(db_session, workspace)
     client = _sign_in(workspace, WorkspaceRole.ADMIN)
