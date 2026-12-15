@@ -15,10 +15,14 @@ from typing import Annotated, Any, Generic, TypeVar  # Standard typing utilities
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit  # For URL manipulation
 
 from humps import camelize  # For converting snake_case to camelCase (used in set_pagination_guides)
-from pydantic import BaseModel, Field, field_validator  # Core Pydantic components
 
 # from pydantic import UUID4 # UUID4 was imported but not used
-from pydantic_core.core_schema import ValidationInfo  # For accessing validation context
+from pydantic import (  # Core Pydantic components
+    BaseModel,
+    Field,
+    ValidationInfo,  # For accessing validation context
+    field_validator,
+)
 
 from marvin.schemas._marvin import _MarvinModel  # Base Pydantic model for Marvin schemas
 
