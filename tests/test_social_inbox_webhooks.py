@@ -238,7 +238,7 @@ def test_a_poll_asks_only_for_the_direct_kinds_a_plugin_declares():
 
 def test_a_poll_keeps_a_direct_message_announces_no_comment_for_it_and_no_rule_answers_it(ws):
     from marvin.services.integrations.social_engagement import Settings, run_engagement
-    from tests.test_social_comment_trigger import Bus
+    from tests._social_comment_trigger import Bus
 
     net = _declares_messages(ws)
     se.rule(ws, keywords="price")
