@@ -1,4 +1,5 @@
 ---
+import { formatBytes } from "@/lib/format";
 /**
  * Assets as an inbox-style list, the same rows as EntryList: a dot (green: search and the assistants can find it; amber:
  * a picture with no alt text or description, so they can't), a small picture (pictures only; a recording gets a play button;
@@ -27,8 +28,7 @@ interface Props {
 
 const { assets, inTrash = false, canEdit = false, versionsHref } = Astro.props;
 const KIND_ICONS: Record<string, IconName> = { video: "film", audio: "music", document: "file-text" };
-const KB = 1024;
-const size = (bytes?: number | null) => (!bytes ? "" : bytes < KB * KB ? `${Math.round(bytes / KB)} KB` : `${(bytes / KB / KB).toFixed(1)} MB`);
+const size = (bytes?: number | null) => (bytes ? formatBytes(bytes) : "");
 ---
 
 <ul class="inbox">

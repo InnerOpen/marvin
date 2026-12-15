@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { READER_MAX_BYTES, lineFromHash, readerLines, sizeWords, tooBigToRead } from "./textReader.ts";
+import { READER_MAX_BYTES, lineFromHash, readerLines, tooBigToRead } from "./textReader.ts";
 
 const bytes = (s) => new TextEncoder().encode(s);
 
@@ -24,6 +24,5 @@ test("a file past 1.5 MB is linked, not read", () => {
   assert.equal(tooBigToRead(250_000), null);
   assert.equal(tooBigToRead(READER_MAX_BYTES), null);
   assert.equal(tooBigToRead(null), null);
-  assert.equal(tooBigToRead(2_400_000), "This file is 2.4 MB: the reader shows files up to 1.5 MB. Open the file to read it.");
-  assert.equal(sizeWords(250_123), "250 KB");
+  assert.equal(tooBigToRead(2_400_000), "This file is 2.3 MB: the reader shows files up to 1.4 MB. Open the file to read it.");
 });

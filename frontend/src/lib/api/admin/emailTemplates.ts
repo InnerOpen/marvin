@@ -1,5 +1,6 @@
 /**
  * Admin Email Templates API - manage system-wide email templates
+ * Plain fetchApi: the SDK's error drops the server's message on 403 and 404.
  */
 
 import { fetchApi } from "../client";

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { githubLink, importError, integrationNote, sourceView, NO_NARROWING_NOTE, NOT_A_MARVIN_TOOL, reviewFromMetadata, reviewView, sizeLabel, warningLabel } from "./playbookReview.ts";
+import { githubLink, importError, integrationNote, sourceView, NO_NARROWING_NOTE, NOT_A_MARVIN_TOOL, reviewFromMetadata, reviewView, warningLabel } from "./playbookReview.ts";
 
 const review = (over = {}) => ({
   tools: [],
@@ -101,8 +101,6 @@ describe("reviewView", () => {
 test("labels and sizes", () => {
   assert.equal(warningLabel("sends_data"), "Sends data to another URL or host");
   assert.equal(warningLabel("other"), "Worth a look");
-  assert.equal(sizeLabel(10), "10 B");
-  assert.equal(sizeLabel(5 * 1048576), "5.0 MB");
 });
 
 describe("importError", () => {

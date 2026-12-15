@@ -1,4 +1,5 @@
 ---
+import "@/styles/email-templates.css";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { getBrowserApiBaseUrl, getBrowserFetchBaseUrl } from "@/lib/api/config";
@@ -106,6 +107,7 @@ function isSuperseded(template: any): boolean {
 ---
 
 <AppLayout crumb="settings.email">
+  <div class="email-page">
   <div class="toolbar">
     <div>
       <h2>Email Templates</h2>
@@ -892,26 +894,13 @@ function isSuperseded(template: any): boolean {
       });
     })();
   </script>
+  </div>
 </AppLayout>
 
 <style>
-  .branding-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 20px; }
   .branding-field { display: grid; gap: 4px; font-size: 13px; font-weight: 600; align-content: start; }
-  .branding-color { display: flex; align-items: center; gap: 8px; font-weight: 400; }
   .branding-inherit { display: flex; align-items: center; gap: 6px; font-weight: 400; color: var(--muted); }
   .branding-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-  .branding-status { font-size: 13px; color: var(--muted); }
-  .branding-status.error { color: var(--color-error); }
-
-  .toolbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 32px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
-
   .email-settings {
     max-width: 900px;
   }
@@ -934,52 +923,6 @@ function isSuperseded(template: any): boolean {
     margin: 0 0 20px;
     color: var(--muted);
     font-size: 14px;
-  }
-
-  .input {
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    font-size: 14px;
-  }
-
-  .templates-list {
-    display: grid;
-    gap: 12px;
-  }
-
-  .template-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 16px 20px;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-
-  .template-info {
-    flex: 1;
-  }
-
-  .template-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 4px;
-  }
-
-  .template-header strong {
-    font-size: 15px;
-    font-weight: 600;
-  }
-
-  .template-info p {
-    margin: 0;
-    font-size: 13px;
-    color: var(--muted);
   }
 
   .connected-events-list {
@@ -1039,29 +982,6 @@ function isSuperseded(template: any): boolean {
     opacity: 1;
   }
 
-  .template-actions {
-    display: flex;
-    gap: 8px;
-  }
-
-  .badge {
-    padding: 4px 10px;
-    border-radius: 4px;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: capitalize;
-  }
-
-  .badge-active {
-    background: rgb(53 122 85 / 0.1);
-    color: var(--good);
-  }
-
-  .form-group {
-    display: grid;
-    gap: 6px;
-  }
-
   /* .form-group label and .form-group input rules now in global.css */
 
   .form-group input:disabled {
@@ -1075,48 +995,9 @@ function isSuperseded(template: any): boolean {
     color: var(--muted);
   }
 
-  .button.small {
-    padding: 6px 12px;
-    font-size: 13px;
-  }
-
   .button:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-  }
-
-  .alert {
-    padding: 16px;
-    margin-bottom: 24px;
-    border-radius: var(--radius);
-  }
-
-  .alert-error {
-    background: var(--color-error-bg);
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
-  }
-
-  .empty-state p {
-    margin: 0 0 8px;
-    font-size: 15px;
-    font-weight: 500;
-  }
-
-  .empty-state small {
-    font-size: 13px;
-    color: var(--muted);
-  }
-
-  .badge-type {
-    background: rgb(59 130 246 / 0.1);
-    color: rgb(59 130 246);
-    font-family: monospace;
-  }
-
-  .badge-inactive {
-    background: rgb(107 114 128 / 0.1);
-    color: var(--muted);
   }
 
   .platform-note {
@@ -1157,101 +1038,13 @@ function isSuperseded(template: any): boolean {
     border-bottom: 1px solid var(--line);
   }
 
-  .button.danger {
-    background: var(--color-error);
-    color: white;
-  }
-
-  .button.danger:hover {
-    background: var(--color-error-dark);
-  }
-
   /* Modal Styles */
-  .modal {
-    display: none;
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 1000;
-  }
-
-  .modal.show {
-    display: block;
-  }
-
-  .modal-overlay {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(4px);
-  }
-
-  .modal-content {
-    position: relative;
-    max-width: 750px;
-    max-height: 90vh;
-    margin: 5vh auto;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-  }
-
   .modal-content > form {
     overflow-y: auto;
     padding: 24px;
     display: flex;
     flex-direction: column;
     gap: 20px;
-  }
-
-  .modal-small {
-    max-width: 500px;
-  }
-
-  .modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 24px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .modal-header h3 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 600;
-  }
-
-  .modal-close {
-    background: none;
-    border: none;
-    font-size: 28px;
-    line-height: 1;
-    color: var(--muted);
-    cursor: pointer;
-    padding: 0;
-    width: 32px;
-    height: 32px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .modal-close:hover {
-    color: var(--ink);
-  }
-
-  .modal form {
-    padding: 0;
   }
 
   /* The test-send form has no .form-section wrappers to inset its fields. */
@@ -1263,63 +1056,12 @@ function isSuperseded(template: any): boolean {
     margin: 0 24px;
   }
 
-  .form-section {
-    padding: 24px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .form-section:last-of-type {
-    border-bottom: none;
-  }
-
-  .form-section-compact {
-    padding: 16px 24px;
-  }
-
-  .section-label {
-    margin: 0 0 20px;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--ink);
-    letter-spacing: -0.01em;
-  }
-
   /* .modal .form-group rules moved to global.css */
 
   .modal .form-group input:disabled {
     background: var(--panel-2);
     color: var(--muted);
     cursor: not-allowed;
-  }
-
-  .modal .form-group textarea {
-    resize: vertical;
-    font-family: 'SF Mono', 'Monaco', 'Cascadia Code', 'Roboto Mono', 'Courier New', monospace;
-    font-size: 13px;
-    line-height: 1.5;
-  }
-
-  .modal .form-group small {
-    display: block;
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--muted);
-    line-height: 1.4;
-  }
-
-  .checkbox-label {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 14px;
-    font-weight: 500;
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .checkbox-label input[type="checkbox"] {
-    margin: 0;
-    cursor: pointer;
   }
 
   .body-tabs {
@@ -1345,25 +1087,6 @@ function isSuperseded(template: any): boolean {
     border-bottom-color: var(--panel);
   }
 
-  .modal-actions {
-    display: flex;
-    gap: 12px;
-    justify-content: flex-end;
-    padding: 20px 24px;
-    background: var(--panel-2);
-    border-top: 1px solid var(--line);
-  }
-
-  .button.primary {
-    background: var(--accent);
-    color: white;
-  }
-
-  .button.primary:hover {
-    opacity: 0.9;
-  }
-
-  /* ── Variables panel in template modal ─────────────────────────────────── */
   /* vars-panel, chips, and section labels all live in global.css */
 
   .type-note {
@@ -1399,27 +1122,6 @@ function isSuperseded(template: any): boolean {
       padding: 16px;
     }
 
-    .template-card {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 12px;
-      padding: 14px 16px;
-    }
-
-    .template-header {
-      flex-wrap: wrap;
-      gap: 6px 8px;
-    }
-
-    .template-header strong {
-      flex-basis: 100%;
-      overflow-wrap: anywhere;
-    }
-
-    .template-actions {
-      flex-wrap: wrap;
-    }
-
     .template-search-row .input {
       max-width: none;
     }
@@ -1445,24 +1147,8 @@ function isSuperseded(template: any): boolean {
       min-height: 32px;
     }
 
-    .modal-header,
-    .form-section {
-      padding: 16px;
-    }
-
-    .modal-close {
-      width: 40px;
-      height: 40px;
-      margin: -8px -8px -8px 0;
-    }
-
     .body-tab {
       min-height: 36px;
-    }
-
-    .modal-actions {
-      flex-wrap: wrap;
-      padding: 16px;
     }
 
     #test-send-form > :not(.modal-actions) {

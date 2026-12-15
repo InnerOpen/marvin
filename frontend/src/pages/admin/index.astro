@@ -1,8 +1,8 @@
 ---
-import { parseUtc } from "@/lib/localDatetime";
+import { agoWithin, daysAgo } from "@/lib/format";
 import LocalTime from "@/components/LocalTime.astro";
 import AdminLayout from "@/layouts/AdminLayout.astro";
-import { BACKUP_STALE_DAYS, formatAge, summarizeBackups, summarizeTasks } from "@/lib/admin/overview";
+import { BACKUP_STALE_DAYS, summarizeBackups, summarizeTasks } from "@/lib/admin/overview";
 import { listAdminEvents } from "@/lib/api/admin/events";
 import { listPlugins } from "@/lib/api/admin/plugins";
 import { listAllTasks } from "@/lib/api/admin/scheduledTasks";
@@ -133,12 +133,6 @@ const spendBars = spend.map((d, i) => {
   return { x: i * (SPEND_BAR + SPEND_GAP), y: SPEND_H - h, h, hc: Math.round(h * share), label: `${d.day}: $${d.cost.toFixed(4)} · ${d.runs} runs · ${Math.round(share * 100)}% of prompt cached` };
 });
 const usd = (n: number) => (n >= 1 ? `$${n.toFixed(2)}` : n > 0 ? `$${n.toFixed(4)}` : "$0");
-const relDay = (iso: string | null) => {
-  const at = parseUtc(iso);
-  if (!at) return "never";
-  const days = Math.floor((Date.now() - at.getTime()) / 86_400_000);
-  return days <= 0 ? "today" : days === 1 ? "yesterday" : `${days} days ago`;
-};
 const backupTargets = backupHealth?.targets ?? [];
 const backupProblems = backupTargets.filter((t) => t.state !== "ok" && t.state !== "unknown");
 const latestEvent = recentEvents?.items[0] ?? null;
@@ -198,7 +192,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
       <a href="/admin/backups" class:list={["status-card", { warn: backupSummary !== null && backupSummary.state !== "fresh" }]}>
         <h3 data-status-icon={backupSummary !== null && backupSummary.state !== "fresh" ? "warn" : undefined}>Last backup</h3>
         <div class="status-value">
-          {backupSummary === null ? NO_DATA : backupSummary.latestAt ? formatAge(backupSummary.latestAt) : "None yet"}
+          {backupSummary === null ? NO_DATA : backupSummary.latestAt ? agoWithin(backupSummary.latestAt) : "None yet"}
         </div>
         <ul class="status-details">
           {backupSummary?.latestAt && <li><LocalTime iso={backupSummary.latestAt} /></li>}
@@ -217,7 +211,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
         <ul class="status-details">
           {backupTargets.map((t) => (
             <li class:list={[{ failing: t.state !== "ok" && t.state !== "unknown" }]}>
-              {t.name}: {t.state}{t.lastRun ? `, ${formatAge(t.lastRun.startedAt)}` : ""}
+              {t.name}: {t.state}{t.lastRun ? `, ${agoWithin(t.lastRun.startedAt)}` : ""}
             </li>
           ))}
         </ul>
@@ -227,7 +221,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
         <h3>Platform events</h3>
         <div class="status-value">{recentEvents ? `${recentEvents.total} in ${EVENTS_WINDOW_DAYS} days` : NO_DATA}</div>
         <ul class="status-details">
-          {latestEvent && <li>Latest: {latestEvent.eventName}, {formatAge(latestEvent.occurredAt)}</li>}
+          {latestEvent && <li>Latest: {latestEvent.eventName}, {agoWithin(latestEvent.occurredAt)}</li>}
           {recentEvents && !latestEvent && <li>None in the last {EVENTS_WINDOW_DAYS} days</li>}
         </ul>
       </a>
@@ -240,7 +234,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
             <li>and {taskSummary.failing.length - MAX_FAILING_TASKS_SHOWN} more</li>
           )}
           {taskSummary && <li>{taskSummary.enabled} of {taskSummary.total} enabled</li>}
-          {taskSummary?.lastRunAt && <li>Last run {formatAge(taskSummary.lastRunAt)}</li>}
+          {taskSummary?.lastRunAt && <li>Last run {agoWithin(taskSummary.lastRunAt)}</li>}
         </ul>
       </a>
     </div>
@@ -270,7 +264,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
                       ) : null}
                     </td>
                     <td class:list={["num", { warn: w.openAlerts > 0 }]}>{w.openAlerts || "·"}</td>
-                    <td class="muted">{relDay(w.lastActivity)}</td>
+                    <td class="muted">{daysAgo(w.lastActivity) ?? "Never"}</td>
                   </tr>
                 ))}
               </tbody>

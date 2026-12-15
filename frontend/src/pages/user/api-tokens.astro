@@ -1,4 +1,5 @@
 ---
+import { daysAgo } from "@/lib/format";
 import ApiTokenRevealModal from "@/components/ApiTokenRevealModal.astro";
 import LocalTime from "@/components/LocalTime.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
@@ -27,16 +28,8 @@ try {
   error = e instanceof Error ? e.message : String(e);
 }
 
-/** "Never" / "Today" / "Nd ago" for recent dates; null when the caller should show the absolute date. */
-function relativeDate(date: string | null | undefined): string | null {
-  if (!date) return "Never";
-  const d = new Date(date);
-  const now = new Date();
-  const diff = Math.floor((now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24));
-  if (diff === 0) return "Today";
-  if (diff < 7) return `${diff}d ago`;
-  return null;
-}
+/** "Never", or "Today", "3 days ago" for the past week; null when the caller should show the absolute date. */
+const relativeDate = (date: string | null | undefined): string | null => (date ? daysAgo(date, Date.now(), 7) : "Never");
 ---
 
 <AppLayout title="API Tokens" eyebrow="User Settings">
@@ -177,14 +170,6 @@ function relativeDate(date: string | null | undefined): string | null {
 </script>
 
 <style>
-  .toolbar {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 32px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
-
   .toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
 
 
@@ -203,36 +188,12 @@ function relativeDate(date: string | null | undefined): string | null {
     border: 1px solid;
   }
 
-  .alert-error {
-    background: var(--color-error-bg);
-    color: var(--color-error);
-    border-color: var(--color-error);
-  }
-
   .alert strong {
     display: block;
     margin-bottom: 8px;
     font-size: 16px;
   }
 
-
-  .empty-icon {
-    font-size: 64px;
-    margin-bottom: 16px;
-    opacity: 0.3;
-  }
-
-  .empty-title {
-    margin: 0 0 8px;
-    font-size: 18px;
-    font-weight: 600;
-  }
-
-  .empty-description {
-    margin: 0 0 24px;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .tokens-list {
     display: grid;
@@ -288,8 +249,4 @@ function relativeDate(date: string | null | undefined): string | null {
     flex-shrink: 0;
   }
 
-  .button.small {
-    padding: 6px 14px;
-    font-size: 13px;
-  }
 </style>

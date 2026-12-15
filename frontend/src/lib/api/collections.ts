@@ -112,6 +112,7 @@ export interface SmartRulesPreview {
 /**
  * Evaluate unsaved smart-collection rules — what the collection would contain if saved now.
  * Same matching code as materialization, so the count is the real membership. Saves nothing.
+ * Plain fetchApi: the SDK's error drops the server's message on 403 and 404.
  */
 export async function previewSmartRules(
   targetType: CollectionMember["type"],

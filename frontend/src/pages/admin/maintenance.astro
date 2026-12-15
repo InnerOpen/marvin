@@ -1,4 +1,5 @@
 ---
+import { formatBytes } from "@/lib/format";
 // Admin → Database & cleanup: how big the database is, which tables are the bulk of it, and what keeps each one in
 // check — the system task that trims it, its retention, and when it last and next ran (services/database_report.py).
 // A table nothing trims says so. File storage (assets, backups) lives on Storage and Backup health, not here.
@@ -31,17 +32,6 @@ try {
   error = e instanceof Error ? e.message : String(e);
 }
 
-function bytes(n: number): string {
-  if (n < 1024) return `${n} B`;
-  const units = ["KB", "MB", "GB", "TB"];
-  let v = n / 1024;
-  let i = 0;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return `${v >= 10 ? v.toFixed(0) : v.toFixed(1)} ${units[i]}`;
-}
 const pct = (share: number) => (share >= 0.01 ? `${Math.round(share * 100)}%` : "<1%");
 const taskHref = (t: Task) => `/admin/scheduled-tasks/${t.id}`;
 const statusTone = (s?: string | null) => (!s ? "" : s === "success" ? "ok" : s === "failed" || s === "error" ? "bad" : "");
@@ -65,7 +55,7 @@ const unkept = report ? report.tables.filter((t) => !t.keptBy && t.kind === "log
       <section class="card">
         <div class="db-total">
           <span class="db-total-label">Database</span>
-          <strong>{bytes(report.sizeBytes)}</strong>
+          <strong>{formatBytes(report.sizeBytes)}</strong>
           <span class="muted">The {report.tables.length} largest tables below; files (assets, backups) are on <a href="/admin/storage">Storage</a></span>
         </div>
         {unkept.length > 0 && (
@@ -94,7 +84,7 @@ const unkept = report ? report.tables.filter((t) => !t.keptBy && t.kind === "log
                     {t.label && <code class="t-name">{t.name}</code>}
                     <span class="share" style={`--share:${Math.max(t.share * 100, 1)}%`} title={`${pct(t.share)} of the database`}></span>
                   </td>
-                  <td class="num">{bytes(t.sizeBytes)}<span class="muted"> · {pct(t.share)}</span></td>
+                  <td class="num">{formatBytes(t.sizeBytes)}<span class="muted"> · {pct(t.share)}</span></td>
                   <td class="num">{t.rows.toLocaleString()}</td>
                   <td>
                     {t.keptBy ? (
@@ -147,15 +137,6 @@ const unkept = report ? report.tables.filter((t) => !t.keptBy && t.kind === "log
 </AdminLayout>
 
 <style>
-  .toolbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 16px;
-    margin-bottom: 24px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
   .page-container { display: grid; gap: 20px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 24px; min-width: 0; }
   .card h3 { margin: 0 0 12px; font-size: 16px; }
@@ -178,6 +159,4 @@ const unkept = report ? report.tables.filter((t) => !t.keptBy && t.kind === "log
   .warn { color: var(--warn, #d97706); }
   .pill { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 11px; border: 1px solid var(--line); color: var(--muted); }
   .other { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; }
-  .error-banner { padding: 1rem 1.25rem; background: var(--color-error-bg); border: 1px solid var(--color-error); border-radius: var(--radius); }
-  .error-banner p { margin: 0; color: var(--color-error); }
 </style>

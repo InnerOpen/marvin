@@ -1,15 +1,14 @@
 ---
+import { formatBytes, timeFromNow } from "@/lib/format";
 // Admin → Backup health: the installation backup targets (one CronJob each, chart backup.targets[]) as
 // their runs report them. The backend can't see Kubernetes; every run records itself when it ends.
 // Every server string is rendered through Astro's escaping ({...}); the script only sets textContent.
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import {
-  formatBytes,
   formatDuration,
   formatInterval,
   formatRetention,
   formatSchedule,
-  relativeTime,
   stateBadge,
 } from "@/lib/admin/backupHealth";
 import { type BackupHealth, type BackupRun, getBackupHealth } from "@/lib/api/admin/backupHealth";
@@ -125,7 +124,7 @@ const problems = health ? health.targets.filter((t) => t.state !== "ok" && t.sta
                         <>
                           <span class:list={["pill-status", stateBadge(last.status).tone]}>{stateBadge(last.status).label}</span>{" "}
                           <time datetime={last.startedAt} data-local>{utc(last.startedAt)}</time>{" "}
-                          <span class="muted">({relativeTime(last.startedAt, now)}, {formatDuration(last.durationSeconds)})</span>
+                          <span class="muted">({timeFromNow(last.startedAt, now) ?? "—"}, {formatDuration(last.durationSeconds)})</span>
                           <div class="small">Database {database(last)} · assets {assets(last)} · pruned {last.pruned ?? 0}</div>
                         </>
                       ) : (
@@ -137,7 +136,7 @@ const problems = health ? health.targets.filter((t) => t.state !== "ok" && t.sta
                       {t.lastSuccess ? (
                         <>
                           <time datetime={t.lastSuccess.startedAt} data-local>{utc(t.lastSuccess.startedAt)}</time>{" "}
-                          <span class="muted">({relativeTime(t.lastSuccess.startedAt, now)})</span>
+                          <span class="muted">({timeFromNow(t.lastSuccess.startedAt, now) ?? "—"})</span>
                         </>
                       ) : (
                         <span class="err-text">never</span>
@@ -148,7 +147,7 @@ const problems = health ? health.targets.filter((t) => t.state !== "ok" && t.sta
                       {t.nextRunAt ? (
                         <>
                           <time datetime={t.nextRunAt} data-local>{utc(t.nextRunAt)}</time>{" "}
-                          <span class="muted">({relativeTime(t.nextRunAt, now)})</span>
+                          <span class="muted">({timeFromNow(t.nextRunAt, now) ?? "—"})</span>
                         </>
                       ) : (
                         "—"

@@ -11,8 +11,6 @@ import {
   authorLabel,
   confirmText,
   emptyNotice,
-  errorMessage,
-  excerpt,
   filtersToQuery,
   hasFilters,
   integrationOptions,
@@ -32,8 +30,9 @@ import {
   replyForm,
   replyText,
   statusBadge,
-  timeAgo,
 } from "./socialInbox.ts";
+import { timeAgo } from "./format.ts";
+import { excerpt } from "./text.ts";
 
 const NOW = new Date("2026-10-20T12:00:00Z");
 const ALL = ["reply", "like", "hide", "delete", "message"];
@@ -348,12 +347,6 @@ describe("the empty state", () => {
 });
 
 describe("errors", () => {
-  test("the API's own sentence is shown; nothing falls back to a general line", () => {
-    assert.equal(errorMessage(new Error("mastodon can't send a private reply")), "mastodon can't send a private reply");
-    assert.equal(errorMessage(new Error("  ")), "Something went wrong.");
-    assert.equal(errorMessage(undefined), "Something went wrong.");
-    assert.equal(errorMessage("plain"), "plain");
-  });
 });
 
 describe("items a network pushes (messages, story replies…)", () => {

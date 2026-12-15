@@ -184,7 +184,7 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     type Thread,
   } from "@/lib/api/aiAgents";
   import { fetchApi } from "@/lib/api/client";
-  import { argsPreview, bulkPreviewHtml, groupPending, viaText } from "@/lib/askApprovals";
+  import { APPROVAL_TITLE, approvalGroupsHtml, argsPreview } from "@/lib/askApprovals";
   import { groupThreads, handOffNote, highlight, SEARCH_MIN_CHARS } from "@/lib/askThreads";
   import { renderMarkdown } from "@/lib/marvin/capabilities";
   import { MAIN_AGENT } from "@/lib/marvin/cast";
@@ -816,34 +816,25 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
     // A parked run shows as a card in the transcript: one checkbox per pending call, "Approve
     // selected" / "Deny all". Deciding resumes the run on the same thread and execution; the card
     // greys out ("resolved") and a new placeholder shows the resumed run's live steps.
-    // A big bulk write carries a preview: the summary replaces the raw arguments line, and bulkPreviewHtml spells it out.
     // A specialist's asks (carried up through a hand-off) are grouped under a "via <agent>" chip; their
     // ids are paths (`c1/c7`) and go back to the server as they came.
-    function approvalRowHtml(c: PendingCall): string {
-      return (
-        `<li class="approval-row"><label><input type="checkbox" checked data-call-id="${esc(c.id)}" /> <code>${esc(c.tool)}</code><span class="step-args">${esc(c.preview ? c.preview.summary : argsPreview(c.arguments))}</span></label>` +
-        (c.preview ? bulkPreviewHtml(c.preview, "approval-bulk", esc) : "") +
-        `<details class="approval-args"><summary>arguments</summary><pre>${esc(JSON.stringify(c.arguments ?? {}, null, 2))}</pre></details></li>`
-      );
-    }
     function approvalCardHtml(pending: PendingCall[], rootThreadId?: string | null): string {
-      const groups = groupPending(pending)
-        .map((g) => {
-          const head = g.via
-            ? `<div class="approval-via"><span class="via-chip">${esc(viaText(g, agentName))}</span>${
-                g.childThreadId ? ` <button type="button" class="meta-link" data-open-thread="${esc(g.childThreadId)}">its conversation ↗</button>` : ""
-              }</div>`
-            : "";
-          return `${head}<ul class="approval-list">${g.calls.map(approvalRowHtml).join("")}</ul>`;
-        })
-        .join("");
+      const groups = approvalGroupsHtml(pending, esc, {
+        prefix: "approval",
+        chipClass: "via-chip",
+        argsClass: "step-args",
+        nameOf: agentName,
+        groupExtra: (g) =>
+          g.childThreadId ? ` <button type="button" class="meta-link" data-open-thread="${esc(g.childThreadId)}">its conversation ↗</button>` : "",
+        rowExtra: (c) => `<details class="approval-args"><summary>arguments</summary><pre>${esc(JSON.stringify(c.arguments ?? {}, null, 2))}</pre></details>`,
+      });
       // On a specialist's own thread the decision belongs to the conversation that handed off; deciding
       // here forwards it there, and the answer shows in that conversation.
       const forwarded = rootThreadId
         ? `<div class="approval-note">This is part of a hand-off. Deciding here continues <button type="button" class="meta-link" data-open-thread="${esc(rootThreadId)}">the conversation it came from ↗</button>.</div>`
         : "";
       return (
-        `<div class="approval-title">Before I continue, approve these actions:</div>${forwarded}${groups}` +
+        `<div class="approval-title">${APPROVAL_TITLE}</div>${forwarded}${groups}` +
         `<div class="approval-actions"><button type="button" class="button small" data-approve>Approve selected</button>` +
         `<button type="button" class="button secondary small" data-deny>Deny all</button></div>`
       );
@@ -1046,7 +1037,6 @@ const askTones = pickerTones(tones.tones).concat(tones.tones.filter((t) => t.hid
   .page-header { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
   .page-header-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
   .alert { padding: 14px 16px; margin-bottom: 20px; border-radius: var(--radius); font-size: 14px; border: 1px solid var(--line); background: var(--panel); }
-  .alert-error { background: var(--color-error-bg); color: var(--color-error); border-color: var(--color-error); }
   .muted { color: var(--muted); }
 
   .chat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 16px; }

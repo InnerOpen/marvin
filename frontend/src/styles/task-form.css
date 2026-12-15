@@ -63,5 +63,3 @@
 }
 
 .task-form .form-actions { display: flex; gap: 12px; flex-wrap: wrap; }
-.task-form .button.danger { background: var(--color-error); color: white; }
-.task-form .button.danger:hover { opacity: 0.9; }

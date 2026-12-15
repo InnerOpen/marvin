@@ -18,3 +18,15 @@ export async function readErrorBody(response: Response): Promise<unknown> {
     return text;
   }
 }
+
+/** The parsed JSON body of a failed API call: fetchApi keeps it as an object, the SDK as a string. */
+export function parsedErrorBody(error: unknown): unknown {
+  const e = error as { responseBody?: unknown; body?: unknown } | null;
+  const raw = e?.responseBody ?? e?.body;
+  if (typeof raw !== "string") return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+}

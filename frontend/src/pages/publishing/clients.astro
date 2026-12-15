@@ -1,4 +1,5 @@
 ---
+import { daysAgo } from "@/lib/format";
 import type { PlatformAPIClient } from "@inneropen/marvin-sdk/platform";
 import ApiTokenRevealModal from "@/components/ApiTokenRevealModal.astro";
 import LocalTime from "@/components/LocalTime.astro";
@@ -31,20 +32,8 @@ if (!authToken) {
   }
 }
 
-// Relative last-used text; null once it is older than a month (the page then shows the absolute date)
-function formatLastUsed(timestamp: string | null | undefined): string | null {
-  if (!timestamp) return "Never";
-  const date = new Date(timestamp);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-  if (diffDays === 0) return "Today";
-  if (diffDays === 1) return "Yesterday";
-  if (diffDays < 7) return `${diffDays} days ago`;
-  if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
-  return null;
-}
+// Relative last-used text; null once it is a month old (the page then shows the absolute date)
+const formatLastUsed = (timestamp: string | null | undefined): string | null => (timestamp ? daysAgo(timestamp, Date.now(), 30) : "Never");
 
 // "Last used Oct 1, 2026" for the delete confirmation
 function lastUsedSentence(timestamp: string | null | undefined): string {
@@ -353,34 +342,14 @@ function lastUsedSentence(timestamp: string | null | undefined): string {
 </script>
 
 <style>
-  .toolbar {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    margin-bottom: 32px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
+  .empty-title { color: var(--ink); }
 
 
-
-  .alert {
-    padding: 16px;
-    margin-bottom: 24px;
-    border-radius: var(--radius);
-    font-size: 14px;
-  }
 
   .alert-success {
     background: rgb(53 122 85 / 0.12);
     color: var(--ink);
     border: 1px solid var(--good);
-  }
-
-  .alert-error {
-    background: var(--color-error-bg);
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
   }
 
   .alert-info {
@@ -389,18 +358,6 @@ function lastUsedSentence(timestamp: string | null | undefined): string {
     border: 1px solid var(--accent-2);
   }
 
-
-  .empty-icon {
-    font-size: 48px;
-    margin-bottom: 16px;
-  }
-
-  .empty-title {
-    margin: 0 0 8px;
-    font-size: 18px;
-    font-weight: 600;
-    color: var(--ink);
-  }
 
   .empty-description {
     margin: 0 0 24px;
@@ -537,16 +494,6 @@ function lastUsedSentence(timestamp: string | null | undefined): string {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-  }
-
-  .button.small {
-    padding: 6px 12px;
-    font-size: 13px;
-  }
-
-  .button.danger {
-    color: var(--color-error);
-    border-color: var(--color-error);
   }
 
   [data-action] {

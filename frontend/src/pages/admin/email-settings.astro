@@ -1,4 +1,5 @@
 ---
+import "@/styles/email-templates.css";
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import { listSystemEmailTemplates } from "@/lib/api/admin/emailTemplates";
 import { getPlatformSmtp, type PlatformSmtp } from "@/lib/api/admin/platformSmtp";
@@ -43,6 +44,7 @@ try {
 ---
 
 <AdminLayout crumb="admin.email">
+  <div class="email-page">
   <div class="settings-header">
     <div class="header-content">
       <h1>Email Settings</h1>
@@ -589,6 +591,7 @@ try {
       });
     });
   </script>
+  </div>
 </AdminLayout>
 
 <script>
@@ -830,12 +833,6 @@ try {
     border: 1px solid var(--line);
   }
 
-  .alert {
-    padding: 16px 20px;
-    margin-bottom: 24px;
-    border-radius: var(--radius);
-  }
-
   .alert-warning {
     background: rgba(255, 193, 7, 0.1);
     border: 1px solid rgba(255, 193, 7, 0.3);
@@ -897,24 +894,6 @@ try {
     gap: 16px;
   }
 
-  .form-field {
-    display: grid;
-    gap: 6px;
-  }
-
-  .label {
-    font-size: 14px;
-    font-weight: 500;
-  }
-
-  .input {
-    width: 100%;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    font-size: 14px;
-  }
-
   .textarea {
     resize: vertical;
     font-family: inherit;
@@ -963,206 +942,14 @@ try {
     margin-bottom: 20px;
   }
 
-  .templates-list {
-    display: grid;
-    gap: 12px;
-  }
-
-  .template-card {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 16px 20px;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-
-  .template-info {
-    flex: 1;
-  }
-
-  .template-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 4px;
-  }
-
-  .template-header strong {
-    font-size: 15px;
-    font-weight: 600;
-  }
-
-  .template-info p {
-    margin: 0;
-    font-size: 13px;
-    color: var(--muted);
-  }
-
-  .template-actions {
-    display: flex;
-    gap: 8px;
-  }
-
-  .badge {
-    padding: 4px 10px;
-    border-radius: 4px;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: capitalize;
-  }
-
-  .badge-active {
-    background: rgb(53 122 85 / 0.1);
-    color: var(--good);
-  }
-
-  .badge-inactive {
-    background: rgb(107 114 128 / 0.1);
-    color: var(--muted);
-  }
-
-  .badge-type {
-    background: rgb(59 130 246 / 0.1);
-    color: rgb(59 130 246);
-    font-family: monospace;
-  }
-
   .badge-system {
     background: rgb(139 92 246 / 0.1);
     color: rgb(139 92 246);
   }
 
-  .button.small {
-    padding: 6px 12px;
-    font-size: 13px;
-  }
-
-  .button.danger {
-    background: var(--color-error);
-    color: white;
-  }
-
-  .button.danger:hover {
-    background: var(--color-error-dark);
-  }
-
-  .empty-state p {
-    margin: 0 0 8px;
-    font-size: 15px;
-    font-weight: 500;
-  }
-
-  .empty-state small {
-    font-size: 13px;
-    color: var(--muted);
-  }
-
   /* Modal Styles */
-  .modal {
-    display: none;
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 1000;
-  }
-
-  .modal.show {
-    display: block;
-  }
-
-  .modal-overlay {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(4px);
-  }
-
-  .modal-content {
-    position: relative;
-    max-width: 750px;
-    max-height: 90vh;
-    margin: 5vh auto;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-  }
-
-  .modal-small {
-    max-width: 500px;
-  }
-
   .modal-content > form {
     overflow-y: auto;
-  }
-
-  .modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 24px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .modal-header h3 {
-    margin: 0;
-    font-size: 18px;
-    font-weight: 600;
-  }
-
-  .modal-close {
-    background: none;
-    border: none;
-    font-size: 28px;
-    line-height: 1;
-    color: var(--muted);
-    cursor: pointer;
-    padding: 0;
-    width: 32px;
-    height: 32px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .modal-close:hover {
-    color: var(--ink);
-  }
-
-  .modal form {
-    padding: 0;
-  }
-
-  .form-section {
-    padding: 24px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .form-section:last-of-type {
-    border-bottom: none;
-  }
-
-  .form-section-compact {
-    padding: 16px 24px;
-  }
-
-  .section-label {
-    margin: 0 0 20px;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--ink);
-    letter-spacing: -0.01em;
   }
 
   .modal .form-group {
@@ -1199,36 +986,6 @@ try {
   .modal .form-group textarea:focus {
     outline: none;
     border-color: var(--accent);
-  }
-
-  .modal .form-group textarea {
-    resize: vertical;
-    font-family: 'SF Mono', 'Monaco', 'Cascadia Code', 'Roboto Mono', 'Courier New', monospace;
-    font-size: 13px;
-    line-height: 1.5;
-  }
-
-  .modal .form-group small {
-    display: block;
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--muted);
-    line-height: 1.4;
-  }
-
-  .checkbox-label {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 14px;
-    font-weight: 500;
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .checkbox-label input[type="checkbox"] {
-    margin: 0;
-    cursor: pointer;
   }
 
   .template-mode-tabs {
@@ -1288,24 +1045,6 @@ try {
     to { opacity: 1; transform: translateY(0); }
   }
 
-  .modal-actions {
-    display: flex;
-    gap: 12px;
-    justify-content: flex-end;
-    padding: 20px 24px;
-    background: var(--panel-2);
-    border-top: 1px solid var(--line);
-  }
-
-  .button.primary {
-    background: var(--accent);
-    color: white;
-  }
-
-  .button.primary:hover {
-    opacity: 0.9;
-  }
-
   /* Phones: a template card stacks its name, badges and actions (the one-row layout ran past the
      card, which clipped the buttons); the card header and the modal rows wrap. */
   @media (max-width: 640px) {
@@ -1318,50 +1057,9 @@ try {
       gap: 12px;
     }
 
-    .template-card {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 12px;
-      padding: 14px 16px;
-    }
-
-    .template-header {
-      flex-wrap: wrap;
-      gap: 6px 8px;
-    }
-
-    .template-header strong {
-      flex-basis: 100%;
-      overflow-wrap: anywhere;
-    }
-
-    .template-actions {
-      flex-wrap: wrap;
-    }
-
-    .modal-header,
-    .form-section {
-      padding: 16px;
-    }
-
-    .modal-close {
-      width: 40px;
-      height: 40px;
-      margin: -8px -8px -8px 0;
-    }
-
-    .modal-actions {
-      flex-wrap: wrap;
-      padding: 16px;
-    }
   }
-  .branding-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 20px; }
   .branding-field { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
-  .branding-color { display: flex; align-items: center; gap: 8px; font-weight: 400; }
   .branding-actions { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
-  .branding-status { font-size: 13px; color: var(--muted); }
-  .branding-status.error { color: var(--color-error); }
-
   /* Platform SMTP: a grid of fields, each with where its value comes from. */
   .smtp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
   .psmtp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px 20px; margin-top: 12px; }

@@ -1,0 +1,12 @@
+---
+interface Props {
+  ids?: boolean;
+}
+
+const id = Astro.props.ids ? "n-sugg" : undefined;
+---
+
+<div class="form-field">
+  <label class="label" for={id}>Suggested prompts <span class="muted">(one per line, up to 8; shown as chips in Ask)</span></label>
+  <textarea class="input" id={id} name="suggestions" rows="3" placeholder="What's on the bench right now?"></textarea>
+</div>

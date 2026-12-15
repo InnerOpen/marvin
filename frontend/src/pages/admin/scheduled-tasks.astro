@@ -201,32 +201,11 @@ function formatSchedule(task: ScheduledTaskRead): string {
 </script>
 
 <style>
-  .toolbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 32px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
-
 
   .toolbar-actions { display: flex; gap: 8px; }
 
   .page-container { max-width: 1200px; }
 
-  .alert {
-    padding: 16px;
-    margin-bottom: 24px;
-    border-radius: var(--radius);
-    background: var(--color-error-bg);
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
-  }
-
-
-  .empty-title { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
-  .empty-desc { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
 
   .task-sections { display: grid; gap: 28px; }
   .section-title { display: flex; align-items: baseline; gap: 8px; margin: 0 0 12px; font-size: 16px; }
@@ -312,7 +291,4 @@ function formatSchedule(task: ScheduledTaskRead): string {
 
   .task-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-  .button.small { padding: 6px 14px; font-size: 13px; }
-  .button.danger { color: var(--color-error); }
-  .button.danger:hover { background: var(--color-error-bg); }
 </style>

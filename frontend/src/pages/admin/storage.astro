@@ -1,4 +1,5 @@
 ---
+import { formatBytes } from "@/lib/format";
 import LocalTime from "@/components/LocalTime.astro";
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import { getStorageSettings, type StorageSettings } from "@/lib/api/admin/storage";
@@ -33,12 +34,6 @@ try {
 
 const SOURCES: Record<string, string> = { builtin: "Built in", core: "Core (until the plugin)" };
 const sourceLabel = (s: string) => SOURCES[s] ?? (s ? `Plugin: ${s}` : "Not installed");
-const size = (n: number) =>
-  n >= 1024 ** 3
-    ? `${(n / 1024 ** 3).toFixed(2)} GB`
-    : n >= 1024 ** 2
-      ? `${(n / 1024 ** 2).toFixed(1)} MB`
-      : `${(n / 1024).toFixed(1)} KB`;
 const selected = storage ? (storage.uploadProvider ?? "") : "";
 const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)?.name ?? slug;
 ---
@@ -110,7 +105,7 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
                 <td><strong>{p.name}</strong> <code>{p.slug}</code></td>
                 <td>{sourceLabel(p.source)}</td>
                 <td class="num">{p.assets}</td>
-                <td class="num">{size(p.bytes)}</td>
+                <td class="num">{formatBytes(p.bytes)}</td>
                 <td class="num">{p.libraryFiles}</td>
               </tr>
             ))}
@@ -291,7 +286,7 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
                 <div class="purge-main">
                   <strong>{item.workspaceName}</strong>
                   <span class="muted">
-                    {item.objectCount.toLocaleString()} {item.objectCount === 1 ? "file" : "files"} · {size(item.totalBytes)} · on {item.label || item.location}
+                    {item.objectCount.toLocaleString()} {item.objectCount === 1 ? "file" : "files"} · {formatBytes(item.totalBytes)} · on {item.label || item.location}
                   </span>
                   <span class="muted">
                     Deleted <LocalTime iso={item.deletedAt} format="date" /> ·{" "}
@@ -331,7 +326,7 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
                   <td><a href={`/admin/groups/${w.workspaceId}`}>{w.workspace}</a></td>
                   <td><code>{w.provider}</code></td>
                   <td class="num">{w.assets}</td>
-                  <td class="num">{size(w.bytes)}</td>
+                  <td class="num">{formatBytes(w.bytes)}</td>
                 </tr>
               ))}
             </tbody>
@@ -482,7 +477,6 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
   }
   .purge-main { display: grid; gap: 2px; min-width: 0; }
   .purge-actions { display: flex; gap: 8px; align-items: flex-start; flex-shrink: 0; }
-  .button.danger { color: var(--color-error); border-color: var(--color-error); }
   @media (max-width: 640px) {
     .purge-item { flex-direction: column; }
     .purge-actions .button { flex: 1; min-height: 40px; }

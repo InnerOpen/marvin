@@ -55,7 +55,7 @@ describe("toneOptions", () => {
   });
 
   test("escapes names", () => {
-    assert.match(toneOptions([custom("x", "<b>")], null), /&#60;b&#62;/);
+    assert.match(toneOptions([custom("x", "<b>")], null), /&lt;b&gt;/);
   });
 });
 

@@ -69,6 +69,7 @@ const choices = uploadChoices(accept);
 </style>
 
 <script>
+  import { formatBytes } from "@/lib/format";
   import { fileFits, wrongFileMessage } from "@/lib/assetAccept";
   import { recordingFactsOf } from "@/lib/recording";
   import { recorderFor, revealRecordButtons, scriptToRead } from "@/lib/recorderButtons";
@@ -87,7 +88,7 @@ const choices = uploadChoices(accept);
       thumbUrl = file && file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
       thumb.hidden = !thumbUrl;
       if (thumbUrl) thumb.src = thumbUrl;
-      nameLine.textContent = file ? `${file.name} · ${(file.size / 1024).toFixed(0)} KB` : "";
+      nameLine.textContent = file ? `${file.name} · ${formatBytes(file.size)}` : "";
       empty.hidden = !!file;
       picked.hidden = !file;
       if (file) zone.classList.remove("invalid");

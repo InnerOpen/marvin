@@ -1,4 +1,5 @@
 ---
+import CollectionRow from "@/components/CollectionRow.astro";
 import FilterBar from "@/components/FilterBar.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
@@ -36,12 +37,6 @@ const smartCollections = sortedCollections.filter((c) => c.isSmart);
 const customCollections = sortedCollections.filter((c) => !c.isSystem);
 const systemCollections = sortedCollections.filter((c) => c.isSystem);
 
-// System collections are always private and already carry a "System" pill, so only flag user
-// collections someone switched off "Visible to sites".
-const isPrivate = (c: CollectionRead) => c.isPublic === false && !c.isSystem;
-const PRIVATE_TITLE = "Hidden from the publishing API. Sites can't list or read it";
-// The sidebar lists a collection under Collections unless its "Sidebar" switch is off.
-const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: boolean }).inSidebar !== false;
 ---
 
 <AppLayout title="Collections">
@@ -122,41 +117,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                     </thead>
                     <tbody id={canEdit ? "reorderable" : undefined}>
                       {customCollections.map((collection) => (
-                        <tr class="collection-row" data-type={collection.isSmart ? 'smart' : 'manual'} data-id={collection.id} draggable={canEdit ? "true" : undefined}>
-                          <td class="drag-col">{canEdit && <span class="grip" title="Drag to reorder">⠿</span>}</td>
-                          <td>
-                            {collection.icon ? (
-                              <span style={`font-size:1.5rem;${collection.color ? `color:${collection.color}` : ''}`}>
-                                {collection.icon}
-                              </span>
-                            ) : (
-                              <span class="empty-value">EMPTY</span>
-                            )}
-                          </td>
-                          <td class="collection-name">{collection.name ? <a href={`/workspace/collections/${collection.id}`} class="name-link"><strong>{collection.name}</strong></a> : <span class="empty-value">EMPTY</span>}{isPrivate(collection) && <span class="pill private-pill" title={PRIVATE_TITLE}>Private</span>}</td>
-                          <td>{collection.slug ? <code>{collection.slug}</code> : <span class="empty-value">EMPTY</span>}</td>
-                          <td>{collection.description || <span class="empty-value">EMPTY</span>}</td>
-                          <td><span class="pill">{collection.isSmart ? 'Smart' : 'Manual'}</span></td>
-                          <td class="count-cell">{collection.entryCount ?? 0}</td>
-                          <td>
-                            <label class="sidebar-switch" title={canEdit ? "Show in the sidebar" : "Only editors can change this"}>
-                              <input type="checkbox" role="switch" class="sidebar-toggle" data-id={collection.id} checked={inSidebar(collection)} disabled={!canEdit} aria-label={`Show ${collection.name} in the sidebar`} />
-                              <span class="sidebar-switch-text">{inSidebar(collection) ? "Shown" : "Hidden"}</span>
-                            </label>
-                          </td>
-                          <td>
-                            {canEdit && (
-                            <div class="actions">
-                              <a href={`/workspace/collections/${collection.id}/edit`} class="button secondary small">Edit</a>
-                              <form method="POST" action={`/api/collections/${collection.id}/delete`} style="display:inline;">
-                                <button type="submit" class="button secondary small danger" onclick="return confirm('Delete this collection?')">
-                                  Delete
-                                </button>
-                              </form>
-                            </div>
-                            )}
-                          </td>
-                        </tr>
+                        <CollectionRow collection={collection} variant="custom" canEdit={canEdit} />
                       ))}
                     </tbody>
                   </table>
@@ -188,26 +149,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                   </thead>
                   <tbody>
                     {systemCollections.map((collection) => (
-                      <tr class="collection-row" data-type={collection.isSmart ? 'smart' : 'manual'}>
-                        <td>
-                          {collection.icon ? (
-                            <span style={`font-size:1.5rem;${collection.color ? `color:${collection.color}` : ''}`}>
-                              {collection.icon}
-                            </span>
-                          ) : (
-                            <span class="empty-value">EMPTY</span>
-                          )}
-                        </td>
-                        <td class="collection-name">{collection.name ? <a href={`/workspace/collections/${collection.id}`} class="name-link"><strong>{collection.name}</strong></a> : <span class="empty-value">EMPTY</span>}{isPrivate(collection) && <span class="pill private-pill" title={PRIVATE_TITLE}>Private</span>}</td>
-                        <td>{collection.slug ? <code>{collection.slug}</code> : <span class="empty-value">EMPTY</span>}</td>
-                        <td>{collection.description || <span class="empty-value">EMPTY</span>}</td>
-                        <td>
-                          <span class="pill">{collection.isSmart ? 'Smart' : 'Manual'}</span>
-                          <span class="pill system-pill">System</span>
-                        </td>
-                        <td class="count-cell">{collection.entryCount ?? 0}</td>
-                        <td><span class="locked-note" title="System workflow collection, managed by Marvin"><Icon name="lock" /> Locked</span></td>
-                      </tr>
+                      <CollectionRow collection={collection} variant="system" canEdit={canEdit} />
                     ))}
                   </tbody>
                 </table>
@@ -238,35 +180,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                   </thead>
                   <tbody>
                     {manualCollections.map((collection) => (
-                      <tr class="collection-row" data-type="manual">
-                        <td>
-                          {collection.icon ? (
-                            <span style={`font-size:1.5rem;${collection.color ? `color:${collection.color}` : ''}`}>
-                              {collection.icon}
-                            </span>
-                          ) : (
-                            <span class="empty-value">EMPTY</span>
-                          )}
-                        </td>
-                        <td class="collection-name">{collection.name ? <a href={`/workspace/collections/${collection.id}`} class="name-link"><strong>{collection.name}</strong></a> : <span class="empty-value">EMPTY</span>}{isPrivate(collection) && <span class="pill private-pill" title={PRIVATE_TITLE}>Private</span>}</td>
-                        <td>{collection.slug ? <code>{collection.slug}</code> : <span class="empty-value">EMPTY</span>}</td>
-                        <td>{collection.description || <span class="empty-value">EMPTY</span>}</td>
-                        <td class="count-cell">{collection.entryCount ?? 0}</td>
-                        <td>
-                          {collection.isSystem ? (
-                            <span class="locked-note" title="System workflow collection, managed by Marvin"><Icon name="lock" /> Locked</span>
-                          ) : canEdit && (
-                            <div class="actions">
-                              <a href={`/workspace/collections/${collection.id}/edit`} class="button secondary small">Edit</a>
-                              <form method="POST" action={`/api/collections/${collection.id}/delete`} style="display:inline;">
-                                <button type="submit" class="button secondary small danger" onclick="return confirm('Delete this collection?')">
-                                  Delete
-                                </button>
-                              </form>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
+                      <CollectionRow collection={collection} variant="grouped" canEdit={canEdit} />
                     ))}
                   </tbody>
                 </table>
@@ -295,35 +209,7 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
                   </thead>
                   <tbody>
                     {smartCollections.map((collection) => (
-                      <tr class="collection-row" data-type="smart">
-                        <td>
-                          {collection.icon ? (
-                            <span style={`font-size:1.5rem;${collection.color ? `color:${collection.color}` : ''}`}>
-                              {collection.icon}
-                            </span>
-                          ) : (
-                            <span class="empty-value">EMPTY</span>
-                          )}
-                        </td>
-                        <td class="collection-name">{collection.name ? <a href={`/workspace/collections/${collection.id}`} class="name-link"><strong>{collection.name}</strong></a> : <span class="empty-value">EMPTY</span>}{isPrivate(collection) && <span class="pill private-pill" title={PRIVATE_TITLE}>Private</span>}</td>
-                        <td>{collection.slug ? <code>{collection.slug}</code> : <span class="empty-value">EMPTY</span>}</td>
-                        <td>{collection.description || <span class="empty-value">EMPTY</span>}</td>
-                        <td class="count-cell">{collection.entryCount ?? 0}</td>
-                        <td>
-                          {collection.isSystem ? (
-                            <span class="locked-note" title="System workflow collection, managed by Marvin"><Icon name="lock" /> Locked</span>
-                          ) : canEdit && (
-                            <div class="actions">
-                              <a href={`/workspace/collections/${collection.id}/edit`} class="button secondary small">Edit</a>
-                              <form method="POST" action={`/api/collections/${collection.id}/delete`} style="display:inline;">
-                                <button type="submit" class="button secondary small danger" onclick="return confirm('Delete this collection?')">
-                                  Delete
-                                </button>
-                              </form>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
+                      <CollectionRow collection={collection} variant="grouped" canEdit={canEdit} />
                     ))}
                   </tbody>
                 </table>
@@ -473,28 +359,6 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
 </script>
 
 <style>
-  .error-banner {
-    padding: 1.5rem;
-    background: var(--color-error-bg);
-    border: 1px solid var(--color-error);
-    border-radius: var(--radius);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-  }
-
-  .error-banner p {
-    margin: 0;
-    color: var(--color-error);
-  }
-
-
-  .empty-icon {
-    font-size: 4rem;
-    margin-bottom: 1rem;
-    opacity: 0.5;
-  }
 
   .empty-state h3 {
     margin: 0;
@@ -506,68 +370,6 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
     margin: 0.5rem auto 1rem;
     color: var(--muted);
     max-width: 32rem;
-  }
-
-  .actions {
-    display: flex;
-    gap: 0.5rem;
-  }
-
-  .button.small {
-    min-height: 32px;
-    padding: 6px 10px;
-    font-size: 0.875rem;
-  }
-
-  .button.danger {
-    color: var(--color-error);
-    border-color: var(--color-error);
-  }
-
-  .button.danger:hover {
-    background: var(--color-error-bg);
-  }
-
-  .empty-value {
-    color: var(--muted);
-    font-size: 0.75rem;
-    font-style: italic;
-    opacity: 0.6;
-  }
-
-  .view-toggle {
-    display: flex;
-    gap: 2px;
-    background: var(--panel-2);
-    border-radius: 6px;
-    padding: 2px;
-    width: fit-content;
-    margin-bottom: 1.5rem;
-  }
-
-  .toggle-btn {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-    padding: 0.375rem 0.75rem;
-    border: none;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--muted);
-    font-size: 0.8125rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.15s;
-  }
-
-  .toggle-btn:hover {
-    color: var(--ink);
-  }
-
-  .toggle-btn.active {
-    background: var(--panel);
-    color: var(--ink);
-    box-shadow: 0 1px 2px rgba(0,0,0,0.06);
   }
 
   .section-block {
@@ -667,26 +469,16 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
     border-radius: 10px;
   }
 
-  .sidebar-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; white-space: nowrap; }
-  /* A switch, not a checkbox: on = listed in the sidebar. */
-  .sidebar-switch input {
-    appearance: none; -webkit-appearance: none; margin: 0; flex: none; cursor: pointer;
-    width: 34px; height: 20px; border-radius: 999px; position: relative;
-    background: color-mix(in srgb, var(--muted) 55%, transparent);
-    transition: background 0.15s;
-  }
-  .sidebar-switch input::after {
-    content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
-    background: var(--panel, #fff); box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); transition: transform 0.15s;
-  }
-  .sidebar-switch input:checked { background: var(--accent); }
-  .sidebar-switch input:checked::after { transform: translateX(14px); }
-  .sidebar-switch input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .sidebar-switch input:disabled { cursor: default; opacity: 0.6; }
   .reorder-hint {
     margin: 0 0 0.75rem;
     font-size: 0.75rem;
     color: var(--muted);
+  }
+
+  .grip-inline {
+    color: var(--muted);
+    font-size: 1rem;
+    letter-spacing: -2px;
   }
 
   .drag-col {
@@ -694,56 +486,4 @@ const inSidebar = (c: CollectionRead) => (c as CollectionRead & { inSidebar?: bo
     text-align: center;
   }
 
-  .grip,
-  .grip-inline {
-    color: var(--muted);
-    font-size: 1rem;
-    letter-spacing: -2px;
-  }
-
-  .grip {
-    cursor: grab;
-    user-select: none;
-  }
-
-  .grip:active {
-    cursor: grabbing;
-  }
-
-  .collection-row.dragging {
-    opacity: 0.5;
-    background: var(--panel-2);
-  }
-
-  .system-pill {
-    margin-left: 0.35rem;
-    background: var(--panel-2);
-    color: var(--muted);
-  }
-
-  .private-pill {
-    margin-left: 0.5rem;
-    background: var(--panel-2);
-    color: var(--muted);
-  }
-
-  .locked-note {
-    font-size: 0.8125rem;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-
-  .count-cell {
-    font-variant-numeric: tabular-nums;
-    color: var(--muted);
-  }
-
-  .name-link {
-    color: inherit;
-    text-decoration: none;
-  }
-  .name-link:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
 </style>

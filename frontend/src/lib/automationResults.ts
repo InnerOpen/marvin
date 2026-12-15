@@ -7,7 +7,8 @@
 
 import { isUuid } from "./text.ts";
 import { withReturn } from "./entryBack.ts";
-import { excerpt, timeAgo } from "./socialInbox.ts";
+import { timeAgo } from "./format.ts";
+import { excerpt } from "./text.ts";
 
 export const RESULTS_PATH = "/automation/results";
 export const PAGE_SIZE = 50;

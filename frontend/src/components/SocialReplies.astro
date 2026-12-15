@@ -51,7 +51,10 @@ const data = JSON.stringify({ network, list, filter }).replace(/</g, "\\u003c");
   import { byId as $, badgeHtml, wireShowMore, appendNew, wireDialogClose } from "@/lib/rowList";
   import { escapeHtml as esc } from "@/lib/html";
   import * as api from "@/lib/api/socialInbox";
-  import { authorLabel, errorMessage, excerpt, type InboxItem, timeAgo } from "@/lib/socialInbox";
+  import { authorLabel, type InboxItem } from "@/lib/socialInbox";
+  import { apiErrorText } from "@/lib/text";
+  import { timeAgo } from "@/lib/format";
+  import { excerpt } from "@/lib/text";
   import { repliesQuery, type ReplyFilter, replyRow } from "@/lib/socialSpace";
 
 
@@ -95,7 +98,7 @@ const data = JSON.stringify({ network, list, filter }).replace(/</g, "\\u003c");
     },
     (e) => {
     $("sp-count").hidden = false;
-    $("sp-count").textContent = errorMessage(e);
+    $("sp-count").textContent = apiErrorText(e);
     },
   );
 

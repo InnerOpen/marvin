@@ -35,12 +35,12 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
 <div class="social-inbox au-root">
   <script type="application/json" id="as-data" is:inline set:html={data}></script>
 
-  <ul class="as-tiles" aria-label="Subscribers by status">
+  <ul class="si-tiles" aria-label="Subscribers by status">
     {tiles.map((t) => (
       <li>
-        <a class={`as-tile ${t.tone}${t.active ? " active" : ""}`} href={tileHref(t.value, t.active)} title={t.hint} aria-current={t.active ? "true" : undefined}>
-          <strong class="as-count" data-count={t.value}>{t.count}</strong>
-          <span class="as-label">{t.label}</span>
+        <a class={`si-tile ${t.tone}${t.active ? " active" : ""}`} href={tileHref(t.value, t.active)} title={t.hint} aria-current={t.active ? "true" : undefined}>
+          <strong class="si-tile-count" data-count={t.value}>{t.count}</strong>
+          <span class="si-tile-label">{t.label}</span>
         </a>
       </li>
     ))}
@@ -126,7 +126,9 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
     type SubscriberDetail,
     type SubscriberFilters,
   } from "@/lib/audience";
-  import { errorMessage, newBadgeText, timeAgo } from "@/lib/socialInbox";
+  import { newBadgeText } from "@/lib/socialInbox";
+  import { apiErrorText } from "@/lib/text";
+  import { timeAgo } from "@/lib/format";
 
 
   const init = JSON.parse($("as-data").textContent || "{}");
@@ -184,7 +186,7 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
     },
     (e) => {
     $("as-count").hidden = false;
-    $("as-count").textContent = errorMessage(e);
+    $("as-count").textContent = apiErrorText(e);
     },
   );
 
@@ -253,7 +255,7 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
       const out = await api.getSubscriber(item.id);
       if (openId === item.id && out.subscriber) body.innerHTML = detailHtml(item, out.subscriber);
     } catch (e) {
-      if (openId === item.id) $("as-loading")?.replaceWith(Object.assign(document.createElement("p"), { className: "si-result bad", textContent: errorMessage(e) }));
+      if (openId === item.id) $("as-loading")?.replaceWith(Object.assign(document.createElement("p"), { className: "si-result bad", textContent: apiErrorText(e) }));
     }
   }
 
@@ -283,7 +285,7 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
       if (out) {
         out.hidden = false;
         out.className = "si-result bad";
-        out.textContent = errorMessage(e);
+        out.textContent = apiErrorText(e);
       }
     }
   });

@@ -1,7 +1,7 @@
 // A network's auto-reply mode as a row of `.sp-opt` buttons (its page under Social, and Settings → Social). DOM.
 
 import { setAutoReply } from "./api/socialInbox";
-import { errorMessage } from "./socialInbox";
+import { apiErrorText } from "./text";
 
 export type AutoReplyMode = "off" | "rehearsal" | "on";
 
@@ -26,7 +26,7 @@ export function wireModePicker(container: HTMLElement, slug: string, error: HTML
         onSaved?.(mode);
       } catch (e) {
         error.hidden = false;
-        error.textContent = errorMessage(e);
+        error.textContent = apiErrorText(e);
       } finally {
         wait(false);
       }

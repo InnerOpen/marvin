@@ -8,7 +8,6 @@ import {
   authorLabel,
   type Badge,
   type Can,
-  excerpt,
   type InboxItem,
   type InboxReply,
   type InboxSummary,
@@ -16,6 +15,7 @@ import {
   SOCIAL_INBOX_PATH,
   type SocialNetwork,
 } from "./socialInbox.ts";
+import { excerpt } from "./text.ts";
 
 // ── routes and tabs ───────────────────────────────────────────────────────────────────────────────────────────────
 
