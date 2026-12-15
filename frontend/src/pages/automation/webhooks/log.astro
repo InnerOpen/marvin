@@ -1,4 +1,5 @@
 ---
+import "@/styles/log-table.css";
 import LocalTime from "@/components/LocalTime.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
@@ -111,7 +112,7 @@ function statusClass(status: string): string {
                   <td>{retryAttempt > 0 ? `#${retryAttempt + 1}` : '1'}</td>
                 </tr>
                 {hasDetails && (
-                  <tr class="detail-row" id={`detail-${i}`} style="display:none">
+                  <tr class="detail-row" id={`detail-${i}`} hidden>
                     <td colspan="7">
                       <div class="detail-body">
                         {errorMsg && (
@@ -146,16 +147,8 @@ function statusClass(status: string): string {
 </AppLayout>
 
 <script>
-  document.querySelectorAll('.expand-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const id = (btn as HTMLElement).dataset.target!;
-      const row = document.getElementById(id);
-      if (!row) return;
-      const open = row.style.display !== 'none';
-      row.style.display = open ? 'none' : 'table-row';
-      (btn as HTMLElement).textContent = open ? '▶' : '▼';
-    });
-  });
+  import { bindExpandRows } from '@/lib/expandRows';
+  bindExpandRows();
 </script>
 
 <style>
@@ -165,23 +158,6 @@ function statusClass(status: string): string {
     border-bottom: 1px solid var(--line);
   }
 
-
-  .filters { display: flex; gap: 8px; margin-bottom: 24px; }
-
-  .filter-btn {
-    padding: 6px 14px;
-    border-radius: var(--radius);
-    font-size: 13px;
-    font-weight: 500;
-    text-decoration: none;
-    color: var(--muted);
-    border: 1px solid var(--line);
-    background: var(--panel);
-    transition: all 0.15s;
-  }
-
-  .filter-btn:hover { color: var(--ink); border-color: var(--ink); }
-  .filter-btn.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
   .alert {
     padding: 16px;
@@ -196,106 +172,12 @@ function statusClass(status: string): string {
   .empty-title { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
   .empty-desc { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
 
-  .table-wrap { overflow-x: auto; }
-
-  .log-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 14px;
-  }
-
-  .log-table th {
-    text-align: left;
-    padding: 10px 12px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-    border-bottom: 2px solid var(--line);
-    white-space: nowrap;
-  }
-
-  .log-table td {
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--line);
-    vertical-align: middle;
-  }
-
-  .log-row:hover td { background: var(--panel); }
-
-  .expand-cell { width: 32px; padding: 10px 6px 10px 12px; }
-
-  .expand-btn {
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: var(--muted);
-    font-size: 11px;
-    padding: 2px 4px;
-    border-radius: 3px;
-  }
-
-  .expand-btn:hover { background: var(--line); color: var(--ink); }
-
-  .detail-row td { padding: 0; border-bottom: 1px solid var(--line); }
-
-  .detail-body {
-    padding: 16px 16px 16px 52px;
-    background: var(--panel);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .detail-section { display: flex; flex-direction: column; gap: 4px; }
-
-  .detail-label {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-  }
-
-  .detail-message {
-    font-size: 13px;
-    color: var(--color-error);
-    font-family: ui-monospace, monospace;
-  }
-
   .response-body { border-color: rgba(239,68,68,0.2); background: rgba(239,68,68,0.03); }
 
-  .payload-json {
-    font-size: 12px;
-    font-family: ui-monospace, monospace;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 12px;
-    margin: 0;
-    overflow-x: auto;
-    max-height: 400px;
-    overflow-y: auto;
-    white-space: pre;
-    color: var(--ink);
-  }
-
-  .nowrap { white-space: nowrap; }
   .muted { color: var(--muted); font-size: 13px; }
 
   .webhook-link { color: var(--ink); text-decoration: none; font-weight: 500; }
   .webhook-link:hover { color: var(--accent); }
-
-  .status-chip {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 4px;
-    font-size: 11px;
-    font-weight: 600;
-    text-transform: capitalize;
-  }
-
-  .status-success { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
-  .status-failed { background: rgba(239, 68, 68, 0.1); color: var(--color-error); }
-  .status-timeout { background: rgba(217, 119, 6, 0.1); color: #d97706; }
-  .status-none { color: var(--muted); }
 
   .http-code {
     font-family: ui-monospace, monospace;

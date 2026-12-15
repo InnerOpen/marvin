@@ -1,0 +1,127 @@
+---
+import LocalTime from "@/components/LocalTime.astro";
+import Icon from "@/components/Icon.astro";
+import "@/styles/log-table.css";
+
+// The execution log of scheduled tasks: the status filter and the table, for one workspace (Automation) or all of
+// them (Admin, which adds the Workspace column). The page shell and its wording stay with each page.
+interface Props {
+  logs: any[];
+  tasks: Map<string, { name: string; type: string }>;
+  filter: string;
+  error: string | null;
+  /** Where a task's own page is: the list's address. */
+  base: string;
+  allWorkspaces?: boolean;
+}
+
+const { logs, tasks, filter, error, base, allWorkspaces = false } = Astro.props;
+const shown = filter === "all" ? logs : logs.filter((l) => l.status === filter);
+const statusClass = (status: string) => (["success", "failed", "timeout", "cancelled"].includes(status) ? status : "none");
+const columns = allWorkspaces ? 8 : 7;
+---
+
+<div class="filters">
+  <a href="?filter=all" class:list={["filter-btn", { active: filter === "all" }]}>All ({logs.length})</a>
+  <a href="?filter=success" class:list={["filter-btn", { active: filter === "success" }]}>Success</a>
+  <a href="?filter=failed" class:list={["filter-btn", { active: filter === "failed" }]}>Failed</a>
+  <a href="?filter=timeout" class:list={["filter-btn", { active: filter === "timeout" }]}>Timeout</a>
+</div>
+
+{error ? (
+  <div class="alert alert-error"><strong>Error:</strong> {error}</div>
+) : shown.length === 0 ? (
+  <div class="empty-state">
+    <div class="empty-icon"><Icon name="timer" /></div>
+    <p class="empty-title">No execution logs yet</p>
+    <p class="empty-desc">Logs appear here after tasks have been triggered or run on schedule</p>
+    <a href={base} class="button">View Tasks</a>
+  </div>
+) : (
+  <div class="table-wrap">
+    <table class="log-table">
+      <thead>
+        <tr>
+          <th></th>
+          <th>Executed At</th>
+          <th>Task</th>
+          <th>Type</th>
+          {allWorkspaces && <th>Workspace</th>}
+          <th>Status</th>
+          <th>Duration</th>
+          <th>Attempt</th>
+        </tr>
+      </thead>
+      <tbody>
+        {shown.map((log, i) => {
+          const task = tasks.get(log.taskId);
+          const attempt = log.retryAttempt ?? 0;
+          const hasDetails = log.output || log.errorMessage || log.errorTraceback;
+          return (
+            <>
+              <tr class:list={["log-row", { "has-details": hasDetails }]}>
+                <td class="expand-cell">
+                  {hasDetails && <button type="button" class="expand-btn" data-target={`details-${i}`} aria-label="Toggle details">▶</button>}
+                </td>
+                <td class="nowrap"><LocalTime iso={log.executedAt} /></td>
+                <td>
+                  {task
+                    ? <a href={`${base}/${log.taskId}`} class="task-link">{task.name}</a>
+                    : <span class="muted">{log.taskId ? `${log.taskId.slice(0, 8)}…` : "—"}</span>}
+                </td>
+                <td class="type-cell">{task?.type || "—"}</td>
+                {allWorkspaces && <td class="type-cell">{log.groupId ? `${log.groupId.slice(0, 8)}…` : "System"}</td>}
+                <td><span class={`status-chip status-${statusClass(log.status)}`}>{log.status}</span></td>
+                <td class="nowrap">{log.durationMs != null ? `${log.durationMs}ms` : "—"}</td>
+                <td>{attempt > 0 ? `#${attempt + 1}` : "1"}</td>
+              </tr>
+              {hasDetails && (
+                <tr class="detail-row" id={`details-${i}`} hidden>
+                  <td colspan={columns}>
+                    <div class="detail-body">
+                      {log.output && (
+                        <div class="detail-section">
+                          <div class="detail-label">Output</div>
+                          <div class="detail-output">{log.output}</div>
+                        </div>
+                      )}
+                      {log.errorMessage && (
+                        <div class="detail-section">
+                          <div class="detail-label">Error</div>
+                          <div class="detail-message">{log.errorMessage}</div>
+                        </div>
+                      )}
+                      {log.errorTraceback && (
+                        <div class="detail-section">
+                          <div class="detail-label">Traceback</div>
+                          <pre class="payload-json">{log.errorTraceback}</pre>
+                        </div>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+)}
+
+<script>
+  import { bindExpandRows } from "@/lib/expandRows";
+  bindExpandRows();
+</script>
+
+<style>
+  .empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.3; }
+  .empty-title { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
+  .empty-desc { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
+  .alert { padding: 16px; margin-bottom: 24px; border-radius: var(--radius); background: var(--color-error-bg); color: var(--color-error); border: 1px solid var(--color-error); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .type-cell { font-size: 12px; font-family: ui-monospace, monospace; color: var(--muted); white-space: nowrap; }
+  .task-link { color: var(--ink); text-decoration: none; font-weight: 500; }
+  .task-link:hover { color: var(--accent); }
+  .detail-output { font-size: 13px; font-family: ui-monospace, monospace; color: var(--ink); }
+</style>

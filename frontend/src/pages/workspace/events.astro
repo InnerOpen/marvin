@@ -1,4 +1,5 @@
 ---
+import "@/styles/log-table.css";
 import LocalTime from "@/components/LocalTime.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuditSettings, getExcludedEventTypes } from "@/lib/api/auditSettings";
@@ -275,7 +276,7 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
                           ) : <span class="muted">—</span>}
                         </td>
                       </tr>
-                      <tr class="detail-row" id={`detail-${i}`} style="display:none">
+                      <tr class="detail-row" id={`detail-${i}`} hidden>
                         <td colspan="6">
                           <div class="detail-body">
                             <div class="detail-section">
@@ -302,6 +303,7 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
   import { updateAuditSettings } from '@/lib/api/auditSettings';
   import { fetchApi } from '@/lib/api/client';
   import { type AuditEventSetting, excludedSummary, isOverridden, matchesFilter, overrideFor } from '@/lib/auditSettings';
+  import { bindExpandRows, setRowOpen } from '@/lib/expandRows';
 
   const loaded = new Set<string>();
 
@@ -330,28 +332,19 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
   }
 
   // Expand / collapse + lazy-load full payload
-  document.querySelectorAll('.expand-btn').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const el = btn as HTMLElement;
-      const row = document.getElementById(el.dataset.target!);
-      if (!row) return;
-      const open = row.style.display !== 'none';
-      row.style.display = open ? 'none' : 'table-row';
-      el.textContent = open ? '▶' : '▼';
-
-      const eventId = el.dataset.eventId!;
-      if (open || loaded.has(eventId)) return;
-      loaded.add(eventId);
-      const pre = document.querySelector<HTMLElement>(`[data-payload-for="${eventId}"]`);
-      if (!pre) return;
-      try {
-        const full = await fetchApi<any>(`/api/platform/events/${eventId}`);
-        const payload = full?.eventData ?? full?.event_data ?? full;
-        pre.textContent = JSON.stringify(humanizePayload(payload), null, 2);
-      } catch (e: any) {
-        pre.textContent = `Failed to load payload: ${e.message}`;
-      }
-    });
+  bindExpandRows(async (el) => {
+    const eventId = el.dataset.eventId!;
+    if (loaded.has(eventId)) return;
+    loaded.add(eventId);
+    const pre = document.querySelector<HTMLElement>(`[data-payload-for="${eventId}"]`);
+    if (!pre) return;
+    try {
+      const full = await fetchApi<any>(`/api/platform/events/${eventId}`);
+      const payload = full?.eventData ?? full;
+      pre.textContent = JSON.stringify(humanizePayload(payload), null, 2);
+    } catch (e: any) {
+      pre.textContent = `Failed to load payload: ${e.message}`;
+    }
   });
 
   // Text + entity-type filtering (client-side over the loaded page)
@@ -374,7 +367,8 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
       row.style.display = visible ? '' : 'none';
       // Collapse any open detail row when its parent is hidden
       const detail = row.nextElementSibling as HTMLElement | null;
-      if (detail?.classList.contains('detail-row') && !visible) detail.style.display = 'none';
+      const button = row.querySelector<HTMLButtonElement>('.expand-btn');
+      if (detail && button && !visible) setRowOpen(button, detail, false);
       if (visible) shown++;
     });
     if (countNote) countNote.textContent = `${shown} event${shown === 1 ? '' : 's'} shown`;
@@ -551,77 +545,8 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
   .chip:hover { color: var(--ink); border-color: var(--ink); }
   .chip.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 
-  .table-wrap { overflow-x: auto; }
-
-  .log-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-
-  .log-table th {
-    text-align: left;
-    padding: 10px 12px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-    border-bottom: 2px solid var(--line);
-    white-space: nowrap;
-  }
-
-  .log-table td {
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--line);
-    vertical-align: middle;
-  }
-
-  .log-row:hover td { background: var(--panel); }
   .log-row.linked td { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 
-  .expand-cell { width: 32px; padding: 10px 6px 10px 12px; }
-
-  .expand-btn {
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: var(--muted);
-    font-size: 11px;
-    padding: 2px 4px;
-    border-radius: 3px;
-  }
-
-  .expand-btn:hover { background: var(--line); color: var(--ink); }
-
-  .detail-row td { padding: 0; border-bottom: 1px solid var(--line); }
-
-  .detail-body {
-    padding: 16px 16px 16px 52px;
-    background: var(--panel);
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .detail-section { display: flex; flex-direction: column; gap: 4px; }
-
-  .detail-label {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-  }
-
-  .payload-json {
-    font-size: 12px;
-    font-family: ui-monospace, monospace;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 12px;
-    margin: 0;
-    overflow-x: auto;
-    max-height: 400px;
-    overflow-y: auto;
-    white-space: pre;
-    color: var(--ink);
-  }
-
-  .nowrap { white-space: nowrap; }
   .muted { color: var(--muted); }
 
   .ev-badge {

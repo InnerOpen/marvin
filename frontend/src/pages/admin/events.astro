@@ -1,4 +1,5 @@
 ---
+import "@/styles/log-table.css";
 import ConnectionGroup from "@/components/events/ConnectionGroup.astro";
 import ConnectionRow from "@/components/events/ConnectionRow.astro";
 import AdminLayout from "@/layouts/AdminLayout.astro";
@@ -305,33 +306,25 @@ const reactionGroups = story ? groupReactions(story.reactions) : [];
 
 <script>
   import { getAdminEvent } from "@/lib/api/admin/events";
+  import { bindExpandRows } from "@/lib/expandRows";
 
   const loaded = new Set<string>();
 
   // Expand / collapse + lazy-load the payload. It's shown as text, never as HTML.
-  for (const btn of Array.from(document.querySelectorAll<HTMLButtonElement>(".expand-btn"))) {
-    btn.addEventListener("click", async () => {
-      const row = document.getElementById(btn.dataset.target ?? "");
-      if (!row) return;
-      const open = !row.hidden;
-      row.hidden = open;
-      btn.textContent = open ? "▶" : "▼";
-      btn.setAttribute("aria-expanded", String(!open));
-
-      const eventId = btn.dataset.eventId ?? "";
-      if (open || loaded.has(eventId)) return;
-      loaded.add(eventId);
-      const pre = row.querySelector<HTMLElement>("[data-payload-for]");
-      if (!pre) return;
-      try {
-        const full = await getAdminEvent(eventId);
-        pre.textContent = JSON.stringify(full.eventData, null, 2);
-      } catch (e) {
-        loaded.delete(eventId);
-        pre.textContent = `Failed to load the payload: ${e instanceof Error ? e.message : String(e)}`;
-      }
-    });
-  }
+  bindExpandRows(async (btn, row) => {
+    const eventId = btn.dataset.eventId ?? "";
+    if (loaded.has(eventId)) return;
+    loaded.add(eventId);
+    const pre = row.querySelector<HTMLElement>("[data-payload-for]");
+    if (!pre) return;
+    try {
+      const full = await getAdminEvent(eventId);
+      pre.textContent = JSON.stringify(full.eventData, null, 2);
+    } catch (e) {
+      loaded.delete(eventId);
+      pre.textContent = `Failed to load the payload: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  });
 </script>
 
 <style>
@@ -381,48 +374,6 @@ const reactionGroups = story ? groupReactions(story.reactions) : [];
   .empty-desc { margin: 0; color: var(--muted); font-size: 14px; }
 
   /* The log table: the workspace Event Log's look. */
-  .table-wrap { overflow-x: auto; }
-  .log-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  .log-table th {
-    text-align: left;
-    padding: 10px 12px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-    border-bottom: 2px solid var(--line);
-    white-space: nowrap;
-  }
-  .log-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-  .log-row:hover td { background: var(--panel); }
-  .expand-cell { width: 32px; padding: 10px 6px 10px 12px; }
-  .expand-btn {
-    background: none;
-    border: none;
-    cursor: pointer;
-    color: var(--muted);
-    font-size: 11px;
-    padding: 2px 4px;
-    border-radius: 3px;
-  }
-  .expand-btn:hover { background: var(--line); color: var(--ink); }
-  .detail-row td { padding: 0; border-bottom: 1px solid var(--line); }
-  .detail-row[hidden] { display: none; }
-  .detail-body { padding: 16px 16px 16px 52px; background: var(--panel); display: flex; flex-direction: column; gap: 4px; }
-  .detail-label { font-size: 11px; font-weight: 600; color: var(--muted); }
-  .payload-json {
-    font-size: 12px;
-    font-family: ui-monospace, monospace;
-    background: var(--bg);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    padding: 12px;
-    margin: 0;
-    overflow: auto;
-    max-height: 400px;
-    white-space: pre;
-    color: var(--ink);
-  }
-  .nowrap { white-space: nowrap; }
   .muted { color: var(--muted); }
   .event-cell { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
   .event-title { font-size: 14px; color: var(--ink); font-weight: 500; }
