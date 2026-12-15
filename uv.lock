@@ -1236,7 +1236,7 @@ plugins = [
     { name = "marvin-integration-cloudflare-pages", git = "https://github.com/InnerOpen/marvin-integration-cloudflare-pages?rev=v0.7.0" },
     { name = "marvin-integration-elevenlabs", git = "https://github.com/InnerOpen/marvin-integration-elevenlabs?rev=v0.5.0" },
     { name = "marvin-integration-facebook", git = "https://github.com/InnerOpen/marvin-integration-facebook?rev=v0.8.0" },
-    { name = "marvin-integration-instagram", git = "https://github.com/InnerOpen/marvin-integration-instagram?rev=v0.13.0" },
+    { name = "marvin-integration-instagram", git = "https://github.com/InnerOpen/marvin-integration-instagram?rev=v0.14.0" },
     { name = "marvin-integration-mastodon", git = "https://github.com/InnerOpen/marvin-integration-mastodon?rev=v0.7.0" },
     { name = "marvin-integration-n8n", git = "https://github.com/InnerOpen/marvin-integration-n8n?rev=v0.5.0" },
     { name = "marvin-integration-openai-images", git = "https://github.com/InnerOpen/marvin-integration-openai-images?rev=v0.8.0" },
@@ -1334,8 +1334,8 @@ dependencies = [
 
 [[package]]
 name = "marvin-integration-instagram"
-version = "0.13.0"
-source = { git = "https://github.com/InnerOpen/marvin-integration-instagram?rev=v0.13.0#9f628f3b89e265edb02c36760fd399bac987771a" }
+version = "0.14.0"
+source = { git = "https://github.com/InnerOpen/marvin-integration-instagram?rev=v0.14.0#93d0aaa6742cf943cb95865b2f2daa34b0b23b0c" }
 dependencies = [
     { name = "marvin-integration-sdk" },
 ]
