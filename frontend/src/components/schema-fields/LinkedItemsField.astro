@@ -378,6 +378,7 @@ const reader = isAsset && !multiple && field.preview === "text";
 </script>
 
 <script>
+  import { playButtonFrom } from "@/lib/playButtonFrom";
   import { formatBytes } from "@/lib/format";
   import { iconSvg } from "@/lib/icons";
   import { firstFrameSrc } from "@/lib/videoAsset";
@@ -457,13 +458,7 @@ const reader = isAsset && !multiple && field.preview === "text";
     }
 
     const fromTemplate = (selector: string) => root.querySelector<HTMLTemplateElement>(selector)!.content.firstElementChild!.cloneNode(true) as HTMLElement;
-    function playButton(src: string, label: string): HTMLElement {
-      const button = fromTemplate("[data-linked-play]");
-      button.dataset.src = src;
-      button.title = label;
-      button.setAttribute("aria-label", label);
-      return button;
-    }
+    const playButton = (src: string, label: string) => playButtonFrom(root.querySelector<HTMLTemplateElement>("[data-linked-play]")!, src, label);
     function videoPlayer(src: string, label: string, poster: string | undefined, href: string): HTMLElement {
       const box = fromTemplate("[data-linked-video]");
       const player = box.querySelector("video")!;

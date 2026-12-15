@@ -64,7 +64,7 @@ const noun = spec.title.toLowerCase().replace(/s$/, "");
     <li class="cue-row" data-cue-row data-extra="{}">
       <select class="cue-ref" data-cue-ref aria-label={noun}>
         <option value="">Pick a {noun}…</option>
-        {options.map((o) => <option value={o.slug}>{o.name}{o.seconds ? ` · ${o.seconds.toFixed(1)} s` : ""}{o.audioUrl ? "" : " · no take"}</option>)}
+        {options.map((o) => <option value={o.slug} data-name={o.name}>{o.name}{o.seconds ? ` · ${o.seconds.toFixed(1)} s` : ""}{o.audioUrl ? "" : " · no take"}</option>)}
       </select>
       <label class="cue-at-label">at <input type="number" class="cue-at" data-cue-at step="any" value="0" aria-label="seconds into this entry (negative: before it, over the one before)" /> s</label>
       {spec.volume && (
@@ -80,6 +80,7 @@ const noun = spec.title.toLowerCase().replace(/s$/, "");
       <button type="button" class="cue-remove" data-cue-remove aria-label="Remove this cue">×</button>
     </li>
   </template>
+  <template data-cue-play-template><PlayButton label="Play" /></template>
   <script type="application/json" data-cue-audio set:html={JSON.stringify(Object.fromEntries(options.filter((o) => o.audioUrl).map((o) => [o.slug, o.audioUrl]))).replace(/</g, "\\u003c")} />
   <div class="cue-actions">
     <button type="button" class="button secondary" data-cue-add>Add a {noun}</button>
@@ -91,11 +92,13 @@ const noun = spec.title.toLowerCase().replace(/s$/, "");
 
 <script>
   import { RING } from "@/lib/cueFields";
+  import { playButtonFrom } from "@/lib/playButtonFrom";
   // Rows → the hidden JSON the form posts. The textarea gets change/input events so the page's unsaved-changes tracking still works.
   document.querySelectorAll<HTMLElement>("[data-cue-field]").forEach((root) => {
     const json = root.querySelector<HTMLTextAreaElement>("[data-cue-json]")!;
     const rows = root.querySelector<HTMLOListElement>("[data-cue-rows]")!;
     const template = root.querySelector<HTMLTemplateElement>("[data-cue-template]")!;
+    const playTemplate = root.querySelector<HTMLTemplateElement>("[data-cue-play-template]")!;
     const audio: Record<string, string> = JSON.parse(root.querySelector("[data-cue-audio]")?.textContent || "{}");
     const refKey = root.dataset.ref || "ref";
     const atKey = root.dataset.at || "at";
@@ -131,14 +134,8 @@ const noun = spec.title.toLowerCase().replace(/s$/, "");
       const slug = row.querySelector<HTMLSelectElement>("[data-cue-ref]")!.value;
       const holder = row.querySelector<HTMLElement>("[data-cue-play]")!;
       holder.textContent = "";
-      if (audio[slug]) {
-        const a = document.createElement("audio");
-        a.controls = true;
-        a.preload = "none";
-        a.src = audio[slug];
-        a.className = "cue-audio";
-        holder.append(a);
-      }
+      const name = row.querySelector<HTMLSelectElement>("[data-cue-ref]")!.selectedOptions[0]?.dataset.name ?? slug;
+      if (audio[slug]) holder.append(playButtonFrom(playTemplate, audio[slug], `Play ${name}`));
     };
     // A cue's level is a slider and a box that are one value: dragging writes the box, typing moves the slider, × empties the box (the sound's own level).
     const syncLevel = (row: HTMLElement) => {
@@ -201,7 +198,6 @@ const noun = spec.title.toLowerCase().replace(/s$/, "");
   .cue-field .cue-ring { display: inline-flex; align-items: center; gap: 4px; font-size: 0.875rem; color: var(--ink); }
   .cue-field .cue-ring small { color: var(--muted); }
   .cue-field .cue-play { display: inline-flex; align-items: center; }
-  .cue-field .cue-audio { height: 28px; max-width: 220px; }
   .cue-field .cue-remove { width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); cursor: pointer; }
   .cue-field .cue-remove:hover { color: var(--color-error); border-color: var(--color-error); }
   .cue-field .cue-actions { display: flex; align-items: center; gap: 10px; margin-top: 6px; }

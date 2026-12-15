@@ -35,12 +35,12 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
 <div class="social-inbox au-root">
   <script type="application/json" id="as-data" is:inline set:html={data}></script>
 
-  <ul class="as-tiles" aria-label="Subscribers by status">
+  <ul class="si-tiles" aria-label="Subscribers by status">
     {tiles.map((t) => (
       <li>
-        <a class={`as-tile ${t.tone}${t.active ? " active" : ""}`} href={tileHref(t.value, t.active)} title={t.hint} aria-current={t.active ? "true" : undefined}>
-          <strong class="as-count" data-count={t.value}>{t.count}</strong>
-          <span class="as-label">{t.label}</span>
+        <a class={`si-tile ${t.tone}${t.active ? " active" : ""}`} href={tileHref(t.value, t.active)} title={t.hint} aria-current={t.active ? "true" : undefined}>
+          <strong class="si-tile-count" data-count={t.value}>{t.count}</strong>
+          <span class="si-tile-label">{t.label}</span>
         </a>
       </li>
     ))}

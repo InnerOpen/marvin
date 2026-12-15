@@ -34,12 +34,12 @@ const data = JSON.stringify({ summary: counts, list, filters }).replace(/</g, "\
 <div class="social-inbox ar-root">
   <script type="application/json" id="ar-data" is:inline set:html={data}></script>
 
-  <ul class="ar-tiles" aria-label="Hand-offs by state">
+  <ul class="si-tiles" aria-label="Hand-offs by state">
     {tiles.map((t) => (
       <li>
-        <a class={`ar-tile ${t.tone}${t.active ? " active" : ""}`} href={tileHref(t.value, t.active)} title={t.hint} aria-current={t.active ? "true" : undefined}>
-          <strong class="ar-count" data-count={t.value}>{t.count}</strong>
-          <span class="ar-label">{t.label}</span>
+        <a class={`si-tile ${t.tone}${t.active ? " active" : ""}`} href={tileHref(t.value, t.active)} title={t.hint} aria-current={t.active ? "true" : undefined}>
+          <strong class="si-tile-count" data-count={t.value}>{t.count}</strong>
+          <span class="si-tile-label">{t.label}</span>
         </a>
       </li>
     ))}
