@@ -17,33 +17,17 @@ from marvin.services import playbooks
 from marvin.services.playbooks import importer
 from marvin.services.playbooks.importer import ImportRefused, read_package, review_package
 from tests import _content_role_gates as gates
+from tests import _playbook_import
+from tests._playbook_import import _entry, make_zip, post, skill
 
-workspace = gates.workspace  # fixture: a workspace with a signed-in user
+workspace = _playbook_import.workspace
 
 FIXTURES = Path(__file__).parent / "fixtures" / "skills"
-IMPORT = "/api/groups/playbooks/import"
-SKILL = "---\nname: {name}\ndescription: Does a thing. Use when asked.\n{extra}---\n\n{body}\n"
-
-
-def skill(name="tidy-notes", body="# Steps\n\n1. Tidy.", extra=""):
-    return SKILL.format(name=name, body=body, extra=extra)
-
-
-def make_zip(files: dict[str, bytes | str], *, folder: str = "") -> bytes:
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for path, data in files.items():
-            z.writestr(f"{folder}{path}", data)
-    return out.getvalue()
 
 
 def fixture_zip(name: str) -> bytes:
     root = FIXTURES / name
     return make_zip({str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}, folder=f"{name}/")
-
-
-def post(workspace, data: bytes, filename="skill.zip", role=WorkspaceRole.EDITOR, **form):
-    return gates._sign_in(workspace, role).post(IMPORT, files={"file": (filename, data, "application/octet-stream")}, data=form)
 
 
 # ── Reading a package ────────────────────────────────────────────────────────
@@ -212,16 +196,6 @@ def test_real_skills_review_without_surprises():
     out = review_package(read_package("wizard.zip", fixture_zip("wizard")), TOOLS)
     assert "template.sh" in out["scripts"]
     assert any(w["kind"] == "secret_word" for w in out["warnings"])  # the wizard writes .env files and secrets: expected
-
-
-# ── The route ────────────────────────────────────────────────────────────────
-
-
-def _entry(db_session, gid, name):
-    from marvin.db.models.platform.entries import Entries
-
-    db_session.expire_all()
-    return db_session.query(Entries).filter_by(group_id=gid, slug=name).one()
 
 
 def test_a_zip_lands_as_a_draft_with_its_files_and_review(workspace, db_session):
