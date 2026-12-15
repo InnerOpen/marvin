@@ -10,25 +10,11 @@ import pytest
 from marvin.services.automation import approvals
 from marvin.services.automation.authoring import draft_issues
 from marvin.services.automation.authz import ROLE_EDITOR
+from tests._workflow_approval_fields import ASK, PROMPT, SEND, _flow
 from tests._workflow_approvals import _install, _published, _runs, _waiting, signoff  # noqa: F401 — the fixture
 from tests._workflow_library import _entry_doc, _fire, _reload, ws  # noqa: F401 — the fixture
 
-# Spaces and line breaks at either end are part of the text: the box holds exactly what the step after it sends.
-PROMPT = "  A knife chopping “${entry.title}”, close up.\n"
 SENT = "  A knife chopping “Onions”, close up.\n"
-APPROVED = {"field": "steps.ok.output.decision", "op": "eq", "value": "approved"}
-SEND = {
-    "kind": "integration",
-    "integration": "signoff",
-    "action": "send_contract",
-    "args": {"to": "${steps.ok.output.fields.prompt}"},
-    "when": APPROVED,
-}
-ASK = {"kind": "approval", "id": "ok", "message": "Make “${entry.title}”?", "fields": [{"name": "prompt", "label": "Prompt", "value": PROMPT}]}
-
-
-def _flow(*steps, trigger="entry_published") -> dict:
-    return {"trigger": {"type": "event", "event": trigger}, "actions": list(steps)}
 
 
 def _ask(ws, title="Onions", correlation="c-1"):  # noqa: F811
