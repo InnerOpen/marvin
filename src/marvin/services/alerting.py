@@ -655,7 +655,7 @@ def send_route(scope: AlertScope, session: Session, route: Route, message: Alert
     from marvin.services.integrations import get_provider
     from marvin.services.integrations.arg_secrets import MissingSecretError, resolve_arg_secrets, resolved_values
     from marvin.services.integrations.errors import redact, secret_values
-    from marvin.services.integrations.invoke import action_context, run_provider_action
+    from marvin.services.integrations.invoke import action_context, raise_if_refused, run_provider_action
 
     conn = next(c for c in scope.connections(session) if c.id == route.integration_id)
     provider = get_provider(conn.provider)
@@ -666,7 +666,7 @@ def send_route(scope: AlertScope, session: Session, route: Route, message: Alert
         resolved = resolve_arg_secrets(route.args, conn.group_id)
         args = {**resolved, **target.action.args(message.title, message.body)}
         context = action_context(conn.config, secret, logger=logger)
-        run_provider_action(provider, target.action.key, args, context, approved=False)
+        raise_if_refused(provider, target.action.key, run_provider_action(provider, target.action.key, args, context, approved=False))
     except MissingSecretError as e:
         return Delivery(FAILED, str(e))
     except Exception as e:  # noqa: BLE001 — a failing route is reported, never raised into the bus

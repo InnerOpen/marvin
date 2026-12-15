@@ -103,12 +103,13 @@ class _Apprise(IntegrationProvider):
     )
     calls: list = []
     fail_with: Exception | None = None
+    sent = True  # False: a service refuses the message, which the real plugin reports as data, never an error
 
     def run_action(self, key, args, ctx):
         type(self).calls.append(SimpleNamespace(key=key, args=dict(args), secret=ctx.secret))
         if type(self).fail_with is not None:
             raise type(self).fail_with
-        return {"sent": True}
+        return {"sent": type(self).sent, "targets": 1}
 
 
 class _Deploy(IntegrationProvider):
@@ -127,7 +128,7 @@ class _Deploy(IntegrationProvider):
 def providers(monkeypatch):
     for cls in (_Chat, _Pager, _Deploy, _Apprise):
         monkeypatch.setitem(INTEGRATION_REGISTRY, cls.slug, cls())
-    _Chat.calls, _Chat.fail_with, _Pager.calls, _Apprise.calls, _Apprise.fail_with = [], None, [], [], None
+    _Chat.calls, _Chat.fail_with, _Pager.calls, _Apprise.calls, _Apprise.fail_with, _Apprise.sent = [], None, [], [], None, True
     yield
 
 
@@ -659,6 +660,23 @@ def test_a_route_through_an_apprise_channel_delivers_with_its_urls(db_session, w
     (call,) = _Apprise.calls
     assert call.secret == "slack://a/b/c" and call.args["title"] == "Backup Failed" and "Backup r2: failed" in call.args["body"]
     assert client.get(API).json()["connections"][-1]["routes"] == 1
+
+
+def test_a_route_whose_apprise_service_refuses_the_message_is_failed_not_sent(db_session, world):
+    client = _admin(world)
+    created = client.post(f"{API}/connections", json={"provider": "apprise", "name": "Phone", "credential": "slack://a/b/c"}).json()
+    cid = next(c["id"] for c in created["connections"] if c["name"] == "Phone")
+    settings = _configure(db_session, world, email=False, routes=[{"integration_id": cid, "action": "notify", "args": {}}])
+    _Apprise.sent = False  # the plugin returns {"sent": False} when a service rejects the message; it does not raise
+
+    _backup("failed")
+    assert len(_Apprise.calls) == 1
+    (route,) = settings.routes
+    status = alerts.statuses(db_session)[route.id]
+    assert status["outcome"] == "failed" and "did not deliver" in status["detail"]
+
+    delivery = client.post(f"{API}/connections/{cid}/test").json()["delivery"]  # the Test button says the same
+    assert delivery["outcome"] == "failed" and "did not deliver" in delivery["detail"]
 
 
 def test_test_button_on_a_channel_sends_through_it(db_session, world):
