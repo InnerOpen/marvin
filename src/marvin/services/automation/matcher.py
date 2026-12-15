@@ -13,6 +13,7 @@ Conditions reference fields by dotted path (e.g. ``"event.entry_type"``); action
 """
 
 import re
+from collections.abc import Iterator
 from typing import Any
 
 # Supported condition operators. `changed*` key on an update's diff (event.changed_fields/before/
@@ -22,6 +23,7 @@ _OPS = (
     "eq", "neq", "contains", "in", "starts_with", "exists", "changed", "changed_from", "changed_to",
     "gt", "gte", "lt", "lte", "longer_than", "shorter_than",
 )  # fmt: skip
+_GROUPS = ("all", "any", "not")
 # Length comparisons: the text's characters (a list's items) against a number; nothing there is length 0.
 
 # Number comparisons: both sides read as numbers (typed-in text too); anything else fails closed.
@@ -245,6 +247,20 @@ def matches(conditions, context: dict) -> bool:
     if isinstance(conditions, list):
         return all(_eval(c, context) for c in conditions if isinstance(c, dict))
     return _eval(conditions, context)
+
+
+def condition_leaves(node: Any, path: str = "") -> Iterator[tuple[str, dict]]:
+    """Every leaf under a condition node or list of them, with its path below `path`, read as `_eval` reads them: a node
+    with a group key is that group (a `field` beside it is never compared). What checks a definition walks this."""
+    if isinstance(node, list):
+        for i, child in enumerate(node):
+            yield from condition_leaves(child, f"{path}[{i}]")
+    elif isinstance(node, dict):
+        groups = [g for g in _GROUPS if g in node]
+        if not groups:
+            yield path, node
+        for group in groups:
+            yield from condition_leaves(node[group], f"{path}.{group}")
 
 
 def explain(conditions, context: dict) -> list[dict]:
