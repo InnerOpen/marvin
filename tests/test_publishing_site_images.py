@@ -12,7 +12,7 @@ import pytest
 from marvin.db.models.groups.preferences import GroupPreferencesModel
 from marvin.db.models.platform import Assets
 from marvin.services.storage.provider_factory import asset_public_url
-from tests.test_publishing_expand import make_workspace, site  # noqa: F401 — publishing fixtures
+from tests._publishing_expand import make_workspace, site  # noqa: F401 — publishing fixtures
 
 
 @pytest.fixture

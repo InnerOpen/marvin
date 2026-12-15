@@ -18,7 +18,7 @@ from marvin.services.integrations.http_client import MarvinHttpHelper, Response,
 from marvin.services.playbooks import github, importer
 from marvin.services.playbooks.github import GithubLink, fetch_package, parse_github_url
 from marvin.services.playbooks.importer import ImportRefused
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 
 workspace = gates.workspace
 

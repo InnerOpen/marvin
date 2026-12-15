@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from marvin.db.models.platform import Assets, AssetTags, CollectionAssets, Collections, EntryAssets, EntryResources, Resources, Tags
 from marvin.services import item_query
 from marvin.services import trash as T
-from tests.test_trash_assets_resources import storage, ws  # noqa: F401 — the workspace fixture (and its storage)
+from tests._trash_assets_resources import storage, ws  # noqa: F401 — the workspace fixture (and its storage)
 
 
 def _ids(w, kind, spec, **kw) -> set:
@@ -132,7 +132,7 @@ def test_resources_by_type_and_text(ws):  # noqa: F811
 
 def test_list_tools_take_the_new_filters(ws):  # noqa: F811
     from marvin.services.ai.tools import get_tool
-    from tests.test_trash import _ctx
+    from tests._trash import _ctx
 
     loose, used = ws.asset("loose"), ws.asset("used")
     ws.session.add(EntryAssets(entry_id=ws.entry("e"), asset_id=used, position=0))
@@ -147,7 +147,7 @@ def test_list_assets_names_each_asset(ws):  # noqa: F811
     """Each row carries the asset's name, slug and filename: an agent making an entry per picture titles it from the name
     (without them it once titled 20 drafts "Ornament 1..20")."""
     from marvin.services.ai.tools import get_tool
-    from tests.test_trash import _ctx
+    from tests._trash import _ctx
 
     aid = ws.asset("red-bauble")
     out = json.loads(get_tool("list_assets").handler(_ctx(ws), {"query": "red-bauble"}))

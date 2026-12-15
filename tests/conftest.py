@@ -4,7 +4,10 @@ import secrets
 from collections.abc import Generator
 from pathlib import Path
 
-from pytest import MonkeyPatch, fixture
+from pytest import MonkeyPatch, fixture, register_assert_rewrite
+
+# The shared helper modules (tests/_*.py) hold assertions too: have pytest explain their failures like a test's own.
+register_assert_rewrite(*(f"tests.{p.stem}" for p in Path(__file__).parent.glob("_[!_]*.py")))
 
 mp = MonkeyPatch()
 mp.setenv("PRODUCTION", "False")  # Set to False for testing (enables debug handlers)

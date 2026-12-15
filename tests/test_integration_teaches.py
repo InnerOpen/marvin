@@ -15,7 +15,7 @@ from marvin_integration_sdk import INTEGRATION_REGISTRY
 from marvin.app import app
 from marvin.services.automation import recipes
 from marvin.services.automation.authoring import authoring_guide, workspace_refs
-from tests.test_workflow_library_api import LIBRARY, _configure, ws  # noqa: F401 — the fixture
+from tests._workflow_library_api import LIBRARY, _configure, ws  # noqa: F401 — the fixture
 
 PROVIDER = """
 from marvin_integration_sdk import IntegrationProvider, ProviderAction, WorkflowRecipe

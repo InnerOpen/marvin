@@ -39,7 +39,7 @@ from marvin.services.blueprints.catalog import list_blueprints  # noqa: E402
 from marvin.services.event_bus_service.event_bus_service import EventBusService  # noqa: E402
 from marvin.services.scheduled_tasks.handlers.publishing import dispatch_site_rebuild  # noqa: E402
 from marvin.services.site_rebuild import dispatch_due_rebuilds, request_rebuild  # noqa: E402
-from tests.test_content_role_gates import workspace  # noqa: E402, F401  (the `workspace` fixture)
+from tests._content_role_gates import workspace  # noqa: E402, F401  (the `workspace` fixture)
 
 ACCOUNT, PROJECT = "acct-fake", "my-site"
 TOKEN = "fake-cloudflare-token"  # a made-up credential, to prove it never reaches a result

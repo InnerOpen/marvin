@@ -23,7 +23,7 @@ from marvin.db.models.users.roles import PlatformRole
 from marvin.services.event_bus_service.event_bus_service import EventBusService
 from marvin.services.event_bus_service.event_types import Event, EventBusMessage, EventTypes
 from marvin.services.events.event_catalog import CATALOG, HIDDEN_EVENT_TYPES
-from tests import test_event_connections as evc
+from tests import _event_connections as evc
 
 world = evc.world  # the shared two-workspace fixture
 ADMIN, WS = evc.ADMIN, evc.WS

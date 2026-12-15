@@ -23,7 +23,8 @@ from marvin.db.models.platform.event_log import EventLogModel
 from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
 from marvin.db.models.users.users import Users
 from marvin.services import admin_overview, dashboard
-from tests.test_dashboard_panels import _entry, _run, _workflow, workspace, ws  # noqa: F401 — fixtures and seeding helpers
+from tests._dashboard_panels import _entry, _run, _workflow  # noqa: F401
+from tests._workflow_authoring import workspace, ws  # noqa: F401
 
 # The seeded runs sit up to two hours before NOW and are counted by UTC day, so NOW must be at least that far into its
 # day: in the first hours after midnight it steps back to yesterday's last hour (never into the future, which other

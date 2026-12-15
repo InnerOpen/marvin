@@ -29,7 +29,7 @@ level down in a helper it calls. It recognises:
 - the Depends(require_workspace_role(...)) family in marvin.core.dependencies, read from the route's
   dependency tree;
 - a few controller-local helpers that predate checks.py (VETTED_LOCAL_GATES), such as the AI
-  operations controller's _require_role;
+  operations controller's _require_role (in services/ai/runs/access.py);
 - hand-written checks: an `if` comparing a role rank with a threshold above VIEWER (ROLE_AUTHOR and up,
   an agent's or operation's `.min_role`, a WORKSPACE_ROLE_HIERARCHY rank > 1) whose body raises a 403;
 - may_talk, the AI agent permission matrix (enabled, caller's role >= the agent's min_role, source).
@@ -116,7 +116,7 @@ VETTED_LOCAL_GATES = {
     ("marvin.routes.groups.ai_settings_controller", "AISettingsController._require_admin"): "OWNER/ADMIN",
     ("marvin.routes.groups.email_template_controller", "EmailTemplateController._check_admin_access"): "OWNER/ADMIN",
     ("marvin.routes.groups.preferences_controller", "GroupPreferencesController._user_has_admin_access"): "OWNER/ADMIN",
-    ("marvin.routes.ai.operations_controller", "AIOperationsController._require_role"): "the ROLE_* it is passed (VIEWER doesn't count)",
+    ("marvin.services.ai.runs.access", "RunAccess._require_role"): "the ROLE_* it is passed (VIEWER doesn't count)",
 }
 
 GATE_FUNCTIONS = frozenset(
@@ -383,7 +383,7 @@ IDIOM_SAMPLE = [
         {"recipient_email": "a@example.com"},
     ),
     ("GroupPreferencesController._user_has_admin_access", "PATCH", "/api/groups/{gid}/preferences", {}),
-    ("AIOperationsController._require_role", "DELETE", "/api/ai/agents/no-such-agent", None),
+    ("RunAccess._require_role", "DELETE", "/api/ai/agents/no-such-agent", None),
     ("inline role check: role < spec.min_role", "POST", "/api/ai/tools/attach_tag/invoke", {"args": {}}),
 ]
 
@@ -420,7 +420,11 @@ def _sign_in(workspace, role: WorkspaceRole) -> TestClient:
     return TestClient(app)
 
 
-@pytest.mark.parametrize(("idiom", "method", "path", "body"), IDIOM_SAMPLE, ids=[s[0] for s in IDIOM_SAMPLE])
+# The AI controller's gate moved to a mixin it inherits; the test keeps the name it has always had.
+IDIOM_IDS = [s[0].replace("RunAccess.", "AIOperationsController.") for s in IDIOM_SAMPLE]
+
+
+@pytest.mark.parametrize(("idiom", "method", "path", "body"), IDIOM_SAMPLE, ids=IDIOM_IDS)
 def test_viewer_is_refused_by_each_gate_idiom(workspace, idiom, method, path, body):
     url = path.format(gid=workspace.gid)
     kwargs = {"json": body} if body is not None else {}

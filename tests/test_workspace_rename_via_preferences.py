@@ -6,7 +6,7 @@ an alias, and refuses a name another workspace has (409)."""
 from marvin.db.models.groups.groups import Groups
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.group.workspace_rename import find_group_by_slug
-from tests.test_audit_settings import _sign_in, workspace  # noqa: F401 — fixture
+from tests._audit_settings import _sign_in, workspace  # noqa: F401 — fixture
 
 P = "/api/groups"
 

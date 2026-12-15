@@ -11,7 +11,6 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
-from pytest import fixture
 
 from marvin.db.models.groups.automations import WorkspaceAutomationModel
 from marvin.db.models.groups.incoming_webhooks import WorkspaceIncomingWebhookModel
@@ -21,7 +20,9 @@ from marvin.routes._base.checks import OperationChecks
 from marvin.schemas.platform.blueprints import Blueprint
 from marvin.services.blueprints import already_applied, apply_blueprint, apply_many, blueprint_state, outdated, update_blueprint
 from marvin.services.blueprints.apply import definition_hash
-from tests._workspaces import throwaway_workspace
+from tests import _blueprint_kinds
+
+workspace = _blueprint_kinds.workspace
 
 ARTWORK_FIELDS = Blueprint(
     kind="entry_fields",
@@ -59,16 +60,6 @@ WORKFLOW = Blueprint(
         }
     },
 )
-
-
-@fixture
-def workspace(db_session):
-    """A workspace with an `artwork` type (whose `status` is a customised select) and one user."""
-    status_field = {"key": "status", "label": "Status", "type": "select", "options": ["available", "sold"]}
-    with throwaway_workspace(db_session, "bk") as ws:
-        db_session.add(EntryTypes(session=db_session, group_id=ws.gid, name="Artwork", slug="artwork", schema_json={"fields": [status_field]}))
-        db_session.commit()
-        yield SimpleNamespace(id=ws.gid, user_id=ws.uid, status_field=status_field)
 
 
 def _artwork(db_session, gid):

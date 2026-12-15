@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from marvin.app import app
-from tests.test_workflow_library_api import ws  # noqa: F401 — the fixture
+from tests._workflow_library_api import ws  # noqa: F401 — the fixture
 
 DEFINITION = {
     "trigger": {"type": "manual"},

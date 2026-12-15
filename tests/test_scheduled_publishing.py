@@ -23,6 +23,7 @@ from pytest import fixture
 
 from marvin.services.event_bus_service.event_types import EventTypes
 from marvin.services.scheduled_tasks.handlers.publishing import PublishScheduledEntriesHandler, UnpublishExpiredEntriesHandler
+from tests._scheduled_publishing import run_task
 
 PAST = datetime.now(UTC) - timedelta(hours=1)
 FUTURE = datetime.now(UTC) + timedelta(days=1)
@@ -72,13 +73,6 @@ def make_entry(db_session, workspace):
         return entry.id
 
     return make
-
-
-def run_task(workspace_id, handler=PublishScheduledEntriesHandler, **config):
-    events: list[dict] = []
-    task = SimpleNamespace(group_id=workspace_id, task_config=config)
-    summary = handler().execute(task, SimpleNamespace(dispatch=lambda **kw: events.append(kw)))
-    return summary, events
 
 
 def of_type(events, event_type):

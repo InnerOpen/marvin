@@ -3,36 +3,13 @@ or server is the step's output (for a `when`), never a failed step; private addr
 fetch. The web is faked at the client's get/head, so the step's own logic (HEAD refused → GET) is what's tested."""
 
 # ruff: noqa: F811 — `ws` is a fixture, not a redefinition
-import urllib.error
 
 import pytest
 
 from marvin.services.automation.actions.fetch import check_links, extract_links, fetch
 from marvin.services.automation.authoring import draft_issues
-from tests.test_workflow_authoring import workspace, ws  # noqa: F401 — fixtures
-
-
-def _web(monkeypatch, pages: dict) -> list:
-    """Answer GET/HEAD from ``pages`` {url: (status | {method: status}, content type, body)}; any other address gives
-    no answer. Returns the (method, url) calls made."""
-    from marvin.services.integrations import http_client
-
-    calls: list[tuple[str, str]] = []
-
-    def answering(method):
-        def send(self, url, *, headers=None, timeout=15):
-            calls.append((method, url))
-            if url not in pages:
-                raise urllib.error.URLError(ConnectionRefusedError("connection refused"))
-            status, content_type, body = pages[url]
-            status = status[method] if isinstance(status, dict) else status
-            return http_client.Response(status_code=status, headers={"Content-Type": content_type}, content=body.encode())
-
-        return send
-
-    monkeypatch.setattr(http_client.MarvinHttpHelper, "get", answering("GET"))
-    monkeypatch.setattr(http_client.MarvinHttpHelper, "head", answering("HEAD"))
-    return calls
+from tests._workflow_authoring import workspace, ws  # noqa: F401 — fixtures
+from tests._workflow_fetch import _web
 
 
 def test_links_are_found_in_markdown_html_and_prose_once_each():

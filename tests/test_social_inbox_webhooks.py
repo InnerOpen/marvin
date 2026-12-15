@@ -11,44 +11,12 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from marvin.db.models.groups.incoming_webhooks import WorkspaceIncomingWebhookModel
-from marvin.db.models.groups.integrations import IntegrationModel
 from marvin.db.models.groups.social_inbox import SocialInboxItemModel as Item
 from marvin.services.integrations import social_inbox
 from marvin.services.integrations import social_inbox_actions as actions
-from tests import test_social_engagement as se
-from tests.test_social_engagement import _types, nets, ws  # noqa: F401 — fixtures
-
-PAYLOAD = {"object": "instagram", "entry": [{"id": "acct"}]}
-
-
-def _dm(mid="mid-1", *, kind="message", text="Love this", sender="u-alice", when=None):
-    when = when or datetime.now(UTC) - timedelta(minutes=1)
-    return {
-        "id": mid, "kind": kind, "author": {"id": sender, "handle": "", "name": ""}, "text": text,
-        "created_at": when.isoformat(), "network": "instagram",
-        "attachments": [{"type": "ig_post", "url": "https://cdn.example/p.jpg", "title": "A caption", "extra": "dropped"}],
-    }  # fmt: skip
-
-
-def _ig(ws):
-    return ws.session.query(IntegrationModel).filter_by(group_id=ws.gid, slug="ig").one()
-
-
-def _parser(ws, items):
-    """The fake Instagram turns any delivery into `items` (and remembers what it was handed)."""
-    seen = []
-
-    def parse(payload, ctx):
-        seen.append(payload)
-        return items
-
-    ws.nets["instagram"].inbox_items_from_webhook = parse
-    return seen
-
-
-def _rows(ws):
-    ws.session.expire_all()
-    return ws.session.query(Item).filter_by(group_id=ws.gid).order_by(Item.item_id).all()
+from tests import _social_engagement as se
+from tests._social_engagement import _types, nets, ws  # noqa: F401 — fixtures
+from tests._social_inbox_webhooks import PAYLOAD, _dm, _dm_rule, _ig, _parser, _rows
 
 
 def test_a_delivery_becomes_inbox_items_with_their_kind_and_attachments(ws):
@@ -238,7 +206,7 @@ def test_a_poll_asks_only_for_the_direct_kinds_a_plugin_declares():
 
 def test_a_poll_keeps_a_direct_message_announces_no_comment_for_it_and_no_rule_answers_it(ws):
     from marvin.services.integrations.social_engagement import Settings, run_engagement
-    from tests.test_social_comment_trigger import Bus
+    from tests._social_comment_trigger import Bus
 
     net = _declares_messages(ws)
     se.rule(ws, keywords="price")
@@ -258,17 +226,6 @@ def test_a_poll_keeps_a_direct_message_announces_no_comment_for_it_and_no_rule_a
     assert {r.item_id: r.kind for r in _rows(ws)} == {"dm1": "message", "c1": "comment"}
     assert bus.ids == ["c1"]  # social_comment_received is for comments
     assert [a["comment_id"] for a in net.sent("reply")] == ["c1"]  # the rule answered the comment, never the message
-
-
-def _dm_rule(ws, slug="r1", *, published=None, **data):
-    """A published rule (its publish time a day before the engine's clock unless given): a rule answers only the direct messages
-    written after it was published."""
-    from marvin.db.models.platform.entries import Entries
-
-    se.rule(ws, slug, **data)
-    entry = ws.session.query(Entries).filter_by(group_id=ws.gid, slug=slug).one()
-    entry.published_at = (published or se.NOW - timedelta(days=1)).replace(tzinfo=None)
-    ws.session.commit()
 
 
 # ── auto-reply to direct messages: only a rule that names them, answered by a message ────────────────────────────

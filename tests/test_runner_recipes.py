@@ -10,7 +10,8 @@ from marvin.db.models.platform.entries import Entries
 from marvin.db.models.platform.entry_types import EntryTypes
 from marvin.services.automation import recipes, runner_recipes
 from marvin.services.automation.authoring import draft_issues
-from tests.test_workflow_authoring import AD, gates, workspace, ws  # noqa: F401 — fixtures
+from tests import _content_role_gates as gates  # noqa: F401
+from tests._workflow_authoring import AD, workspace, ws  # noqa: F401
 
 NOW = datetime(2026, 11, 6, 12, 0, tzinfo=UTC)
 TRANSCRIBE = {

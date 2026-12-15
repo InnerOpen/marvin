@@ -17,8 +17,8 @@ import pytest
 
 from marvin.services.ai.base import ToolCall
 from marvin.services.playbooks import PlaybookFileError, attach_reference, reference_files, remove_reference
-from tests import test_content_role_gates as gates
-from tests.test_playbooks import (  # noqa: F401 — fixtures and helpers shared with Playbooks 01
+from tests import _content_role_gates as gates
+from tests._playbooks import (  # noqa: F401 — fixtures and helpers shared with Playbooks 01
     BENCH,
     FakeModel,
     _ask,
@@ -27,7 +27,7 @@ from tests.test_playbooks import (  # noqa: F401 — fixtures and helpers shared
     _turn,
     model,
 )
-from tests.test_remote_mcp_oauth import client, on, ws  # noqa: F401 — fixtures
+from tests._remote_mcp_oauth import client, on, ws  # noqa: F401 — fixtures
 
 workspace = gates.workspace
 

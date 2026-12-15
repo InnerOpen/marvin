@@ -6,7 +6,7 @@ import json
 import uuid
 
 from marvin.db.models.users.roles import WorkspaceRole
-from tests.test_content_role_gates import P, _sign_in, workspace  # noqa: F401  (the fixture)
+from tests._content_role_gates import P, _sign_in, workspace  # noqa: F401  (the fixture)
 
 E = WorkspaceRole.EDITOR
 

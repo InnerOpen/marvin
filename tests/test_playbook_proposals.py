@@ -11,10 +11,10 @@ import json
 
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.ai.base import ToolCall
-from tests import test_content_role_gates as gates
-from tests.test_playbook_roles import _invoke
-from tests.test_playbooks import BENCH, BENCH_BODY, FakeModel, _playbook, _turn
-from tests.test_playbooks import model as _model  # noqa: F401
+from tests import _content_role_gates as gates
+from tests._playbook_roles import _invoke
+from tests._playbooks import BENCH, BENCH_BODY, FakeModel, _playbook, _turn
+from tests._playbooks import model as _model  # noqa: F401
 
 workspace = gates.workspace  # fixture
 P = gates.P
@@ -130,7 +130,7 @@ def _scheduled_change(db_session, gid, live_status="published", **data):
 
 
 def test_a_scheduled_change_whose_playbook_is_gone_is_skipped_and_the_run_goes_on(workspace, db_session):
-    from tests.test_scheduled_publishing import run_task
+    from tests._scheduled_publishing import run_task
 
     live, change = _scheduled_change(db_session, workspace.gid, live_status="draft")
     other = _playbook(db_session, workspace.gid, "label-voice", status="approved")
@@ -147,7 +147,7 @@ def test_a_scheduled_change_whose_playbook_is_gone_is_skipped_and_the_run_goes_o
 
 
 def test_a_scheduled_change_publishes_through_the_hook_when_its_playbook_is_live(workspace, db_session):
-    from tests.test_scheduled_publishing import run_task
+    from tests._scheduled_publishing import run_task
 
     live, change = _scheduled_change(db_session, workspace.gid)
 

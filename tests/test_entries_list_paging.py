@@ -22,7 +22,7 @@ from marvin.core.dependencies import get_current_user
 from marvin.db.db_setup import engine
 from marvin.db.models.platform import Entries, EntryAssets, EntryCollections, EntryTypes
 from marvin.db.models.users.roles import WorkspaceRole
-from tests.test_trash import _make_workspace
+from tests._trash import _make_workspace
 
 E = "/api/platform/entries"
 BASE = datetime(2026, 1, 1, tzinfo=UTC)

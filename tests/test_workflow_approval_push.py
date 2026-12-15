@@ -13,8 +13,8 @@ from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services import push_actions, push_notifications, web_push
 from marvin.services.automation import approvals
 from marvin.services.automation.authz import ROLE_EDITOR
-from tests.test_workflow_approvals import _install
-from tests.test_workflow_library import _entry, _entry_doc, _fire, ws  # noqa: F401 — the fixture
+from tests._workflow_approvals import _install
+from tests._workflow_library import _entry, _entry_doc, _fire, ws  # noqa: F401 — the fixture
 
 APPROVED = {"field": "steps.ok.output.decision", "op": "eq", "value": "approved"}
 ASK = {"kind": "approval", "id": "ok", "message": "Feature “${entry.title}”?"}
@@ -91,7 +91,7 @@ def test_buttons_only_when_every_step_after_it_can_be_undone(ws, editor, monkeyp
 
 def test_the_button_decides_as_that_person_once(ws, editor, monkeypatch, pushes):  # noqa: F811
     from marvin.db.models.platform.entry_collections import EntryCollections
-    from tests.test_workflow_approvals_api import _resume_inline
+    from tests._workflow_approvals_api import _resume_inline
 
     _resume_inline(ws, monkeypatch)  # the run goes on in a thread of its own; here it runs when it starts
     row, article = _waiting(ws, UNDOABLE, editor)

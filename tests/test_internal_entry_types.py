@@ -13,9 +13,7 @@ from types import SimpleNamespace  # noqa: E402
 
 from marvin.db.models.groups.ai_embeddings import AIEmbeddingModel  # noqa: E402
 from marvin.db.models.platform.collections import Collections  # noqa: E402
-from marvin.db.models.platform.entries import Entries  # noqa: E402
 from marvin.db.models.platform.entry_types import EntryTypes  # noqa: E402
-from marvin.db.models.users.roles import WorkspaceRole  # noqa: E402
 from marvin.services import dashboard  # noqa: E402
 from marvin.services.ai import embeddings as emb  # noqa: E402
 from marvin.services.ai.embeddings_registry import REGISTRY  # noqa: E402
@@ -28,47 +26,15 @@ from marvin.services.entries.query import run as run_query  # noqa: E402
 from marvin.services.entry_listing import is_listed_type, unlisted_entry_ids, unlisted_type_ids  # noqa: E402
 from marvin.services.publish_visibility import is_publishable_type  # noqa: E402
 from marvin.services.push_actions import inbox_count  # noqa: E402
-from tests import test_content_role_gates as gates  # noqa: E402
-from tests import test_social_engagement as se  # noqa: E402
+from tests import _internal_entry_types  # noqa: E402
+from tests import _social_engagement as se  # noqa: E402
+from tests._internal_entry_types import API, NOTES, _entry  # noqa: E402
 
-ws, nets, _types = se.ws, se.nets, se._types
-API = "/api/platform"
-
-
-@pytest.fixture
-def content(ws):
-    """The workspace with a normal type and entries, the rule type (internal), and the retired reply-log type (flagged by the migration)."""
-    session, gid = ws.session, ws.gid
-    note = EntryTypes(session=session, group_id=gid, slug="note", name="Note", schema_json={"fields": []})
-    legacy = EntryTypes(session=session, group_id=gid, slug="social-reply-log", name="Social reply log", schema_json={"fields": []},
-                        capabilities_json={"listed": False})  # fmt: skip
-    session.add_all([note, legacy])
-    session.commit()
-    made = {}
-    service = EntryService(session, gid, integration_id="test")
-    for key, type_slug, status in (
-        ("note_draft", "note", "draft"), ("note_pub", "note", "published"), ("note_inbox", "note", "inbox"),
-        ("rule_draft", "social-auto-reply", "draft"), ("rule_pub", "social-auto-reply", "published"),
-        ("rule_inbox", "social-auto-reply", "inbox"), ("iglog_pub", "social-reply-log", "published"),
-    ):  # fmt: skip
-        type_id = session.query(EntryTypes.id).filter_by(group_id=gid, slug=type_slug).scalar()
-        data = {"keywords": "price", "reply": "hi"} if type_slug == "social-auto-reply" else {}
-        made[key] = service.create({"entry_type_id": type_id, "title": key, "slug": key, "status": status, "data_json": data})
-    session.commit()
-    return SimpleNamespace(ws=ws, session=session, gid=gid, **made)
-
-
-@pytest.fixture
-def client(content):
-    me = SimpleNamespace(gid=content.gid, uid=content.ws.uid, slug="listing")
-    yield gates._sign_in(me, WorkspaceRole.ADMIN)
-    from marvin.app import app
-    from marvin.core.dependencies import get_current_user
-
-    app.dependency_overrides.pop(get_current_user, None)
-
-
-NOTES = {"note_draft", "note_pub", "note_inbox"}
+_types = _internal_entry_types._types
+client = _internal_entry_types.client
+content = _internal_entry_types.content
+nets = _internal_entry_types.nets
+ws = _internal_entry_types.ws
 
 
 # ── what makes a type internal ───────────────────────────────────────────────────────────────────────────────────
@@ -156,13 +122,6 @@ def test_a_workflow_target_names_the_type_to_reach_the_rules(content):
     assert {e.slug for e in q.all()} == {"note_pub"}
     q, _ = build(content.session, content.gid, {"entry_types": ["social-auto-reply"], "status": "published"})
     assert {e.slug for e in q.all()} == {"rule_pub"}
-
-
-# ── collections and the status lists ─────────────────────────────────────────────────────────────────────────────
-
-
-def _entry(content, key):
-    return content.session.get(Entries, getattr(content, key).id)
 
 
 def test_the_status_collections_never_hold_an_internal_entry_but_a_collection_naming_the_type_does(content):

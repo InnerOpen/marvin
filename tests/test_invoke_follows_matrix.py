@@ -17,28 +17,15 @@ from dataclasses import replace
 import pytest
 
 from marvin.db.models.users.roles import WorkspaceRole
-from tests import test_bulk_tag_tool as bulk
-from tests import test_content_role_gates as gates
+from tests import _bulk_tag_tool as bulk
+from tests import _content_role_gates as gates
+from tests import _invoke_follows_matrix
+from tests._invoke_follows_matrix import _invoke
 
-workspace = gates.workspace  # fixture: a workspace with a signed-in user
+calls = _invoke_follows_matrix.calls
+workspace = _invoke_follows_matrix.workspace
 ws = bulk.ws  # fixture: a workspace with assets to tag
 E, AD = WorkspaceRole.EDITOR, WorkspaceRole.ADMIN
-
-
-@pytest.fixture
-def calls(monkeypatch):
-    """Swap tool handlers for recorders: `calls.track(name)`; `calls.ran` lists the tools that ran."""
-    from types import SimpleNamespace
-
-    from marvin.services.ai.tools import TOOL_REGISTRY
-
-    ran: list[str] = []
-
-    def track(name: str) -> None:
-        spec = TOOL_REGISTRY[name]
-        monkeypatch.setitem(TOOL_REGISTRY, name, replace(spec, handler=lambda _ctx, _args, n=name: ran.append(n) or '{"ok": true}'))
-
-    return SimpleNamespace(track=track, ran=ran)
 
 
 def _marvin_policy(monkeypatch, policy: dict) -> None:
@@ -46,12 +33,6 @@ def _marvin_policy(monkeypatch, policy: dict) -> None:
     from marvin.services.ai import agents
 
     monkeypatch.setitem(agents.SYSTEM_AGENTS, "marvin", replace(agents.SYSTEM_AGENTS["marvin"], tool_policy=policy))
-
-
-def _invoke(workspace, role, tool: str, args: dict | None = None) -> dict:
-    res = gates._sign_in(workspace, role).post(f"/api/ai/tools/{tool}/invoke", json={"args": args or {}, "source": "mcp"})
-    assert res.status_code == 200, res.text
-    return res.json()
 
 
 # ── Ask first ────────────────────────────────────────────────────────────────

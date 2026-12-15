@@ -27,8 +27,8 @@ from marvin.services import push_actions, push_notifications, web_push
 from marvin.services.ai import agent as loop_mod
 from marvin.services.ai.agent import AgentStep, AgentTool, PendingCall
 from marvin.services.event_bus_service.event_types import EventAIApprovalData, EventTypes
+from tests._agent_approval import _awaiting, _Bus, _done, _Loop
 from tests._users import member_of
-from tests.test_agent_approval import _awaiting, _Bus, _done, _Loop
 
 TRASH_MATCH = PendingCall(
     id="c1",

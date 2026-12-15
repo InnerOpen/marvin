@@ -19,8 +19,8 @@ from marvin.db.models.groups.webhooks import GroupWebhooksModel
 from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.automation import removed_integration
-from tests import test_content_role_gates as gates
-from tests.test_content_role_gates import workspace  # noqa: F401
+from tests import _content_role_gates as gates
+from tests._content_role_gates import workspace  # noqa: F401
 
 ED, AD = WorkspaceRole.EDITOR, WorkspaceRole.ADMIN
 URL = "/api/groups/removed-integration-items"

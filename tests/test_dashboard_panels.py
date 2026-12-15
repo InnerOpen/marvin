@@ -6,49 +6,19 @@ workflow runs by day for the sparkline — one row per day, oldest first."""
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from marvin.db.models.groups.automation_executions import AutomationExecutionModel
-from marvin.db.models.groups.automations import WorkspaceAutomationModel
 from marvin.db.models.groups.integrations import IntegrationModel
 from marvin.db.models.groups.webhook_execution_logs import WebhookExecutionLogModel
 from marvin.db.models.groups.webhooks import GroupWebhooksModel
 from marvin.db.models.groups.workflow_approvals import WorkflowApprovalModel
 from marvin.db.models.groups.workflow_waits import WorkflowWaitModel
-from marvin.db.models.platform.entries import Entries
 from marvin.db.models.platform.event_log import EventLogModel
 from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
 from marvin.services import dashboard
-from tests.test_workflow_authoring import workspace, ws  # noqa: F401 — fixtures
+from tests._dashboard_panels import _entry, _run, _workflow
+from tests._workflow_authoring import workspace, ws  # noqa: F401 — fixtures
 
 NOW = datetime.now(UTC).replace(microsecond=0)
 HOUR, DAY = timedelta(hours=1), timedelta(days=1)
-
-
-def _entry(ws, title, status="draft", **cols):
-    entry = Entries(
-        session=ws.session, group_id=ws.gid, entry_type_id=uuid.UUID(ws.et["id"]), title=title,
-        slug=f"{title.lower().replace(' ', '-')}-{uuid.uuid4().hex[:6]}", status=status, data_json={}, metadata_json={}, **cols,
-    )  # fmt: skip
-    ws.session.add(entry)
-    return entry
-
-
-def _workflow(ws, name="Nightly digest"):
-    row = WorkspaceAutomationModel(
-        session=ws.session, group_id=ws.gid, name=name, slug=f"wf-{uuid.uuid4().hex[:6]}", enabled=True,
-        definition={"trigger": {"type": "manual"}, "actions": [{"kind": "entry", "op": "publish"}]},
-    )  # fmt: skip
-    ws.session.add(row)
-    ws.session.flush()
-    return row
-
-
-def _run(ws, automation, status, started_at):
-    row = AutomationExecutionModel(
-        session=ws.session, group_id=ws.gid, automation_id=automation.id, automation_slug=automation.slug,
-        trigger_type="manual", status=status, started_at=started_at,
-    )  # fmt: skip
-    ws.session.add(row)
-    return row
 
 
 def test_upcoming_lists_the_weeks_publishes_resumes_and_tasks_soonest_first(ws):

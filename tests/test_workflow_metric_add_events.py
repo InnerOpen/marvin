@@ -8,7 +8,7 @@ import pytest
 from marvin.db.models.groups.metric_contributions import MetricContributionModel
 from marvin.db.models.groups.metric_observations import MetricObservationModel
 from marvin.services.automation.authoring import draft_issues
-from tests.test_workflow_library import _entry, _entry_doc, _fire, _runs, ws  # noqa: F401 — the fixture
+from tests._workflow_library import _entry, _entry_doc, _fire, _runs, ws  # noqa: F401 — the fixture
 
 
 @pytest.fixture(autouse=True)

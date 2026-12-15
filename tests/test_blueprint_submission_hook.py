@@ -11,7 +11,7 @@ from marvin.db.models.platform.entry_types import EntryTypes
 from marvin.schemas.platform.blueprints import Blueprint
 from marvin.services.blueprints import already_applied, apply_blueprint
 from marvin.services.entry_listing import is_listed_type, submission_destination, submission_kind
-from tests.test_blueprint_kinds import workspace  # noqa: F401  (the `workspace` fixture)
+from tests._blueprint_kinds import workspace  # noqa: F401  (the `workspace` fixture)
 
 PARAM = [{"key": "signup_type", "label": "Which type", "kind": "entry_type", "default": "newsletter"}]
 EMAIL = {"key": "email", "label": "Email", "type": "text", "required": True}

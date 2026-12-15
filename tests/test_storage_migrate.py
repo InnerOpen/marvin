@@ -14,7 +14,7 @@ from marvin_integration_sdk.storage.memory import MemoryBackupTarget, MemoryStor
 
 from marvin.services.storage import migration, provider_factory
 from marvin.services.storage.local_provider import LocalStorageProvider
-from tests.test_storage_providers import _EP, FAKE_PLUGIN, FakeRemote, _settings, entry_points  # noqa: F401  (fixture)
+from tests._storage_providers import _EP, FAKE_PLUGIN, FakeRemote, _settings, entry_points  # noqa: F401  (fixture)
 
 
 @pytest.fixture

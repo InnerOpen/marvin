@@ -13,7 +13,7 @@ from marvin.db.models.groups.workflow_waits import WorkflowWaitModel
 from marvin.services.automation import waits
 from marvin.services.automation.engine import run_automation_now
 from marvin.services.automation.recorder import ExecutionRecorder
-from tests.test_workflow_authoring import workspace, ws  # noqa: F401 — fixtures
+from tests._workflow_authoring import workspace, ws  # noqa: F401 — fixtures
 
 
 def _entry(ws, title="Open studio", data=None):
@@ -201,7 +201,7 @@ def test_an_admin_cancels_a_waiting_run_from_the_api(ws):
     from marvin.app import app
     from marvin.db.models.groups.automation_executions import AutomationExecutionModel
     from marvin.db.models.users.roles import WorkspaceRole
-    from tests.test_workflow_library_api import _sign_in
+    from tests._workflow_library_api import _sign_in
 
     studio = _entry(ws)
     row = _workflow(

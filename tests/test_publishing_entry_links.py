@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 from marvin.db.models.platform import Assets, Entries, EntryTypes, Resources
 from marvin.services.storage.provider_factory import asset_public_url
-from tests.test_publishing_expand import count_queries, make_workspace, site  # noqa: F401 — publishing fixtures
+from tests._publishing_expand import count_queries, make_workspace, site  # noqa: F401 — publishing fixtures
 
 FIELDS = [
     {"key": "video", "type": "embed"},
