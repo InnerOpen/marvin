@@ -40,6 +40,12 @@ class EventVariable:
     type: str = "string"
 
 
+_AUDIT_LOCKED_CATEGORIES: frozenset[str] = frozenset({"Members", "Authentication", "Workspaces", "Security", "Secrets"})
+_AUDIT_LOCKED_PREFIXES: tuple[str, ...] = ("api_client_", "approval_")
+"""API clients (and their tokens) sit in Connect, next to webhooks: they're credentials. Approvals sit in AI:
+they're a person authorising (or refusing) an AI tool call."""
+
+
 @dataclass
 class CatalogEntry:
     event_type: str  # matches EventTypes enum value name
@@ -54,11 +60,20 @@ class CatalogEntry:
     high-frequency internal plumbing whose outcomes are captured elsewhere. A workspace admin can
     override it per event type (services/events/audit_settings.py) unless the entry is locked."""
     audit_locked: bool = False
-    """Always audited: no workspace override can turn it off. Set by the security gate below."""
+    """Always audited: no workspace override can turn it off. Who can get in and with what rights, which credentials
+    exist, and how the workspace (its audit settings included: they're recorded as workspace_settings_changed) is
+    configured: the record of what an admin did must not be theirs to switch off. Derived, not declared: see
+    `__post_init__` (locking is by category, so a new entry in one of these categories is locked without anyone
+    remembering)."""
     scope: EventScope = "workspace"
-    """Whose event it is. "platform" events (sign-ups, workspaces created by a platform admin, personal tokens…)
-    are still stored with the workspace they touched, but only the super-admin Events page shows them; the
-    workspace's Event Log, activity feeds and audit settings leave them out. Set by the platform gate below."""
+    """Whose event it is. "platform" events (accounts: sign-up, profile, password, token refresh; workspaces as a
+    platform admin creates, edits and deletes them or a user switches to them; personal API tokens, which are
+    user-level unlike a workspace's API clients; the platform's own security signals, backups and storage) are still
+    stored with the workspace they touched and fire the same subscriptions, but only the super-admin Events page
+    shows them; the workspace's Event Log, activity feeds and audit settings leave them out. They are always audited
+    (most are security records, and no workspace admin owns them). What stays workspace scope: members and
+    invitations, workspace_settings_changed (an admin changing their own workspace), secrets, variables, storage
+    quota, content, automation, AI."""
     triggerable: bool = False
     """A workflow can start on it (an "event" trigger): the builder's trigger dropdown offers it and the
     automation listener reacts to it. Curated, not the whole firehose: only events that are actually sent and
@@ -90,8 +105,22 @@ class CatalogEntry:
     """An old name for another event type: nothing sends it, and a workflow trigger, Emit event step or
     subscription that names it is stored (and read, and run) as the event it stands for (`canonical_event_type`)."""
     hidden: bool = False
-    """Not shown or offered anywhere: nothing sends it (_NO_EMITTER), or it's an alias. Set by the hidden gate
-    below; its enum member and its catalog entry stay, so old rows still have a name."""
+    """Not shown or offered anywhere: nothing sends it, or it's an alias (an alias is hidden whatever is declared).
+    Declared on the entry that nothing sends, so advertising it would be a lie: a user could subscribe and never
+    receive anything (tests/test_event_catalog.py checks the set stays accurate as emitters come and go; give one a
+    real dispatch site and drop `hidden=True`). Hidden types are listed nowhere a workspace or admin browses or
+    picks event types (the Events catalog, the pickers, Audit coverage, the admin Events filter, the connections
+    summary); the enum member and the entry stay, so old Event Log rows keep a name."""
+
+    def __post_init__(self) -> None:
+        # An alias is never offered, triggerable or emittable; what names it is stored and run as its target
+        # (`canonical_event_type`; the 2026-10-06 migration rewrote stored ones).
+        if self.alias_of:
+            self.hidden, self.enabled, self.triggerable, self.emittable = True, False, False, False
+        elif self.hidden:
+            self.enabled = False  # nothing sends it: not offered for subscription
+        if self.scope == "platform" or self.category in _AUDIT_LOCKED_CATEGORIES or self.event_type.startswith(_AUDIT_LOCKED_PREFIXES):
+            self.audit_locked = True  # test_audit_settings checks a locked entry isn't also declared audited=False
 
 
 COMMON_VARS = [
@@ -229,6 +258,7 @@ CATALOG: list[CatalogEntry] = [
     # ── Auth ────────────────────────────────────────────────────────────────
     CatalogEntry(
         event_type="user_signup",
+        scope="platform",
         name="New User Signup",
         description="A new user account was created.",
         category="Authentication",
@@ -243,6 +273,8 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="user_updated",
+        hidden=True,
+        scope="platform",
         name="User Updated",
         description="A user's profile or account details were updated.",
         category="Authentication",
@@ -253,6 +285,8 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="user_deleted",
+        hidden=True,
+        scope="platform",
         name="User Deleted",
         description="A user account was permanently deleted.",
         category="Authentication",
@@ -263,6 +297,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="user_password_reset_requested",
+        scope="platform",
         name="Password Reset Requested",
         description="A user requested a password reset.",
         category="Authentication",
@@ -273,6 +308,8 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="user_password_reset_completed",
+        hidden=True,
+        scope="platform",
         name="Password Reset Completed",
         description="A user successfully reset their password.",
         category="Authentication",
@@ -282,6 +319,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="token_refreshed",
+        scope="platform",
         name="Access Token Refreshed",
         description="A signed-in user's access token was renewed.",
         category="Authentication",
@@ -294,6 +332,7 @@ CATALOG: list[CatalogEntry] = [
     # ── Workspaces ───────────────────────────────────────────────────────────
     CatalogEntry(
         event_type="workspace_created",
+        scope="platform",
         name="Workspace Created",
         description="A new workspace was created.",
         category="Workspaces",
@@ -305,6 +344,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="workspace_updated",
+        scope="platform",
         name="Workspace Updated",
         description="A workspace's name or configuration was updated.",
         category="Workspaces",
@@ -317,6 +357,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="workspace_deleted",
+        scope="platform",
         name="Workspace Deleted",
         description="A workspace was permanently deleted.",
         category="Workspaces",
@@ -325,6 +366,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="workspace_activated",
+        scope="platform",
         name="Workspace Activated",
         description="A user switched to this workspace.",
         category="Workspaces",
@@ -1041,6 +1083,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="form_created",
+        hidden=True,  # the legacy Forms tables' own events: the system is gone; old Event Log rows keep a name
         name="Form Created",
         description="A new form was created.",
         category="Forms",
@@ -1052,6 +1095,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="form_updated",
+        hidden=True,  # the legacy Forms tables' own events: the system is gone; old Event Log rows keep a name
         name="Form Updated",
         description="A form was updated.",
         category="Forms",
@@ -1063,6 +1107,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="form_published",
+        hidden=True,  # the legacy Forms tables' own events: the system is gone; old Event Log rows keep a name
         name="Form Published",
         description="A form was published and is now accepting submissions.",
         category="Forms",
@@ -1074,6 +1119,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="form_archived",
+        hidden=True,  # the legacy Forms tables' own events: the system is gone; old Event Log rows keep a name
         name="Form Archived",
         description="A form was archived and is no longer accepting submissions.",
         category="Forms",
@@ -1084,6 +1130,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="form_deleted",
+        hidden=True,  # the legacy Forms tables' own events: the system is gone; old Event Log rows keep a name
         name="Form Deleted",
         description="A form was permanently deleted.",
         category="Forms",
@@ -1109,6 +1156,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="form_submission_processed",
+        hidden=True,
         name="Form Submission Processed",
         description="A form submission was successfully processed.",
         category="Forms",
@@ -1119,6 +1167,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="form_submission_failed",
+        hidden=True,
         name="Form Submission Failed",
         description="A form submission failed to process.",
         category="Forms",
@@ -1131,6 +1180,7 @@ CATALOG: list[CatalogEntry] = [
     # ── Publishing ───────────────────────────────────────────────────────────
     CatalogEntry(
         event_type="site_published",
+        hidden=True,  # nothing publishes 'the site' as one act: site_rebuild_queued / webhook_triggered do
         name="Site Published",
         description="A site publish was triggered.",
         category="Publishing",
@@ -1426,6 +1476,7 @@ CATALOG: list[CatalogEntry] = [
     CatalogEntry(
         # Hidden (_NO_EMITTER): one per delivery is noise, and the webhook's activity log already records each one.
         event_type="webhook_delivery_succeeded",
+        hidden=True,  # one event per successful delivery would be noise next to the webhook's own activity log
         name="Webhook Delivery Succeeded",
         description="A webhook was delivered successfully.",
         category="Connect",
@@ -1576,6 +1627,7 @@ CATALOG: list[CatalogEntry] = [
     # ── Security ─────────────────────────────────────────────────────────────
     CatalogEntry(
         event_type="api_token_created",
+        scope="platform",
         name="API Token Created",
         description="A personal API token was created.",
         category="Security",
@@ -1584,6 +1636,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="api_token_rotated",
+        scope="platform",
         name="API Token Rotated",
         description="A personal API token was rotated (old token invalidated, new one issued).",
         category="Security",
@@ -1592,6 +1645,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="api_token_revoked",
+        scope="platform",
         name="API Token Revoked",
         description="A personal API token was revoked or deleted, so it no longer works.",
         category="Security",
@@ -1600,6 +1654,8 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="api_rate_limit_exceeded",
+        hidden=True,  # a security signal with no feature behind it yet: dispatch it, then drop hidden=True
+        scope="platform",
         name="API Rate Limit Exceeded",
         description="An API rate limit was exceeded.",
         category="Security",
@@ -1611,6 +1667,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="login_failed_multiple_times",
+        scope="platform",
         name="Repeated Login Failures",
         description="An account is being refused sign-ins after repeated failed attempts (for 15 minutes, then an hour).",
         category="Security",
@@ -1624,6 +1681,8 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="suspicious_activity_detected",
+        hidden=True,
+        scope="platform",
         name="Suspicious Activity Detected",
         description="Suspicious activity was detected on an account or in the workspace.",
         category="Security",
@@ -1832,6 +1891,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="scheduled_task_cancelled",
+        hidden=True,
         name="Scheduled Task Cancelled",
         description="A scheduled task execution was cancelled.",
         category="Automation",
@@ -1843,6 +1903,7 @@ CATALOG: list[CatalogEntry] = [
     # ── Collaboration ────────────────────────────────────────────────────────
     CatalogEntry(
         event_type="comment_added",
+        hidden=True,
         name="Comment Added",
         description="A comment was added to an entry.",
         category="Collaboration",
@@ -1855,6 +1916,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="comment_updated",
+        hidden=True,
         name="Comment Updated",
         description="A comment on an entry was edited.",
         category="Collaboration",
@@ -1866,6 +1928,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="comment_deleted",
+        hidden=True,
         name="Comment Deleted",
         description="A comment on an entry was deleted.",
         category="Collaboration",
@@ -1877,6 +1940,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="mention_created",
+        hidden=True,
         name="Mention",
         description="A user was mentioned in content.",
         category="Collaboration",
@@ -1889,6 +1953,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="entry_shared",
+        hidden=True,
         name="Entry Shared",
         description="An entry was shared with another user.",
         category="Collaboration",
@@ -2021,6 +2086,7 @@ CATALOG: list[CatalogEntry] = [
     # ── System: Storage ───────────────────────────────────────────────────────
     CatalogEntry(
         event_type="storage_quota_warning",
+        hidden=True,
         name="Storage Quota Warning",
         description="Storage usage is approaching the limit.",
         category="System",
@@ -2033,6 +2099,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="storage_quota_exceeded",
+        hidden=True,
         name="Storage Quota Exceeded",
         description="Storage quota has been exceeded.",
         category="System",
@@ -2045,6 +2112,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="storage_provider_changed",
+        scope="platform",
         name="Storage Provider Changed",
         description="A platform admin changed where new asset uploads are stored (existing files stay where they are).",
         category="System",
@@ -2151,6 +2219,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="mcp_connection_authorized",
+        scope="platform",
         name="MCP App Connected",
         description="A user let an MCP app (claude.ai, ChatGPT, Claude Code…) use Marvin as them in one workspace.",
         category="Security",
@@ -2167,6 +2236,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="mcp_connection_revoked",
+        scope="platform",
         name="MCP App Disconnected",
         description="An MCP app's access was revoked: by its user, an admin, or Marvin (membership lost, a reused token, a dev refresh).",
         category="Security",
@@ -2183,6 +2253,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="mcp_token_reuse_detected",
+        scope="platform",
         name="MCP Token Reused",
         description="An MCP app presented a refresh token that had already been used; a copy may be elsewhere, so its access was revoked.",
         category="Security",
@@ -2199,6 +2270,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="storage_public_domain_changed",
+        scope="platform",
         name="Workspace Asset Domain Changed",
         description="A platform admin changed the public domain a workspace's remote-stored assets are served from.",
         category="System",
@@ -2212,6 +2284,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="platform_settings_changed",
+        scope="platform",
         name="Platform Settings Changed",
         description="A platform admin changed a platform-wide setting, such as where platform alerts are sent.",
         category="System",
@@ -2225,6 +2298,8 @@ CATALOG: list[CatalogEntry] = [
     # ── System: Backups ───────────────────────────────────────────────────────
     CatalogEntry(
         event_type="backup_started",
+        hidden=True,  # a run records itself when it ends; nothing announces its start
+        scope="platform",
         name="Backup Started",
         description="A database backup has started.",
         category="System",
@@ -2232,6 +2307,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="backup_completed",
+        scope="platform",
         name="Backup Completed",
         description="A backup target's run finished: the database, the config archive and the asset mirror were all saved.",
         category="System",
@@ -2243,6 +2319,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="backup_failed",
+        scope="platform",
         name="Backup Failed",
         description=(
             "A backup target's run failed, or saved the database but not everything else (partial), or no "
@@ -2444,126 +2521,15 @@ CATALOG: list[CatalogEntry] = [
     ),
 ]
 
-# ── Honesty gate: events with NO real emitter ─────────────────────────────────
-# These EventTypes are declared (and had catalog entries) but are NEVER dispatched anywhere in the
-# codebase — so advertising them for subscription is a lie: a user could subscribe and never receive
-# anything. We keep the enum members (removing them risks breaking serialized data / migrations) but
-# force them out of the subscribable catalog. `test_every_catalog_entry_has_an_emitter` verifies this
-# set stays accurate as emitters come and go. Give any of these a real dispatch site → remove it here.
-_NO_EMITTER: frozenset[str] = frozenset(
-    {
-        # Security signals with no feature behind them yet. They stay platform scope and audit-locked, so building
-        # one is: dispatch it, then take it out of this set.
-        "api_rate_limit_exceeded",
-        # asset_attached_to_entry / asset_detached_from_entry now have emitters (EntryService.attach_asset
-        # / detach_asset) — no longer dead.
-        "backup_started",  # a run records itself when it ends; nothing announces its start
-        "comment_added",
-        "comment_deleted",
-        "comment_updated",
-        "entry_shared",
-        # The legacy Forms tables' own create/edit/delete events. The system is gone; old Event Log rows keep a name.
-        "form_archived",
-        "form_created",
-        "form_deleted",
-        "form_published",
-        "form_updated",
-        "form_submission_failed",
-        "form_submission_processed",
-        # form_submission_received has an emitter (the publishing submit path) — not dead.
-        # login_failed_multiple_times has an emitter (sign-in throttling, routes/auth/auth_controller.py).
-        "mention_created",
-        "scheduled_task_cancelled",
-        # site_deployment_* have an emitter (the workflow emit_event step, e.g. from a host's deploy notification);
-        # site_build_* are its old names (alias_of), not senders' names.
-        "site_published",  # nothing publishes "the site" as one act: site_rebuild_queued / webhook_triggered do
-        "storage_quota_exceeded",
-        "storage_quota_warning",
-        "suspicious_activity_detected",
-        "user_deleted",
-        "user_password_reset_completed",
-        "user_updated",
-        # webhook_created/updated/deleted and webhook_delivery_failed are sent (outgoing webhook routes, the
-        # publisher). One event per successful delivery would be noise next to the webhook's own activity log.
-        "webhook_delivery_succeeded",
-    }
-)
-for _e in CATALOG:
-    if _e.event_type in _NO_EMITTER:
-        _e.enabled = False  # not offered for subscription — nothing ever emits it
+_NO_EMITTER: frozenset[str] = frozenset(e.event_type for e in CATALOG if e.hidden and not e.alias_of)
+"""Declared (and once advertised) but never dispatched anywhere in the codebase; each carries `hidden=True` on its entry."""
 
-# ── Aliases: old names for another event type ────────────────────────────────────────────────────────
-# site_build_* and site_deployment_* were two families for one thing (a host reporting a build/deploy); the
-# deployment family is the one kept. An alias is never offered, triggerable or emittable, and anything that
-# names it — a workflow trigger, an Emit event step, a subscription — is stored and run as its target
-# (`canonical_event_type`; the 2026-10-06 migration rewrote stored ones). Its enum member stays.
 ALIASES: dict[str, str] = {e.event_type: e.alias_of for e in CATALOG if e.alias_of}
-for _e in CATALOG:
-    if _e.alias_of:
-        _e.enabled = _e.triggerable = _e.emittable = False
+"""site_build_* and site_deployment_* were two families for one thing (a host reporting a build/deploy); the
+deployment family is the one kept. Anything that names an alias is stored and run as its target."""
 
-# ── Hidden gate: never shown ─────────────────────────────────────────────────────────────────────────
-# Nothing sends a _NO_EMITTER type and an alias is another type's old name, so neither is listed anywhere a
-# workspace or admin browses or picks event types (the Events catalog, the pickers, Audit coverage, the admin
-# Events filter, the connections summary). Their entries stay so old Event Log rows keep a name.
 HIDDEN_EVENT_TYPES: frozenset[str] = _NO_EMITTER | frozenset(ALIASES)
-for _e in CATALOG:
-    _e.hidden = _e.event_type in HIDDEN_EVENT_TYPES
-
-# ── Security gate: events that are always audited ─────────────────────────────
-# Who can get in and with what rights, which credentials exist, and how the workspace (its audit
-# settings included: they're recorded as workspace_settings_changed) is configured. A workspace admin
-# can't drop these from the Event Log — the record of what an admin did must not be theirs to switch off.
-# Locking is by category, so a new entry in one of these categories is locked without anyone remembering.
-_AUDIT_LOCKED_CATEGORIES: frozenset[str] = frozenset({"Members", "Authentication", "Workspaces", "Security", "Secrets"})
-_AUDIT_LOCKED_PREFIXES: tuple[str, ...] = ("api_client_", "approval_")
-"""API clients (and their tokens) sit in Connect, next to webhooks: they're credentials. Approvals sit in AI:
-they're a person authorising (or refusing) an AI tool call."""
-for _e in CATALOG:
-    if _e.category in _AUDIT_LOCKED_CATEGORIES or _e.event_type.startswith(_AUDIT_LOCKED_PREFIXES):
-        _e.audit_locked = True  # test_audit_settings checks a locked entry isn't also declared audited=False
-
-# ── Platform gate: events that belong to the platform, not to a workspace ─────────────────────────────
-# Accounts (sign-up, profile, password, token refresh), workspaces as a platform admin creates, edits and deletes
-# them (workspace_updated is only emitted by the admin workspace controller) or a user switches to them, personal
-# API tokens (user-level, unlike a workspace's API clients), the platform's own security signals, backups and storage.
-# They keep the workspace_id they were dispatched with and fire the same subscriptions; only the super-admin
-# Events page lists them. They're always audited (most are security records, and no workspace admin owns them).
-# What stays workspace scope: members and invitations, workspace_settings_changed (a workspace admin changing
-# their own workspace), secrets, variables, storage quota, content, automation, AI.
-_PLATFORM_SCOPE: frozenset[str] = frozenset(
-    {
-        "user_signup",
-        "user_updated",
-        "user_deleted",
-        "user_password_reset_requested",
-        "user_password_reset_completed",
-        "token_refreshed",
-        "workspace_created",
-        "workspace_updated",
-        "workspace_deleted",
-        "workspace_activated",
-        "api_token_created",
-        "api_token_rotated",
-        "api_token_revoked",
-        "api_rate_limit_exceeded",
-        "login_failed_multiple_times",
-        "suspicious_activity_detected",
-        "backup_started",
-        "backup_completed",
-        "backup_failed",
-        "storage_provider_changed",
-        "storage_public_domain_changed",
-        "platform_settings_changed",
-        "mcp_connection_authorized",
-        "mcp_connection_revoked",
-        "mcp_token_reuse_detected",
-    }
-)
-for _e in CATALOG:
-    if _e.event_type in _PLATFORM_SCOPE:
-        _e.scope = "platform"
-        _e.audit_locked = True
+"""Never listed: nothing sends a _NO_EMITTER type and an alias is another type's old name."""
 
 PLATFORM_EVENT_TYPES: frozenset[str] = frozenset(e.event_type for e in CATALOG if e.scope == "platform")
 """Every platform-scope event type: what the workspace's reads of the Event Log leave out."""

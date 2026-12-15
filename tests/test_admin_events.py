@@ -19,7 +19,7 @@ from pytest import fixture
 from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
-from marvin.services.events.event_catalog import _PLATFORM_SCOPE, CATALOG, PLATFORM_EVENT_TYPES, get_catalog_entry, is_platform_event
+from marvin.services.events.event_catalog import CATALOG, PLATFORM_EVENT_TYPES, get_catalog_entry, is_platform_event
 from tests.workflow_fakes import fake_workflow
 
 EVENTS = "/api/platform/events"
@@ -78,8 +78,6 @@ def test_every_catalog_entry_has_a_valid_scope():
 
 def test_platform_scope_is_the_decided_list():
     assert PLATFORM_EVENT_TYPES == EXPECTED_PLATFORM
-    # Every name in the gate is a catalog entry: a typo would silently leave an event in workspace logs.
-    assert {t for t in _PLATFORM_SCOPE if get_catalog_entry(t) is None} == set()
 
 
 STAY_IN_WORKSPACE = ["member_added", "invitation_sent", "workspace_settings_changed", "secret_created", "variable_updated"]
