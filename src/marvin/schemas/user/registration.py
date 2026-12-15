@@ -1,8 +1,7 @@
 import unicodedata
 from typing import Annotated
 
-from pydantic import Field, StringConstraints, field_validator
-from pydantic import ValidationInfo
+from pydantic import Field, StringConstraints, ValidationInfo, field_validator
 
 from marvin.schemas._marvin import _MarvinModel
 
