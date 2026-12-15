@@ -105,7 +105,7 @@ class RunIntegrationActionHandler(ScheduledTaskHandler):
 
             # {{SLUG}} → the workspace secret, in the arguments the task's author wrote (not in entries loaded as inputs)
             authored = dict(cfg.get("args") or {})
-            args = resolve_arg_secrets(authored, gid)
+            args = resolve_arg_secrets(authored, gid, keep_unknown=True)
             hidden = (secret, *resolved_values(authored, args))
             for arg_name, spec in (cfg.get("inputs") or {}).items():
                 args[arg_name] = _load_input(session, gid, spec)
