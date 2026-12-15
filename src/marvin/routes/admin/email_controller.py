@@ -67,7 +67,7 @@ class AdminEmailController(BaseAdminController):
 
         return RepositoryGeneric(self.repos.session, "id", EmailTemplateModel, EmailTemplateRead)
 
-    @router.get("", response_model=EmailReady, summary="Check Email Configuration Status")
+    @router.get("", response_model=EmailReady, summary="Check Email Configuration Status", deprecated=True)
     def check_email_config(self) -> EmailReady:
         """
         Checks and returns the status of the SMTP email configuration.
@@ -77,11 +77,13 @@ class AdminEmailController(BaseAdminController):
 
         Returns:
             EmailReady: A Pydantic model indicating if the email (SMTP) service is ready.
+
+        Deprecated: use `/admin/email/platform-smtp`.
         """
         # Returns a simple boolean status based on application settings
         return EmailReady(ready=email_ready())
 
-    @router.post("", response_model=EmailSuccess, summary="Send a Test Email")
+    @router.post("", response_model=EmailSuccess, summary="Send a Test Email", deprecated=True)
     def send_test_email(
         self,
         data: EmailTest,  # Pydantic model containing the recipient email address
