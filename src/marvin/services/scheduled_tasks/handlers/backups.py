@@ -103,6 +103,7 @@ class CreateWorkspaceBundlesHandler(ScheduledTaskHandler):
         from marvin.db.db_setup import session_context
         from marvin.db.models.groups import Groups
         from marvin.repos.all_repositories import get_repositories
+        from marvin.repos.seed import bundle_status
         from marvin.repos.seed.workspace_exporter import WorkspaceExporter
 
         keep = max(int((task.task_config or {}).get("keep", 2)), 1)
@@ -125,6 +126,10 @@ class CreateWorkspaceBundlesHandler(ScheduledTaskHandler):
                     continue
                 written += 1
                 total_bytes += zip_path.stat().st_size
+                gaps = bundle_status.incomplete_items(zip_path)
+                if gaps:  # written, but not a backup to rely on: fail the run, and keep the older bundles (no pruning below)
+                    logger.error("Workspace bundle %s is incomplete (%d skipped): %s", slug, len(gaps), gaps[:5])
+                    failed.append(f"{slug} (incomplete: {len(gaps)} skipped)")
                 if has_own_backups(session, group_id):  # its own private backup bucket too (BYO storage)
                     try:
                         announce(event_bus, group_id, saved=save_backup(session, group_id, zip_path))
@@ -134,7 +139,8 @@ class CreateWorkspaceBundlesHandler(ScheduledTaskHandler):
                         logger.warning("Workspace %s: own backup bucket failed: %s", slug, e)
                         announce(event_bus, group_id, error=str(e))
                         failed.append(f"{slug} (own bucket)")
-                removed += _prune_scheduled(backup_dir, slug, keep)
+                if not gaps:
+                    removed += _prune_scheduled(backup_dir, slug, keep)
 
         summary = f"Bundled {written} workspace(s), {total_bytes / 1024**2:.1f} MB; removed {removed} older scheduled bundle(s)"
         if own_saved:

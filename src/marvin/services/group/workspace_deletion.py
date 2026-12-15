@@ -17,22 +17,44 @@ BACKUP_MAX_AGE = timedelta(hours=24)
 """The newest bundle must be at most this old for a delete without an explicit skip."""
 
 
-def latest_bundle_at(session: Session, group: Any, backup_dir: Path) -> datetime | None:
-    """When the newest backup bundle of ``group`` in ``backup_dir`` was written (UTC), or None. Bundles are
+def _bundles(session: Session, group: Any, backup_dir: Path) -> list[tuple[Path, float]]:
+    """The (path, mtime) of every backup bundle of ``group`` in ``backup_dir``. Bundles are
     ``<slug>-backup-<date>-<token>.zip``; a renamed workspace's earlier bundles carry its former slugs."""
     from marvin.services.group.workspace_rename import former_slugs
 
     if not backup_dir.exists():
-        return None
+        return []
     slugs = list(dict.fromkeys([s for s in (group.slug, *former_slugs(session, group.id)) if s]))
-    newest: float | None = None
+    found = []
     for slug in slugs:
         for path in backup_dir.glob(f"{slug}-backup-*.zip"):
             if path.name.split("-backup-", 1)[0] != slug:  # `a-backup-` must not match `a-backup-x-backup-...`'s owner
                 continue
-            mtime = path.stat().st_mtime
-            newest = mtime if newest is None or mtime > newest else newest
-    return datetime.fromtimestamp(newest, UTC) if newest is not None else None
+            found.append((path, path.stat().st_mtime))
+    return found
+
+
+def latest_bundle_at(session: Session, group: Any, backup_dir: Path) -> datetime | None:
+    """When the newest backup bundle of ``group`` in ``backup_dir`` was written (UTC), or None."""
+    times = [mtime for _, mtime in _bundles(session, group, backup_dir)]
+    return datetime.fromtimestamp(max(times), UTC) if times else None
+
+
+def latest_complete_bundle_at(session: Session, group: Any, backup_dir: Path) -> tuple[datetime | None, list[dict]]:
+    """When the newest bundle of ``group`` that skipped nothing was written (UTC), or None; and, when the newest
+    bundle overall skipped something, what it skipped (so the refusal can say). A bundle with no status record
+    (made before one was kept, or by hand) counts as complete."""
+    from marvin.repos.seed.bundle_status import incomplete_items
+
+    newest_complete: float | None = None
+    newest: tuple[float, list[dict]] | None = None
+    for path, mtime in _bundles(session, group, backup_dir):
+        gaps = incomplete_items(path)
+        if newest is None or mtime > newest[0]:
+            newest = (mtime, gaps)
+        if not gaps and (newest_complete is None or mtime > newest_complete):
+            newest_complete = mtime
+    return (datetime.fromtimestamp(newest_complete, UTC) if newest_complete is not None else None), (newest[1] if newest else [])
 
 
 def has_recent_bundle(last: datetime | None, now: datetime | None = None) -> bool:
@@ -55,6 +77,7 @@ def preview(session: Session, group: Any, backup_dir: Path) -> dict:
         select(func.count(Assets.id), func.coalesce(func.sum(Assets.file_size), 0)).where(Assets.group_id == group.id)
     ).one()
     last = latest_bundle_at(session, group, backup_dir)
+    last_complete, _ = latest_complete_bundle_at(session, group, backup_dir)
     return {
         "workspace_id": group.id,
         "workspace_name": group.name,
@@ -67,6 +90,6 @@ def preview(session: Session, group: Any, backup_dir: Path) -> dict:
         "smtp_profiles": count(WorkspaceSMTPProfileModel, WorkspaceSMTPProfileModel.group_id),
         "home_users": count(Users, Users.group_id),
         "last_backup_at": last,
-        "backup_is_recent": has_recent_bundle(last),
+        "backup_is_recent": has_recent_bundle(last_complete),  # a recent bundle that skipped something is not one to rely on
         "backup_max_age_hours": int(BACKUP_MAX_AGE.total_seconds() // 3600),
     }

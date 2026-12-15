@@ -31,6 +31,10 @@ if (!id) {
     console.error("[admin/groups] Failed to load:", error);
   }
 }
+// A bundle from the last day that is still "not recent" was written but skipped something it could not read.
+const backupSkipped =
+  !!preview && !preview.backupIsRecent && !!preview.lastBackupAt &&
+  Date.now() - new Date(preview.lastBackupAt).getTime() <= preview.backupMaxAgeHours * 3600_000;
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 ---
 
@@ -148,6 +152,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
                 <p id="backup-line" role="status">
                   {preview.backupIsRecent ? (
                     <>Last backup: <LocalTime iso={preview.lastBackupAt} />. That is recent enough.</>
+                  ) : backupSkipped ? (
+                    <>Last backup: <LocalTime iso={preview.lastBackupAt} />, but it skipped files, secrets or entries it could not read. Fix that and back up again.</>
                   ) : preview.lastBackupAt ? (
                     <>Last backup: <LocalTime iso={preview.lastBackupAt} />, older than {preview.backupMaxAgeHours} hours.</>
                   ) : (
@@ -276,16 +282,19 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
     if (backupLine) backupLine.textContent = "Backing up…";
     try {
       const made = await backUpWorkspace(id);
-      if (backupState) backupState.dataset.recent = "true";
-      if (backupLine) {
+      const skipped = made.incomplete?.length ?? 0;
+      if (backupState) backupState.dataset.recent = skipped ? "false" : "true";
+      if (skipped) {
+        if (backupLine) backupLine.textContent = `The backup skipped ${skipped} item(s) it could not read (stored files, secrets or entries), so it cannot be relied on. Fix that and back up again.`;
+      } else if (backupLine) {
         backupLine.textContent = `Backed up just now (${made.filename}). `;
         const link = document.createElement("a");
         link.href = made.download_url;
         link.textContent = "Download it";
         backupLine.append(link, ".");
       }
-      if (skipRow) skipRow.hidden = true;
-      if (skipBox) skipBox.checked = false;
+      if (skipRow) skipRow.hidden = !skipped;
+      if (skipBox && !skipped) skipBox.checked = false;
       refreshDelete();
     } catch (err) {
       if (backupLine) backupLine.textContent = `The backup failed: ${adminErrorMessage(err)}`;

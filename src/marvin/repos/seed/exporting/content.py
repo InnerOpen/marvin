@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from marvin.repos.seed import bundle_status
 from marvin.repos.seed.bundle_columns import export_columns
 
 
@@ -72,6 +73,7 @@ class ContentExport:
             entry_type = self.repos.entry_types.get_one(entry.entry_type_id)
             if not entry_type:
                 self.logger.warning(f"Entry type not found for entry: {entry.slug}")
+                self.incomplete.append(bundle_status.gap("entry", entry.slug, "its entry type was not found"))
                 continue
 
             # Get collection assignments

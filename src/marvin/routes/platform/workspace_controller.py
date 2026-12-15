@@ -108,6 +108,7 @@ class WorkspaceController(BaseUserController):
 
         meta = _backup_meta(zip_path)
         meta["download_url"] = f"/api/platform/workspace/backups/{zip_path.name}"
+        meta["incomplete"] = exporter.incomplete  # what the bundle could not take; empty when whole
         return meta
 
     @router.get("/backup-key", summary="Get/Create Workspace Backup Key")
