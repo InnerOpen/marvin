@@ -31,8 +31,7 @@ level down in a helper it calls. It recognises:
 - a few controller-local helpers that predate checks.py (VETTED_LOCAL_GATES), such as the AI
   operations controller's _require_role;
 - hand-written checks: an `if` comparing a role rank with a threshold above VIEWER (ROLE_AUTHOR and up,
-  an agent's or operation's `.min_role`, a WORKSPACE_ROLE_HIERARCHY rank > 1) whose body raises a 403,
-  or a membership loop whose `for ... else:` raises a 403;
+  an agent's or operation's `.min_role`, a WORKSPACE_ROLE_HIERARCHY rank > 1) whose body raises a 403;
 - may_talk, the AI agent permission matrix (enabled, caller's role >= the agent's min_role, source).
 
 A VIEWER-level check ("any member") is not a role gate. The static check proves a gate is called, not
@@ -204,16 +203,11 @@ def _raises_403(stmts: list[ast.stmt]) -> bool:
 
 
 def _inline_role_checks(tree: ast.AST) -> list[str]:
-    """Hand-written gates: an `if <role comparison>:` that raises a 403, or a membership loop whose
-    `for ... else:` raises a 403 when no membership passed the role comparison."""
+    """Hand-written gates: an `if <role comparison>:` that raises a 403."""
     found = []
     for node in ast.walk(tree):
         if isinstance(node, ast.If) and any(_is_role_compare(n) for n in ast.walk(node.test)) and _raises_403(node.body):
             found.append(f"inline role check: {ast.unparse(node.test)}")
-        elif isinstance(node, ast.For) and _raises_403(node.orelse):
-            tests = [n.test for b in node.body for n in ast.walk(b) if isinstance(n, ast.If)]
-            if any(_is_role_compare(c) for t in tests for c in ast.walk(t)):
-                found.append("inline role check: membership loop")
     return found
 
 
