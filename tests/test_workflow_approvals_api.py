@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from marvin.app import app
 from marvin.db.models.users.roles import WorkspaceRole
 from tests._workflow_library import _entry_doc, _fire
-from tests.test_workflow_library_api import _sign_in, ws  # noqa: F401 — the fixture
+from tests._workflow_library_api import _sign_in, ws  # noqa: F401 — the fixture
 
 APPROVALS = "/api/automations/approvals"
 
