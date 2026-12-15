@@ -6,8 +6,6 @@ from .collections import CollectionsRepository
 from .entries import EntriesRepository
 from .entry_types import EntryTypesRepository
 from .event_log import EventLogRepository
-from .form_submissions import FormSubmissionsRepository
-from .forms import FormsRepository
 from .resources import ResourcesRepository
 from .scheduled_tasks import ScheduledTaskExecutionLogRepository, ScheduledTasksRepository
 from .tags import TagsRepository
@@ -22,8 +20,6 @@ __all__ = [
     "EntriesRepository",
     "EntryTypesRepository",
     "EventLogRepository",
-    "FormsRepository",
-    "FormSubmissionsRepository",
     "ResourcesRepository",
     "ScheduledTaskExecutionLogRepository",
     "ScheduledTasksRepository",

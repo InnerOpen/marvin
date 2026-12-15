@@ -798,26 +798,6 @@ class EventScheduledPublishBlockedData(EventEntryData):
     """The Scheduled Publish time that has arrived."""
 
 
-class EventFormData(EventDocumentDataBase):
-    """Data payload for form-related events."""
-
-    document_type: EventDocumentTypeBase = EventDocumentType.form
-    operation: "EventOperation"
-    """The operation performed on the form."""
-    form_id: UUID4
-    """The unique identifier of the form."""
-    form_name: str
-    """The name of the form."""
-    workspace_id: UUID4
-    """The workspace containing the form."""
-    workspace_name: str | None = None
-    """The human-readable name of the workspace."""
-    author_id: UUID4 | None = None
-    """The user who created/modified the form."""
-    author_name: str | None = None
-    """The full name of the form author."""
-
-
 class EventFormSubmissionData(EventDocumentDataBase):
     """Data payload for form submission events."""
 

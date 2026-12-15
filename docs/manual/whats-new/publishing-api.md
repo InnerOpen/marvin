@@ -99,10 +99,10 @@ Defined in `src/marvin/core/permissions.py`:
 | `read:all_entries` | yes | substitutes for `read:published_entries` and widens `/collections/{slug}` |
 | `read:collections` | yes | default on a new client |
 | `read:assets`, `read:resources` | no | retired: they gated the asset and resource routes, which are gone; a client that holds one keeps it harmlessly |
-| `write:public_entries` | yes | form submit, entry-type path |
-| `write:form_submissions` | yes | form submit, legacy key existing site tokens hold |
+| `write:public_entries` | yes | form submit |
+| `write:form_submissions` | yes | form submit; the older key existing site tokens hold |
 | `read:draft_entries` | no | defined, but no publishing route checks it; the client form stopped offering it in rc.181 (`read:all_entries` is what grants drafts) |
-| `read:forms`, `write:forms`, `read:form_submissions` | no | defined; no route references them |
+| `read:forms`, `write:forms`, `read:form_submissions` | no | retired with the [old Forms system](forms-and-submission-protection.md#retired-forms); a client that holds one keeps it harmlessly |
 
 The create and edit forms (`/publishing/clients/new`, `/publishing/clients/{id}/edit`) offer exactly the keys the routes check, in two groups: **Content** (Read Published Entries, Read All Entries, Read Collections) and **Forms** (**Submit Forms** for `write:form_submissions`, **Submit Public Entries** for `write:public_entries`). A key a client holds that the form doesn't list (such as the retired `read:assets` or `read:resources`) appears under **Other**, so it can be removed. Full reference: [`../api/`](../api/index.md).
 

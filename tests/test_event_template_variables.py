@@ -43,7 +43,6 @@ _SENDERS: list[tuple[str, str]] = [
     ("asset_detached_from_entry", "EventAssetLinkData"),
     ("asset_", "EventAssetData"),
     ("form_submission_", "EventFormSubmissionData"),
-    ("form_", "EventFormData"),
     ("submission_surge_detected", "EventSubmissionSurgeData"),
     ("site_rebuild_queued", "EventSiteRebuildQueuedData"),
     ("webhook_triggered", "EventSiteRebuildData"),
