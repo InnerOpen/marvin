@@ -38,6 +38,8 @@ export interface WorkspaceBackup {
   size: number;
   created_at: string;
   download_url: string;
+  /** What the bundle could not take (stored files, secrets, entries); empty when it is whole. */
+  incomplete?: { kind: string; ref: string; reason: string }[];
 }
 
 /** Rename a workspace. `slug` blank or omitted: derived from the name. 409 when a name/slug is taken. */

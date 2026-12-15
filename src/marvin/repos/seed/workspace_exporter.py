@@ -7,6 +7,7 @@ from typing import Any
 
 from marvin.core.root_logger import get_logger
 from marvin.repos.repository_factory import AllRepositories
+from marvin.repos.seed import bundle_status
 from marvin.repos.seed.exporting.ai import AIExport
 from marvin.repos.seed.exporting.assets import AssetExport
 from marvin.repos.seed.exporting.automation import AutomationExport
@@ -48,6 +49,8 @@ class WorkspaceExporter(
         """
         self.repos = repos
         self.logger = logger or get_logger(__name__)
+        self.incomplete: list[bundle_status.Incomplete] = []
+        """What the last export could not take (skipped assets, unreadable secrets, entries dropped); empty when it is whole."""
 
     def export_workspace(self, include_system_types: bool = False) -> dict[str, Any]:
         """Export complete workspace data to JSON-serializable dict.
@@ -59,6 +62,7 @@ class WorkspaceExporter(
             Dictionary with workspace data in seed format
         """
         self.logger.info("Exporting workspace data...")
+        self.incomplete = []
 
         export_data: dict[str, Any] = {
             "version": 1,
@@ -130,7 +134,8 @@ class WorkspaceExporter(
                 for the create_workspace_bundles task), so that task's retention never removes a bundle made by hand
 
         Returns:
-            Path to the created zip file
+            Path to the created zip file. What it could not take is on ``self.incomplete`` and in the zip's
+            ``meta/backup-status.json`` (see bundle_status); the bundle is still written.
         """
         import secrets
         from datetime import UTC, datetime
@@ -169,10 +174,15 @@ class WorkspaceExporter(
                     else:
                         file_data = provider_for(location).get(storage_key)
                     zf.writestr(f"files/{storage_key}", file_data.read())
-                except FileNotFoundError:
+                except FileNotFoundError as e:
                     self.logger.warning(f"Asset binary missing from storage, skipping binary: {storage_key}")
+                    self.incomplete.append(bundle_status.gap("asset", asset["slug"], e))
                 except Exception as e:
-                    self.logger.warning(f"Failed to read asset {storage_key}: {e}")
+                    self.logger.exception(f"Failed to read asset {storage_key}")
+                    self.incomplete.append(bundle_status.gap("asset", asset["slug"], e))
+            if self.incomplete:
+                self.logger.error(f"Bundle is incomplete ({len(self.incomplete)} skipped): {self.incomplete[:5]}")
+            zf.writestr(bundle_status.STATUS_MEMBER, bundle_status.status_document(self.incomplete))
 
         self.logger.info(f"Bundle exported to: {zip_path}")
         return zip_path

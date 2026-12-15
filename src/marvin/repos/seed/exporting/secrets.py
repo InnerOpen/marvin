@@ -2,6 +2,8 @@
 
 from typing import Any
 
+from marvin.repos.seed import bundle_status
+
 
 class SecretExport:
     """Secrets, re-encrypted with the backup key."""
@@ -30,13 +32,16 @@ class SecretExport:
             try:
                 value = backend.get(secret.slug, self.repos.group_id)
             except Exception as e:
-                self.logger.warning(f"Could not read secret '{secret.slug}' for export: {e}")
+                self.logger.exception(f"Could not read secret '{secret.slug}' for export")
+                self.incomplete.append(bundle_status.gap("secret", secret.slug, e))
                 value = None
 
             if value is not None:
                 item["encryptedBackupValue"] = encrypt_secret_value(value, backup_key)
             else:
                 self.logger.warning(f"Secret '{secret.slug}' exported as metadata-only (value could not be resolved)")
+                if not any(g["kind"] == "secret" and g["ref"] == secret.slug for g in self.incomplete):  # a read error was recorded above
+                    self.incomplete.append(bundle_status.gap("secret", secret.slug, "no value found in the secret backend"))
 
             exported.append(item)
 

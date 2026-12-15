@@ -358,6 +358,20 @@ class AdminGroupManagementRoutes(BaseAdminController):
                         "last_backup_at": last.isoformat() if last else None,
                     },
                 )
+            last_complete, skipped = workspace_deletion.latest_complete_bundle_at(self.session, group_to_delete, self.directories.BACKUP_DIR)
+            if not workspace_deletion.has_recent_bundle(last_complete):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={
+                        "code": "backup_incomplete",
+                        "message": (
+                            f"The recent backup skipped {len(skipped)} item(s) it could not read (stored files, secrets or entries), "
+                            "so deleting on the strength of it could lose them. Fix the cause and back up again, or delete without a backup."
+                        ),
+                        "last_backup_at": last.isoformat(),
+                        "incomplete": skipped[:20],
+                    },
+                )
 
         # Check for workspace content (if not force mode)
         if not force:

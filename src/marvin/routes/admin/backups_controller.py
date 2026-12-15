@@ -51,6 +51,7 @@ class AdminBackupsController(BaseAdminController):
         meta = _backup_meta(zip_path)
         meta["download_url"] = f"/api/admin/backups/{zip_path.name}"
         meta["workspace_slug"] = workspace.slug
+        meta["incomplete"] = exporter.incomplete  # what the bundle could not take; empty when whole
         return meta
 
     @router.get("/workspaces/{workspace_id}/key", summary="Admin: Get/Create Workspace Backup Key")
