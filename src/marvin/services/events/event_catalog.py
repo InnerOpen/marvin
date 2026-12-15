@@ -18,7 +18,67 @@ emit_event action, the builder's menus); tests/test_event_catalog_facts.py keeps
 """
 
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
+
+from marvin.services.event_bus_service.event_types import (
+    EventAIApprovalData,
+    EventAIBudgetData,
+    EventAIEmbeddingsData,
+    EventAIOperationData,
+    EventAPIClientData,
+    EventAPITokenData,
+    EventAssetData,
+    EventAssetLinkData,
+    EventAutomationData,
+    EventAutomationToggledData,
+    EventBackupData,
+    EventCollectionData,
+    EventDeploymentData,
+    EventDocumentDataBase,
+    EventEmailTemplateData,
+    EventEntriesBulkDeletedData,
+    EventEntryCollectionData,
+    EventEntryData,
+    EventEntryResourceData,
+    EventEntryTagData,
+    EventEntryTemplateAppliedData,
+    EventEntryTypeData,
+    EventFormSubmissionData,
+    EventIncomingWebhookData,
+    EventIntegrationAttentionData,
+    EventInvitationData,
+    EventLoginFailedData,
+    EventMcpConnectionData,
+    EventMemberData,
+    EventPasswordResetData,
+    EventPlatformSettingsChangedData,
+    EventResourceData,
+    EventScheduledPublishBlockedData,
+    EventScheduledTaskData,
+    EventSecretData,
+    EventSiteRebuildData,
+    EventSiteRebuildQueuedData,
+    EventSocialCommentData,
+    EventStorageProviderChangedData,
+    EventStoragePublicDomainChangedData,
+    EventSubmissionSurgeData,
+    EventTokenRefreshData,
+    EventTrashAutoEmptyData,
+    EventTrashEmptiedData,
+    EventUserSignupData,
+    EventVariableData,
+    EventWebhookConfigData,
+    EventWebhookData,
+    EventWebhookDeliveryData,
+    EventWorkflowAlertData,
+    EventWorkflowApprovalData,
+    EventWorkspaceBackupData,
+    EventWorkspaceCreatedData,
+    EventWorkspaceData,
+    EventWorkspaceSettingsData,
+    EventWorkspaceStorageCopyData,
+    EventWorkspaceStorageHealthData,
+)
 
 EventScope = Literal["workspace", "platform"]
 
@@ -40,6 +100,12 @@ class EventVariable:
     type: str = "string"
 
 
+_AUDIT_LOCKED_CATEGORIES: frozenset[str] = frozenset({"Members", "Authentication", "Workspaces", "Security", "Secrets"})
+_AUDIT_LOCKED_PREFIXES: tuple[str, ...] = ("api_client_", "approval_")
+"""API clients (and their tokens) sit in Connect, next to webhooks: they're credentials. Approvals sit in AI:
+they're a person authorising (or refusing) an AI tool call."""
+
+
 @dataclass
 class CatalogEntry:
     event_type: str  # matches EventTypes enum value name
@@ -47,6 +113,14 @@ class CatalogEntry:
     description: str
     category: str
     variables: list[EventVariable] = field(default_factory=list)
+    payload: type[EventDocumentDataBase] | None = None
+    """The model of the `document_data` the event is sent with: its fields are what a workflow reads as `$event.*`, what
+    a template offers as variables and what the Events page's example payload is derived from. None for an event that
+    carries no data of its own (workspace_activated), one nothing sends (hidden) and a custom event (its fields are the
+    workspace's own)."""
+    example: dict[str, Any] | None = None
+    """The example `documentData` the Events page shows, where one was written by hand (a particular operation, a
+    realistic set of fields). Without it the example is a dummy built from `payload` (services/events/payload_examples.py)."""
     enabled: bool = True
     """Whether this event is offered for subscription in the Events UI."""
     audited: bool = True
@@ -54,11 +128,20 @@ class CatalogEntry:
     high-frequency internal plumbing whose outcomes are captured elsewhere. A workspace admin can
     override it per event type (services/events/audit_settings.py) unless the entry is locked."""
     audit_locked: bool = False
-    """Always audited: no workspace override can turn it off. Set by the security gate below."""
+    """Always audited: no workspace override can turn it off. Who can get in and with what rights, which credentials
+    exist, and how the workspace (its audit settings included: they're recorded as workspace_settings_changed) is
+    configured: the record of what an admin did must not be theirs to switch off. Derived, not declared: see
+    `__post_init__` (locking is by category, so a new entry in one of these categories is locked without anyone
+    remembering)."""
     scope: EventScope = "workspace"
-    """Whose event it is. "platform" events (sign-ups, workspaces created by a platform admin, personal tokens…)
-    are still stored with the workspace they touched, but only the super-admin Events page shows them; the
-    workspace's Event Log, activity feeds and audit settings leave them out. Set by the platform gate below."""
+    """Whose event it is. "platform" events (accounts: sign-up, profile, password, token refresh; workspaces as a
+    platform admin creates, edits and deletes them or a user switches to them; personal API tokens, which are
+    user-level unlike a workspace's API clients; the platform's own security signals, backups and storage) are still
+    stored with the workspace they touched and fire the same subscriptions, but only the super-admin Events page
+    shows them; the workspace's Event Log, activity feeds and audit settings leave them out. They are always audited
+    (most are security records, and no workspace admin owns them). What stays workspace scope: members and
+    invitations, workspace_settings_changed (an admin changing their own workspace), secrets, variables, storage
+    quota, content, automation, AI."""
     triggerable: bool = False
     """A workflow can start on it (an "event" trigger): the builder's trigger dropdown offers it and the
     automation listener reacts to it. Curated, not the whole firehose: only events that are actually sent and
@@ -90,8 +173,22 @@ class CatalogEntry:
     """An old name for another event type: nothing sends it, and a workflow trigger, Emit event step or
     subscription that names it is stored (and read, and run) as the event it stands for (`canonical_event_type`)."""
     hidden: bool = False
-    """Not shown or offered anywhere: nothing sends it (_NO_EMITTER), or it's an alias. Set by the hidden gate
-    below; its enum member and its catalog entry stay, so old rows still have a name."""
+    """Not shown or offered anywhere: nothing sends it, or it's an alias (an alias is hidden whatever is declared).
+    Declared on the entry that nothing sends, so advertising it would be a lie: a user could subscribe and never
+    receive anything (tests/test_event_catalog.py checks the set stays accurate as emitters come and go; give one a
+    real dispatch site and drop `hidden=True`). Hidden types are listed nowhere a workspace or admin browses or
+    picks event types (the Events catalog, the pickers, Audit coverage, the admin Events filter, the connections
+    summary); the enum member and the entry stay, so old Event Log rows keep a name."""
+
+    def __post_init__(self) -> None:
+        # An alias is never offered, triggerable or emittable; what names it is stored and run as its target
+        # (`canonical_event_type`; the 2026-10-06 migration rewrote stored ones).
+        if self.alias_of:
+            self.hidden, self.enabled, self.triggerable, self.emittable = True, False, False, False
+        elif self.hidden:
+            self.enabled = False  # nothing sends it: not offered for subscription
+        if self.scope == "platform" or self.category in _AUDIT_LOCKED_CATEGORIES or self.event_type.startswith(_AUDIT_LOCKED_PREFIXES):
+            self.audit_locked = True  # test_audit_settings checks a locked entry isn't also declared audited=False
 
 
 COMMON_VARS = [
@@ -135,6 +232,158 @@ _API_TOKEN_VARS = [
 ]
 """A personal API token's identity, never its value or hash."""
 
+
+def _op(example: dict[str, Any], operation: str) -> dict[str, Any]:
+    """A hand-written example shared by events that differ only in the operation they report."""
+    return {k: operation if k == "operation" else v for k, v in example.items()}
+
+
+_MEMBER_EXAMPLE = {
+    "documentType": "member",
+    "operation": "",
+    "workspaceId": "<workspace-uuid>",
+    "workspaceName": "My Workspace",
+    "userId": "<user-uuid>",
+    "username": "jane.smith",
+    "userFullName": "Jane Smith",
+    "role": "EDITOR",
+}
+_ENTRY_EXAMPLE = {
+    "documentType": "entry",
+    "operation": "",
+    "entryId": "<entry-uuid>",
+    "entryTitle": "My Blog Post",
+    "entryType": "post",
+    "workspaceId": "<workspace-uuid>",
+    "workspaceName": "My Workspace",
+    "authorId": "<user-uuid>",
+    "authorName": "Jane Smith",
+}
+_COLLECTION_EXAMPLE = {
+    "documentType": "collection",
+    "operation": "",
+    "collectionId": "<collection-uuid>",
+    "collectionName": "Featured Posts",
+    "workspaceId": "<workspace-uuid>",
+    "workspaceName": "My Workspace",
+    "isPublic": True,
+}
+_ENTRY_COLLECTION_EXAMPLE = {
+    "documentType": "entry",
+    "operation": "",
+    "entryId": "<entry-uuid>",
+    "entryTitle": "My Blog Post",
+    "entryType": "post",
+    "workspaceId": "<workspace-uuid>",
+    "workspaceName": "My Workspace",
+    "authorId": "<user-uuid>",
+    "authorName": "Jane Smith",
+    "collectionId": "<collection-uuid>",
+    "collectionName": "Featured Posts",
+}
+_ENTRY_TYPE_EXAMPLE = {
+    "documentType": "entry_type",
+    "operation": "",
+    "entryTypeId": "<entry-type-uuid>",
+    "entryTypeName": "Blog Post",
+    "entryTypeSlug": "blog-post",
+    "workspaceId": "<workspace-uuid>",
+    "workspaceName": "My Workspace",
+}
+_RESOURCE_EXAMPLE = {
+    "documentType": "resource",
+    "operation": "",
+    "resourceId": "<resource-uuid>",
+    "resourceName": "Acme Supplier",
+    "resourceSlug": "acme-supplier",
+    "resourceType": "supplier",
+    "workspaceId": "<workspace-uuid>",
+    "workspaceName": "My Workspace",
+}
+_ASSET_EXAMPLE = {
+    "documentType": "asset",
+    "operation": "",
+    "assetId": "<asset-uuid>",
+    "name": "photo.jpg",
+    "slug": "photo-jpg",
+    "mimeType": "image/jpeg",
+    "assetType": "image",
+    "storageKey": "assets/photo.jpg",
+    "workspaceId": "<workspace-uuid>",
+    "workspaceName": "My Workspace",
+    "uploaderId": "<user-uuid>",
+    "uploaderName": "Jane Smith",
+}
+_DEPLOYMENT_EXAMPLE = {
+    "documentType": "deployment",
+    "operation": "",
+    "workspaceId": "<workspace-uuid>",
+    "workspaceName": "My Workspace",
+    "deploymentId": "<host-deployment-id>",
+    "siteUrl": "https://my-site.pages.dev",
+    "triggeredBy": None,
+    "triggeredByName": None,
+    "status": "started",
+    "errorMessage": None,
+}
+_DEPLOYMENT_EXAMPLE_2 = {
+    "documentType": "deployment",
+    "operation": "",
+    "workspaceId": "<workspace-uuid>",
+    "workspaceName": "My Workspace",
+    "deploymentId": "<host-deployment-id>",
+    "siteUrl": "https://my-site.pages.dev",
+    "triggeredBy": None,
+    "triggeredByName": None,
+    "status": "completed",
+    "errorMessage": None,
+}
+_DEPLOYMENT_EXAMPLE_3 = {
+    "documentType": "deployment",
+    "operation": "",
+    "workspaceId": "<workspace-uuid>",
+    "workspaceName": "My Workspace",
+    "deploymentId": "<host-deployment-id>",
+    "siteUrl": "https://my-site.pages.dev",
+    "triggeredBy": None,
+    "triggeredByName": None,
+    "status": "failed",
+    "errorMessage": "Build command exited with code 1",
+}
+_WEBHOOK_CONFIG_EXAMPLE = {
+    "documentType": "webhook",
+    "operation": "",
+    "webhookId": "<webhook-uuid>",
+    "webhookName": "Deploy hook",
+    "webhookType": "event_driven",
+    "enabled": True,
+    "subscribedEvents": ["webhook_triggered"],
+    "changedByName": "Jane Smith",
+}
+_A_P_I_CLIENT_EXAMPLE = {
+    "documentType": "api_client",
+    "operation": "",
+    "apiClientId": "<api-client-uuid>",
+    "apiClientName": "My Site Client",
+    "apiClientSlug": "my-site-client",
+    "workspaceId": "<workspace-uuid>",
+    "workspaceName": "My Workspace",
+    "permissions": {"entries": True, "assets": True},
+    "enabled": True,
+    "createdByName": "Jane Smith",
+}
+_SCHEDULED_TASK_EXAMPLE = {
+    "documentType": "generic",
+    "operation": "",
+    "taskId": "<task-uuid>",
+    "taskName": "Daily Cleanup",
+    "taskSlug": "daily-cleanup",
+    "taskType": "cleanup_temp_files",
+    "workspaceId": "<workspace-uuid>",
+    "workspaceName": "My Workspace",
+    "enabled": True,
+}
+
 CATALOG: list[CatalogEntry] = [
     # ── Invitations ─────────────────────────────────────────────────────────
     CatalogEntry(
@@ -142,6 +391,16 @@ CATALOG: list[CatalogEntry] = [
         name="Invitation Created",
         description="A workspace invitation link was created.",
         category="Members",
+        payload=EventInvitationData,
+        example={
+            "documentType": "invitation",
+            "operation": "create",
+            "invitationId": "<invitation-uuid>",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "inviterName": "Jane Smith",
+            "usesLeft": 10,
+        },
         sent_by=["Creating an invitation link (Members settings, API)"],
         variables=COMMON_VARS
         + [
@@ -153,6 +412,17 @@ CATALOG: list[CatalogEntry] = [
         name="Invitation Sent",
         description="A user has been invited to join the workspace.",
         category="Members",
+        payload=EventInvitationData,
+        example={
+            "documentType": "invitation",
+            "operation": "info",
+            "invitationId": "<invitation-uuid>",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "inviterName": "Jane Smith",
+            "inviteeEmail": "user@example.com",
+            "usesLeft": 5,
+        },
         sent_by=["Emailing an invitation (Members settings, API)"],
         variables=COMMON_VARS
         + [
@@ -166,6 +436,17 @@ CATALOG: list[CatalogEntry] = [
         name="Invitation Accepted",
         description="A user accepted their workspace invitation.",
         category="Members",
+        payload=EventInvitationData,
+        example={
+            "documentType": "invitation",
+            "operation": "update",
+            "invitationId": "<invitation-uuid>",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "inviteeEmail": "user@example.com",
+            "username": "jane.smith",
+            "userFullName": "Jane Smith",
+        },
         sent_by=["Signing up with an invitation link"],
         variables=COMMON_VARS
         + [
@@ -179,6 +460,7 @@ CATALOG: list[CatalogEntry] = [
         name="Invitation Revoked",
         description="A workspace invitation was revoked.",
         category="Members",
+        payload=EventInvitationData,
         sent_by=["Revoking an invitation (Members settings, API)"],
         variables=COMMON_VARS
         + [
@@ -191,6 +473,8 @@ CATALOG: list[CatalogEntry] = [
         name="Member Added",
         description="A new member joined the workspace.",
         category="Members",
+        payload=EventMemberData,
+        example=_op(_MEMBER_EXAMPLE, "create"),
         triggerable=True,
         sent_by=["Adding a member (workspace Members settings, admin Workspaces page, API)"],
         variables=COMMON_VARS
@@ -205,6 +489,18 @@ CATALOG: list[CatalogEntry] = [
         name="Member Role Changed",
         description="A workspace member's role was updated.",
         category="Members",
+        payload=EventMemberData,
+        example={
+            "documentType": "member",
+            "operation": "update",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "userId": "<user-uuid>",
+            "username": "jane.smith",
+            "userFullName": "Jane Smith",
+            "role": "ADMIN",
+            "previousRole": "EDITOR",
+        },
         triggerable=True,
         sent_by=["Changing a member's role (workspace Members settings, admin Workspaces page, API)"],
         variables=COMMON_VARS
@@ -219,6 +515,8 @@ CATALOG: list[CatalogEntry] = [
         name="Member Removed",
         description="A member was removed from the workspace.",
         category="Members",
+        payload=EventMemberData,
+        example=_op(_MEMBER_EXAMPLE, "delete"),
         sent_by=["Removing a member (workspace Members settings, admin Workspaces page, API)"],
         variables=COMMON_VARS
         + [
@@ -229,9 +527,11 @@ CATALOG: list[CatalogEntry] = [
     # ── Auth ────────────────────────────────────────────────────────────────
     CatalogEntry(
         event_type="user_signup",
+        scope="platform",
         name="New User Signup",
         description="A new user account was created.",
         category="Authentication",
+        payload=EventUserSignupData,
         sent_by=["Signing up"],
         variables=COMMON_VARS
         + [
@@ -243,6 +543,8 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="user_updated",
+        hidden=True,
+        scope="platform",
         name="User Updated",
         description="A user's profile or account details were updated.",
         category="Authentication",
@@ -253,6 +555,8 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="user_deleted",
+        hidden=True,
+        scope="platform",
         name="User Deleted",
         description="A user account was permanently deleted.",
         category="Authentication",
@@ -263,9 +567,11 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="user_password_reset_requested",
+        scope="platform",
         name="Password Reset Requested",
         description="A user requested a password reset.",
         category="Authentication",
+        payload=EventPasswordResetData,
         sent_by=["Asking for a password reset link"],
         variables=[
             EventVariable("username", "Username requesting the reset", "jsmith", type="username"),
@@ -273,6 +579,8 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="user_password_reset_completed",
+        hidden=True,
+        scope="platform",
         name="Password Reset Completed",
         description="A user successfully reset their password.",
         category="Authentication",
@@ -282,9 +590,11 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="token_refreshed",
+        scope="platform",
         name="Access Token Refreshed",
         description="A signed-in user's access token was renewed.",
         category="Authentication",
+        payload=EventTokenRefreshData,
         sent_by=["Refreshing a signed-in session's token"],
         variables=COMMON_VARS
         + [
@@ -294,9 +604,19 @@ CATALOG: list[CatalogEntry] = [
     # ── Workspaces ───────────────────────────────────────────────────────────
     CatalogEntry(
         event_type="workspace_created",
+        scope="platform",
         name="Workspace Created",
         description="A new workspace was created.",
         category="Workspaces",
+        payload=EventWorkspaceCreatedData,
+        example={
+            "documentType": "generic",
+            "operation": "create",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "creatorId": "<user-uuid>",
+            "creatorName": "Jane Smith",
+        },
         sent_by=["A platform admin creating a workspace"],
         variables=COMMON_VARS
         + [
@@ -305,9 +625,18 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="workspace_updated",
+        scope="platform",
         name="Workspace Updated",
         description="A workspace's name or configuration was updated.",
         category="Workspaces",
+        payload=EventWorkspaceData,
+        example={
+            "documentType": "workspace",
+            "operation": "update",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "workspaceSlug": "my-workspace",
+        },
         sent_by=["A platform admin editing a workspace"],
         leads_to=["site_rebuild_queued"],
         variables=COMMON_VARS
@@ -317,14 +646,17 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="workspace_deleted",
+        scope="platform",
         name="Workspace Deleted",
         description="A workspace was permanently deleted.",
         category="Workspaces",
+        payload=EventWorkspaceData,
         sent_by=["A platform admin deleting a workspace"],
         variables=COMMON_VARS + [],
     ),
     CatalogEntry(
         event_type="workspace_activated",
+        scope="platform",
         name="Workspace Activated",
         description="A user switched to this workspace.",
         category="Workspaces",
@@ -336,6 +668,7 @@ CATALOG: list[CatalogEntry] = [
         name="Workspace Settings Changed",
         description="Workspace preferences or settings were modified.",
         category="Workspaces",
+        payload=EventWorkspaceSettingsData,
         sent_by=[
             "Saving workspace preferences",
             "Changing which events the Event Log records",
@@ -354,6 +687,8 @@ CATALOG: list[CatalogEntry] = [
         name="Entry Created",
         description="A new content entry was created.",
         category="Content",
+        payload=EventEntryData,
+        example=_op(_ENTRY_EXAMPLE, "create"),
         trigger_group="Entries",
         triggerable=True,
         emittable=True,
@@ -375,6 +710,8 @@ CATALOG: list[CatalogEntry] = [
         name="Entry Updated",
         description="A content entry was updated.",
         category="Content",
+        payload=EventEntryData,
+        example=_op(_ENTRY_EXAMPLE, "update"),
         trigger_group="Entries",
         triggerable=True,
         emittable=True,
@@ -396,6 +733,19 @@ CATALOG: list[CatalogEntry] = [
         name="Job Queued",
         description="A job was queued and is waiting for a worker.",
         category="Workers",
+        payload=EventEntryData,
+        example={
+            "documentType": "entry",
+            "operation": "update",
+            "entryId": "<entry-uuid>",
+            "entryTitle": "Audio cut: The Last Onion",
+            "entryType": "job",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "changedFields": ["data.status"],
+            "before": {"data": {"status": "running"}},
+            "after": {"data": {"status": "queued"}},
+        },
         triggerable=True,
         sent_by=["A `job` entry being made (or put back) with status queued: a workflow's Create entry step, the app, the API, the CLI"],
         variables=COMMON_VARS
@@ -408,6 +758,19 @@ CATALOG: list[CatalogEntry] = [
         name="Job Picked Up",
         description="A worker picked a queued job up.",
         category="Workers",
+        payload=EventEntryData,
+        example={
+            "documentType": "entry",
+            "operation": "update",
+            "entryId": "<entry-uuid>",
+            "entryTitle": "Audio cut: The Last Onion",
+            "entryType": "job",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "changedFields": ["data.status"],
+            "before": {"data": {"status": "running"}},
+            "after": {"data": {"status": "claimed"}},
+        },
         triggerable=True,
         sent_by=["A runner or dispatcher claiming a queued job (the job's status becomes claimed)"],
         variables=COMMON_VARS
@@ -420,6 +783,19 @@ CATALOG: list[CatalogEntry] = [
         name="Job Started",
         description="A worker started running a job.",
         category="Workers",
+        payload=EventEntryData,
+        example={
+            "documentType": "entry",
+            "operation": "update",
+            "entryId": "<entry-uuid>",
+            "entryTitle": "Audio cut: The Last Onion",
+            "entryType": "job",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "changedFields": ["data.status"],
+            "before": {"data": {"status": "running"}},
+            "after": {"data": {"status": "running"}},
+        },
         triggerable=True,
         sent_by=["A worker beginning a job (the job's status becomes running)"],
         variables=COMMON_VARS
@@ -432,6 +808,19 @@ CATALOG: list[CatalogEntry] = [
         name="Job Done",
         description="A job ended successfully.",
         category="Workers",
+        payload=EventEntryData,
+        example={
+            "documentType": "entry",
+            "operation": "update",
+            "entryId": "<entry-uuid>",
+            "entryTitle": "Audio cut: The Last Onion",
+            "entryType": "job",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "changedFields": ["data.status"],
+            "before": {"data": {"status": "running"}},
+            "after": {"data": {"status": "done"}},
+        },
         triggerable=True,
         sent_by=["A worker finishing a job (the job's status becomes done; its result is on the job)"],
         variables=COMMON_VARS
@@ -444,6 +833,19 @@ CATALOG: list[CatalogEntry] = [
         name="Job Failed",
         description="A job ended in error.",
         category="Workers",
+        payload=EventEntryData,
+        example={
+            "documentType": "entry",
+            "operation": "update",
+            "entryId": "<entry-uuid>",
+            "entryTitle": "Audio cut: The Last Onion",
+            "entryType": "job",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "changedFields": ["data.status"],
+            "before": {"data": {"status": "running"}},
+            "after": {"data": {"status": "failed"}},
+        },
         triggerable=True,
         sent_by=["A worker, or a dispatcher whose container died, failing a job (the job's status becomes failed; the reason is on the job's log)"],
         variables=COMMON_VARS
@@ -456,6 +858,19 @@ CATALOG: list[CatalogEntry] = [
         name="Worker Offline",
         description="A worker (a dispatcher or runner) stopped reporting: its heartbeat is more than three minutes old.",
         category="Workers",
+        payload=EventEntryData,
+        example={
+            "documentType": "entry",
+            "operation": "update",
+            "entryId": "<entry-uuid>",
+            "entryTitle": "Dispatcher on desktop",
+            "entryType": "worker",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "changedFields": ["data.offline_since"],
+            "before": {"data": {"offline_since": ""}},
+            "after": {"data": {"offline_since": "2026-01-01T12:00:00+00:00"}},
+        },
         triggerable=True,
         sent_by=["Marvin's per-minute worker check, when a `worker` record's last_seen goes stale (once per outage)"],
         variables=COMMON_VARS
@@ -468,6 +883,19 @@ CATALOG: list[CatalogEntry] = [
         name="Worker Online",
         description="A worker that had gone quiet reported in again.",
         category="Workers",
+        payload=EventEntryData,
+        example={
+            "documentType": "entry",
+            "operation": "update",
+            "entryId": "<entry-uuid>",
+            "entryTitle": "Dispatcher on desktop",
+            "entryType": "worker",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "changedFields": ["data.offline_since"],
+            "before": {"data": {"offline_since": "2026-01-01T12:00:00+00:00"}},
+            "after": {"data": {"offline_since": ""}},
+        },
         triggerable=True,
         sent_by=["Marvin's per-minute worker check, when a worker that was offline has a fresh heartbeat"],
         variables=COMMON_VARS
@@ -480,6 +908,19 @@ CATALOG: list[CatalogEntry] = [
         name="Entry Published",
         description="A content entry was published.",
         category="Content",
+        payload=EventEntryData,
+        example={
+            "documentType": "entry",
+            "operation": "update",
+            "entryId": "<entry-uuid>",
+            "entryTitle": "My Blog Post",
+            "entrySlug": "my-blog-post",
+            "entryType": "post",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "authorId": "<user-uuid>",
+            "authorName": "Jane Smith",
+        },
         trigger_group="Entries",
         triggerable=True,
         emittable=True,
@@ -497,6 +938,8 @@ CATALOG: list[CatalogEntry] = [
         name="Entry Unpublished",
         description="A published entry was taken offline.",
         category="Content",
+        payload=EventEntryData,
+        example=_op(_ENTRY_EXAMPLE, "update"),
         trigger_group="Entries",
         triggerable=True,
         emittable=True,
@@ -513,6 +956,8 @@ CATALOG: list[CatalogEntry] = [
         name="Entry Archived",
         description="An entry was archived.",
         category="Content",
+        payload=EventEntryData,
+        example=_op(_ENTRY_EXAMPLE, "update"),
         trigger_group="Entries",
         triggerable=True,
         emittable=True,
@@ -529,6 +974,8 @@ CATALOG: list[CatalogEntry] = [
         name="Entry Restored",
         description="An archived entry was restored, or a trashed entry was restored from the Trash.",
         category="Content",
+        payload=EventEntryData,
+        example=_op(_ENTRY_EXAMPLE, "update"),
         trigger_group="Entries",
         triggerable=True,
         emittable=True,
@@ -544,6 +991,8 @@ CATALOG: list[CatalogEntry] = [
         name="Entry Moved to Trash",
         description="An entry was moved to the Trash. It can be restored until the Trash is emptied.",
         category="Content",
+        payload=EventEntryData,
+        example=_op(_ENTRY_EXAMPLE, "update"),
         trigger_group="Entries",
         triggerable=True,
         emittable=True,
@@ -562,6 +1011,22 @@ CATALOG: list[CatalogEntry] = [
         description="An entry's Scheduled Publish time arrived but it wasn't published: it doesn't meet its type's "
         "requirements (or its expiration date has passed), or the workspace publishes only approved entries on schedule.",
         category="Content",
+        payload=EventScheduledPublishBlockedData,
+        example={
+            "documentType": "entry",
+            "operation": "info",
+            "entryId": "<entry-uuid>",
+            "entryTitle": "October newsletter",
+            "entryType": "newsletter",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "authorId": "<user-uuid>",
+            "authorName": "Jane Smith",
+            "waitingFor": "requirements",
+            "reason": "Required field 'Subject' is empty.",
+            "issues": ["Required field 'Subject' is empty."],
+            "publishAt": "2026-07-16T10:00:00Z",
+        },
         trigger_group="Entries",
         triggerable=True,
         emittable=True,
@@ -580,6 +1045,19 @@ CATALOG: list[CatalogEntry] = [
         name="Entry Deleted",
         description="A content entry was permanently deleted.",
         category="Content",
+        payload=EventEntryData,
+        example={
+            "documentType": "entry",
+            "operation": "delete",
+            "entryId": "<entry-uuid>",
+            "entryTitle": "My Blog Post",
+            "entryType": "post",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "authorId": "<user-uuid>",
+            "authorName": "Jane Smith",
+            "before": {"status": "trashed"},
+        },
         trigger_group="Entries",
         triggerable=True,
         emittable=True,
@@ -597,6 +1075,15 @@ CATALOG: list[CatalogEntry] = [
         name="Collection Created",
         description="A new collection was created.",
         category="Content",
+        payload=EventCollectionData,
+        example={
+            "documentType": "collection",
+            "operation": "create",
+            "collectionId": "<collection-uuid>",
+            "collectionName": "Featured Posts",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+        },
         trigger_group="Collections",
         triggerable=True,
         sent_by=["Creating a collection (app, API, CLI)"],
@@ -611,6 +1098,8 @@ CATALOG: list[CatalogEntry] = [
         name="Collection Updated",
         description="A collection was updated.",
         category="Content",
+        payload=EventCollectionData,
+        example=_op(_COLLECTION_EXAMPLE, "update"),
         trigger_group="Collections",
         triggerable=True,
         sent_by=["Editing a collection or reordering its entries (app, API, CLI)"],
@@ -625,6 +1114,8 @@ CATALOG: list[CatalogEntry] = [
         name="Collection Deleted",
         description="A collection was permanently deleted.",
         category="Content",
+        payload=EventCollectionData,
+        example=_op(_COLLECTION_EXAMPLE, "delete"),
         trigger_group="Collections",
         triggerable=True,
         sent_by=["Deleting a collection (app, API, CLI)"],
@@ -639,6 +1130,8 @@ CATALOG: list[CatalogEntry] = [
         name="Entry Added to Collection",
         description="An entry was added to a collection.",
         category="Content",
+        payload=EventEntryCollectionData,
+        example=_op(_ENTRY_COLLECTION_EXAMPLE, "update"),
         trigger_group="Collections",
         triggerable=True,
         emittable=True,
@@ -655,6 +1148,8 @@ CATALOG: list[CatalogEntry] = [
         name="Entry Removed from Collection",
         description="An entry was removed from a collection.",
         category="Content",
+        payload=EventEntryCollectionData,
+        example=_op(_ENTRY_COLLECTION_EXAMPLE, "update"),
         trigger_group="Collections",
         triggerable=True,
         emittable=True,
@@ -671,6 +1166,7 @@ CATALOG: list[CatalogEntry] = [
         name="Resource Attached to Entry",
         description="A reusable resource (material, technique, supplier, …) was attached to an entry.",
         category="Content",
+        payload=EventEntryResourceData,
         trigger_group="Entries",
         triggerable=True,
         emittable=True,
@@ -687,6 +1183,7 @@ CATALOG: list[CatalogEntry] = [
         name="Resource Detached from Entry",
         description="A reusable resource was detached from an entry.",
         category="Content",
+        payload=EventEntryResourceData,
         trigger_group="Entries",
         triggerable=True,
         emittable=True,
@@ -703,6 +1200,7 @@ CATALOG: list[CatalogEntry] = [
         name="Tag Attached to Entry",
         description="A tag was attached to an entry.",
         category="Content",
+        payload=EventEntryTagData,
         trigger_group="Entries",
         triggerable=True,
         emittable=True,
@@ -719,6 +1217,7 @@ CATALOG: list[CatalogEntry] = [
         name="Tag Detached from Entry",
         description="A tag was detached from an entry.",
         category="Content",
+        payload=EventEntryTagData,
         trigger_group="Entries",
         triggerable=True,
         emittable=True,
@@ -736,6 +1235,8 @@ CATALOG: list[CatalogEntry] = [
         name="Entry Type Created",
         description="A new content type schema was created.",
         category="Content",
+        payload=EventEntryTypeData,
+        example=_op(_ENTRY_TYPE_EXAMPLE, "create"),
         trigger_group="Entry types",
         triggerable=True,
         emittable=True,
@@ -751,6 +1252,8 @@ CATALOG: list[CatalogEntry] = [
         name="Entry Type Updated",
         description="A content type schema was updated.",
         category="Content",
+        payload=EventEntryTypeData,
+        example=_op(_ENTRY_TYPE_EXAMPLE, "update"),
         trigger_group="Entry types",
         triggerable=True,
         emittable=True,
@@ -767,6 +1270,8 @@ CATALOG: list[CatalogEntry] = [
         name="Entry Type Deleted",
         description="A content type schema was permanently deleted.",
         category="Content",
+        payload=EventEntryTypeData,
+        example=_op(_ENTRY_TYPE_EXAMPLE, "delete"),
         trigger_group="Entry types",
         triggerable=True,
         emittable=True,
@@ -784,6 +1289,8 @@ CATALOG: list[CatalogEntry] = [
         name="Resource Created",
         description="A new resource link was added.",
         category="Content",
+        payload=EventResourceData,
+        example=_op(_RESOURCE_EXAMPLE, "create"),
         trigger_group="Resources",
         triggerable=True,
         sent_by=["Creating a resource (app, API, CLI)"],
@@ -799,6 +1306,8 @@ CATALOG: list[CatalogEntry] = [
         name="Resource Updated",
         description="A resource link was updated.",
         category="Content",
+        payload=EventResourceData,
+        example=_op(_RESOURCE_EXAMPLE, "update"),
         trigger_group="Resources",
         triggerable=True,
         sent_by=["Editing a resource (app, API, CLI)", "Tagging or untagging a resource (AI assistant, MCP)"],
@@ -814,6 +1323,18 @@ CATALOG: list[CatalogEntry] = [
         name="Resource Deleted",
         description="A resource link was deleted.",
         category="Content",
+        payload=EventResourceData,
+        example={
+            "documentType": "resource",
+            "operation": "delete",
+            "resourceId": "<resource-uuid>",
+            "resourceName": "Acme Supplier",
+            "resourceSlug": "acme-supplier",
+            "resourceType": "supplier",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "visibleToSites": False,
+        },
         trigger_group="Resources",
         triggerable=True,
         sent_by=["Deleting a resource (app, API, CLI)"],
@@ -828,6 +1349,8 @@ CATALOG: list[CatalogEntry] = [
         name="Resource Moved to Trash",
         description="A resource was moved to the Trash. It can be restored until the Trash is emptied.",
         category="Content",
+        payload=EventResourceData,
+        example=_op(_RESOURCE_EXAMPLE, "update"),
         trigger_group="Resources",
         triggerable=True,
         sent_by=["Deleting a resource (app, API, CLI)", "The trash workflow op", "The trash_entries AI tool"],
@@ -842,6 +1365,8 @@ CATALOG: list[CatalogEntry] = [
         name="Resource Restored",
         description="A resource was restored from the Trash.",
         category="Content",
+        payload=EventResourceData,
+        example=_op(_RESOURCE_EXAMPLE, "update"),
         trigger_group="Resources",
         triggerable=True,
         sent_by=["Restoring a resource from the Trash (app, API, the restore workflow op, the restore_entries AI tool)"],
@@ -856,6 +1381,19 @@ CATALOG: list[CatalogEntry] = [
         name="Trash Emptying Soon",
         description="The Trash's auto-empty will delete items forever within a day. Once a day per workspace, while something is about to go.",
         category="Content",
+        payload=EventTrashAutoEmptyData,
+        example={
+            "documentType": "generic",
+            "operation": "info",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "total": 14,
+            "entries": 9,
+            "assets": 4,
+            "resources": 1,
+            "days": 30,
+            "trashCollectionId": "<collection-uuid>",
+        },
         sent_by=["The hourly Trash check, at most once a day per workspace"],
         variables=COMMON_VARS
         + [
@@ -870,6 +1408,19 @@ CATALOG: list[CatalogEntry] = [
             "(how: auto_empty). Says how many entries, assets and resources went; each also sends its own *_deleted."
         ),
         category="Content",
+        payload=EventTrashEmptiedData,
+        example={
+            "documentType": "generic",
+            "operation": "delete",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "how": "emptied",
+            "total": 14,
+            "entries": 9,
+            "assets": 4,
+            "resources": 1,
+            "trashCollectionId": "<collection-uuid>",
+        },
         triggerable=True,
         sent_by=["Empty trash (Trash page, API)", "The hourly Trash auto-empty"],
         variables=COMMON_VARS
@@ -887,6 +1438,18 @@ CATALOG: list[CatalogEntry] = [
             "the entries send no entry_trashed or entry_deleted of their own."
         ),
         category="Content",
+        payload=EventEntriesBulkDeletedData,
+        example={
+            "documentType": "generic",
+            "operation": "delete",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "mode": "trash",
+            "total": 1889,
+            "byType": {"beat": 600, "speech-line": 770, "sound": 310},
+            "description": "what the import made for “The Last Onion”",
+            "complete": True,
+        },
         triggerable=True,
         sent_by=["Bulk delete (API: POST /entries/bulk-delete)", "A workflow's Delete entries in bulk step"],
         variables=COMMON_VARS
@@ -905,6 +1468,19 @@ CATALOG: list[CatalogEntry] = [
             "the entries send no entry_created or entry_updated of their own."
         ),
         category="Content",
+        payload=EventEntryTemplateAppliedData,
+        example={
+            "documentType": "generic",
+            "operation": "create",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "entryType": "artwork",
+            "template": "ornament",
+            "templateName": "Ornament",
+            "created": 20,
+            "updated": 0,
+            "entryIds": ["<entry-uuid>"],
+        },
         triggerable=True,
         sent_by=[
             "Entries from a template (API: POST /entries/from-template, /entries/apply-template)",
@@ -924,6 +1500,8 @@ CATALOG: list[CatalogEntry] = [
         name="Asset Uploaded",
         description="A new file or media asset was uploaded.",
         category="Assets",
+        payload=EventAssetData,
+        example=_op(_ASSET_EXAMPLE, "create"),
         triggerable=True,
         sent_by=["Uploading an asset (app, API, CLI)"],
         leads_to=["ai_embeddings_reindexed"],
@@ -939,6 +1517,8 @@ CATALOG: list[CatalogEntry] = [
         name="Asset Updated",
         description="An asset's metadata was updated.",
         category="Assets",
+        payload=EventAssetData,
+        example=_op(_ASSET_EXAMPLE, "update"),
         triggerable=True,
         sent_by=["Editing an asset (app, API, CLI)", "Tagging or untagging an asset (AI assistant, MCP)"],
         leads_to=["site_rebuild_queued", "ai_embeddings_reindexed"],
@@ -953,6 +1533,22 @@ CATALOG: list[CatalogEntry] = [
         name="Asset Deleted",
         description="An asset was deleted from the workspace.",
         category="Assets",
+        payload=EventAssetData,
+        example={
+            "documentType": "asset",
+            "operation": "delete",
+            "assetId": "<asset-uuid>",
+            "name": "photo.jpg",
+            "slug": "photo-jpg",
+            "mimeType": "image/jpeg",
+            "assetType": "image",
+            "storageKey": "assets/photo.jpg",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "uploaderId": "<user-uuid>",
+            "uploaderName": "Jane Smith",
+            "visibleToSites": False,
+        },
         triggerable=True,
         sent_by=["Deleting an asset (app, API, CLI)"],
         leads_to=["site_rebuild_queued"],
@@ -966,6 +1562,8 @@ CATALOG: list[CatalogEntry] = [
         name="Asset Moved to Trash",
         description="An asset was moved to the Trash. Its file stays in storage until the Trash is emptied.",
         category="Assets",
+        payload=EventAssetData,
+        example=_op(_ASSET_EXAMPLE, "update"),
         triggerable=True,
         sent_by=["Deleting an asset (app, API, CLI)", "The trash workflow op", "The trash_entries AI tool"],
         leads_to=["site_rebuild_queued"],
@@ -980,6 +1578,8 @@ CATALOG: list[CatalogEntry] = [
         name="Asset Restored",
         description="An asset was restored from the Trash.",
         category="Assets",
+        payload=EventAssetData,
+        example=_op(_ASSET_EXAMPLE, "update"),
         triggerable=True,
         sent_by=["Restoring an asset from the Trash (app, API, the restore workflow op, the restore_entries AI tool)"],
         leads_to=["site_rebuild_queued", "ai_embeddings_reindexed"],
@@ -994,6 +1594,7 @@ CATALOG: list[CatalogEntry] = [
         name="Asset Attached to Entry",
         description="An asset was attached to a content entry.",
         category="Assets",
+        payload=EventAssetLinkData,
         trigger_group="Entries",
         triggerable=True,
         sent_by=[
@@ -1013,6 +1614,7 @@ CATALOG: list[CatalogEntry] = [
         name="Asset Detached from Entry",
         description="An asset was detached from a content entry.",
         category="Assets",
+        payload=EventAssetLinkData,
         trigger_group="Entries",
         triggerable=True,
         sent_by=["Detaching an asset from an entry (AI assistant, MCP)"],
@@ -1029,6 +1631,25 @@ CATALOG: list[CatalogEntry] = [
         name="Form Submission Received",
         description="Someone submitted a form in the workspace.",
         category="Forms",
+        payload=EventFormSubmissionData,
+        example={
+            "documentType": "form_submission",
+            "operation": "create",
+            "formId": "<form-uuid>",
+            "formName": "Contact Form",
+            "submissionId": "<submission-uuid>",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "submissionData": {"name": "John Doe", "message": "Hello!"},
+            "status": "inbox",
+            "flagged": False,
+            "reviewReasons": [],
+            "ipAddress": "203.0.113.7",
+            "userAgent": "Mozilla/5.0",
+            "duplicate": False,
+            "existingEntryId": None,
+            "previousStatus": None,
+        },
         triggerable=True,
         sent_by=["A site visitor submitting a form (an entry type that takes submissions)"],
         variables=COMMON_VARS
@@ -1041,6 +1662,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="form_created",
+        hidden=True,  # the legacy Forms tables' own events: the system is gone; old Event Log rows keep a name
         name="Form Created",
         description="A new form was created.",
         category="Forms",
@@ -1052,6 +1674,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="form_updated",
+        hidden=True,  # the legacy Forms tables' own events: the system is gone; old Event Log rows keep a name
         name="Form Updated",
         description="A form was updated.",
         category="Forms",
@@ -1063,6 +1686,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="form_published",
+        hidden=True,  # the legacy Forms tables' own events: the system is gone; old Event Log rows keep a name
         name="Form Published",
         description="A form was published and is now accepting submissions.",
         category="Forms",
@@ -1074,6 +1698,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="form_archived",
+        hidden=True,  # the legacy Forms tables' own events: the system is gone; old Event Log rows keep a name
         name="Form Archived",
         description="A form was archived and is no longer accepting submissions.",
         category="Forms",
@@ -1084,6 +1709,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="form_deleted",
+        hidden=True,  # the legacy Forms tables' own events: the system is gone; old Event Log rows keep a name
         name="Form Deleted",
         description="A form was permanently deleted.",
         category="Forms",
@@ -1097,6 +1723,18 @@ CATALOG: list[CatalogEntry] = [
         name="Submission Surge Detected",
         description="One form received an unusual burst of submissions within the configured window.",
         category="Forms",
+        payload=EventSubmissionSurgeData,
+        example={
+            "documentType": "form_submission",
+            "operation": "info",
+            "formId": "<entry-type-uuid>",
+            "formName": "Newsletter",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "submissionCount": 50,
+            "threshold": 50,
+            "windowMinutes": 10,
+        },
         triggerable=True,
         sent_by=["Form submissions crossing the surge threshold (checked on each submission)"],
         variables=COMMON_VARS
@@ -1109,6 +1747,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="form_submission_processed",
+        hidden=True,
         name="Form Submission Processed",
         description="A form submission was successfully processed.",
         category="Forms",
@@ -1119,6 +1758,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="form_submission_failed",
+        hidden=True,
         name="Form Submission Failed",
         description="A form submission failed to process.",
         category="Forms",
@@ -1131,6 +1771,7 @@ CATALOG: list[CatalogEntry] = [
     # ── Publishing ───────────────────────────────────────────────────────────
     CatalogEntry(
         event_type="site_published",
+        hidden=True,  # nothing publishes 'the site' as one act: site_rebuild_queued / webhook_triggered do
         name="Site Published",
         description="A site publish was triggered.",
         category="Publishing",
@@ -1145,6 +1786,18 @@ CATALOG: list[CatalogEntry] = [
         # One per batch: later requests join it silently, and `webhook_triggered` sends it.
         description="A change queued a site rebuild; more changes join it until requests go quiet, then it is sent.",
         category="Publishing",
+        payload=EventSiteRebuildQueuedData,
+        example={
+            "documentType": "deployment",
+            "operation": "info",
+            "workspaceId": "<workspace-uuid>",
+            "reason": "content change: Entry 'Summer menu' published",
+            "change": {"label": "Entry 'Summer menu' published", "event": "entry_published", "entityType": "entry", "entityId": "<entry-uuid>"},
+            "quietSeconds": 60,
+            "maxWaitSeconds": 600,
+            "queuedAt": "2026-07-16T00:00:00Z",
+            "expectedSendAt": "2026-07-16T00:01:00Z",
+        },
         sent_by=[
             "Queuing a site rebuild, once per pending rebuild: a content change a site can see",
             "The Rebuild site button (app, API)",
@@ -1171,6 +1824,17 @@ CATALOG: list[CatalogEntry] = [
             "Deploy) here and it rebuilds the site, with the changes the rebuild covers."
         ),
         category="Publishing",
+        payload=EventSiteRebuildData,
+        example={
+            "documentType": "deployment",
+            "operation": "info",
+            "workspaceId": "<workspace-uuid>",
+            "requestCount": 3,
+            "changes": [
+                {"label": "Collection 'Venues' updated", "event": "collection_updated", "entityType": "collection", "entityId": "<collection-uuid>"},
+                {"label": "Entry 'Summer menu' published", "event": "entry_published", "entityType": "entry", "entityId": "<entry-uuid>"},
+            ],
+        },
         sent_by=["Sending a queued site rebuild once its requests go quiet (scheduler)"],
         variables=COMMON_VARS
         + [
@@ -1183,6 +1847,8 @@ CATALOG: list[CatalogEntry] = [
         name="Site Deployment Started",
         description="A site build or deployment has begun (the host reported it).",
         category="Publishing",
+        payload=EventDeploymentData,
+        example=_op(_DEPLOYMENT_EXAMPLE, "info"),
         trigger_group="Site",
         triggerable=True,
         emittable=True,
@@ -1197,6 +1863,8 @@ CATALOG: list[CatalogEntry] = [
         name="Site Deployment Completed",
         description="A site build or deployment finished successfully (the host reported it).",
         category="Publishing",
+        payload=EventDeploymentData,
+        example=_op(_DEPLOYMENT_EXAMPLE_2, "info"),
         trigger_group="Site",
         triggerable=True,
         emittable=True,
@@ -1211,6 +1879,8 @@ CATALOG: list[CatalogEntry] = [
         name="Site Deployment Failed",
         description="A site build or deployment failed (the host reported it).",
         category="Publishing",
+        payload=EventDeploymentData,
+        example=_op(_DEPLOYMENT_EXAMPLE_3, "info"),
         trigger_group="Site",
         triggerable=True,
         emittable=True,
@@ -1226,6 +1896,8 @@ CATALOG: list[CatalogEntry] = [
         description="Old name for Site Deployment Started: workflows and the Emit event step that name it get site_deployment_started.",
         category="Publishing",
         alias_of="site_deployment_started",
+        payload=EventDeploymentData,
+        example=_op(_DEPLOYMENT_EXAMPLE, "info"),
         variables=COMMON_VARS
         + [
             EventVariable("site_url", "URL of the site being built", "https://mysite.com", type="url"),
@@ -1237,6 +1909,8 @@ CATALOG: list[CatalogEntry] = [
         description="Old name for Site Deployment Completed: workflows and the Emit event step that name it get site_deployment_completed.",
         category="Publishing",
         alias_of="site_deployment_completed",
+        payload=EventDeploymentData,
+        example=_op(_DEPLOYMENT_EXAMPLE_2, "info"),
         variables=COMMON_VARS
         + [
             EventVariable("site_url", "URL of the deployed site", "https://mysite.com", type="url"),
@@ -1248,6 +1922,8 @@ CATALOG: list[CatalogEntry] = [
         description="Old name for Site Deployment Failed: workflows and the Emit event step that name it get site_deployment_failed.",
         category="Publishing",
         alias_of="site_deployment_failed",
+        payload=EventDeploymentData,
+        example=_op(_DEPLOYMENT_EXAMPLE_3, "info"),
         variables=COMMON_VARS
         + [
             EventVariable("error_message", "What went wrong", "Compilation error", type="error"),
@@ -1264,6 +1940,25 @@ CATALOG: list[CatalogEntry] = [
         "a misconfigured account, …). Sent once when the alert opens and again after each reminder window — "
         "never once per affected item.",
         category="Connect",
+        payload=EventIntegrationAttentionData,
+        example={
+            "documentType": "integration",
+            "operation": "info",
+            "alertId": "<alert-uuid>",
+            "integrationId": "<integration-uuid>",
+            "integrationSlug": "shop",
+            "integrationName": "Shop",
+            "provider": "square",
+            "providerName": "Square",
+            "code": "auth",
+            "error": "Square rejected the access token",
+            "count": 3,
+            "reminder": False,
+            "title": "Square needs attention",
+            "summary": "Square (shop) needs attention — auth: Square rejected the access token (3 failures)",
+            "channels": {"email": ["<subscription-uuid>"], "integration": []},
+            "workspaceId": "<workspace-uuid>",
+        },
         sent_by=["An integration failing (Alerts & health)"],
         triggerable=True,
         trigger_group=OPERATIONS,
@@ -1288,6 +1983,24 @@ CATALOG: list[CatalogEntry] = [
         description="A connection that needed attention is working again — a passing health check, a successful action, "
         "or an admin's Resolve. Also delivered to every channel that delivered the alert.",
         category="Connect",
+        payload=EventIntegrationAttentionData,
+        example={
+            "documentType": "integration",
+            "operation": "info",
+            "alertId": "<alert-uuid>",
+            "integrationId": "<integration-uuid>",
+            "integrationSlug": "shop",
+            "integrationName": "Shop",
+            "provider": "square",
+            "providerName": "Square",
+            "code": "auth",
+            "count": 3,
+            "resolution": "check",
+            "title": "Square is working again",
+            "summary": "Square (shop) is working again (auth resolved by a passing health check)",
+            "channels": {"email": ["<subscription-uuid>"], "integration": []},
+            "workspaceId": "<workspace-uuid>",
+        },
         sent_by=["An integration working again: a passing health check, a successful action, or an admin"],
         triggerable=True,
         trigger_group=OPERATIONS,
@@ -1306,6 +2019,7 @@ CATALOG: list[CatalogEntry] = [
         name="Integration Action Switched On",
         description="An integration action (an event → action connection) was switched on.",
         category="Connect",
+        payload=EventAutomationToggledData,
         sent_by=["Switching an integration action on (Events page, API)", "An agent, after the admin approved it"],
         # Who turned outward-facing automation on or off is part of the security record.
         audit_locked=True,
@@ -1325,6 +2039,7 @@ CATALOG: list[CatalogEntry] = [
         name="Integration Action Switched Off",
         description="An integration action (an event → action connection) was switched off.",
         category="Connect",
+        payload=EventAutomationToggledData,
         sent_by=["Switching an integration action off (Events page, API)", "An agent, after the admin approved it"],
         # Who turned outward-facing automation on or off is part of the security record.
         audit_locked=True,
@@ -1345,6 +2060,7 @@ CATALOG: list[CatalogEntry] = [
         description="A new comment, reply or mention arrived on a connected social network (Instagram, a Facebook Page, "
         "Bluesky, Mastodon…). Sent once per item, by the Social engagement scheduled task's poll, never for the account's own.",
         category="Connect",
+        payload=EventSocialCommentData,
         sent_by=["The Social engagement scheduled task, once for each new comment, reply or mention on a connected network"],
         triggerable=True,
         trigger_group=SOCIAL,
@@ -1376,6 +2092,7 @@ CATALOG: list[CatalogEntry] = [
         description="An external system POSTed to a tokened incoming-webhook URL. Automations can "
         "react to this and read the request body via $event.payload.",
         category="Connect",
+        payload=EventIncomingWebhookData,
         sent_by=["A call to one of the workspace's incoming webhook URLs"],
         variables=COMMON_VARS
         + [
@@ -1391,6 +2108,7 @@ CATALOG: list[CatalogEntry] = [
         "and the verify token it was given) and Marvin answered it. Deliveries are separate (Incoming Webhook Received); "
         "senders repeat checks now and then.",
         category="Connect",
+        payload=EventIncomingWebhookData,
         sent_by=["A sender's verification request to an incoming webhook URL"],
         variables=COMMON_VARS
         + [
@@ -1404,6 +2122,8 @@ CATALOG: list[CatalogEntry] = [
         name="Webhook Created",
         description="An outgoing webhook was added.",
         category="Connect",
+        payload=EventWebhookConfigData,
+        example=_op(_WEBHOOK_CONFIG_EXAMPLE, "create"),
         sent_by=["Adding an outgoing webhook (app, API)"],
         variables=COMMON_VARS + _WEBHOOK_VARS + [EventVariable("changed_by_name", "Who added it", "Jane Smith", type="name")],
     ),
@@ -1412,6 +2132,8 @@ CATALOG: list[CatalogEntry] = [
         name="Webhook Updated",
         description="An outgoing webhook's settings were changed.",
         category="Connect",
+        payload=EventWebhookConfigData,
+        example=_op(_WEBHOOK_CONFIG_EXAMPLE, "update"),
         sent_by=["Saving an outgoing webhook (app, API)"],
         variables=COMMON_VARS + _WEBHOOK_VARS + [EventVariable("changed_by_name", "Who changed it", "Jane Smith", type="name")],
     ),
@@ -1420,12 +2142,15 @@ CATALOG: list[CatalogEntry] = [
         name="Webhook Deleted",
         description="An outgoing webhook was deleted.",
         category="Connect",
+        payload=EventWebhookConfigData,
+        example=_op(_WEBHOOK_CONFIG_EXAMPLE, "delete"),
         sent_by=["Deleting an outgoing webhook (app, API)"],
         variables=COMMON_VARS + _WEBHOOK_VARS + [EventVariable("changed_by_name", "Who deleted it", "Jane Smith", type="name")],
     ),
     CatalogEntry(
         # Hidden (_NO_EMITTER): one per delivery is noise, and the webhook's activity log already records each one.
         event_type="webhook_delivery_succeeded",
+        hidden=True,  # one event per successful delivery would be noise next to the webhook's own activity log
         name="Webhook Delivery Succeeded",
         description="A webhook was delivered successfully.",
         category="Connect",
@@ -1440,6 +2165,17 @@ CATALOG: list[CatalogEntry] = [
         name="Webhook Delivery Failed",
         description="An outgoing webhook couldn't deliver an event, even after its retries.",
         category="Connect",
+        payload=EventWebhookDeliveryData,
+        example={
+            "documentType": "webhook",
+            "operation": "info",
+            "webhookId": "<webhook-uuid>",
+            "webhookName": "Deploy hook",
+            "deliveredEventType": "webhook_triggered",
+            "statusCode": 503,
+            "errorMessage": "HTTP 503",
+            "attempts": 3,
+        },
         sent_by=["An outgoing webhook delivery failing after its retries (event, scheduled and test sends)"],
         triggerable=True,
         trigger_group=OPERATIONS,
@@ -1459,6 +2195,8 @@ CATALOG: list[CatalogEntry] = [
         name="API Client Created",
         description="A new API client was registered.",
         category="Connect",
+        payload=EventAPIClientData,
+        example=_op(_A_P_I_CLIENT_EXAMPLE, "create"),
         sent_by=["Creating an API client (app, API)"],
         variables=COMMON_VARS
         + [
@@ -1472,6 +2210,8 @@ CATALOG: list[CatalogEntry] = [
         name="API Client Updated",
         description="An API client's configuration was updated.",
         category="Connect",
+        payload=EventAPIClientData,
+        example=_op(_A_P_I_CLIENT_EXAMPLE, "update"),
         sent_by=["Editing an API client (app, API)"],
         variables=COMMON_VARS
         + [
@@ -1484,6 +2224,8 @@ CATALOG: list[CatalogEntry] = [
         name="API Client Deleted",
         description="An API client was deleted.",
         category="Connect",
+        payload=EventAPIClientData,
+        example=_op(_A_P_I_CLIENT_EXAMPLE, "delete"),
         sent_by=["Deleting an API client (app, API)"],
         variables=COMMON_VARS
         + [
@@ -1495,6 +2237,7 @@ CATALOG: list[CatalogEntry] = [
         name="API Client Enabled",
         description="An API client was enabled.",
         category="Connect",
+        payload=EventAPIClientData,
         sent_by=["Turning an API client on (app, API)"],
         variables=COMMON_VARS
         + [
@@ -1507,6 +2250,7 @@ CATALOG: list[CatalogEntry] = [
         name="API Client Disabled",
         description="An API client was disabled.",
         category="Connect",
+        payload=EventAPIClientData,
         sent_by=["Turning an API client off (app, API)"],
         variables=COMMON_VARS
         + [
@@ -1519,6 +2263,7 @@ CATALOG: list[CatalogEntry] = [
         name="API Client Token Rotated",
         description="An API client's token was rotated (old token invalidated, new one issued).",
         category="Connect",
+        payload=EventAPIClientData,
         sent_by=["Rotating an API client's token (app, API)"],
         variables=COMMON_VARS
         + [
@@ -1533,6 +2278,7 @@ CATALOG: list[CatalogEntry] = [
         name="Email Template Created",
         description="A workspace email template, or a platform admin's system template, was created.",
         category="Connect",
+        payload=EventEmailTemplateData,
         sent_by=["Creating an email template (workspace Email settings, API)", "A platform admin creating a system email template"],
         enabled=False,
         audit_locked=True,
@@ -1548,6 +2294,7 @@ CATALOG: list[CatalogEntry] = [
         name="Email Template Updated",
         description="A workspace email template, or a platform admin's system template, was updated.",
         category="Connect",
+        payload=EventEmailTemplateData,
         sent_by=["Editing an email template (workspace Email settings, API)", "A platform admin editing a system email template"],
         enabled=False,
         audit_locked=True,
@@ -1563,6 +2310,7 @@ CATALOG: list[CatalogEntry] = [
         name="Email Template Deleted",
         description="A workspace email template, or a platform admin's system template, was deleted.",
         category="Connect",
+        payload=EventEmailTemplateData,
         sent_by=["Deleting an email template (workspace Email settings, API)", "A platform admin deleting a system email template"],
         enabled=False,
         audit_locked=True,
@@ -1576,30 +2324,38 @@ CATALOG: list[CatalogEntry] = [
     # ── Security ─────────────────────────────────────────────────────────────
     CatalogEntry(
         event_type="api_token_created",
+        scope="platform",
         name="API Token Created",
         description="A personal API token was created.",
         category="Security",
+        payload=EventAPITokenData,
         sent_by=["Creating a personal API token (profile, API)"],
         variables=COMMON_VARS + _API_TOKEN_VARS,
     ),
     CatalogEntry(
         event_type="api_token_rotated",
+        scope="platform",
         name="API Token Rotated",
         description="A personal API token was rotated (old token invalidated, new one issued).",
         category="Security",
+        payload=EventAPITokenData,
         sent_by=["Rotating a personal API token (profile, API)"],
         variables=COMMON_VARS + _API_TOKEN_VARS,
     ),
     CatalogEntry(
         event_type="api_token_revoked",
+        scope="platform",
         name="API Token Revoked",
         description="A personal API token was revoked or deleted, so it no longer works.",
         category="Security",
+        payload=EventAPITokenData,
         sent_by=["Revoking or deleting a personal API token (profile, API)"],
         variables=COMMON_VARS + _API_TOKEN_VARS,
     ),
     CatalogEntry(
         event_type="api_rate_limit_exceeded",
+        hidden=True,  # a security signal with no feature behind it yet: dispatch it, then drop hidden=True
+        scope="platform",
         name="API Rate Limit Exceeded",
         description="An API rate limit was exceeded.",
         category="Security",
@@ -1611,9 +2367,11 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="login_failed_multiple_times",
+        scope="platform",
         name="Repeated Login Failures",
         description="An account is being refused sign-ins after repeated failed attempts (for 15 minutes, then an hour).",
         category="Security",
+        payload=EventLoginFailedData,
         sent_by=["Repeated failed sign-ins on one account (POST /api/auth/token)"],
         variables=COMMON_VARS
         + [
@@ -1624,6 +2382,8 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="suspicious_activity_detected",
+        hidden=True,
+        scope="platform",
         name="Suspicious Activity Detected",
         description="Suspicious activity was detected on an account or in the workspace.",
         category="Security",
@@ -1639,6 +2399,8 @@ CATALOG: list[CatalogEntry] = [
         name="Scheduled Task Created",
         description="A new scheduled task was created.",
         category="Automation",
+        payload=EventScheduledTaskData,
+        example=_op(_SCHEDULED_TASK_EXAMPLE, "info"),
         sent_by=["Creating a scheduled task (app, API)"],
         variables=COMMON_VARS
         + [
@@ -1651,6 +2413,8 @@ CATALOG: list[CatalogEntry] = [
         name="Scheduled Task Updated",
         description="A scheduled task's configuration was updated.",
         category="Automation",
+        payload=EventScheduledTaskData,
+        example=_op(_SCHEDULED_TASK_EXAMPLE, "info"),
         sent_by=["Editing a scheduled task (app, API)"],
         variables=COMMON_VARS
         + [
@@ -1662,6 +2426,8 @@ CATALOG: list[CatalogEntry] = [
         name="Scheduled Task Deleted",
         description="A scheduled task was deleted.",
         category="Automation",
+        payload=EventScheduledTaskData,
+        example=_op(_SCHEDULED_TASK_EXAMPLE, "info"),
         sent_by=["Deleting a scheduled task (app, API)"],
         variables=COMMON_VARS
         + [
@@ -1674,6 +2440,19 @@ CATALOG: list[CatalogEntry] = [
         # Not triggerable: reacting to a run starting would loop.
         description="A workflow run began; the run's automation_ran / automation_failed event carries the same execution id.",
         category="Automation",
+        payload=EventAutomationData,
+        example={
+            "documentType": "ai",
+            "operation": "info",
+            "automationId": "<automation-uuid>",
+            "automationSlug": "tag-new-recipes",
+            "automationName": "Tag new recipes",
+            "executionId": "<execution-uuid>",
+            "trigger": "manual",
+            "targetCount": 12,
+            "ok": True,
+            "workspaceId": "<workspace-uuid>",
+        },
         sent_by=["A workflow starting a run"],
         variables=COMMON_VARS
         + [
@@ -1691,6 +2470,7 @@ CATALOG: list[CatalogEntry] = [
         # audited, as before it had an entry.
         description="A workflow run finished; what each step did is in its steps.",
         category="Automation",
+        payload=EventAutomationData,
         sent_by=["A workflow run finishing"],
         enabled=False,
         audit_locked=True,
@@ -1709,6 +2489,7 @@ CATALOG: list[CatalogEntry] = [
         # audited, as before it had an entry.
         description="A workflow run failed; its error names the step that failed.",
         category="Automation",
+        payload=EventAutomationData,
         sent_by=["A workflow run failing"],
         enabled=False,
         audit_locked=True,
@@ -1725,6 +2506,7 @@ CATALOG: list[CatalogEntry] = [
         name="Workflow Switched On",
         description="A workflow was switched on.",
         category="Automation",
+        payload=EventAutomationToggledData,
         sent_by=["Switching a workflow on (Workflows page, API)", "An agent, after the admin approved it"],
         # Who turned outward-facing automation on or off is part of the security record.
         audit_locked=True,
@@ -1744,6 +2526,7 @@ CATALOG: list[CatalogEntry] = [
         name="Workflow Switched Off",
         description="A workflow was switched off.",
         category="Automation",
+        payload=EventAutomationToggledData,
         sent_by=["Switching a workflow off (Workflows page, API)", "An agent, after the admin approved it"],
         # Who turned outward-facing automation on or off is part of the security record.
         audit_locked=True,
@@ -1764,6 +2547,7 @@ CATALOG: list[CatalogEntry] = [
         description="Internal scheduler tick that dispatches due webhooks. Not subscribable; "
         "delivery outcomes are recorded in webhook_execution_logs.",
         category="Automation",
+        payload=EventWebhookData,
         internal=True,
         sent_by=["The scheduler's webhook tick", "Re-running today's scheduled webhooks or testing one (app, API)"],
         enabled=False,  # internal plumbing — not offered for subscription
@@ -1774,6 +2558,7 @@ CATALOG: list[CatalogEntry] = [
         name="Scheduled Task Triggered",
         description="A scheduled task was manually triggered.",
         category="Automation",
+        payload=EventScheduledTaskData,
         internal=True,
         sent_by=["The scheduler, when a task is due", "Run now (workspace or admin Scheduled Tasks)"],
         leads_to=["scheduled_task_started", "scheduled_task_completed", "scheduled_task_failed"],
@@ -1788,6 +2573,7 @@ CATALOG: list[CatalogEntry] = [
         name="Scheduled Task Started",
         description="A scheduled task has begun execution.",
         category="Automation",
+        payload=EventScheduledTaskData,
         internal=True,
         sent_by=["Running a scheduled task"],
         audited=False,  # start marker — completed/failed carry the audit value
@@ -1803,6 +2589,19 @@ CATALOG: list[CatalogEntry] = [
             "A scheduled task ran successfully and had something to report, or was run by hand. Routine runs with nothing to do are not announced."
         ),
         category="Automation",
+        payload=EventScheduledTaskData,
+        example={
+            "documentType": "generic",
+            "operation": "info",
+            "taskId": "<task-uuid>",
+            "taskName": "Daily Cleanup",
+            "taskSlug": "daily-cleanup",
+            "taskType": "cleanup_temp_files",
+            "workspaceId": "<workspace-uuid>",
+            "workspaceName": "My Workspace",
+            "enabled": True,
+            "lastStatus": "completed",
+        },
         internal=True,
         sent_by=["Running a scheduled task, when it succeeds"],
         variables=COMMON_VARS
@@ -1815,6 +2614,7 @@ CATALOG: list[CatalogEntry] = [
         name="Scheduled Task Failed",
         description="A scheduled task failed to execute.",
         category="Automation",
+        payload=EventScheduledTaskData,
         internal=True,
         sent_by=["Running a scheduled task, when it fails"],
         triggerable=True,
@@ -1832,6 +2632,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="scheduled_task_cancelled",
+        hidden=True,
         name="Scheduled Task Cancelled",
         description="A scheduled task execution was cancelled.",
         category="Automation",
@@ -1843,6 +2644,7 @@ CATALOG: list[CatalogEntry] = [
     # ── Collaboration ────────────────────────────────────────────────────────
     CatalogEntry(
         event_type="comment_added",
+        hidden=True,
         name="Comment Added",
         description="A comment was added to an entry.",
         category="Collaboration",
@@ -1855,6 +2657,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="comment_updated",
+        hidden=True,
         name="Comment Updated",
         description="A comment on an entry was edited.",
         category="Collaboration",
@@ -1866,6 +2669,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="comment_deleted",
+        hidden=True,
         name="Comment Deleted",
         description="A comment on an entry was deleted.",
         category="Collaboration",
@@ -1877,6 +2681,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="mention_created",
+        hidden=True,
         name="Mention",
         description="A user was mentioned in content.",
         category="Collaboration",
@@ -1889,6 +2694,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="entry_shared",
+        hidden=True,
         name="Entry Shared",
         description="An entry was shared with another user.",
         category="Collaboration",
@@ -1906,6 +2712,7 @@ CATALOG: list[CatalogEntry] = [
         name="Workflow Approval Requested",
         description="A workflow run is waiting at an Approval step; the approvers are told and decide in Automation → Approvals.",
         category="Automation",
+        payload=EventWorkflowApprovalData,
         sent_by=["A workflow run reaching an Approval step"],
         variables=COMMON_VARS
         + [
@@ -1923,6 +2730,7 @@ CATALOG: list[CatalogEntry] = [
         description="A workflow's Send an alert step: the bell shows it (with its details behind More), and Settings → Automation → "
         "Notifications sends it where “Sent by a workflow” alerts go.",
         category="Automation",
+        payload=EventWorkflowAlertData,
         sent_by=["A workflow's Send an alert step"],
         variables=COMMON_VARS
         + [
@@ -1939,6 +2747,7 @@ CATALOG: list[CatalogEntry] = [
         name="Workflow Approval Decided",
         description="A waiting workflow run was approved, denied, expired, or found stale (the entry changed after it was asked) — and went on.",
         category="Automation",
+        payload=EventWorkflowApprovalData,
         sent_by=["Approving or denying in Automation → Approvals", "Expiring approvals left waiting (hourly)"],
         variables=COMMON_VARS
         + [
@@ -1957,6 +2766,7 @@ CATALOG: list[CatalogEntry] = [
             "handed off to asked for (via_agent)."
         ),
         category="AI",
+        payload=EventAIApprovalData,
         sent_by=["An AI run pausing to ask before a tool call"],
         variables=COMMON_VARS
         + [
@@ -1975,6 +2785,7 @@ CATALOG: list[CatalogEntry] = [
         name="Agent Approval Granted",
         description="The user approved at least one of the tool calls a paused agent run was waiting on; the run resumed.",
         category="AI",
+        payload=EventAIApprovalData,
         sent_by=["Approving a paused AI tool call"],
         variables=COMMON_VARS
         + [
@@ -1998,6 +2809,7 @@ CATALOG: list[CatalogEntry] = [
             "a request not decided in time expires)."
         ),
         category="AI",
+        payload=EventAIApprovalData,
         sent_by=[
             "Denying a paused AI tool call",
             "Sending a new message instead of answering (the paused call is abandoned)",
@@ -2021,6 +2833,7 @@ CATALOG: list[CatalogEntry] = [
     # ── System: Storage ───────────────────────────────────────────────────────
     CatalogEntry(
         event_type="storage_quota_warning",
+        hidden=True,
         name="Storage Quota Warning",
         description="Storage usage is approaching the limit.",
         category="System",
@@ -2033,6 +2846,7 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="storage_quota_exceeded",
+        hidden=True,
         name="Storage Quota Exceeded",
         description="Storage quota has been exceeded.",
         category="System",
@@ -2045,9 +2859,11 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="storage_provider_changed",
+        scope="platform",
         name="Storage Provider Changed",
         description="A platform admin changed where new asset uploads are stored (existing files stay where they are).",
         category="System",
+        payload=EventStorageProviderChangedData,
         sent_by=["A platform admin choosing the provider for new uploads (Admin → Storage)"],
         variables=COMMON_VARS
         + [
@@ -2062,6 +2878,7 @@ CATALOG: list[CatalogEntry] = [
         name="Copying Files to the Workspace's Bucket",
         description="Copying this workspace's existing files into its own bucket started (originals are kept).",
         category="Assets",
+        payload=EventWorkspaceStorageCopyData,
         sent_by=["A workspace owner starting a copy (Workspace settings → Storage → Copy existing files here)"],
         triggerable=True,
         variables=COMMON_VARS
@@ -2078,6 +2895,7 @@ CATALOG: list[CatalogEntry] = [
         name="Files Copied to the Workspace's Bucket",
         description="Copying this workspace's files into its own bucket finished: how many moved, and any that failed.",
         category="Assets",
+        payload=EventWorkspaceStorageCopyData,
         sent_by=["The 'Copy files to …' scheduled task, when it ends (successfully or not)"],
         triggerable=True,
         variables=COMMON_VARS
@@ -2096,6 +2914,7 @@ CATALOG: list[CatalogEntry] = [
         name="Workspace Bucket Failing",
         description="The workspace's own bucket failed its hourly check twice in a row: uploads stop until it passes again.",
         category="Assets",
+        payload=EventWorkspaceStorageHealthData,
         sent_by=["The hourly Check Workspace Storage system task"],
         triggerable=True,
         variables=COMMON_VARS
@@ -2111,6 +2930,7 @@ CATALOG: list[CatalogEntry] = [
         name="Workspace Bucket Working Again",
         description="The workspace's own bucket passed its hourly check after failing: uploads go there again.",
         category="Assets",
+        payload=EventWorkspaceStorageHealthData,
         sent_by=["The hourly Check Workspace Storage system task"],
         triggerable=True,
         variables=COMMON_VARS
@@ -2124,6 +2944,7 @@ CATALOG: list[CatalogEntry] = [
         name="Workspace Backup Saved",
         description="The workspace's backup bundle was saved to its own private backup bucket.",
         category="Workspaces",
+        payload=EventWorkspaceBackupData,
         sent_by=["The daily Workspace Backup Bundles task", "Back up now (Workspace settings → Storage)"],
         triggerable=True,
         variables=COMMON_VARS
@@ -2140,6 +2961,7 @@ CATALOG: list[CatalogEntry] = [
         name="Workspace Backup Failed",
         description="The workspace's backup couldn't be saved to its own backup bucket.",
         category="Workspaces",
+        payload=EventWorkspaceBackupData,
         sent_by=["The daily Workspace Backup Bundles task", "Back up now (Workspace settings → Storage)"],
         triggerable=True,
         variables=COMMON_VARS
@@ -2151,9 +2973,11 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="mcp_connection_authorized",
+        scope="platform",
         name="MCP App Connected",
         description="A user let an MCP app (claude.ai, ChatGPT, Claude Code…) use Marvin as them in one workspace.",
         category="Security",
+        payload=EventMcpConnectionData,
         sent_by=["The remote MCP consent page (Approve)"],
         variables=COMMON_VARS
         + [
@@ -2167,9 +2991,11 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="mcp_connection_revoked",
+        scope="platform",
         name="MCP App Disconnected",
         description="An MCP app's access was revoked: by its user, an admin, or Marvin (membership lost, a reused token, a dev refresh).",
         category="Security",
+        payload=EventMcpConnectionData,
         sent_by=["Connected apps (Revoke)", "Admin → Connected apps", "Marvin itself"],
         variables=COMMON_VARS
         + [
@@ -2183,9 +3009,11 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="mcp_token_reuse_detected",
+        scope="platform",
         name="MCP Token Reused",
         description="An MCP app presented a refresh token that had already been used; a copy may be elsewhere, so its access was revoked.",
         category="Security",
+        payload=EventMcpConnectionData,
         sent_by=["The remote MCP token endpoint"],
         variables=COMMON_VARS
         + [
@@ -2199,9 +3027,11 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="storage_public_domain_changed",
+        scope="platform",
         name="Workspace Asset Domain Changed",
         description="A platform admin changed the public domain a workspace's remote-stored assets are served from.",
         category="System",
+        payload=EventStoragePublicDomainChangedData,
         sent_by=["A platform admin setting a workspace's public asset domain (Admin → Storage)"],
         variables=COMMON_VARS
         + [
@@ -2212,9 +3042,11 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="platform_settings_changed",
+        scope="platform",
         name="Platform Settings Changed",
         description="A platform admin changed a platform-wide setting, such as where platform alerts are sent.",
         category="System",
+        payload=EventPlatformSettingsChangedData,
         sent_by=["A platform admin saving Admin → Platform alerts"],
         variables=COMMON_VARS
         + [
@@ -2225,6 +3057,8 @@ CATALOG: list[CatalogEntry] = [
     # ── System: Backups ───────────────────────────────────────────────────────
     CatalogEntry(
         event_type="backup_started",
+        hidden=True,  # a run records itself when it ends; nothing announces its start
+        scope="platform",
         name="Backup Started",
         description="A database backup has started.",
         category="System",
@@ -2232,9 +3066,11 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="backup_completed",
+        scope="platform",
         name="Backup Completed",
         description="A backup target's run finished: the database, the config archive and the asset mirror were all saved.",
         category="System",
+        payload=EventBackupData,
         sent_by=[
             "The backup health check, for each successful run a backup CronJob recorded (Admin → Backup health); "
             "reason recovered on the first one after a failed, partial or overdue incident"
@@ -2243,12 +3079,14 @@ CATALOG: list[CatalogEntry] = [
     ),
     CatalogEntry(
         event_type="backup_failed",
+        scope="platform",
         name="Backup Failed",
         description=(
             "A backup target's run failed, or saved the database but not everything else (partial), or no "
             "successful run arrived in time (overdue: the job never ran, or died before recording itself)."
         ),
         category="System",
+        payload=EventBackupData,
         sent_by=[
             "The backup health check, for the first failed or partial run a backup CronJob recorded in an incident (not its retries)",
             "The backup health check, once per incident, when a target has no successful run within its window",
@@ -2266,6 +3104,7 @@ CATALOG: list[CatalogEntry] = [
         name="AI Operation Executed",
         description="An AI operation completed successfully.",
         category="AI",
+        payload=EventAIOperationData,
         sent_by=["Running an AI operation (app, API, CLI, MCP)", "An integration capability's AI call"],
         variables=COMMON_VARS
         + [
@@ -2280,6 +3119,7 @@ CATALOG: list[CatalogEntry] = [
         name="AI Operation Failed",
         description="An AI operation failed to complete.",
         category="AI",
+        payload=EventAIOperationData,
         sent_by=["Running an AI operation (app, API, CLI, MCP), when it fails", "An integration capability's AI call, when it fails"],
         variables=COMMON_VARS
         + [
@@ -2293,6 +3133,7 @@ CATALOG: list[CatalogEntry] = [
         name="AI Embeddings Reindexed",
         description="Workspace embeddings were (re)indexed for semantic search / RAG.",
         category="AI",
+        payload=EventAIEmbeddingsData,
         sent_by=[
             "Reindexing the workspace for AI search (AI settings, API)",
             "Refreshing AI search after a content change (built-in)",
@@ -2310,6 +3151,7 @@ CATALOG: list[CatalogEntry] = [
         name="AI Budget Threshold Reached",
         description="Workspace AI spend crossed a budget warning threshold (~80% of the monthly cost limit).",
         category="AI",
+        payload=EventAIBudgetData,
         sent_by=["An AI call crossing the workspace's monthly budget warning (AI operations, workflow steps, persona lines)"],
         triggerable=True,
         trigger_group=OPERATIONS,
@@ -2329,6 +3171,7 @@ CATALOG: list[CatalogEntry] = [
             "is unknown, so the monthly cost limit can't see it. Sent once per provider and model."
         ),
         category="AI",
+        payload=EventAIBudgetData,
         sent_by=["The hourly unpriced-model check (scheduler)"],
         variables=COMMON_VARS
         + [
@@ -2341,6 +3184,7 @@ CATALOG: list[CatalogEntry] = [
         name="AI Budget Exceeded",
         description="The workspace monthly AI cost limit was reached.",
         category="AI",
+        payload=EventAIBudgetData,
         sent_by=["An AI call going over the workspace's monthly budget (AI operations, workflow steps, persona lines)"],
         triggerable=True,
         trigger_group=OPERATIONS,
@@ -2356,6 +3200,7 @@ CATALOG: list[CatalogEntry] = [
         name="AI Provider Quota Exceeded",
         description="The AI provider rejected a call for lack of quota/credits (no tokens available).",
         category="AI",
+        payload=EventAIBudgetData,
         sent_by=["An AI provider refusing a call for lack of quota or credits"],
         variables=COMMON_VARS
         + [
@@ -2371,6 +3216,7 @@ CATALOG: list[CatalogEntry] = [
         name="Secret Created",
         description="A workspace secret was created.",
         category="Secrets",
+        payload=EventSecretData,
         sent_by=["Creating a secret (Secrets settings, API)"],
         variables=COMMON_VARS
         + [
@@ -2383,6 +3229,7 @@ CATALOG: list[CatalogEntry] = [
         name="Secret Updated",
         description="A workspace secret's name, description, or value changed. The value is never included.",
         category="Secrets",
+        payload=EventSecretData,
         sent_by=["Editing a secret (Secrets settings, API)"],
         variables=COMMON_VARS
         + [
@@ -2395,6 +3242,7 @@ CATALOG: list[CatalogEntry] = [
         name="Secret Deleted",
         description="A workspace secret was deleted.",
         category="Secrets",
+        payload=EventSecretData,
         sent_by=["Deleting a secret (Secrets settings, API)"],
         variables=COMMON_VARS
         + [
@@ -2409,6 +3257,7 @@ CATALOG: list[CatalogEntry] = [
         name="Variable Created",
         description="A workspace variable was created.",
         category="Variables",
+        payload=EventVariableData,
         sent_by=["Creating a variable (Variables settings, API)"],
         variables=COMMON_VARS
         + [
@@ -2422,6 +3271,7 @@ CATALOG: list[CatalogEntry] = [
         name="Variable Updated",
         description="A workspace variable's name, description, or value changed.",
         category="Variables",
+        payload=EventVariableData,
         sent_by=["Editing a variable (Variables settings, API)"],
         variables=COMMON_VARS
         + [
@@ -2435,6 +3285,7 @@ CATALOG: list[CatalogEntry] = [
         name="Variable Deleted",
         description="A workspace variable was deleted.",
         category="Variables",
+        payload=EventVariableData,
         sent_by=["Deleting a variable (Variables settings, API)"],
         variables=COMMON_VARS
         + [
@@ -2444,126 +3295,15 @@ CATALOG: list[CatalogEntry] = [
     ),
 ]
 
-# ── Honesty gate: events with NO real emitter ─────────────────────────────────
-# These EventTypes are declared (and had catalog entries) but are NEVER dispatched anywhere in the
-# codebase — so advertising them for subscription is a lie: a user could subscribe and never receive
-# anything. We keep the enum members (removing them risks breaking serialized data / migrations) but
-# force them out of the subscribable catalog. `test_every_catalog_entry_has_an_emitter` verifies this
-# set stays accurate as emitters come and go. Give any of these a real dispatch site → remove it here.
-_NO_EMITTER: frozenset[str] = frozenset(
-    {
-        # Security signals with no feature behind them yet. They stay platform scope and audit-locked, so building
-        # one is: dispatch it, then take it out of this set.
-        "api_rate_limit_exceeded",
-        # asset_attached_to_entry / asset_detached_from_entry now have emitters (EntryService.attach_asset
-        # / detach_asset) — no longer dead.
-        "backup_started",  # a run records itself when it ends; nothing announces its start
-        "comment_added",
-        "comment_deleted",
-        "comment_updated",
-        "entry_shared",
-        # The legacy Forms tables' own create/edit/delete events. The system is gone; old Event Log rows keep a name.
-        "form_archived",
-        "form_created",
-        "form_deleted",
-        "form_published",
-        "form_updated",
-        "form_submission_failed",
-        "form_submission_processed",
-        # form_submission_received has an emitter (the publishing submit path) — not dead.
-        # login_failed_multiple_times has an emitter (sign-in throttling, routes/auth/auth_controller.py).
-        "mention_created",
-        "scheduled_task_cancelled",
-        # site_deployment_* have an emitter (the workflow emit_event step, e.g. from a host's deploy notification);
-        # site_build_* are its old names (alias_of), not senders' names.
-        "site_published",  # nothing publishes "the site" as one act: site_rebuild_queued / webhook_triggered do
-        "storage_quota_exceeded",
-        "storage_quota_warning",
-        "suspicious_activity_detected",
-        "user_deleted",
-        "user_password_reset_completed",
-        "user_updated",
-        # webhook_created/updated/deleted and webhook_delivery_failed are sent (outgoing webhook routes, the
-        # publisher). One event per successful delivery would be noise next to the webhook's own activity log.
-        "webhook_delivery_succeeded",
-    }
-)
-for _e in CATALOG:
-    if _e.event_type in _NO_EMITTER:
-        _e.enabled = False  # not offered for subscription — nothing ever emits it
+_NO_EMITTER: frozenset[str] = frozenset(e.event_type for e in CATALOG if e.hidden and not e.alias_of)
+"""Declared (and once advertised) but never dispatched anywhere in the codebase; each carries `hidden=True` on its entry."""
 
-# ── Aliases: old names for another event type ────────────────────────────────────────────────────────
-# site_build_* and site_deployment_* were two families for one thing (a host reporting a build/deploy); the
-# deployment family is the one kept. An alias is never offered, triggerable or emittable, and anything that
-# names it — a workflow trigger, an Emit event step, a subscription — is stored and run as its target
-# (`canonical_event_type`; the 2026-10-06 migration rewrote stored ones). Its enum member stays.
 ALIASES: dict[str, str] = {e.event_type: e.alias_of for e in CATALOG if e.alias_of}
-for _e in CATALOG:
-    if _e.alias_of:
-        _e.enabled = _e.triggerable = _e.emittable = False
+"""site_build_* and site_deployment_* were two families for one thing (a host reporting a build/deploy); the
+deployment family is the one kept. Anything that names an alias is stored and run as its target."""
 
-# ── Hidden gate: never shown ─────────────────────────────────────────────────────────────────────────
-# Nothing sends a _NO_EMITTER type and an alias is another type's old name, so neither is listed anywhere a
-# workspace or admin browses or picks event types (the Events catalog, the pickers, Audit coverage, the admin
-# Events filter, the connections summary). Their entries stay so old Event Log rows keep a name.
 HIDDEN_EVENT_TYPES: frozenset[str] = _NO_EMITTER | frozenset(ALIASES)
-for _e in CATALOG:
-    _e.hidden = _e.event_type in HIDDEN_EVENT_TYPES
-
-# ── Security gate: events that are always audited ─────────────────────────────
-# Who can get in and with what rights, which credentials exist, and how the workspace (its audit
-# settings included: they're recorded as workspace_settings_changed) is configured. A workspace admin
-# can't drop these from the Event Log — the record of what an admin did must not be theirs to switch off.
-# Locking is by category, so a new entry in one of these categories is locked without anyone remembering.
-_AUDIT_LOCKED_CATEGORIES: frozenset[str] = frozenset({"Members", "Authentication", "Workspaces", "Security", "Secrets"})
-_AUDIT_LOCKED_PREFIXES: tuple[str, ...] = ("api_client_", "approval_")
-"""API clients (and their tokens) sit in Connect, next to webhooks: they're credentials. Approvals sit in AI:
-they're a person authorising (or refusing) an AI tool call."""
-for _e in CATALOG:
-    if _e.category in _AUDIT_LOCKED_CATEGORIES or _e.event_type.startswith(_AUDIT_LOCKED_PREFIXES):
-        _e.audit_locked = True  # test_audit_settings checks a locked entry isn't also declared audited=False
-
-# ── Platform gate: events that belong to the platform, not to a workspace ─────────────────────────────
-# Accounts (sign-up, profile, password, token refresh), workspaces as a platform admin creates, edits and deletes
-# them (workspace_updated is only emitted by the admin workspace controller) or a user switches to them, personal
-# API tokens (user-level, unlike a workspace's API clients), the platform's own security signals, backups and storage.
-# They keep the workspace_id they were dispatched with and fire the same subscriptions; only the super-admin
-# Events page lists them. They're always audited (most are security records, and no workspace admin owns them).
-# What stays workspace scope: members and invitations, workspace_settings_changed (a workspace admin changing
-# their own workspace), secrets, variables, storage quota, content, automation, AI.
-_PLATFORM_SCOPE: frozenset[str] = frozenset(
-    {
-        "user_signup",
-        "user_updated",
-        "user_deleted",
-        "user_password_reset_requested",
-        "user_password_reset_completed",
-        "token_refreshed",
-        "workspace_created",
-        "workspace_updated",
-        "workspace_deleted",
-        "workspace_activated",
-        "api_token_created",
-        "api_token_rotated",
-        "api_token_revoked",
-        "api_rate_limit_exceeded",
-        "login_failed_multiple_times",
-        "suspicious_activity_detected",
-        "backup_started",
-        "backup_completed",
-        "backup_failed",
-        "storage_provider_changed",
-        "storage_public_domain_changed",
-        "platform_settings_changed",
-        "mcp_connection_authorized",
-        "mcp_connection_revoked",
-        "mcp_token_reuse_detected",
-    }
-)
-for _e in CATALOG:
-    if _e.event_type in _PLATFORM_SCOPE:
-        _e.scope = "platform"
-        _e.audit_locked = True
+"""Never listed: nothing sends a _NO_EMITTER type and an alias is another type's old name."""
 
 PLATFORM_EVENT_TYPES: frozenset[str] = frozenset(e.event_type for e in CATALOG if e.scope == "platform")
 """Every platform-scope event type: what the workspace's reads of the Event Log leave out."""
