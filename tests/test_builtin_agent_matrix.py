@@ -21,40 +21,18 @@ from marvin.schemas.group.agent import AgentUpdate
 from marvin.services.ai import agents
 from marvin.services.ai.operations.base import ROLE_AUTHOR
 from tests import _bubble_agent_permissions as bub
+from tests import _builtin_agent_matrix
 from tests import _bulk_tag_tool as bulk
 from tests import _content_role_gates as gates
 from tests import _invoke_follows_matrix as inv
+from tests._builtin_agent_matrix import AD, A, E, _patch, _set
+
+_drop_ai_settings = _builtin_agent_matrix._drop_ai_settings
+workspace = _builtin_agent_matrix.workspace
 
 ws = bulk.ws  # fixture: a workspace with assets to tag
 ctl = bub.ctl  # fixture: an AI operations controller over a fresh workspace, the loop scripted
 calls = inv.calls  # fixture: tool handlers swapped for recorders
-A, E, AD = WorkspaceRole.AUTHOR, WorkspaceRole.EDITOR, WorkspaceRole.ADMIN
-
-
-workspace = gates.workspace  # fixture: a workspace with a signed-in user
-
-
-@pytest.fixture(autouse=True)
-def _drop_ai_settings(request, db_session):
-    """Remove the AI settings row a test's overrides create (SQLite doesn't cascade it with the workspace)."""
-    from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
-
-    w = request.getfixturevalue("workspace") if "workspace" in request.fixturenames else None
-    yield
-    if w is not None:
-        db_session.rollback()
-        db_session.query(WorkspaceAISettingsModel).filter_by(group_id=w.gid).delete()
-        db_session.commit()
-
-
-def _patch(workspace, slug: str, body: dict, role=AD):
-    return gates._sign_in(workspace, role).patch(f"/api/ai/agents/{slug}", json=body)
-
-
-def _set(workspace, slug: str, policy: dict | None) -> dict:
-    res = _patch(workspace, slug, {"toolPolicy": policy})
-    assert res.status_code == 200, res.text
-    return res.json()
 
 
 # ── Pure helpers ─────────────────────────────────────────────────────────────
