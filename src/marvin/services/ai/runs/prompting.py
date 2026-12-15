@@ -161,11 +161,7 @@ class RunPrompt:
         return self._tones().default.slug
 
     def _register_clause(self, register: str | None, persona_prompt: str, mood_line: str = "") -> str:
-        """The character/tone section of a system prompt for the requested tone (unknown → workspace default → auto),
-        with the Social Battery's line between the Character and the tone when there is one (`_mood_for_run`).
+        """The character/tone section of a system prompt for the requested tone (see ``tones.register_clause``)."""
+        from marvin.services.ai.tones import register_clause
 
-        Returns "" when there's nothing to say (a built-in that only places the character, with no persona set).
-        """
-        from marvin.services.ai.tones import tone_clause
-
-        return tone_clause(self._tones().resolve(register), persona_prompt, mood_line)
+        return register_clause(self._tones(), register, persona_prompt, mood_line)

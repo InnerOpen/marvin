@@ -419,6 +419,15 @@ def workspace_tones(settings_row) -> WorkspaceTones:
     )
 
 
+def register_clause(tones: WorkspaceTones, register: str | None, persona_prompt: str, mood_line: str = "") -> str:
+    """The character/tone section of a system prompt for the requested tone (unknown → workspace default → auto),
+    with the Social Battery's line between the Character and the tone when there is one.
+
+    Returns "" when there's nothing to say (a built-in that only places the character, with no persona set).
+    """
+    return tone_clause(tones.resolve(register), persona_prompt, mood_line)
+
+
 def load_workspace_tones(session, group_id) -> WorkspaceTones:
     from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
 
