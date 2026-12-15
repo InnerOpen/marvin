@@ -198,6 +198,18 @@ class LocalPixelHandler:
         return {"image_bytes": out} if out else {}
 
 
+class VisionCallFailed(Exception):
+    """A vision call that privacy or OCR depends on failed (provider error, timeout, rate limit, unreadable image).
+
+    Raised instead of returning ``{}``, which a caller can't tell from "the model found nothing to blur or read".
+    """
+
+
+# Kinds where "no result" must never stand in for "nothing found": a blur that silently didn't happen, or a page
+# silently read as blank. Every other kind stays best-effort (a subject crop falls back to the centre).
+_FAIL_CLOSED_KINDS = frozenset({KIND_READ_TEXT, KIND_DETECT_SENSITIVE})
+
+
 class VisionModelHandler:
     """Serves VISION-IN kinds via the workspace's vision provider (the default path).
 
@@ -209,7 +221,8 @@ class VisionModelHandler:
         ``{box: [x, y, w, h]}`` (values 0..1).
 
     ``invoke({asset_id})`` (the resolver reads the image via ContextBuilder). Returns ``{}`` when
-    no vision provider/model is configured or the asset is unreadable/not an image.
+    no vision provider/model is configured or the asset is unreadable/not an image — except for ``image.read_text``
+    and ``image.detect_sensitive``, which raise :class:`VisionCallFailed` on any failure.
     """
 
     def __init__(
@@ -234,9 +247,18 @@ class VisionModelHandler:
         # The last call's token usage, for a caller that records the cost (a workflow's media step does).
         self.last_usage = None
 
+    def _failed(self, reason: str, error: Exception | None = None) -> dict:
+        """No result: `{}` for a best-effort kind; for privacy and OCR a raised, logged failure."""
+        if self.kind not in _FAIL_CLOSED_KINDS:
+            if error is not None:
+                logger.warning("media: vision %s failed: %s", self.kind, error)
+            return {}
+        logger.error("media: vision %s failed: %s", self.kind, error or reason, exc_info=error)
+        raise VisionCallFailed(f"{reason}: {error}" if error else reason) from error
+
     def invoke(self, inputs: dict) -> dict:
         if not (self.provider and getattr(self.provider, "supports_vision", False) and self.model):
-            return {}
+            return self._failed("no AI model that can see images")
         if self.kind in _VISION_SPECS and inputs.get("image_bytes") and not inputs.get("asset_id"):
             # An image that isn't an asset (a rendered PDF page): the bytes as given.
             import base64
@@ -245,11 +267,10 @@ class VisionModelHandler:
             try:
                 return self._ask(image)
             except Exception as e:  # noqa: BLE001 — best-effort, as below
-                logger.warning("media: vision %s failed: %s", self.kind, e)
-                return {}
+                return self._failed("the vision call failed", e)
         asset_id = inputs.get("asset_id")
         if not asset_id:
-            return {}
+            return self._failed("no picture was given")
 
         from marvin.services.ai.base import CompletionOptions
         from marvin.services.ai.context import ContextBuilder, resolve_prompt_messages
@@ -257,7 +278,7 @@ class VisionModelHandler:
         try:
             ctx = ContextBuilder(self.session, self.group_id).with_site_settings().with_variables().with_asset(asset_id).with_asset_images().build()
             if not (ctx.assets and ctx.assets[0].get("image_data")):
-                return {}  # unreadable / not actually an image
+                return self._failed("the picture is unreadable or not an image")
 
             if self.kind == KIND_DESCRIBE:
                 from marvin.services.ai.operations.base import get_operation
@@ -271,8 +292,10 @@ class VisionModelHandler:
             if self.kind in _VISION_SPECS:
                 asset = ctx.assets[0]
                 return self._ask((asset["image_data"], asset.get("mime_type") or "image/png"))
+        except VisionCallFailed:
+            raise
         except Exception as e:  # noqa: BLE001 — best-effort; a vision failure just yields no result
-            logger.warning("media: vision %s failed: %s", self.kind, e)
+            return self._failed("the vision call failed", e)
         return {}
 
     def _ask(self, image: tuple[str, str]) -> dict:
