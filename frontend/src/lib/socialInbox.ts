@@ -471,9 +471,3 @@ export function emptyNotice(summary: InboxSummary | null, filtered: boolean, net
     body: "New comments, replies and mentions appear within about 5 minutes of the next check, and stay for 30 days.",
   };
 }
-
-/** A caller-facing message for a failed call: the API's own sentence when it sent one. */
-export function errorMessage(e: unknown): string {
-  const message = e instanceof Error ? e.message : String(e ?? "");
-  return message.trim() || "Something went wrong.";
-}

@@ -11,7 +11,6 @@ import {
   authorLabel,
   confirmText,
   emptyNotice,
-  errorMessage,
   filtersToQuery,
   hasFilters,
   integrationOptions,
@@ -348,12 +347,6 @@ describe("the empty state", () => {
 });
 
 describe("errors", () => {
-  test("the API's own sentence is shown; nothing falls back to a general line", () => {
-    assert.equal(errorMessage(new Error("mastodon can't send a private reply")), "mastodon can't send a private reply");
-    assert.equal(errorMessage(new Error("  ")), "Something went wrong.");
-    assert.equal(errorMessage(undefined), "Something went wrong.");
-    assert.equal(errorMessage("plain"), "plain");
-  });
 });
 
 describe("items a network pushes (messages, story replies…)", () => {

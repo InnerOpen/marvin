@@ -25,10 +25,10 @@ export function byCategory<T extends { category: string }>(rows: T[]): [string, 
 
 /** A failed API call in words: the server's `detail` where the error carries it (fetchApi and SDK errors), else the message. */
 export function apiErrorText(error: unknown): string {
-  const e = error as { message?: unknown } | null;
   const detail = (parsedErrorBody(error) as { detail?: unknown } | null | undefined)?.detail;
   if (typeof detail === "string" && detail) return detail;
-  return typeof e?.message === "string" && e.message ? e.message : "Something went wrong.";
+  const message = typeof error === "string" ? error : (error as { message?: unknown } | null)?.message;
+  return typeof message === "string" && message.trim() ? message : "Something went wrong.";
 }
 
 /** One line of the text: whitespace collapsed, cut at a word with an ellipsis once past `max` characters. */

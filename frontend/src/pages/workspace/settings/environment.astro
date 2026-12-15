@@ -103,7 +103,7 @@ const tab = Astro.url.searchParams.get("tab") || "variables";
             <span></span>
           </div>
           {variables.map((v: any) => {
-            const upd = v.updateAt ?? v.update_at;
+            const upd = v.updateAt;
             return (
             <div class="env-row var-row" data-id={v.id} data-type="variable">
               <div>
@@ -192,13 +192,13 @@ const tab = Astro.url.searchParams.get("tab") || "variables";
             <span></span>
           </div>
           {secrets.map((s: any) => {
-            const upd = s.updateAt ?? s.update_at;
+            const upd = s.updateAt;
             return (
             <div class="env-row sec-row">
               <div>
                 <div class="env-name">{s.name}</div>
                 {s.description && <div class="env-subdesc">{s.description}</div>}
-                <div class="env-subdesc">Created <LocalTime iso={s.createdAt ?? s.created_at} format="date" /></div>
+                <div class="env-subdesc">Created <LocalTime iso={s.createdAt} format="date" /></div>
               </div>
               <div>
                 <div class="slug-copy">
@@ -241,11 +241,8 @@ const tab = Astro.url.searchParams.get("tab") || "variables";
 <script>
   import { iconSvg } from '@/lib/icons';
   import { createSdkClient } from '@/lib/sdk';
+  import { envSlug, followName } from '@/lib/slug';
   const sdk = createSdkClient();
-
-  function autoSlug(name: string) {
-    return name.toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
-  }
 
   // ── Variables ──────────────────────────────────────────────────────────────
   const newVarBtn = document.getElementById('new-var-btn');
@@ -258,10 +255,7 @@ const tab = Astro.url.searchParams.get("tab") || "variables";
   newVarBtn?.addEventListener('click', () => { newVarForm!.style.display = ''; });
   cancelVarBtn?.addEventListener('click', () => { newVarForm!.style.display = 'none'; });
 
-  varName?.addEventListener('input', () => {
-    if (!varSlug.dataset.manual) varSlug.value = autoSlug(varName.value);
-  });
-  varSlug?.addEventListener('input', () => { varSlug.dataset.manual = 'true'; });
+  followName(varName, varSlug, envSlug);
 
   createVarForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -318,10 +312,7 @@ const tab = Astro.url.searchParams.get("tab") || "variables";
   newSecBtn?.addEventListener('click', () => { newSecForm!.style.display = ''; });
   cancelSecBtn?.addEventListener('click', () => { newSecForm!.style.display = 'none'; });
 
-  secName?.addEventListener('input', () => {
-    if (!secSlug.dataset.manual) secSlug.value = autoSlug(secName.value);
-  });
-  secSlug?.addEventListener('input', () => { secSlug.dataset.manual = 'true'; });
+  followName(secName, secSlug, envSlug);
 
   createSecForm?.addEventListener('submit', async (e) => {
     e.preventDefault();

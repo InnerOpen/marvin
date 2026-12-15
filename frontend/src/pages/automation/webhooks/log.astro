@@ -28,10 +28,6 @@ try {
 const webhookMap = new Map(webhooks.map((w: any) => [w.id, w]));
 const filteredLogs = filter === "all" ? logs : logs.filter((l: any) => l.status === filter);
 
-function getField(log: any, camel: string, snake: string) {
-  return log[camel] ?? log[snake];
-}
-
 function statusClass(status: string): string {
   if (status === "success") return "success";
   if (status === "failed") return "failed";
@@ -78,13 +74,13 @@ function statusClass(status: string): string {
         </thead>
         <tbody>
           {filteredLogs.map((log: any, i: number) => {
-            const webhookId = log.webhookId ?? log.webhook_id;
-            const executedAt = log.executedAt ?? log.executed_at;
-            const httpStatus = log.httpStatusCode ?? log.http_status_code;
-            const errorMsg = log.errorMessage ?? log.error_message;
-            const retryAttempt = log.retryAttempt ?? log.retry_attempt ?? 0;
-            const payload = log.requestPayload ?? log.request_payload;
-            const responseBody = log.responseBody ?? log.response_body;
+            const webhookId = log.webhookId;
+            const executedAt = log.executedAt;
+            const httpStatus = log.httpStatusCode;
+            const errorMsg = log.errorMessage;
+            const retryAttempt = log.retryAttempt ?? 0;
+            const payload = log.requestPayload;
+            const responseBody = log.responseBody;
             const webhook = webhookMap.get(webhookId);
             const hasDetails = !!(errorMsg || payload || responseBody);
             return (

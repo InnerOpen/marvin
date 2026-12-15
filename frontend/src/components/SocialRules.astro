@@ -49,7 +49,7 @@ const data = JSON.stringify({ network, rules: ordered, can }).replace(/</g, "\\u
   import { escapeHtml as esc } from "@/lib/html";
   import * as api from "@/lib/api/socialInbox";
   import { ruleEditorHref } from "@/lib/entryBack";
-  import { errorMessage } from "@/lib/socialInbox";
+  import { apiErrorText } from "@/lib/text";
   import { publishAction, type Rule, ruleBadges, ruleReplyLine, ruleScope, ruleTitle } from "@/lib/socialSpace";
 
 
@@ -129,7 +129,7 @@ const data = JSON.stringify({ network, rules: ordered, can }).replace(/</g, "\\u
       const out = $("sr-result");
       out.hidden = false;
       out.className = "si-result bad";
-      out.textContent = errorMessage(e);
+      out.textContent = apiErrorText(e);
       button.disabled = false;
     }
   });
@@ -142,7 +142,7 @@ const data = JSON.stringify({ network, rules: ordered, can }).replace(/</g, "\\u
     } catch (e) {
       const out = $("sr-error");
       out.hidden = false;
-      out.textContent = errorMessage(e);
+      out.textContent = apiErrorText(e);
       button.disabled = false;
     }
   }

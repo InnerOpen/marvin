@@ -126,7 +126,8 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
     type SubscriberDetail,
     type SubscriberFilters,
   } from "@/lib/audience";
-  import { errorMessage, newBadgeText } from "@/lib/socialInbox";
+  import { newBadgeText } from "@/lib/socialInbox";
+  import { apiErrorText } from "@/lib/text";
   import { timeAgo } from "@/lib/format";
 
 
@@ -185,7 +186,7 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
     },
     (e) => {
     $("as-count").hidden = false;
-    $("as-count").textContent = errorMessage(e);
+    $("as-count").textContent = apiErrorText(e);
     },
   );
 
@@ -254,7 +255,7 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
       const out = await api.getSubscriber(item.id);
       if (openId === item.id && out.subscriber) body.innerHTML = detailHtml(item, out.subscriber);
     } catch (e) {
-      if (openId === item.id) $("as-loading")?.replaceWith(Object.assign(document.createElement("p"), { className: "si-result bad", textContent: errorMessage(e) }));
+      if (openId === item.id) $("as-loading")?.replaceWith(Object.assign(document.createElement("p"), { className: "si-result bad", textContent: apiErrorText(e) }));
     }
   }
 
@@ -284,7 +285,7 @@ const data = JSON.stringify({ summary, list, filters }).replace(/</g, "\\u003c")
       if (out) {
         out.hidden = false;
         out.className = "si-result bad";
-        out.textContent = errorMessage(e);
+        out.textContent = apiErrorText(e);
       }
     }
   });

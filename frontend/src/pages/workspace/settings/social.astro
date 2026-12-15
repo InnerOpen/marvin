@@ -126,7 +126,7 @@ const networks = (summary?.integrations ?? []).map((n) => ({ ...n, sw: autoReply
 <script>
   import { setAiSort, setLikeSupport } from "@/lib/api/socialInbox";
   import { wireModePicker } from "@/lib/socialModePicker";
-  import { errorMessage } from "@/lib/socialInbox";
+  import { apiErrorText } from "@/lib/text";
 
   const SETTERS: Record<string, (enabled: boolean) => Promise<unknown>> = { "ai-sort": setAiSort, "like-support": setLikeSupport };
   document.querySelectorAll<HTMLInputElement>(".ss-option").forEach((box) =>
@@ -139,7 +139,7 @@ const networks = (summary?.integrations ?? []).map((n) => ({ ...n, sw: autoReply
       } catch (e) {
         box.checked = !box.checked;
         err.hidden = false;
-        err.textContent = errorMessage(e);
+        err.textContent = apiErrorText(e);
       } finally {
         box.disabled = false;
       }

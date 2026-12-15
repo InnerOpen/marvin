@@ -89,7 +89,8 @@ const data = JSON.stringify({ summary, list, filters, basePath, form }).replace(
     verdictText,
     whoOf,
   } from "@/lib/audience";
-  import { errorMessage, newBadgeText } from "@/lib/socialInbox";
+  import { newBadgeText } from "@/lib/socialInbox";
+  import { apiErrorText } from "@/lib/text";
   import { timeAgo } from "@/lib/format";
 
 
@@ -144,7 +145,7 @@ const data = JSON.stringify({ summary, list, filters, basePath, form }).replace(
     },
     (e) => {
     $("au-count").hidden = false;
-    $("au-count").textContent = errorMessage(e);
+    $("au-count").textContent = apiErrorText(e);
     },
   );
 
@@ -248,7 +249,7 @@ const data = JSON.stringify({ summary, list, filters, basePath, form }).replace(
       await refreshNav();
     } catch (e) {
       body.querySelectorAll("button").forEach((b: HTMLButtonElement) => (b.disabled = false));
-      say(errorMessage(e), false);
+      say(apiErrorText(e), false);
     }
   });
 

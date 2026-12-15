@@ -458,7 +458,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
 
 <script>
   import { escapeHtml as esc } from "@/lib/html";
-  import { foldAccents } from "@/lib/slug";
+  import { followName, foldAccents } from "@/lib/slug";
   import {
     createAgent,
     deleteAgent,
@@ -729,11 +729,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
       });
       const nameEl = newForm.querySelector<HTMLInputElement>('[name="name"]')!;
       const slugEl = newForm.querySelector<HTMLInputElement>('[name="slug"]')!;
-      let slugTouched = false;
-      slugEl.addEventListener("input", () => (slugTouched = true));
-      nameEl.addEventListener("input", () => {
-        if (!slugTouched) slugEl.value = slugify(nameEl.value);
-      });
+      followName(nameEl, slugEl, slugify);
       const newCard = document.getElementById("new-card")!;
       const showNew = (open: boolean) => {
         newCard.hidden = !open;

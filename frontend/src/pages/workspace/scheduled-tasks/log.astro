@@ -88,7 +88,7 @@ function statusClass(status: string): string {
             const retryAttempt = log.retryAttempt ?? 0;
             const output = log.output ?? null;
             const task = taskMap.get(taskId);
-            const taskType = task ? (task.taskType ?? task.task_type ?? '') : '';
+            const taskType = task ? (task.taskType ?? '') : '';
             const hasDetails = output || errorMessage || errorTraceback;
             return (
               <>

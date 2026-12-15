@@ -90,12 +90,12 @@ function statusClass(status: string): string {
               </thead>
               <tbody>
                 {history.map((exec: any, i: number) => {
-                  const executedAt = exec.executedAt ?? exec.executed_at;
-                  const httpStatus = exec.httpStatusCode ?? exec.http_status_code;
-                  const errorMsg = exec.errorMessage ?? exec.error_message;
-                  const retryAttempt = exec.retryAttempt ?? exec.retry_attempt ?? 0;
-                  const payload = exec.requestPayload ?? exec.request_payload;
-                  const responseBody = exec.responseBody ?? exec.response_body;
+                  const executedAt = exec.executedAt;
+                  const httpStatus = exec.httpStatusCode;
+                  const errorMsg = exec.errorMessage;
+                  const retryAttempt = exec.retryAttempt ?? 0;
+                  const payload = exec.requestPayload;
+                  const responseBody = exec.responseBody;
                   const hasDetails = !!(errorMsg || payload || responseBody);
                   return (
                     <>

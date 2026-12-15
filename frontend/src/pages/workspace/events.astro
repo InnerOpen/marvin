@@ -54,10 +54,6 @@ if (authed && !error) {
 }
 const auditGroups = auditSettings ? groupByCategory(auditSettings) : [];
 
-function fld(row: any, camel: string, snake: string) {
-  return row[camel] ?? row[snake];
-}
-
 // Legacy rows stored the enum ordinal; new rows store the name. Prettify both.
 function prettyType(t: any): string {
   const s = String(t ?? "");
@@ -80,11 +76,11 @@ const STATUS_ORDER = ["failed", "success", "removed", "info"];
 const STATUS_LABEL: Record<string, string> = { failed: "Failed", success: "Success", removed: "Removed", info: "Info" };
 
 // Distinct entity types present, for the filter chips.
-const entityTypes = Array.from(new Set(events.map((e) => fld(e, "entityType", "entity_type")).filter(Boolean))).sort();
+const entityTypes = Array.from(new Set(events.map((e) => e.entityType).filter(Boolean))).sort();
 
 // Statuses actually present (fixed order), for the status filter chips.
 const presentStatuses = STATUS_ORDER.filter((st) =>
-  events.some((e) => statusOf(fld(e, "eventType", "event_type"), fld(e, "messageTitle", "message_title")) === st),
+  events.some((e) => statusOf(e.eventType, e.messageTitle) === st),
 );
 ---
 
@@ -221,20 +217,20 @@ const presentStatuses = STATUS_ORDER.filter((st) =>
               </thead>
               <tbody>
                 {events.map((ev: any, i: number) => {
-                  const eventId = fld(ev, 'eventId', 'event_id');
-                  const eventType = fld(ev, 'eventType', 'event_type');
-                  const occurredAt = fld(ev, 'occurredAt', 'occurred_at');
-                  const entityType = fld(ev, 'entityType', 'entity_type');
-                  const entityId = fld(ev, 'entityId', 'entity_id');
+                  const eventId = ev.eventId;
+                  const eventType = ev.eventType;
+                  const occurredAt = ev.occurredAt;
+                  const entityType = ev.entityType;
+                  const entityId = ev.entityId;
                   const subject = entityLink(entityType, entityId);
                   // A workflow run also names what triggered it (the entry, the incoming webhook, …).
                   const related = entityLink(
-                    fld(ev, 'relatedEntityType', 'related_entity_type'),
-                    fld(ev, 'relatedEntityId', 'related_entity_id'),
-                    fld(ev, 'relatedEntityLabel', 'related_entity_label'),
+                    ev.relatedEntityType,
+                    ev.relatedEntityId,
+                    ev.relatedEntityLabel,
                   );
-                  const title = fld(ev, 'messageTitle', 'message_title');
-                  const body = fld(ev, 'messageBody', 'message_body');
+                  const title = ev.messageTitle;
+                  const body = ev.messageBody;
                   const isLegacyType = /^\d+$/.test(String(eventType ?? ''));
                   const status = statusOf(eventType, title);
                   const search = `${title ?? ''} ${body ?? ''} ${isLegacyType ? '' : prettyType(eventType)} ${subject?.label ?? ''} ${related?.label ?? ''}`.toLowerCase();

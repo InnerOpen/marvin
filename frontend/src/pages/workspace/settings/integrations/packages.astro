@@ -198,6 +198,7 @@ const holds = (p: PackageInfo) =>
 </AppLayout>
 
 <script>
+  import { followName } from "@/lib/slug";
   import { escapeHtml as esc } from "@/lib/html";
   import type { SidebarPlace } from "@/lib/collectionGroups";
   import { describeResult, parseManifestText, slugFor, fileNameFor } from "@/lib/packageFile";
@@ -395,11 +396,7 @@ const holds = (p: PackageInfo) =>
   // ── Build from this workspace ──
   const name = $("pk-name") as HTMLInputElement;
   const slug = $("pk-slug") as HTMLInputElement;
-  let slugEdited = false;
-  slug.addEventListener("input", () => (slugEdited = true));
-  name.addEventListener("input", () => {
-    if (!slugEdited) slug.value = slugFor(name.value);
-  });
+  followName(name, slug, slugFor);
   document.querySelectorAll<HTMLElement>("#pk-build fieldset").forEach((group) => {
     const boxes = () => group.querySelectorAll<HTMLInputElement>("input[type=checkbox]");
     group.querySelector(".js-all")?.addEventListener("click", () => boxes().forEach((b) => (b.checked = true)));
