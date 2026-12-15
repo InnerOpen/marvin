@@ -8,7 +8,7 @@ Provides CRUD operations for workspace memberships including:
 - Removing members from workspaces
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from pydantic import UUID4
 
 from marvin.core.dependencies import require_workspace_admin, require_workspace_member
@@ -96,11 +96,7 @@ class WorkspaceMembersController(MemberActions, BaseAdminController):
         Returns:
             The workspace membership details
         """
-        membership = self.repos.workspace_members.get_membership(user_id, workspace_id)
-        if not membership:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User {user_id} is not a member of workspace {workspace_id}.")
-
-        return membership
+        return self._membership_or_404(workspace_id, user_id)
 
     @router.put("/{user_id}", response_model=WorkspaceMembershipRead)
     def update_workspace_member_role(
