@@ -289,7 +289,7 @@ def health(session, group_id, now: datetime, *, sees_backups: bool) -> HealthStr
             worst = ("unknown", "ok", "partial", "overdue", "failed")
             states = [t.state for t in targets]
             strip.backup_state = max(states, key=worst.index) if states else None
-            successes = [t.last_success for t in targets if t.last_success]
+            successes = [t.last_success.finished_at or t.last_success.started_at for t in targets if t.last_success]  # last_success is a run row
             strip.backup_last_success = to_utc(max(successes)) if successes else None
         except Exception:
             logger.exception("dashboard: a query in health failed; the panel shows nothing for it")

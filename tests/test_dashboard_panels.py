@@ -11,6 +11,7 @@ from marvin.db.models.groups.webhook_execution_logs import WebhookExecutionLogMo
 from marvin.db.models.groups.webhooks import GroupWebhooksModel
 from marvin.db.models.groups.workflow_approvals import WorkflowApprovalModel
 from marvin.db.models.groups.workflow_waits import WorkflowWaitModel
+from marvin.db.models.platform.backup_runs import BackupRunModel
 from marvin.db.models.platform.event_log import EventLogModel
 from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
 from marvin.services import dashboard
@@ -181,6 +182,30 @@ def test_health_counts_failing_integrations_and_recent_failures_only(ws):
     assert added == (2, 1)  # a disabled integration isn't counted
     assert (strip.webhook_failures_24h, strip.workflow_failures_7d) == (1, 1)
     assert strip.backup_state is None  # backups are platform-wide: only a platform admin gets the dot
+
+
+def test_the_backup_dot_shows_the_latest_success_across_targets(ws):
+    """A platform admin's strip carries the state and the newest successful run's time; the old code compared whole run rows and the
+    panel silently showed nothing."""
+    naive = NOW.replace(tzinfo=None)
+    for name, hours_ago in (("nas", 30), ("r2", 2)):
+        started = naive - timedelta(hours=hours_ago)
+        ws.session.add(
+            BackupRunModel(
+                session=ws.session,
+                target_name=f"dash-{name}",
+                target_type="local",
+                status="ok",
+                started_at=started,
+                finished_at=started + timedelta(minutes=2),
+            )
+        )
+    ws.session.commit()
+
+    strip = dashboard.health(ws.session, ws.gid, NOW, sees_backups=True)
+
+    assert strip.backup_state is not None
+    assert strip.backup_last_success == (NOW - timedelta(hours=2) + timedelta(minutes=2))
 
 
 def test_published_by_week_has_a_row_per_week_with_counts_by_type(ws):
