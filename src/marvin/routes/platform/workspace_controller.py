@@ -7,6 +7,7 @@ need OWNER.
 
 import json
 import re
+import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -275,7 +276,12 @@ class WorkspaceController(BaseUserController):
 
             instance_repos = get_repositories(self.repos.session, group_id=None)
             loader = WorkspaceSeedLoader(instance_repos)
-            results = loader.load_seed_zip(zip_path, overwrite=overwrite, target_group_id=self.group_id, backup_key=backup_key)
+            try:
+                results = loader.load_seed_zip(zip_path, overwrite=overwrite, target_group_id=self.group_id, backup_key=backup_key)
+            except zipfile.BadZipFile:
+                raise HTTPException(
+                    status_code=http_status.HTTP_400_BAD_REQUEST, detail="The uploaded file is not a workspace bundle (zip)."
+                ) from None
 
             return {"imported": results}
         finally:
