@@ -1,0 +1,51 @@
+---
+// An `upload` step: a file for the entry chosen earlier, asked before it replaces one.
+import FileDrop from "@/components/FileDrop.astro";
+import { type Ctx, type Step, stepHref } from "@/lib/wizard";
+import type { Row } from "@/lib/wizardApi";
+
+interface Props {
+  step: Step;
+  slug: string;
+  ctx: Ctx;
+  entry: Row | null;
+  chooser: Step | null;
+  currentPicture: string | null;
+  uploadHeld: boolean;
+}
+
+const { step, slug, ctx, entry, chooser, currentPicture, uploadHeld } = Astro.props;
+---
+
+{
+  entry ? (
+    <form method="post" class="form" enctype="multipart/form-data">
+      <p class="muted">
+        {step.mode === "text" ? `Its text goes into “${step.field}” on ${entry.title}.` : `The file is kept as an asset in “${step.field}” on ${entry.title}.`}
+      </p>
+      {currentPicture && (
+        <figure class="current">
+          <img src={currentPicture} alt={`${entry.title} as it is now`} />
+          <figcaption>Now: {entry.title}</figcaption>
+        </figure>
+      )}
+      {uploadHeld && (
+        <div class="alert alert-info replace">
+          <strong>{entry.title} already has {step.mode === "text" ? `a ${step.field} (${String(entry.dataJson?.[step.field]).length.toLocaleString()} characters)` : currentPicture ? "this picture" : `something in ${step.field}`}.</strong>
+          Uploading replaces it, and this page cannot bring it back.
+          <label class="choice"><input type="checkbox" name="replace" value="1" required /> Replace it</label>
+        </div>
+      )}
+      <FileDrop accept={(step.accept ?? []).join(",") || undefined} />
+      <div class="actions">
+        <button class="button" type="submit">Upload</button>
+      </div>
+    </form>
+  ) : <div class="alert alert-info">Nothing is chosen for this step to work on yet. {chooser && <a href={stepHref(slug, ctx, chooser.id)}>Go to “{chooser.title}”</a>}</div>
+}
+
+<style>
+  @import "../styles/wizardStep.css";
+  @import "../styles/wizardPick.css";
+  .replace { display: grid; gap: 10px; }
+</style>

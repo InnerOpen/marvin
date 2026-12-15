@@ -1,0 +1,54 @@
+---
+// An `option` step: a few answers to pick from, or an entry type's templates as cards.
+import WizardEmpty from "@/components/WizardEmpty.astro";
+import type { Ctx, OptionChoice, Step } from "@/lib/wizard";
+import type { EmptyLink } from "@/lib/wizardEmpty";
+
+interface Props {
+  step: Step;
+  ctx: Ctx;
+  options: OptionChoice[];
+  missingType: boolean;
+  typeName: string;
+  emptyPick: EmptyLink[];
+  submitLabel: string;
+}
+
+const { step, ctx, options, missingType, typeName, emptyPick, submitLabel } = Astro.props;
+---
+
+{missingType && <div class="alert alert-info">This workspace has no “{step.templates}” entry type yet, so there is no template to pick.</div>}
+{!missingType && options.length === 0 && (
+  <WizardEmpty text={step.empty ?? `“${typeName}” has no template yet. A workspace admin adds one under Workspace → Entry types → ${typeName} → Templates; then come back.`} links={emptyPick} />
+)}
+{options.length > 0 && (
+  <form method="post" class="form">
+    {/* An entry type's templates are cards (its name and what it is for), and the only one there is starts picked. */}
+    {step.templates ? (
+      <div class="tiles" role="radiogroup">
+        {options.map((o) => (
+          <label class="tile">
+            <input type="radio" name="value" value={o.value} checked={ctx[step.as] === o.value || options.length === 1} required />
+            <span class="tpic"><span class="gnone" aria-hidden="true">{(o.label || "?").slice(0, 1)}</span></span>
+            <strong>{o.label}</strong>
+            {o.description && <span class="muted gsub">{o.description}</span>}
+          </label>
+        ))}
+      </div>
+    ) : (
+      <div class="choices">
+        {options.map((o) => (
+          <label class="choice">
+            <input type="radio" name="value" value={o.value} checked={ctx[step.as] === o.value} required /> {o.label}
+          </label>
+        ))}
+      </div>
+    )}
+    <div class="actions"><button class="button" type="submit">{submitLabel}</button></div>
+  </form>
+)}
+
+<style>
+  @import "../styles/wizardStep.css";
+  @import "../styles/wizardPick.css";
+</style>

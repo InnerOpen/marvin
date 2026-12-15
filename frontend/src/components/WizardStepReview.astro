@@ -1,0 +1,57 @@
+---
+// A `review` step: the checks, what was made, and what to do next.
+import { viewHref } from "@/lib/api/views";
+import { type Ctx, nextLines, type Step, stepHref, type WizardDefinition } from "@/lib/wizard";
+import type { Row } from "@/lib/wizardApi";
+
+interface Props {
+  step: Step;
+  slug: string;
+  ctx: Ctx;
+  def: WizardDefinition;
+  entries: Record<string, Row>;
+  checks: { label: string; ok: boolean; count: number; step?: Step | null }[];
+  allPass: boolean;
+  opened: Row | null;
+  made: (Row & { key: string })[];
+}
+
+const { step, slug, ctx, def, entries, checks, allPass, opened, made } = Astro.props;
+---
+
+<>
+<ul class="checks">
+  {checks.map((c) => (
+    <li class:list={[c.ok ? "ok" : "no"]}>
+      <span aria-hidden="true">{c.ok ? "✓" : "○"}</span> {c.label}<span class="muted"> ({c.count})</span>
+      {!c.ok && c.step && <a class="fix" href={stepHref(slug, ctx, c.step.id)}>Go to “{c.step.title}”</a>}
+    </li>
+  ))}
+</ul>
+<p class="verdict">{allPass ? "Everything is in place." : "Some things are still missing: go back to the step that makes them."}</p>
+{opened && (
+  <p class="open"><a class="button" href={def.open!.view ? viewHref(def.open!.view, opened.slug) : `/workspace/entries/${opened.id}`}>{def.open!.label}</a> <span class="muted">{opened.title}</span></p>
+)}
+{made.length > 0 && (
+  <div class="made">
+    <p class="label">What you made</p>
+    <ul>{made.map((e) => <li><span class="muted">{e.key}:</span> <a href={`/workspace/entries/${e.id}`}>{e.title}</a></li>)}</ul>
+  </div>
+)}
+{def.next?.length ? (
+  <div class="made">
+    <p class="label">What to do next</p>
+    <ol>{nextLines(def, { slug, step: step.id, ctx, entries }).map((n) => <li>{n.href ? <a href={n.href}>{n.text}</a> : n.text}</li>)}</ol>
+  </div>
+) : null}
+</>
+
+<style>
+  @import "../styles/wizardStep.css";
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.checks li { padding: 10px 14px; border: 0; border-radius: var(--radius); background: var(--bg); }
+.checks .ok { color: var(--ink); border-color: var(--accent); }
+.checks .no { color: var(--muted); }
+.checks .fix { margin-left: 8px; font-size: 13px; color: var(--accent); }
+.verdict { margin: 0; font-weight: 500; }
+</style>

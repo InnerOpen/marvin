@@ -1,0 +1,13 @@
+/* A workflow's question on a guided step, and where a run stands.
+   Imported inside a component's scoped <style>, so each rule reaches that component's own elements only. */
+
+.approval { --tone-x: 16px; --tone-y: 15px; display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.approval-title { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+.approval-message { white-space: pre-wrap; font-size: 14px; line-height: 1.5; max-height: 320px; overflow: auto; padding-right: 4px; }
+.approval-detail > summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.approval-detail[open] > summary { margin-bottom: 8px; }
+/* Where the run this step started stands: one line, coloured by what it needs from the person. */
+.run-state { --tone-x: 14px; --tone-y: 12px; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; }
+.run-state.busy [data-run-text]::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--accent); animation: run-pulse 1.2s ease-in-out infinite; }
+@keyframes run-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .run-state.busy [data-run-text]::before { animation: none; } }

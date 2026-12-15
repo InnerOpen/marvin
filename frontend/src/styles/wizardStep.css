@@ -1,0 +1,27 @@
+/* biome-ignore-all lint/correctness/noUnknownPseudoClass: Astro's :global, this file is read inside a scoped style */
+/* What more than one part of a guided step draws with.
+   Imported inside a component's scoped <style>, so each rule reaches that component's own elements only. */
+
+.open { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0; }
+.made { display: grid; gap: 6px; }
+.made ul, .made ol { margin: 0; padding-left: 20px; font-size: 14px; display: grid; gap: 4px; }
+.form { display: grid; gap: 16px; }
+.label { margin: 0; font-size: 12px; font-weight: 500; color: var(--muted); }
+.current { margin: 0 0 12px; display: grid; gap: 6px; justify-items: start; }
+.current img { max-width: min(100%, 22rem); max-height: 20rem; border-radius: var(--radius); object-fit: contain; background: var(--bg); }
+.current figcaption { color: var(--muted); font-size: 14px; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.req { color: var(--color-error, #c0392b); }
+
+.rows { display: grid; gap: 12px; }
+.row { border: 0; border-radius: var(--radius); padding: 14px 16px; background: var(--bg); display: grid; gap: 12px; }
+.row.new { border: 1px solid var(--line); background: var(--panel-2); } /* the add form is a card of its own, not one more row */
+.row-head { font-weight: 600; }
+.cols { display: grid; grid-template-columns: 1fr; gap: 14px; max-width: 560px; } /* stacked, a field to a line: side by side they were squeezed to about 130px each */
+.col { display: grid; gap: 5px; font-size: 13px; color: var(--muted); }
+.col > label { font-weight: 500; }
+.col :global(.field-input), .col :global(.field-select), .col :global(.field-textarea) { font-size: 14px; font-weight: 400; color: var(--ink); }
+.none { margin: 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.cards.rows { grid-template-columns: 1fr; gap: 8px; }
+.showhead { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }

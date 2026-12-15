@@ -1,0 +1,75 @@
+---
+// A `choose` step that takes many: tiles with checkboxes, a page at a time.
+import WizardEmpty from "@/components/WizardEmpty.astro";
+import { rangeText, lastPage } from "@/lib/pagination";
+import { cardPicture, MAX_PICKS, pickedLine, type Step, subtitleOf } from "@/lib/wizard";
+import type { Row } from "@/lib/wizardApi";
+import { emptyLine, type EmptyLink, type narrowedBy } from "@/lib/wizardEmpty";
+import { LONG_LIST } from "@/lib/wizardPage/shared";
+
+interface Props {
+  step: Step;
+  missingType: boolean;
+  typeName: string;
+  narrowed: ReturnType<typeof narrowedBy>;
+  emptyPick: EmptyLink[];
+  pageRows: Row[];
+  pageTotal: number;
+  pageAt: { page: number; per: number; offset: number };
+  picked0: string[];
+  offPage: number;
+  pictureRole: string | undefined;
+  submitLabel: string;
+}
+
+const { step, missingType, typeName, narrowed, emptyPick, pageRows, pageTotal, pageAt, picked0, offPage, pictureRole, submitLabel } = Astro.props;
+---
+
+<div class="form">
+  {missingType && <div class="alert alert-info">This workspace has no “{step.entry_type}” entry type yet, so there is nothing to pick. Install the package’s types first.</div>}
+  {!missingType && pageRows.length === 0 && <WizardEmpty text={emptyLine(step, typeName, { narrowed })} links={emptyPick} />}
+  {!missingType && pageRows.length > 0 && (
+    <form method="post" class="form" data-multi data-off={String(offPage)}>
+      <input type="hidden" name="page" value={String(pageAt.page)} />
+      <input type="hidden" name="clear_all" value="" data-clear-flag />
+      {/* The form's first button, so Enter (in the search box, on a box) keeps the ticks and stays on this page: never Select all. */}
+      <button class="enter-stays" type="submit" name="go" value={String(pageAt.page)} tabindex="-1" aria-hidden="true">Keep</button>
+      {pageRows.map((r) => <input type="hidden" name="shown" value={r.slug} />)}
+      <div class="multibar">
+        <p class="label">Tick as many as you like</p>
+        <button class="button secondary small" type="submit" name="sel" value="all" data-select-page>Select all on this page</button>
+        <button class="button secondary small" type="submit" name="sel" value="clear" data-clear>Clear</button>
+        <span class:list={["picked", { over: picked0.length > MAX_PICKS }]} role="status" aria-live="polite" data-picked>{pickedLine(picked0.length)}</span>
+      </div>
+      {pageRows.length > LONG_LIST && <input type="search" class="input pick-search" placeholder="Search this page by name…" data-pick-search aria-label="Search this page by name" autocomplete="off" />}
+      <div class="tiles multi">
+        {pageRows.map((c) => {
+          const pic = cardPicture(c.assets, pictureRole);
+          const sub = subtitleOf(step.subtitle, c.dataJson);
+          return (
+            <label class="tile" data-pick-item>
+              <input type="checkbox" name="pick" value={c.slug} checked={picked0.includes(c.slug)} />
+              <span class="tpic">{pic ? <img src={pic} alt="" loading="lazy" /> : <span class="gnone" aria-hidden="true">{(c.title || "?").slice(0, 1)}</span>}</span>
+              <strong>{c.title}</strong>
+              {sub && <span class="muted gsub">{sub}</span>}
+            </label>
+          );
+        })}
+      </div>
+      {pageTotal > pageAt.per && (
+        <nav class="multipager" aria-label="Pages">
+          <span>{rangeText(pageAt.page, pageAt.per, pageTotal)}</span>
+          {pageAt.page > 1 && <button class="button secondary small" type="submit" name="go" value={String(pageAt.page - 1)}>← Previous</button>}
+          {pageAt.page < lastPage(pageTotal, pageAt.per) && <button class="button secondary small" type="submit" name="go" value={String(pageAt.page + 1)}>Next →</button>}
+          <span class="muted">What you tick stays ticked when you change page.</span>
+        </nav>
+      )}
+      <div class="actions"><button class="button" type="submit" name="action" value="pick">{submitLabel}</button></div>
+    </form>
+  )}
+</div>
+
+<style>
+  @import "../styles/wizardStep.css";
+  @import "../styles/wizardPick.css";
+</style>

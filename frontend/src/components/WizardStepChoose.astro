@@ -1,0 +1,73 @@
+---
+// A `choose` step that takes one: pick what there is (radio buttons or picture cards), or make a new one.
+import WizardCreate from "@/components/WizardCreate.astro";
+import WizardEmpty from "@/components/WizardEmpty.astro";
+import type { RefOption } from "@/lib/refFields";
+import { cardPicture, type Ctx, marksOf, type Step, subtitleOf } from "@/lib/wizard";
+import type { Row } from "@/lib/wizardApi";
+import { emptyLine, type EmptyLink, type narrowedBy } from "@/lib/wizardEmpty";
+import { LONG_LIST } from "@/lib/wizardPage/shared";
+
+interface Props {
+  step: Step;
+  ctx: Ctx;
+  missingType: boolean;
+  typeName: string;
+  narrowed: ReturnType<typeof narrowedBy>;
+  emptyPick: EmptyLink[];
+  choices: Row[];
+  createFirst: boolean;
+  pictureCards: boolean;
+  pictureRole: string | undefined;
+  formFields: any[];
+  refs: Record<string, RefOption[]>;
+  badFields: string[];
+}
+
+const { step, ctx, missingType, typeName, narrowed, emptyPick, choices, createFirst, pictureCards, pictureRole, formFields, refs, badFields } = Astro.props;
+---
+
+<div class="form">
+  {missingType && <div class="alert alert-info">This workspace has no “{step.entry_type}” entry type yet, so there is nothing to pick. Install the package’s types first.</div>}
+  {!missingType && choices.length === 0 && <WizardEmpty text={emptyLine(step, typeName, { narrowed, todo: step.create ? "Make the first one below." : "" })} links={emptyPick} />}
+  {step.create && !missingType && createFirst && <WizardCreate step={step} typeName={typeName} hasChoices={choices.length > 0} first={true} formFields={formFields} refs={refs} badFields={badFields} />}
+  {choices.length > 0 && (
+    <form method="post" class="form">
+      <input type="hidden" name="action" value="pick" />
+      <p class="label">{createFirst ? `Or pick one you have (${choices.length})` : "Pick one you have"}</p>
+      {choices.length > LONG_LIST && <input type="search" class="input pick-search" placeholder={`Search ${typeName.toLowerCase()}s by name…`} data-pick-search aria-label="Search by name" autocomplete="off" />}
+      {pictureCards ? (
+        <div class="tiles" role="radiogroup">
+          {choices.map((c) => {
+            const pic = cardPicture(c.assets, pictureRole);
+            return (
+              <label class="tile" data-pick-item>
+                <input type="radio" name="pick" value={c.slug} checked={ctx[step.as] === c.slug} />
+                <span class="tpic">{pic ? <img src={pic} alt="" loading="lazy" /> : <span class="gnone" aria-hidden="true">{(c.title || "?").slice(0, 1)}</span>}</span>
+                <strong>{c.title}</strong>
+                {marksOf(step.marks, c.dataJson).map((m) => <span class="cmark">{m}</span>)}
+                {subtitleOf(step.subtitle, c.dataJson) && <span class="muted gsub">{subtitleOf(step.subtitle, c.dataJson)}</span>}
+              </label>
+            );
+          })}
+        </div>
+      ) : (
+        <div class="choices">
+          {choices.map((c) => (
+            <label class="choice" data-pick-item>
+              <input type="radio" name="pick" value={c.slug} checked={ctx[step.as] === c.slug} />
+              <span class="choice-text">{c.title}{marksOf(step.marks, c.dataJson).map((m) => <span class="cmark">{m}</span>)}{subtitleOf(step.subtitle, c.dataJson, 400) && <span class="muted gsub">{subtitleOf(step.subtitle, c.dataJson, 400)}</span>}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      <div class="actions"><button class="button" type="submit">Use this {typeName.toLowerCase()}</button></div>
+    </form>
+  )}
+  {step.create && !missingType && !createFirst && <WizardCreate step={step} typeName={typeName} hasChoices={choices.length > 0} first={false} formFields={formFields} refs={refs} badFields={badFields} />}
+</div>
+
+<style>
+  @import "../styles/wizardStep.css";
+  @import "../styles/wizardPick.css";
+</style>

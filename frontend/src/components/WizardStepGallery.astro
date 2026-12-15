@@ -1,0 +1,333 @@
+---
+// A `gallery` step: entries as cards with their actions, the questions workflows ask about them, and the ways to add one.
+import ApprovalBatch from "@/components/ApprovalBatch.astro";
+import ApprovalBoxes from "@/components/ApprovalBoxes.astro";
+import ApprovalCost from "@/components/ApprovalCost.astro";
+import ApprovalPick from "@/components/ApprovalPick.astro";
+import FileDrop from "@/components/FileDrop.astro";
+import Icon from "@/components/Icon.astro";
+import LinkedItemsField from "@/components/schema-fields/LinkedItemsField.astro";
+import SchemaForm from "@/components/SchemaForm.astro";
+import WizardApprovalMedia from "@/components/WizardApprovalMedia.astro";
+import WizardCard from "@/components/WizardCard.astro";
+import WizardEmpty from "@/components/WizardEmpty.astro";
+import WizardPaid from "@/components/WizardPaid.astro";
+import type { MarvinAsset } from "@/lib/api/platform";
+import type { WorkflowRunState } from "@/lib/api/workflowRuns";
+import { fileNoun, matchesAccept, uploadChoices } from "@/lib/assetAccept";
+import { assetItems } from "@/lib/linkedItems";
+import type { RefOption } from "@/lib/refFields";
+import { busyLabel, runKey, type runLine } from "@/lib/runState";
+import { type ApprovalCard, cardActionShown, cardAudio, cardPicture, cardVideo, type Ctx, fileButtonNote, fileButtonOff, fileWays, highlightOf, NOTICES, type Step, stepHref, subtitleOf, workingOf } from "@/lib/wizard";
+import type { Row, WorkflowState } from "@/lib/wizardApi";
+import { emptyLine, type EmptyLink } from "@/lib/wizardEmpty";
+import type { fileBoxes } from "@/lib/wizardPage/boxes";
+import { askedBy } from "@/lib/wizardPage/shared";
+import { type Paid, type Sent, paidCardsLine, paidConfirm, paidFields, paidLine, paidOf, paidSent } from "@/lib/wizardPaid";
+
+interface Props {
+  step: Step;
+  slug: string;
+  ctx: Ctx;
+  entries: Record<string, Row>;
+  after: Step | null | undefined;
+  notice: string | null;
+  missingType: boolean;
+  typeName: string;
+  cards: Row[];
+  galleryFields: { key?: string; accept?: string | null }[];
+  pictureRole: string | undefined;
+  refMarks: Map<string, string>;
+  addFields: any[];
+  addValues: Record<string, string>;
+  refs: Record<string, RefOption[]>;
+  pickerAssets: MarvinAsset[];
+  emptyNext: EmptyLink[];
+  genStep: Step | null;
+  watchIds: string[];
+  pendingCards: ApprovalCard[];
+  workingCards: Row[];
+  approveNames: Record<string, string>;
+  flow: WorkflowState;
+  runNow: WorkflowRunState | null;
+  runSays: ReturnType<typeof runLine> | null;
+  galleryRun: boolean;
+  running: boolean;
+  runPaid: Paid | null;
+  runSent: Sent;
+  boxes: ReturnType<typeof fileBoxes>;
+  badFields: string[];
+}
+
+const { step, slug, ctx, entries, after, notice, missingType, typeName, cards, galleryFields, pictureRole, refMarks, addFields, addValues, refs, pickerAssets, emptyNext, genStep, watchIds, pendingCards, workingCards, approveNames, flow, runNow, runSays, galleryRun, running, runPaid, runSent, boxes, badFields } = Astro.props;
+const { uploadAccept, addAccept, cardFiles } = boxes;
+const bad = (name: string) => (badFields.includes(name) ? "invalid" : undefined);
+const uploadNoun = fileNoun(uploadAccept);
+// A sound can be recorded instead of picked (the drop zone's Record button): the recorder is on the page once, when the step takes one.
+// A gallery's add form may hold a file box of its own (`add.file`): it takes recordings too.
+const lengthField: string | undefined = step?.upload?.seconds ?? step?.add?.file?.seconds; // where a card's sound length lives
+// A file box (a card action's `file`, the add form's `add.file`) is the control an entry's asset field has: choose one of the workspace's
+// assets that fit its accept, where the step offers them, or upload one (drop it, or record a sound) in a dialog.
+const assetsFor = (accept: string) => assetItems(pickerAssets.filter((a) => matchesAccept(accept, a)));
+const galleryUploadLabel = uploadChoices(uploadAccept).upload;
+// The add form's save buttons, and how its file box can be filled: a button that needs the file says what it is waiting for.
+const addButtons = ((step?.add?.buttons ?? [{ label: "Add" }]) as { label: string; file?: string; skip_required?: boolean; paid?: unknown }[]).map((b, n) => ({ ...b, n, needs: b.file, paid: paidOf(b.paid) }));
+// A button that sends to a paid outside service is kept out of the form's own row of buttons: a section of its own under the form, with
+// its notice. Enter in the form never presses it (the form's first button is one of its own, or one that does nothing).
+const plainButtons = addButtons.filter((b) => !b.paid);
+const paidButtons = addButtons.filter((b) => b.paid);
+// The card buttons that send to a paid outside service: each asks first, with the text that goes; the step says so once above the cards.
+const paidCards = (step?.kind === "gallery" ? ((step.card_actions ?? []) as { label: string; paid?: unknown; file?: unknown }[]) : []).flatMap((a) => (!a.file && paidOf(a.paid) ? [{ label: a.label, paid: paidOf(a.paid)! }] : []));
+const addWays = fileWays(!!step?.add?.file?.assets, !!addAccept && uploadChoices(addAccept).record.length > 0);
+// What the recorder shows to read from (`add.file.script`: field keys of the add form, labelled as the form labels them): a take's words and direction.
+const readFrom: { label: string; field: string }[] = ((step?.add?.file?.script ?? []) as string[]).map((key) => ({
+  field: key,
+  label: String((addFields as { key: string; label?: string }[]).find((f) => f.key === key)?.label ?? key).replace(/\s*\([^)]*\)\s*$/, ""), // "Words (what is said)" reads as "Words" at this size
+}));
+---
+
+<div class="gallery" data-watch={(step.generate && notice === NOTICES.started) || pendingCards.length || workingCards.length ? "1" : undefined} data-workflow={step.approve ? (step.approve as string[]).join(",") : genStep?.workflow} data-entries={watchIds.join(",")} data-asked={askedBy(runNow).join(",")} data-pending={String(pendingCards.length)} data-working={workingCards.length ? JSON.stringify(Object.fromEntries(workingCards.map((c) => [c.id, String(c.dataJson?.status ?? "")]))) : undefined}>
+  {missingType && <div class="alert alert-info">This workspace has no “{step.entry_type}” entry type yet.</div>}
+  {!step.generate && (pendingCards.length > 0 || workingCards.length > 0 || galleryRun) && (
+    <section class="approvals" aria-live="polite">
+      <ApprovalBatch cards={pendingCards} names={approveNames} />
+      {pendingCards.map((c) => (
+        <form method="post" class="approval" data-status-icon="warn" data-approval-card={c.id}>
+          <input type="hidden" name="decide" value={c.id} />
+          <p class="approval-title">{approveNames[c.automationSlug ?? ""] ?? "A workflow"} is asking</p>
+          <div class="approval-message">{c.message}</div>
+          {c.detail && <details class="approval-detail"><summary>Show the details</summary><div class="approval-message">{c.detail}</div></details>}
+          <WizardApprovalMedia url={c.imageUrl} />
+          <ApprovalCost estimate={c.estimate} limit={c.spendLimit} />
+          <ApprovalBoxes fields={c.fields} />
+          <ApprovalPick card={c} cards={pendingCards} />
+          <label class="col"><span>Note (optional)</span><textarea class="input" rows="2" name="note" /></label>
+          <div class="actions">
+            {c.choices?.length
+              ? c.choices.map((label: string, n: number) => <button class:list={["button", n > 0 && "secondary"]} type="submit" name="choice" value={label} data-redo={c.redo === label ? label : undefined}>{label}</button>)
+              : <button class="button" type="submit" name="decision" value="approve">Approve</button>}
+            <button class="button secondary" type="submit" name="decision" value="deny">Deny</button>
+          </div>
+        </form>
+      ))}
+      {galleryRun && runNow && runSays && (
+        <p class:list={["run-state", runSays.tone]} data-status-icon={runSays.tone === "ask" ? "warn" : runSays.tone} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
+          <span data-run-text>{runSays.text}</span>
+        </p>
+      )}
+      {pendingCards.length === 0 && workingCards.length > 0 && <p class="muted waiting">Being made: {workingCards.map((c) => `“${c.title}”`).join(", ")}. Whatever needs your answer appears here as it goes, so you can stay on this page.</p>}
+    </section>
+  )}
+  {!missingType && cards.length > 0 && paidCards.length > 0 && (
+    <p class="muted paid-cards">{paidCardsLine(paidCards)}</p>
+  )}
+  {!missingType && (
+    <div class:list={["cards", { rows: step.layout === "list" }]}>
+      {cards.map((r) => {
+        const pic = cardPicture(r.assets, pictureRole);
+        const sound = cardAudio(r.assets, step.audio);
+        const clip = pic ? null : cardVideo(r.assets, pictureRole);
+        const badges = ((step.badges ?? []) as string[]).filter((b) => r.dataJson?.[b]);
+        return (
+          <div class="gwrap">
+          <WizardCard
+            href={`/workspace/entries/${r.id}`}
+            title={r.title}
+            picture={pic}
+            video={clip}
+            sound={sound}
+            subtitle={subtitleOf(step.subtitle, r.dataJson, 80)}
+            marked={refMarks.get(r.slug) ?? highlightOf(step, r.dataJson)}
+            pills={[...badges.map((b) => String(r.dataJson?.[b])), ...(lengthField && r.dataJson?.[lengthField] && (badges.length > 0 || highlightOf(step, r.dataJson)) ? [`${Number(r.dataJson[lengthField]).toFixed(1)} s`] : [])]}
+          />
+          {workingOf(step, r.dataJson) && <p class="run-state busy gworking"><span data-run-text>{workingOf(step, r.dataJson)}</span></p>}
+          <div class="gbar">
+          {(step.card_actions ?? []).some((a: any) => cardActionShown(a, r.dataJson)) && (
+            <div class="gacts">
+              {(step.card_actions as { label: string; when?: any; paid?: unknown; file?: { accept?: string; assets?: boolean } }[]).map((a, n) => cardActionShown(a, r.dataJson) && (a.file ? (
+                <button type="button" class="button secondary small" data-card-file={String(n)} data-card-id={r.id} data-card-title={r.title} aria-expanded="false">{a.label}</button>
+              ) : (
+                <form method="post" class="gact" data-confirm={paidOf(a.paid) ? paidConfirm(a.label, paidOf(a.paid)!, paidSent(paidOf(a.paid)!, r.dataJson, galleryFields)) : undefined}>
+                  <input type="hidden" name="action" value="card" />
+                  <input type="hidden" name="card_id" value={r.id} />
+                  <input type="hidden" name="card_do" value={String(n)} />
+                  <button class="button secondary small" type="submit">{a.label}</button>
+                </form>
+              )))}
+            </div>
+          )}
+          {step.trash && (
+            <form method="post" class="gtrash" data-confirm={highlightOf(step, r.dataJson) ? `“${r.title}” is the one this plays. Move it to the Trash? What was already set from it stays until you choose another.` : `Move “${r.title}” to the Trash? You can bring it back from the Trash.`}>
+              <input type="hidden" name="action" value="trash" />
+              <input type="hidden" name="trash_id" value={r.id} />
+              <button type="submit" title="Move to the Trash"><Icon name="trash-2" /> Remove</button>
+            </form>
+          )}
+          </div>
+          </div>
+        );
+      })}
+      {cards.length === 0 && <WizardEmpty text={emptyLine(step, typeName, { owner: step.parent ? entries[step.parent]?.title : null, todo: step.add || step.upload || step.generate ? "Add the first one below." : "" })} links={emptyNext} />}
+      {/* A card action's file box, once for the step: the script puts it under the card whose button was pressed and posts it as soon as it holds an asset. */}
+      {cards.length > 0 && cardFiles.map((c) => (
+        <form method="post" class="gfile-panel" data-card-file-panel={String(c.n)} hidden>
+          <input type="hidden" name="action" value="card" />
+          <input type="hidden" name="card_id" value="" />
+          <input type="hidden" name="card_do" value={String(c.n)} />
+          <input type="hidden" name="card_title" value="" />
+          <p class="gfile-for"><strong>{c.label}</strong> <span class="muted">for <span data-card-file-title></span></span></p>
+          <LinkedItemsField
+            field={{ key: `card_file_${c.n}`, label: `Your own ${fileNoun(c.accept)}`, type: "asset", accept: c.accept }}
+            name="asset_id"
+            nameFrom="card_title"
+            pick={c.choose}
+            items={c.choose ? assetsFor(c.accept) : []}
+          />
+        </form>
+      ))}
+    </div>
+  )}
+
+  {!missingType && (step.add || step.upload || step.generate) && (
+    <div class="gactions">
+      {step.add && (
+        <details class="gaction" open={step.add.open === true || undefined}>
+          <summary class="button secondary"><Icon name="plus" /> {step.add.title ?? `Add ${typeName.toLowerCase()}`}</summary>
+          <form method="post" id="add-form" class="form gform" data-file-box={step.add.file ? fileNoun(addAccept) : undefined} data-ways={step.add.file ? addWays : undefined}>
+            {/* With only paid buttons, the form's first button does nothing: Enter never sends a paid request. */}
+            {plainButtons.length === 0 && <button type="submit" disabled hidden tabindex="-1" aria-hidden="true">Nothing</button>}
+            <input type="hidden" name="action" value="add" />
+            {step.add.file?.seconds && <input type="hidden" name="upload_seconds" value="" />}
+            <div class="form-group">
+              <label for="add_title">Name {!step.name && <span class="req" title="Required">*</span>}</label>
+              <input class:list={["input", bad("add_title")]} id="add_title" name="add_title" required={!step.name} placeholder={step.name ? (step.name.placeholder ?? "Leave empty to name it after the line") : undefined} />
+            </div>
+            <SchemaForm schema={{ fields: addFields }} values={addValues} refs={refs} />
+            {step.add.file && (
+              <LinkedItemsField
+                field={{ key: "add_file", label: step.add.file.label ?? "Your own take", type: "asset", accept: addAccept, helpText: step.add.file.help ?? "Record or upload one, then use the first button. Leave it empty to have ElevenLabs make it from the words above." }}
+                name="asset_id"
+                nameFrom="add_title"
+                script={readFrom}
+                hint={step.add.file.hint ?? "Record or upload one take."}
+                pick={!!step.add.file.assets}
+                items={step.add.file.assets ? assetsFor(addAccept ?? "audio/*") : []}
+              />
+            )}
+            {plainButtons.length > 0 && (
+              <div class="actions">
+                {plainButtons.map((b, i) => (
+                  <button class:list={["button", i > 0 && "secondary"]} type="submit" name="do" value={String(b.n)} data-needs-file={b.file} disabled={(!!step.add.file && fileButtonOff(b.file, false)) || undefined} formnovalidate={b.skip_required || undefined}>{b.label}</button>
+                ))}
+              </div>
+            )}
+            {step.add.file && <p class="muted gneeds" data-file-note>{fileButtonNote(addButtons, false, fileNoun(addAccept), addWays)}</p>}
+          </form>
+          {paidButtons.map((b) => (
+            <section class="paid-apart" aria-label={b.label}>
+              <WizardPaid line={paidLine(b.paid!, b.paid!.sends.length ? `the ${paidFields(b.paid!, addFields)} above` : "what is above")} />
+              <div class="actions">
+                <button
+                  class:list={["button", plainButtons.length > 0 && "secondary"]}
+                  type="submit"
+                  form="add-form"
+                  name="do"
+                  value={String(b.n)}
+                  data-needs-file={b.file}
+                  data-paid-needs={b.paid!.needs.length ? JSON.stringify(b.paid!.needs.map((key) => ({ key, label: paidFields({ ...b.paid!, sends: [key] }, addFields) }))) : undefined}
+                  disabled={(!!step.add.file && fileButtonOff(b.file, false)) || undefined}
+                  formnovalidate={b.skip_required || undefined}
+                >{b.label}</button>
+              </div>
+            </section>
+          ))}
+        </details>
+      )}
+      {step.upload && (
+        <details class="gaction">
+          <summary class="button secondary"><Icon name="upload" /> {galleryUploadLabel}</summary>
+          <form method="post" class="form gform" enctype="multipart/form-data" data-measure={step.upload.seconds ? "1" : undefined}>
+            <input type="hidden" name="action" value="upload" />
+            {step.upload.seconds && <input type="hidden" name="upload_seconds" value="" />}
+            <p class="muted">The {uploadNoun} becomes a new {typeName.toLowerCase()}, named for the file unless you name it here.</p>
+            <FileDrop accept={uploadAccept ?? undefined} nameFrom="upload_title" />
+            <div class="form-group"><label for="upload_title">Name (optional)</label><input class="input" id="upload_title" name="upload_title" /></div>
+            <div class="actions"><button class="button" type="submit">Upload</button></div>
+          </form>
+        </details>
+      )}
+      {step.generate && (
+        <details class="gaction" open={!!(notice || pendingCards.length || runNow)}>
+          <summary class="button secondary"><Icon name="sparkles" /> {step.generate.button ?? "Generate"}</summary>
+          <div class="form gform">
+            {flow.forbidden && <div class="alert alert-info">Only a workspace admin can start a workflow today.</div>}
+            {!flow.found && !flow.forbidden && <div class="alert alert-info">This workspace has no workflow “{step.generate.workflow}”.</div>}
+            {flow.found && !flow.enabled && <div class="alert alert-info">“{flow.name}” is switched off: turn it on under <a href="/automation/workflows">Automation → Workflows</a>.</div>}
+            <ApprovalBatch cards={pendingCards} names={approveNames} />
+            {pendingCards.map((c) => (
+              <form method="post" class="approval" data-status-icon="warn" data-approval-card={c.id}>
+                <input type="hidden" name="decide" value={c.id} />
+                <p class="approval-title">{flow.name ?? step.generate.workflow} is asking</p>
+                <div class="approval-message">{c.message}</div>
+                {c.detail && <details class="approval-detail"><summary>Show the details</summary><div class="approval-message">{c.detail}</div></details>}
+                <WizardApprovalMedia url={c.imageUrl} />
+                <ApprovalCost estimate={c.estimate} limit={c.spendLimit} />
+                <ApprovalBoxes fields={c.fields} />
+                <ApprovalPick card={c} cards={pendingCards} />
+                <label class="col"><span>Note (optional)</span><textarea class="input" rows="2" name="note" /></label>
+                <div class="actions">
+                  {c.choices?.length
+                    ? c.choices.map((label: string, n: number) => <button class:list={["button", n > 0 && "secondary"]} type="submit" name="choice" value={label} data-redo={c.redo === label ? label : undefined}>{label}</button>)
+                    : <button class="button" type="submit" name="decision" value="approve">Approve</button>}
+                  <button class="button secondary" type="submit" name="decision" value="deny">Deny</button>
+                </div>
+              </form>
+            ))}
+            {runNow && runSays && (
+              <p class:list={["run-state", runSays.tone]} data-status-icon={runSays.tone === "ask" ? "warn" : runSays.tone} role="status" aria-live="polite" data-run={runNow.executionId} data-key={runKey(runNow)} data-over={runSays.over ? "1" : undefined}>
+                <span data-run-text>{runSays.text}</span>
+                {runNow.job && <a href={`/workspace/entries/${runNow.job.entryId}`}>Open the job</a>}
+              </p>
+            )}
+            <form method="post" class="form" data-once>
+              <input type="hidden" name="action" value="generate" />
+              {step.generate.prompt && <label class="col"><span>{step.generate.prompt.label}</span><textarea class="input" rows="3" name="prompt" required /></label>}
+              {runPaid && <WizardPaid line={paidLine(runPaid, step.generate.prompt ? "what you type here" : "your request")} sent={runSent} />}
+              <div class="actions"><button class="button" type="submit" disabled={!flow.canRun || running}>{running && runNow ? <span>{busyLabel(runNow)}{runNow.startedAt && <Fragment> (started <time data-local datetime={runNow.startedAt}>{String(runNow.startedAt).slice(11, 16)} UTC</time>)</Fragment>}</span> : (step.generate.button ?? "Generate")}</button></div>
+            </form>
+          </div>
+        </details>
+      )}
+    </div>
+  )}
+  {after && <div class="actions"><a class="button" href={stepHref(slug, ctx, after.id)}>Continue</a></div>}
+</div>
+
+<style>
+  @import "../styles/wizardStep.css";
+  @import "../styles/wizardApproval.css";
+.run-state.gworking { margin: 6px 0 0; padding: 4px 10px; font-size: 13px; }
+.gallery { display: grid; gap: 16px; }
+.approvals { display: grid; gap: 12px; margin: 0 0 16px; }
+.gbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gbar .gtrash { margin-left: auto; }
+.gacts { display: flex; flex-wrap: wrap; gap: 6px; }
+.gact { margin: 0; }
+/* A card's file box: one for the step, put under the card whose button was pressed; it takes the whole row of the cards' grid. */
+.gfile-panel { grid-column: 1 / -1; display: grid; gap: 10px; margin: 0; padding: 14px 16px; border-radius: var(--radius); background: var(--panel-2); }
+.gfile-panel[hidden] { display: none; }
+.gfile-for { margin: 0; font-size: 14px; }
+.gneeds { margin: 0; font-size: 13px; }
+.gneeds[hidden] { display: none; }
+.gwrap { display: grid; gap: 4px; align-content: start; }
+.gtrash { display: flex; justify-content: flex-end; margin: 0; }
+.gtrash button { background: none; border: 0; padding: 2px 4px; color: var(--muted); font-size: 12px; cursor: pointer; }
+.gtrash button:hover { color: var(--color-error); text-decoration: underline; }
+.gactions { display: grid; gap: 10px; }
+.gaction summary { display: inline-flex; list-style: none; cursor: pointer; }
+.gaction summary::-webkit-details-marker { display: none; }
+.paid-apart { display: grid; gap: 10px; margin-top: 10px; padding: 14px 16px; background: var(--bg); border-radius: var(--radius); }
+.paid-cards { margin: 0; font-size: 13px; }
+.gform { margin-top: 10px; padding: 14px 16px; border: 0; background: var(--bg); border-radius: var(--radius); }
+.waiting { margin: 0; }
+</style>
