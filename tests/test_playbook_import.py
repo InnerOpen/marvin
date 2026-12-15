@@ -347,7 +347,7 @@ def test_a_real_zip_with_scripts_imports(workspace, db_session):
 
 def test_imported_reference_files_stay_out_of_the_library_and_the_asset_tools(workspace, db_session):
     from marvin.db.models.platform import Assets
-    from tests.test_playbook_roles import _invoke
+    from tests._playbook_roles import _invoke
 
     data = make_zip({"SKILL.md": skill("kept-apart"), "references/guide.md": "# Guide\nSecret sauce.\n"}, folder="kept-apart/")
     assert post(workspace, data).status_code == 201
