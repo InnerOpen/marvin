@@ -39,3 +39,10 @@ def test_plural_reads_as_english():
     for one, many in words.items():
         assert plural(one, 2) == many and plural(one, 1) == one and plural(one, 0) == many
     assert counted(1, "entry") == "1 entry" and counted(5, "entry") == "5 entries"
+
+
+def test_an_entry_link_id_may_have_spaces_round_it():
+    from marvin.services.publish_entry_links import _as_id
+
+    value = uuid.uuid4()
+    assert _as_id(f"  {value}\n") == value and _as_id(value) is value and _as_id(12) is None

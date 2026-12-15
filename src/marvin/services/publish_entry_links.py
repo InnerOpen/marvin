@@ -20,6 +20,11 @@ from marvin.services.storage.provider_factory import asset_public_url
 _LINK_FIELDS = {"asset": ("asset", False), "asset-list": ("asset", True), "resource": ("resource", False), "resource-list": ("resource", True)}
 
 
+def _as_id(value) -> UUID | None:
+    """`value` as an id: an entry's data may hold one with spaces round it."""
+    return as_uuid(value.strip() if isinstance(value, str) else value)
+
+
 def published_asset(asset: Assets) -> PublishedAssetRead:
     """The asset as a site receives it."""
     return PublishedAssetRead(
@@ -73,7 +78,7 @@ def linked_ids(entry, kind: str) -> set[UUID]:
     for key, field_kind, is_list in _link_fields(entry):
         if field_kind == kind:
             value = entry.data_json[key]
-            ids.update(i for i in map(as_uuid, value if is_list and isinstance(value, list) else [value]) if i)
+            ids.update(i for i in map(_as_id, value if is_list and isinstance(value, list) else [value]) if i)
     return ids
 
 
@@ -85,7 +90,7 @@ def resolve_entry_links(session: Session, group_id, entries) -> dict:
     for entry in entries:
         for key, kind, is_list in plan[entry.id]:
             value = entry.data_json[key]
-            wanted[kind].update(i for i in map(as_uuid, value if is_list and isinstance(value, list) else [value]) if i)
+            wanted[kind].update(i for i in map(_as_id, value if is_list and isinstance(value, list) else [value]) if i)
 
     served: dict[str, dict[UUID, dict]] = {"asset": {}, "resource": {}}
     if wanted["asset"]:
@@ -112,7 +117,7 @@ def resolve_entry_links(session: Session, group_id, entries) -> dict:
             value = data[key]
 
             def one(item, lookup=served[kind]):
-                found = as_uuid(item)
+                found = _as_id(item)
                 return lookup.get(found) if found else item  # an id that isn't served is None; a non-id passes through
 
             if is_list and isinstance(value, list):
