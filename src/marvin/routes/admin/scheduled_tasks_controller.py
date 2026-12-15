@@ -7,7 +7,7 @@ all workspaces (and system-level tasks with group_id=NULL).
 
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, status
+from fastapi import APIRouter, HTTPException, Path, Query, status
 from pydantic import UUID4
 
 from marvin.routes._base import BaseAdminController, controller
@@ -40,7 +40,7 @@ class AdminScheduledTasksController(BaseAdminController):
         return self.repos.scheduled_tasks.get_all(order_by="name")
 
     @router.get("/log", response_model=list[ScheduledTaskExecutionLogRead])
-    def get_global_log(self, limit: int = 100):
+    def get_global_log(self, limit: int = Query(100, ge=1, le=1000)):
         """Get global execution log across all tasks and workspaces."""
         return self.repos.scheduled_task_executions.get_workspace_log(limit=limit)
 
@@ -94,7 +94,7 @@ class AdminScheduledTasksController(BaseAdminController):
         return {"message": f"Task '{task.name}' execution triggered"}
 
     @router.get("/{task_id}/history", response_model=list[ScheduledTaskExecutionLogRead])
-    def get_task_history(self, task_id: Annotated[UUID4, Path()], limit: int = 50):
+    def get_task_history(self, task_id: Annotated[UUID4, Path()], limit: int = Query(50, ge=1, le=1000)):
         """Get execution history for any task."""
         task = self.repos.scheduled_tasks.get_one(task_id)
         if not task:

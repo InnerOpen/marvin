@@ -37,7 +37,7 @@ from marvin.schemas.group.automation import (
     AutomationValidateRequest,
     AutomationValidateResult,
     AutomationWebhookOption,
-    IntegrationRetryRead,
+    ExecutionRetryRead,
     RecipeConfigureRequest,
     RecipeConfigureResult,
     WorkflowApprovalDecideMany,
@@ -754,7 +754,7 @@ class AutomationsController(BaseUserController):
             .order_by(IntegrationRetryModel.created_at)
             .all()
         )
-        detail.retries = [IntegrationRetryRead.model_validate(r) for r in retries]
+        detail.retries = [ExecutionRetryRead.model_validate(r) for r in retries]
         return detail
 
     @router.get("/{automation_id}/samples", summary="Events a dry run can test against")
