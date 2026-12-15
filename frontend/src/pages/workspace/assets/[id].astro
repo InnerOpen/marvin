@@ -355,22 +355,6 @@ const showAiPanel = aiEnabled && isImage;
 </script>
 
 <style>
-  .error-banner {
-    padding: 1.5rem;
-    background: var(--color-error-bg);
-    border: 1px solid var(--color-error);
-    border-radius: var(--radius);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-  }
-
-  .error-banner p {
-    margin: 0;
-    color: var(--color-error);
-  }
-
   .editor-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 32rem;
@@ -388,11 +372,6 @@ const showAiPanel = aiEnabled && isImage;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-  }
-
-  .form-group {
-    display: grid;
-    gap: 0.5rem;
   }
 
   label {
@@ -413,12 +392,6 @@ const showAiPanel = aiEnabled && isImage;
   textarea {
     resize: vertical;
     font-family: inherit;
-  }
-
-  .form-help {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--muted);
   }
 
   .form-actions {

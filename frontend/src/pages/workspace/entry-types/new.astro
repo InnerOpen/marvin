@@ -202,11 +202,6 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
     border-radius: var(--radius);
   }
 
-  .form-group {
-    display: grid;
-    gap: 0.5rem;
-  }
-
   .form-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -242,12 +237,6 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
   textarea {
     resize: vertical;
     font-family: inherit;
-  }
-
-  .form-help {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--muted);
   }
 
   .schema-section {

@@ -36,7 +36,7 @@ try {
     </a>
   </div>
   {error ? (
-    <div class="alert">{error}</div>
+    <div class="alert alert-error">{error}</div>
   ) : apps.length === 0 ? (
     <p class="empty-state">No connected apps.</p>
   ) : (
@@ -86,7 +86,6 @@ try {
 
 <style>
   /* The admin page header (as on Roles, Users): title and lede over a rule, the toggle on the right. */
-  .toolbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 16px; }
   .muted { color: var(--muted); font-size: 13px; }
   /* A long client name (a hostname, say) wraps rather than stretching the table past the screen. */
@@ -99,5 +98,4 @@ try {
     .apps td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); font-size: 13px; }
     .apps td.action .button { width: 100%; min-height: 44px; }
   }
-  .alert { padding: 14px; border: 1px solid var(--color-error, #dc2626); border-radius: var(--radius); color: var(--color-error, #dc2626); }
 </style>

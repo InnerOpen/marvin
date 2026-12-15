@@ -127,7 +127,7 @@ const handledPages = pageCount(handled.total, handled.perPage);
       </div>
     </div>
 
-    {error && <div class="alert"><strong>Couldn't load alerts &amp; health.</strong> {error}</div>}
+    {error && <div class="alert alert-error"><strong>Couldn't load alerts &amp; health.</strong> {error}</div>}
 
     {notInstalled && (
       <div class="empty">
@@ -657,26 +657,6 @@ const handledPages = pageCount(handled.total, handled.perPage);
 
 <style>
   .health-page { max-width: 1000px; }
-  .page-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: 16px;
-    margin-bottom: 24px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .alert {
-    padding: 14px 16px;
-    margin-bottom: 20px;
-    border-radius: var(--radius);
-    background: var(--color-error-bg);
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
-    font-size: 14px;
-  }
   .status-line { min-height: 1.2em; margin: 0 0 12px; font-size: 13px; color: var(--good); }
   .status-line:empty { display: none; }
   .status-line.is-error { color: var(--color-error); }
@@ -745,8 +725,6 @@ const handledPages = pageCount(handled.total, handled.perPage);
   code { font-family: ui-monospace, monospace; font-size: 12px; padding: 1px 6px; background: var(--panel-2); border-radius: 4px; }
 
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-  .button.small { min-height: 30px; padding: 4px 10px; font-size: 13px; }
-  .button.danger { background: var(--panel); color: var(--color-error); border-color: var(--color-error); }
   .button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 
   /* Error handling: a table on wide screens, one card per row on phones. */

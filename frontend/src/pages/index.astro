@@ -439,22 +439,6 @@ const glance: { label: string; value: number | string; href: string }[] = stats
 </style>
 
 <style>
-  .error-banner {
-    padding: 1.5rem;
-    background: var(--color-error-bg);
-    border: 1px solid var(--color-error);
-    border-radius: var(--radius);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-  }
-
-  .error-banner p {
-    margin: 0;
-    color: var(--color-error);
-  }
-
   .dashboard {
     display: grid;
     gap: 32px;
@@ -711,10 +695,6 @@ const glance: { label: string; value: number | string; href: string }[] = stats
     color: var(--muted);
   }
 
-  .button.small {
-    padding: 6px 12px;
-    font-size: 13px;
-  }
   /* Recent Activity (the event log, moved here from the old /workspace overview). */
   .activity-list {
     list-style: none;

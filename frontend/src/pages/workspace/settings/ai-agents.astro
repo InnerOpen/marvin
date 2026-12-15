@@ -85,7 +85,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
     </div>
   </div>
 
-  {error && <div class="alert"><strong>Couldn't load agents.</strong> {error}</div>}
+  {error && <div class="alert alert-error"><strong>Couldn't load agents.</strong> {error}</div>}
 
   <div class="agents-root" data-catalog={JSON.stringify(catalog)} data-agents={JSON.stringify(external ? [...agents, external] : agents)} data-tones={JSON.stringify(tones)} data-library={JSON.stringify(characterLibrary.map((p) => ({ id: p.id, name: p.name, persona: p.persona ?? null })))}>
     <!-- New agent: opened by the header's New Agent button, like New Secret / New Variable -->
@@ -274,9 +274,7 @@ const mainName = builtins.find((a) => a.slug === "marvin")?.name ?? "Marvin";
 </AppLayout>
 
 <style>
-  .page-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1px solid var(--line); gap: 16px; }
   .header-actions { display: flex; gap: 8px; flex-shrink: 0; }
-  .alert { padding: 14px 16px; margin-bottom: 20px; border-radius: var(--radius); background: var(--color-error-bg); color: var(--color-error); border: 1px solid var(--color-error); font-size: 14px; }
   .section-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; margin-bottom: 16px; }
   .section-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
   .section-title { margin-bottom: 12px; }

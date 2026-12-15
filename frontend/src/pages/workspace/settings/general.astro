@@ -312,15 +312,6 @@ const success = urlParams.get("success") === "1";
   .checkbox-row input[type="checkbox"] { width: auto; margin: 0 6px 0 0; vertical-align: middle; }
   /* Beside a taller field (the JSON editors) the row's grid would spread its text to the bottom. */
   .form-grid label.checkbox-row { align-content: start; }
-  .toolbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 32px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
-
   .settings-container {
     max-width: 800px;
   }
@@ -465,12 +456,6 @@ const success = urlParams.get("success") === "1";
     color: var(--muted);
   }
 
-  .button.danger {
-    background: transparent;
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
-  }
-
   .button.danger:hover:not(:disabled) {
     background: var(--color-error-bg);
   }
@@ -480,25 +465,10 @@ const success = urlParams.get("success") === "1";
     cursor: not-allowed;
   }
 
-  .alert {
-    padding: 16px;
-    margin-bottom: 24px;
-    border-radius: var(--radius);
-  }
-
   .alert-info {
     background: rgb(47 111 115 / 0.1);
     color: var(--accent-2);
     border: 1px solid var(--accent-2);
-  }
-
-  .error-banner {
-    background: var(--color-error-bg);
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
-    border-radius: var(--radius);
-    padding: 16px;
-    margin-bottom: 24px;
   }
 
   .muted {

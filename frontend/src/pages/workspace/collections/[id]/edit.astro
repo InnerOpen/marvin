@@ -691,22 +691,6 @@ if (pastEnd) return Astro.redirect(pastEnd);
   .sidebar-field { display: flex; align-items: flex-start; gap: 0.6rem; font-weight: 400; cursor: pointer; margin: 1rem 0 0; }
   .sidebar-field input { margin: 0.15rem 0 0; flex: 0 0 auto; }
   .sidebar-field .form-help { display: block; }
-  .error-banner {
-    padding: 1.5rem;
-    background: var(--color-error-bg);
-    border: 1px solid var(--color-error);
-    border-radius: var(--radius);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-  }
-
-  .error-banner p {
-    margin: 0;
-    color: var(--color-error);
-  }
-
   .form-section {
     max-width: 42rem;
   }
@@ -718,11 +702,6 @@ if (pastEnd) return Astro.redirect(pastEnd);
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-  }
-
-  .form-group {
-    display: grid;
-    gap: 0.5rem;
   }
 
   .form-row {
@@ -756,12 +735,6 @@ if (pastEnd) return Astro.redirect(pastEnd);
   textarea {
     resize: vertical;
     font-family: inherit;
-  }
-
-  .form-help {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--muted);
   }
 
   .form-actions {
@@ -806,12 +779,6 @@ if (pastEnd) return Astro.redirect(pastEnd);
     text-align: center;
     color: var(--muted);
     padding: 2rem;
-  }
-
-  .button.small {
-    min-height: 32px;
-    padding: 6px 10px;
-    font-size: 0.875rem;
   }
 
   .attached-list {

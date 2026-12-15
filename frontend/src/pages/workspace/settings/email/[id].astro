@@ -871,11 +871,6 @@ for (const evtType of connectedEventTypes) {
     color: var(--accent);
   }
 
-  .form-group {
-    display: grid;
-    gap: 6px;
-  }
-
   .form-group label {
     font-size: 14px;
     font-weight: 500;
@@ -1078,14 +1073,10 @@ for (const evtType of connectedEventTypes) {
 
   .muted { color: var(--muted); font-size: 14px; }
 
-  .alert { padding: 16px; margin-bottom: 24px; border-radius: var(--radius); }
-  .alert-error { background: var(--color-error-bg); color: var(--color-error); border: 1px solid var(--color-error); }
-
   /* Buttons */
   .button { padding: 9px 18px; border-radius: var(--radius); font-size: 14px; font-weight: 500; cursor: pointer; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
   .button.primary { background: var(--accent); color: white; border-color: var(--accent); }
   .button.secondary { background: transparent; border-color: var(--line); }
-  .button.danger { background: var(--color-error); color: white; border-color: var(--color-error); }
   .button:disabled { opacity: 0.5; cursor: not-allowed; }
 
   /* Modal */

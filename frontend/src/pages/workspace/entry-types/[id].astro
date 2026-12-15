@@ -780,22 +780,6 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
 </AppLayout>
 
 <style>
-  .error-banner {
-    padding: 1.5rem;
-    background: var(--color-error-bg);
-    border: 1px solid var(--color-error);
-    border-radius: var(--radius);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-  }
-
-  .error-banner p {
-    margin: 0;
-    color: var(--color-error);
-  }
-
   .form-section {
     max-width: 42rem;
   }
@@ -807,11 +791,6 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: var(--radius);
-  }
-
-  .form-group {
-    display: grid;
-    gap: 0.5rem;
   }
 
   .form-row {
@@ -854,12 +833,6 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
   textarea {
     resize: vertical;
     font-family: inherit;
-  }
-
-  .form-help {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--muted);
   }
 
   .schema-section {
@@ -958,14 +931,6 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
     margin-top: 1rem;
     margin-bottom: 1rem;
   }
-  .button.danger {
-    color: var(--color-error);
-    border-color: var(--color-error);
-  }
-  .button.danger:hover {
-    background: var(--color-error-bg);
-  }
-
   /* Phones: less padding round the form (the schema cards inside need the width), 16px inputs so iOS does not zoom
      the page on focus, and tap-sized Save / Cancel. */
   @media (max-width: 640px) {

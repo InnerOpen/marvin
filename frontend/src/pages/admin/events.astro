@@ -328,12 +328,6 @@ const reactionGroups = story ? groupReactions(story.reactions) : [];
 </script>
 
 <style>
-  .toolbar {
-    margin-bottom: 24px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
-
   .page-container { min-width: 0; } /* the event table uses the whole width */
 
   .filters {
@@ -360,18 +354,6 @@ const reactionGroups = story ? groupReactions(story.reactions) : [];
   .field select:focus,
   .field input:focus { border-color: var(--accent); outline: none; }
   .filter-actions { display: flex; gap: 8px; }
-
-  .alert {
-    padding: 16px;
-    margin-bottom: 24px;
-    border-radius: var(--radius);
-    background: var(--color-error-bg);
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
-  }
-
-  .empty-title { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
-  .empty-desc { margin: 0; color: var(--muted); font-size: 14px; }
 
   /* The log table: the workspace Event Log's look. */
   .muted { color: var(--muted); }

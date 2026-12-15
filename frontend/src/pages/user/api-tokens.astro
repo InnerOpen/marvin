@@ -170,14 +170,6 @@ const relativeDate = (date: string | null | undefined): string | null => (date ?
 </script>
 
 <style>
-  .toolbar {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 32px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
-
   .toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-start; }
 
 
@@ -196,36 +188,12 @@ const relativeDate = (date: string | null | undefined): string | null => (date ?
     border: 1px solid;
   }
 
-  .alert-error {
-    background: var(--color-error-bg);
-    color: var(--color-error);
-    border-color: var(--color-error);
-  }
-
   .alert strong {
     display: block;
     margin-bottom: 8px;
     font-size: 16px;
   }
 
-
-  .empty-icon {
-    font-size: 64px;
-    margin-bottom: 16px;
-    opacity: 0.3;
-  }
-
-  .empty-title {
-    margin: 0 0 8px;
-    font-size: 18px;
-    font-weight: 600;
-  }
-
-  .empty-description {
-    margin: 0 0 24px;
-    color: var(--muted);
-    font-size: 14px;
-  }
 
   .tokens-list {
     display: grid;
@@ -281,8 +249,4 @@ const relativeDate = (date: string | null | undefined): string | null => (date ?
     flex-shrink: 0;
   }
 
-  .button.small {
-    padding: 6px 14px;
-    font-size: 13px;
-  }
 </style>

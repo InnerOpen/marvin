@@ -143,11 +143,6 @@ const typed = (field: string, blank = "") => (submitted?.get(field) as string | 
     border-radius: var(--radius);
   }
 
-  .form-group {
-    display: grid;
-    gap: 0.5rem;
-  }
-
   .form-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -183,12 +178,6 @@ const typed = (field: string, blank = "") => (submitted?.get(field) as string | 
   textarea {
     resize: vertical;
     font-family: inherit;
-  }
-
-  .form-help {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--muted);
   }
 
   .form-actions {

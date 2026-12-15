@@ -372,32 +372,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
     color: var(--muted);
   }
 
-  .error-banner {
-    padding: 1.5rem;
-    background: var(--color-error-bg);
-    border: 1px solid var(--color-error);
-    border-radius: var(--radius);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 2rem;
-  }
-
-  .error-banner p {
-    margin: 0;
-    color: var(--color-error);
-  }
-
-  .toolbar {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    margin-bottom: 24px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--line);
-  }
-
 
 
   .toolbar-actions {
@@ -439,11 +413,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
     gap: 1.5rem;
   }
 
-  .form-group {
-    display: grid;
-    gap: 0.5rem;
-  }
-
   label {
     font-weight: 600;
     font-size: 14px;
@@ -462,12 +431,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
   input[type="text"]:focus {
     outline: none;
     border-color: var(--accent);
-  }
-
-  .form-help {
-    margin: 0;
-    font-size: 12px;
-    color: var(--muted);
   }
 
   .form-actions {
@@ -494,21 +457,6 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
     font-weight: 600;
     text-transform: capitalize;
     color: var(--muted);
-  }
-
-  .button.small {
-    min-height: 32px;
-    padding: 6px 12px;
-    font-size: 13px;
-  }
-
-  .button.danger {
-    color: var(--color-error);
-    border-color: var(--color-error);
-  }
-
-  .button.danger:hover {
-    background: var(--color-error-bg);
   }
 
   /* Not .sidebar: that is the app's navigation column in global.css (full-height, panel-coloured), which drew a strip here. */

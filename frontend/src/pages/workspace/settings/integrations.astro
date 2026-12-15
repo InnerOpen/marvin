@@ -135,7 +135,7 @@ function statusMeta(status: string): { text: string; cls: string } {
   </div>
 
   {error && (
-    <div class="alert"><strong>Couldn't load integrations.</strong> {error}</div>
+    <div class="alert alert-error"><strong>Couldn't load integrations.</strong> {error}</div>
   )}
 
   <!-- Connected -->
@@ -1235,26 +1235,7 @@ function statusMeta(status: string): { text: string; cls: string } {
   .panel :global(.result-media-item audio) { flex: 1; min-width: 200px; }
   .result-body { max-height: 50vh; overflow: auto; background: var(--panel-2, var(--panel)); padding: 12px; border-radius: var(--radius); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
 
-  .page-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 16px;
-    margin-bottom: 28px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
   .header-links { display: flex; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
-
-  .alert {
-    padding: 14px 16px;
-    margin-bottom: 20px;
-    border-radius: var(--radius);
-    background: var(--color-error-bg);
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
-    font-size: 14px;
-  }
 
   .block { margin-bottom: 36px; }
   .block-title { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
@@ -1399,7 +1380,6 @@ function statusMeta(status: string): { text: string; cls: string } {
   .cat-card .button { align-self: flex-start; margin-top: 4px; }
 
   /* buttons + toggle (local, minimal — align with app tokens) */
-  .button.danger { color: var(--color-error); border-color: var(--color-error); }
   .toggle { position: relative; display: inline-flex; cursor: pointer; }
   .toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
   .toggle-track { width: 36px; height: 20px; background: var(--line); border-radius: 999px; position: relative; transition: background 0.15s; }
