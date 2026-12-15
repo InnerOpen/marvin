@@ -11,7 +11,7 @@ pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not insta
 from marvin.services.integrations import caption_check
 from marvin.services.integrations.caption_check import check, count
 from tests._social_engagement import _types, nets, ws  # noqa: F401 — the inbox workspace
-from tests.test_social_inbox import api  # noqa: F401
+from tests._social_inbox import api  # noqa: F401
 
 INSTAGRAM = {"max": 2200, "unit": "characters", "visible": 125, "hashtags_max": 30, "links": "not_clickable"}
 BLUESKY = {"max": 300, "unit": "graphemes", "visible": None, "hashtags_max": None, "links": "card"}
@@ -105,7 +105,7 @@ def test_every_network_that_posts_is_checked_one_without_limits_is_unknown_and_r
 
 
 def test_the_api(ws, api, monkeypatch):
-    from tests.test_social_inbox import API, EDITOR, VIEWER
+    from tests._social_inbox import API, EDITOR, VIEWER
 
     _nets(monkeypatch, ("ig", "instagram", {"social.post"}, INSTAGRAM))
     body = api(EDITOR).post(f"{API}/caption-check", json={"text": "Hey guys, a new lid " + "x " * 70}).json()
