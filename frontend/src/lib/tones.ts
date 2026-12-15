@@ -4,6 +4,8 @@
  * helpers shared by the AI settings editor, the agent and Ask pickers and the bubble's `/tone` command.
  */
 
+import { escapeHtml } from "./html.ts";
+
 /** A tone slug: a built-in or one of the workspace's own. */
 type ToneSlug = string;
 export type PersonaRule = "frame" | "everywhere" | "drop";
@@ -136,7 +138,6 @@ export function toneOptions(
   selected: string | null | undefined,
   opts: { inherit?: string } = {},
 ): string {
-  const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const value = selected ?? "";
   const known = tones.some((t) => t.slug === value);
   const rows = pickerTones(tones, value).map((t) => [t.slug, t.description ? `${t.name}: ${t.description}` : t.name]);
@@ -144,6 +145,6 @@ export function toneOptions(
   // A stored slug the workspace no longer has still shows, so saving the form doesn't silently change it.
   if (value && !known) rows.push([value, `${value} (deleted, falls back to the default)`]);
   return rows
-    .map(([v, label]) => `<option value="${esc(v)}"${v === value ? " selected" : ""}>${esc(label)}</option>`)
+    .map(([v, label]) => `<option value="${escapeHtml(v)}"${v === value ? " selected" : ""}>${escapeHtml(label)}</option>`)
     .join("");
 }

@@ -3,7 +3,7 @@
 
 import type { Choice, ListAdapter } from "./organizedList.ts";
 import { RUN_OUTCOMES, attentionHtml as markHtml, intervalParts, menuHtml, reasonText, switchHtml } from "./organizedListHtml.ts";
-import { timeAgo } from "./socialInbox.ts";
+import { timeAgo } from "./format.ts";
 import { escapeHtml as esc } from "./html.ts";
 
 /** A workflow as the list API returns it (camelCase), as far as the list needs. */

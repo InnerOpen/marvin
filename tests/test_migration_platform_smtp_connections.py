@@ -7,32 +7,26 @@ the migration's own `upgrade()`/`downgrade()` through an Alembic Operations cont
 merged platform SMTP is exactly what the profile used to be, and that the workspace's rows are untouched.
 """
 
-import importlib.util
 import logging
 import uuid
-from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
 
 from marvin.core.config import get_app_settings
 from marvin.db.migration_types import GUID
-from marvin.db.models import SqlAlchemyBase
 from marvin.db.models.groups import Groups
 from marvin.db.models.groups.integrations import IntegrationModel
 from marvin.db.models.groups.secrets import WorkspaceSecret
 from marvin.db.models.groups.smtp_profiles import WorkspaceSMTPProfileModel
 from marvin.db.models.platform.platform_settings import PlatformSettingsModel
 from marvin.services import platform_smtp
+from tests._migrations import load_migration, scratch_engine
 
-_PATH = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_3442416ae2bd_*.py"))
-_spec = importlib.util.spec_from_file_location("platform_smtp_and_alert_connections", _PATH)
-mig = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mig)
+mig = load_migration("3442416ae2bd")
 
 MARKER = sa.table("groups", sa.column("id", GUID()), sa.column("is_platform", sa.Boolean()))
 
@@ -50,10 +44,8 @@ COMPLETE_ENV = {
 
 @pytest.fixture(scope="module")
 def sqlite_engine():
-    engine = sa.create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    SqlAlchemyBase.metadata.create_all(engine)
-    yield engine
-    engine.dispose()
+    with scratch_engine() as engine:
+        yield engine
 
 
 @pytest.fixture(params=["postgres", "sqlite"])

@@ -11,6 +11,8 @@ from datetime import UTC, date, datetime, timedelta
 
 import sqlalchemy as sa
 
+from marvin.core.coerce import naive_utc
+
 logger = logging.getLogger(__name__)
 
 SPEND_DAYS = 30
@@ -67,10 +69,6 @@ class Overview:
 
 def _month_start(now: datetime) -> datetime:
     return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-
-
-def _naive(dt: datetime) -> datetime:
-    return dt.astimezone(UTC).replace(tzinfo=None)
 
 
 # ── health ───────────────────────────────────────────────────────────────────
@@ -134,7 +132,7 @@ def _health(session, now: datetime) -> list[HealthDot]:
 
         n = (
             session.query(sa.func.count(Run.id))
-            .filter(Run.status == "completed", Run.estimated_cost_usd.is_(None), Run.total_tokens > 0, Run.started_at >= _naive(_month_start(now)))
+            .filter(Run.status == "completed", Run.estimated_cost_usd.is_(None), Run.total_tokens > 0, Run.started_at >= naive_utc(_month_start(now)))
             .scalar()
             or 0
         )
@@ -193,7 +191,7 @@ def _workspaces(session, now: datetime) -> list[WorkspaceRow]:
         (
             "ai_spend_month",
             session.query(Run.group_id, sa.func.coalesce(sa.func.sum(Run.estimated_cost_usd), 0.0))
-            .filter(Run.started_at >= _naive(_month_start(now)))
+            .filter(Run.started_at >= naive_utc(_month_start(now)))
             .group_by(Run.group_id),
         ),
         (
@@ -248,7 +246,7 @@ def _spend(session, now: datetime, days: int = SPEND_DAYS) -> list[SpendDay]:
             sa.func.coalesce(sa.func.sum(Run.prompt_tokens), 0),
             sa.func.coalesce(sa.func.sum(Run.cached_prompt_tokens), 0),
         )
-        .filter(Run.started_at >= _naive(start))
+        .filter(Run.started_at >= naive_utc(start))
         .group_by(day)
     )
     for d, cost, runs, prompt, cached in q.all():

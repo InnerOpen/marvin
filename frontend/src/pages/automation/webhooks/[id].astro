@@ -90,12 +90,12 @@ function statusClass(status: string): string {
               </thead>
               <tbody>
                 {history.map((exec: any, i: number) => {
-                  const executedAt = exec.executedAt ?? exec.executed_at;
-                  const httpStatus = exec.httpStatusCode ?? exec.http_status_code;
-                  const errorMsg = exec.errorMessage ?? exec.error_message;
-                  const retryAttempt = exec.retryAttempt ?? exec.retry_attempt ?? 0;
-                  const payload = exec.requestPayload ?? exec.request_payload;
-                  const responseBody = exec.responseBody ?? exec.response_body;
+                  const executedAt = exec.executedAt;
+                  const httpStatus = exec.httpStatusCode;
+                  const errorMsg = exec.errorMessage;
+                  const retryAttempt = exec.retryAttempt ?? 0;
+                  const payload = exec.requestPayload;
+                  const responseBody = exec.responseBody;
                   const hasDetails = !!(errorMsg || payload || responseBody);
                   return (
                     <>
@@ -181,20 +181,8 @@ function statusClass(status: string): string {
 </script>
 
 <style>
-  .page-header {
-    margin-bottom: 32px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
-
 
   .form-container { width: 100%; }
-  .alert { padding: 16px; margin-bottom: 24px; border-radius: var(--radius); }
-  .alert-error { background: var(--color-error-bg); color: var(--color-error); border: 1px solid var(--color-error); }
-
-  .button.danger { background: var(--color-error); color: white; }
-  .button.danger:hover { opacity: 0.9; }
-
   .history-section {
     margin-top: 32px;
     background: var(--panel);

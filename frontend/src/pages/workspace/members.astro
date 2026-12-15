@@ -1,5 +1,5 @@
 ---
-import LocalTime from "@/components/LocalTime.astro";
+import PendingInvites from "@/components/PendingInvites.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import type { WorkspaceRole } from "@/lib/api/types";
@@ -179,46 +179,7 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
       <h3>Pending Invitations ({inviteTokens.length})</h3>
       <p class="section-description">Invitation links that haven't been used yet</p>
 
-      <div class="invitations-list">
-        {inviteTokens.map((token) => (
-          <div class="invitation-card">
-            <div class="invitation-info">
-              <div class="invitation-icon"><Icon name="mail" /></div>
-              <div class="invitation-details">
-                <strong>Invitation Token</strong>
-                <span class="invitation-meta">
-                  {token.usesLeft} {token.usesLeft === 1 ? 'use' : 'uses'} remaining
-                  {(token.createdAt || token.created_at) && (<> • Created <LocalTime iso={token.createdAt || token.created_at} format="date" /></>)}
-                </span>
-              </div>
-            </div>
-
-            <div class="invitation-actions">
-              <button
-                class="button secondary small copy-invitation-btn"
-                data-token={token.token}
-                title="Copy invitation link"
-              >
-                Copy Link
-              </button>
-              <button
-                class="button secondary small resend-invitation-btn"
-                data-token={token.token}
-                title="Resend invitation email"
-              >
-                Resend Email
-              </button>
-              <button
-                class="button secondary small danger revoke-invitation-btn"
-                data-token-id={token.id}
-                title="Revoke this invitation"
-              >
-                Revoke
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
+      <PendingInvites invites={inviteTokens} canManage={canManage} />
     </div>
   )}
 
@@ -231,24 +192,6 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
         <button type="button" class="button" id="confirm-remove">Remove</button>
         <button type="button" class="button secondary" id="cancel-remove">Cancel</button>
       </div>
-    </div>
-  </dialog>
-
-  <!-- Resend Email Modal -->
-  <dialog id="resend-email-modal" class="modal">
-    <div class="modal-content">
-      <h3>Resend Invitation Email</h3>
-      <p class="modal-subtitle">Enter the email address to send the invitation to</p>
-      <form id="resend-email-form">
-        <label>
-          <span>Email Address</span>
-          <input type="email" name="email" required placeholder="user@example.com" />
-        </label>
-        <div class="modal-actions">
-          <button type="submit" class="button">Send Email</button>
-          <button type="button" class="button secondary" id="cancel-resend">Cancel</button>
-        </div>
-      </form>
     </div>
   </dialog>
 </AppLayout>
@@ -359,125 +302,9 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
       confirmRemoveModal?.close();
     }
   });
-
-  // Copy invitation link
-  document.querySelectorAll<HTMLElement>('.copy-invitation-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const token = btn.dataset.token;
-      if (token) {
-        const invitationUrl = `${window.location.origin}/register?token=${token}`;
-        await navigator.clipboard.writeText(invitationUrl);
-
-        const originalText = btn.textContent;
-        btn.textContent = 'Copied!';
-        setTimeout(() => {
-          btn.textContent = originalText;
-        }, 2000);
-      }
-    });
-  });
-
-  // Resend invitation email
-  const resendEmailModal = document.getElementById('resend-email-modal') as HTMLDialogElement | null;
-  const resendEmailForm = document.getElementById('resend-email-form') as HTMLFormElement | null;
-  const cancelResendBtn = document.getElementById('cancel-resend');
-  let tokenToResend = null;
-
-  document.querySelectorAll<HTMLElement>('.resend-invitation-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      tokenToResend = btn.dataset.token;
-      resendEmailModal?.showModal();
-    });
-  });
-
-  cancelResendBtn?.addEventListener('click', () => {
-    resendEmailModal?.close();
-    tokenToResend = null;
-  });
-
-  resendEmailForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    if (!tokenToResend) return;
-
-    const formData = new FormData(resendEmailForm);
-    const email = formData.get('email');
-
-    try {
-      await sdk.invites.sendEmail({
-        email: email as string,
-        token: tokenToResend,
-      });
-
-      alert(`Invitation email sent to ${email}`);
-      resendEmailModal?.close();
-      tokenToResend = null;
-      resendEmailForm.reset();
-    } catch (error) {
-      console.error('Resend email error:', error);
-      alert(error instanceof Error ? error.message : 'Failed to send email');
-    }
-  });
-
-  // Revoke invitation
-  document.querySelectorAll<HTMLElement>('.revoke-invitation-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const tokenId = btn.dataset.tokenId;
-      if (!tokenId) return;
-
-      if (!confirm('Revoke this invitation? The link will stop working immediately.')) {
-        return;
-      }
-
-      try {
-        await sdk.invites.delete(tokenId);
-        window.location.reload();
-      } catch (error) {
-        console.error('Revoke invitation error:', error);
-        alert(error instanceof Error ? error.message : 'Failed to revoke invitation');
-      }
-    });
-  });
 </script>
 
 <style>
-  .toolbar {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    margin-bottom: 32px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
-
-
-  .alert {
-    padding: 16px;
-    margin-bottom: 24px;
-    border-radius: var(--radius);
-    font-size: 14px;
-  }
-
-  .alert-error {
-    background: var(--color-error-bg);
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
-  }
-
-  .empty-icon {
-    font-size: 48px;
-    margin-bottom: 16px;
-  }
-
-  .empty-title {
-    margin: 0 0 8px;
-    font-size: 18px;
-    font-weight: 600;
-  }
-
-  .empty-description {
-    margin: 0 0 24px;
-    color: var(--muted);
-  }
 
   .members-list {
     display: grid;
@@ -652,12 +479,6 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
     font-weight: 600;
   }
 
-  .modal-subtitle {
-    margin: 0 0 20px;
-    font-size: 14px;
-    color: var(--muted);
-  }
-
   .modal form {
     display: grid;
     gap: 16px;
@@ -718,66 +539,4 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
     font-size: 14px;
   }
 
-  .invitations-list {
-    display: grid;
-    gap: 12px;
-  }
-
-  .invitation-card {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-    padding: 16px 20px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-
-  .invitation-info {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex: 1;
-    min-width: 0;
-  }
-
-  .invitation-icon {
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    background: var(--panel-2);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 20px;
-    flex-shrink: 0;
-  }
-
-  .invitation-details {
-    display: grid;
-    gap: 2px;
-    min-width: 0;
-  }
-
-  .invitation-details strong {
-    font-size: 14px;
-    font-weight: 500;
-  }
-
-  .invitation-meta {
-    font-size: 12px;
-    color: var(--muted);
-  }
-
-  .invitation-actions {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .invitation-actions .button {
-    padding: 6px 12px;
-    font-size: 13px;
-    white-space: nowrap;
-  }
 </style>

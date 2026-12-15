@@ -1,4 +1,5 @@
 ---
+import { timeAgo } from "@/lib/format";
 import ConnectionGroup from "@/components/events/ConnectionGroup.astro";
 import ConnectionRow from "@/components/events/ConnectionRow.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
@@ -13,7 +14,6 @@ import {
   type EventConnections,
   type EventReaction,
   eventLogHref,
-  formatWhen,
   groupReactions,
   groupSenders,
   isSystemEmail,
@@ -437,7 +437,7 @@ const openTemplates = emailTemplates.filter((t: any) => {
                         <span class="recent-title">{ev.messageTitle}</span>
                         {ev.messageBody && <span class="recent-body">{ev.messageBody}</span>}
                       </span>
-                      <time class="recent-when" datetime={ev.occurredAt} title={ev.occurredAt}>{formatWhen(ev.occurredAt, now)}</time>
+                      <time class="recent-when" datetime={ev.occurredAt} title={ev.occurredAt}>{timeAgo(ev.occurredAt, now)}</time>
                     </a>
                   </li>
                 ))}
@@ -1141,20 +1141,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
 
 
 <style>
-  .alert {
-    padding: 16px;
-    border-radius: var(--radius);
-    background: var(--color-error-bg);
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
-  }
-
-  .page-header {
-    margin-bottom: 28px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
-
   .event-meta {
     display: flex;
     align-items: center;
@@ -1307,13 +1293,6 @@ const openTemplates = emailTemplates.filter((t: any) => {
   .recent-title { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
   .recent-body { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
   .recent-when { font-size: 12px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
-
-  .button.small {
-    padding: 5px 12px;
-    font-size: 12px;
-    min-height: 28px;
-    flex-shrink: 0;
-  }
 
   /* Give the event header more identity */
   .event-type-code {

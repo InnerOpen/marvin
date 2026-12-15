@@ -1,0 +1,31 @@
+---
+import LocalTime from "@/components/LocalTime.astro";
+import { type BackupFile, backupColumns } from "@/lib/admin/backups";
+import { formatBytes } from "@/lib/format";
+
+// The bundles on the server, as rendered; lib/backupPage.ts draws the same rows after a create or a filter.
+interface Props {
+  backups: BackupFile[];
+  href: (filename: string) => string;
+  workspace?: boolean;
+}
+
+const { backups, href, workspace = false } = Astro.props;
+---
+
+<table class="backup-table" id="backup-table">
+  <thead>
+    <tr>{backupColumns(workspace).map((label) => <th>{label}</th>)}</tr>
+  </thead>
+  <tbody id="backup-tbody">
+    {backups.map((b) => (
+      <tr>
+        {workspace && <td class="slug-cell">{b.workspace_slug}</td>}
+        <td class="filename-cell">{b.filename}</td>
+        <td class="num-cell">{formatBytes(b.size)}</td>
+        <td class="num-cell"><LocalTime iso={b.created_at} /></td>
+        <td class="action-cell"><a href={href(b.filename)} download={b.filename} class="dl-link">Download</a></td>
+      </tr>
+    ))}
+  </tbody>
+</table>

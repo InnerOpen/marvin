@@ -8,7 +8,6 @@ import {
   countsTitle,
   dotState,
   eventLogHref,
-  formatWhen,
   groupReactions,
   groupSenders,
   isConnected,
@@ -134,7 +133,7 @@ describe("catalog state", () => {
         }),
         NOW,
       ),
-      "Sent by 3 senders · 3 reactions (1 switched off) · 2 built-in · last 3 hours ago",
+      "Sent by 3 senders · 3 reactions (1 switched off) · 2 built-in · last 3 h ago",
     );
     assert.equal(countsTitle(counts({ senders: 0 }), NOW), "Nothing sends it yet · No reactions in this workspace");
     assert.equal(
@@ -142,17 +141,6 @@ describe("catalog state", () => {
       "Sent by 1 sender · 1 reaction",
     );
     assert.equal(countsTitle(undefined), "");
-  });
-});
-
-describe("dates", () => {
-  test("formatWhen: relative, then the date", () => {
-    assert.equal(formatWhen("2026-10-06T11:59:30Z", NOW), "just now");
-    assert.equal(formatWhen("2026-10-06T11:55:00Z", NOW), "5 min ago");
-    assert.equal(formatWhen("2026-10-06T11:00:00Z", NOW), "1 hour ago");
-    assert.equal(formatWhen("2026-10-04T12:00:00Z", NOW), "2 days ago");
-    assert.equal(formatWhen("2026-08-01T12:00:00Z", NOW), "2026-08-01");
-    assert.equal(formatWhen("not a date", NOW), "not a date");
   });
 });
 

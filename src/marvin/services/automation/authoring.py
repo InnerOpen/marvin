@@ -1060,17 +1060,11 @@ def _target_issues(target: dict, refs: WorkspaceRefs, issues: _Issues) -> None:
 
 
 def _condition_issues(node: Any, path: str, issues: _Issues) -> None:
-    from .matcher import _OPS
+    from .matcher import _OPS, condition_leaves
 
-    if isinstance(node, list):
-        for i, c in enumerate(node):
-            _condition_issues(c, f"{path}[{i}]", issues)
-    elif isinstance(node, dict):
-        for group in ("all", "any", "not"):
-            if group in node:
-                _condition_issues(node[group], f"{path}.{group}", issues)
-        if "field" in node and node.get("op", "eq") not in _OPS:
-            issues.add(f"{path}.op", "condition", f"Unknown condition operator “{node.get('op')}”. Operators: {', '.join(_OPS)}.")
+    for leaf_path, leaf in condition_leaves(node, path):
+        if "field" in leaf and leaf.get("op", "eq") not in _OPS:
+            issues.add(f"{leaf_path}.op", "condition", f"Unknown condition operator “{leaf.get('op')}”. Operators: {', '.join(_OPS)}.")
 
 
 def _operation_step_issues(step: dict, refs: WorkspaceRefs, subject: str, bad) -> None:

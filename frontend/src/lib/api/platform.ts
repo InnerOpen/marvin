@@ -21,7 +21,7 @@ export type AssetListParams = Record<string, string | number | boolean | string[
 
 export async function getAssets(authToken: string, params?: AssetListParams): Promise<MarvinAsset[]> {
   if (!params) return createSdkClient(authToken).assets.list();
-  // The filters are newer than the SDK release the frontend pins, so the route is called directly.
+  // Called directly: the SDK's error drops the server's message on 403 and 404.
   return fetchApi<MarvinAsset[]>(`/api/platform/assets?${assetQuery(params)}`, {}, authToken);
 }
 

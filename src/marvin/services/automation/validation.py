@@ -18,7 +18,7 @@ execution; this only helps authors avoid the silent-no-op footgun.
 
 from typing import Any
 
-from .matcher import _OPS
+from .matcher import _OPS, condition_leaves
 
 # Fields conditions can reference, grouped by the namespace each trigger's context exposes.
 # NOTE: conditions are evaluated BEFORE any action runs, so `previous.*` / `steps.*` are never
@@ -216,7 +216,7 @@ def validate_definition(definition: dict | None, max_steps: int | None = None) -
 
     # ── Conditions ────────────────────────────────────────────────────────────
     for i, top in enumerate(definition.get("conditions") or []):
-        for cond in _condition_leaves(top):
+        for _, cond in condition_leaves(top):
             field = str(cond.get("field") or "")
             seg = field.split(".")[0] if field else ""
             op = cond.get("op", "eq")
@@ -366,27 +366,9 @@ def unasked_template_issues(definition: dict | None) -> list[dict]:
     return issues
 
 
-def _condition_leaves(cond) -> list[dict]:
-    """The leaf conditions of a condition node: a leaf is itself; ``{all|any: [...]}`` and ``{not: …}`` groups (the
-    matcher's keys, nesting arbitrarily) have no field of their own, so their children are what gets checked."""
-    if not isinstance(cond, dict):
-        return []
-    if "all" in cond or "any" in cond or "not" in cond:
-        children = [*(cond.get("all") or []), *(cond.get("any") or []), cond.get("not")]
-        return [leaf for child in children if child is not None for leaf in _condition_leaves(child)]
-    return [cond]
-
-
 def _condition_fields(cond) -> list[str]:
     """Every leaf `field` in a condition or condition list (groups nest)."""
-    if isinstance(cond, list):
-        return [f for c in cond for f in _condition_fields(c)]
-    if not isinstance(cond, dict):
-        return []
-    if cond.get("field"):
-        return [str(cond["field"])]
-    inner = cond.get("not")  # one nested condition, or nothing: an empty one must not be walked again (it would never end)
-    return _condition_fields(cond.get("all") or []) + _condition_fields(cond.get("any") or []) + (_condition_fields(inner) if inner else [])
+    return [str(leaf["field"]) for _, leaf in condition_leaves(cond) if leaf.get("field")]
 
 
 def when_issues(definition: dict | None) -> list[dict]:

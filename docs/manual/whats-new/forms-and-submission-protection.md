@@ -37,9 +37,6 @@ Set `matchField` (in the editor: **Same person = same …**) to the field that i
 
 Without `matchField` every submission creates an entry, as before. Saving an entry type whose `matchField` isn't one of its fields, or removing that field from the schema while it is the match field, is refused (`400`).
 
-!!! note
-    A legacy `Forms` table path still answers the same URLs when no submittable entry type matches the slug. It is transitional (see `tasks/forms-as-entry-types.md`, Phase 3).
-
 ## Where
 
 | Surface | Path |
@@ -96,6 +93,22 @@ Event payload `form_submission_received` (`EventFormSubmissionData`): `form_id`,
 A setting's name is accepted and stored in either spelling (`enableCaptcha` or `enable_captcha`; a package or an API call often sends the second). The entry type page shows a form stored either way and saves it with one copy of each setting; before 2026-11-23 it showed a form stored with underscores as if nothing was set, and saving it wrote a second, contradicting copy.
 
 Submission protection (platform defaults; every field overridable per workspace): `mode` (`review`), `blocked_domains`, `allowed_domains` (when non-empty, any other domain is flagged), `block_disposable_domains` (`true`), `block_personal_domains` (`false`), `capture_client_info` (`true`), `blocked_ips`, `exempt_ips`, `surge_threshold` (off), `surge_window_minutes` (`10`). Domains are lower-cased and a leading `@` is stripped.
+
+## The old Forms system is retired {#retired-forms}
+
+Before entry types could take submissions, a form was its own object. That system is gone: the `/api/platform/forms` routes (create, edit, delete, list submissions), the public fallback that served a form by its slug when no submittable entry type had it, the `form_created`, `form_updated`, `form_published`, `form_archived` and `form_deleted` events, the `read:forms`, `write:forms` and `read:form_submissions` permission keys, and the CLI's `platform forms` management commands. The public URLs above are unchanged for submittable entry types; a slug that only an old form had answers `404 Form not found`.
+
+**To bring an old form back**, create a submittable entry type with the same slug and fields. The site keeps posting to the same URL.
+
+**Nothing was deleted.** The `forms`, `form_submissions` and `form_rate_limits` tables stay, a full database backup includes them, and their rows are deleted with their workspace. A workspace export carries the old form definitions but never carried their submissions. No screen or route shows old submissions: an operator reads them from the database (the same query works on PostgreSQL and SQLite).
+
+```sql
+SELECT g.slug AS workspace, f.slug AS form, s.submitted_at, s.status, s.data_json, s.ip_address, s.user_agent
+FROM form_submissions s
+JOIN forms f ON f.id = s.form_id
+JOIN groups g ON g.id = s.group_id
+ORDER BY s.submitted_at DESC;
+```
 
 ## Since
 

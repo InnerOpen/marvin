@@ -1,6 +1,9 @@
 ---
+import { backupDownloadHref } from "@/lib/admin/backups";
+import "@/styles/backups.css";
 import { listAllWorkspaces } from "@/lib/api/admin/workspaces";
-import LocalTime from "@/components/LocalTime.astro";
+import BackupTable from "@/components/BackupTable.astro";
+import BundleImportFields from "@/components/BundleImportFields.astro";
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
@@ -28,13 +31,6 @@ try {
   console.error("[admin/backups] Failed to load backups:", e);
 }
 
-function fmtSize(bytes: number): string {
-  if (bytes === 0) return "0 B";
-  const k = 1024,
-    sizes = ["B", "KB", "MB", "GB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${(bytes / k ** i).toFixed(1)} ${sizes[i]}`;
-}
 ---
 
 <AdminLayout width="wide" crumb="admin.backups">
@@ -123,34 +119,7 @@ function fmtSize(bytes: number): string {
       </div>
 
       {allBackups.length > 0 ? (
-        <table class="backup-table" id="backup-table">
-          <thead>
-            <tr>
-              <th>Workspace</th>
-              <th>Filename</th>
-              <th>Size</th>
-              <th>Created</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="backup-tbody">
-            {allBackups.map(b => (
-              <tr>
-                <td class="slug-cell">{b.workspace_slug}</td>
-                <td class="filename-cell">{b.filename}</td>
-                <td class="num-cell">{fmtSize(b.size)}</td>
-                <td class="num-cell"><LocalTime iso={b.created_at} /></td>
-                <td class="action-cell">
-                  <a
-                    href={`/api/admin/backups/${encodeURIComponent(b.filename)}`}
-                    download={b.filename}
-                    class="dl-link"
-                  >Download</a>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <BackupTable backups={allBackups} href={backupDownloadHref} workspace />
       ) : (
         <p id="empty-msg" class="empty-msg">No backups yet. Use "Create Backup" above to get started.</p>
       )}
@@ -182,43 +151,7 @@ function fmtSize(bytes: number): string {
           </select>
         </div>
 
-        <div class="drop-zone" id="importDropZone">
-          <input type="file" id="import-file" accept=".zip" hidden />
-
-          <div id="importPlaceholder">
-            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-              <polyline points="17 8 12 3 7 8"/>
-              <line x1="12" y1="3" x2="12" y2="15"/>
-            </svg>
-            <p class="drop-primary">Drop .zip bundle here or <span class="drop-link">browse</span></p>
-            <p class="drop-secondary">Exported from a Backup above</p>
-          </div>
-
-          <div id="importFileInfo" style="display:none;">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>
-              <polyline points="13 2 13 9 20 9"/>
-            </svg>
-            <div class="file-meta">
-              <p id="importFileName" class="file-name"></p>
-              <p id="importFileSize" class="file-size"></p>
-            </div>
-            <button type="button" id="importClearFile" class="clear-btn" title="Remove file">✕</button>
-          </div>
-        </div>
-
-        <label class="overwrite-label">
-          <input type="checkbox" id="import-overwrite" />
-          <span>Overwrite existing records</span>
-          <small>Updates entries, collections, resources, and assets matched by slug. Junction rows are cleared and rebuilt.</small>
-        </label>
-
-        <div class="field">
-          <label for="import-key">Backup key <span class="optional">(optional)</span></label>
-          <input type="text" id="import-key" class="key-input mono" placeholder="Paste the workspace backup key to restore secret values" />
-          <small class="hint">Leave blank to restore secrets as empty placeholders you re-enter. Restoring into the same workspace that made the backup uses its stored key automatically.</small>
-        </div>
+        <BundleImportFields />
 
         <div class="actions">
           <button type="button" id="import-btn" class="button" disabled>
@@ -233,122 +166,6 @@ function fmtSize(bytes: number): string {
 </AdminLayout>
 
 <style>
-  .toolbar {
-    margin-bottom: 2rem;
-    padding-bottom: 1.25rem;
-    border-bottom: 1px solid var(--line);
-  }
-
-
-
-  .sections {
-    display: grid;
-    gap: 1.5rem;
-    max-width: 800px;
-  }
-
-  .card {
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    overflow: hidden;
-  }
-
-  .card-header {
-    padding: 1.25rem 1.5rem;
-    border-bottom: 1px solid var(--line);
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 1rem;
-  }
-
-  .card-header h3 {
-    margin: 0 0 0.25rem;
-    font-size: 1rem;
-    font-weight: 600;
-  }
-
-  .card-header p {
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--muted);
-    line-height: 1.5;
-  }
-
-  .card-body {
-    padding: 1.5rem;
-    display: grid;
-    gap: 1rem;
-  }
-
-  /* Notice banner */
-  .target-note {
-    display: flex;
-    gap: 0.75rem;
-    align-items: flex-start;
-    padding: 1rem 1.25rem;
-    background: var(--panel-2, #f5f5f5);
-    border-bottom: 1px solid var(--line);
-    font-size: 0.8125rem;
-    color: var(--muted);
-    line-height: 1.6;
-  }
-
-  .target-note svg {
-    flex-shrink: 0;
-    margin-top: 3px;
-    color: var(--muted);
-  }
-
-  .note-headline {
-    margin: 0;
-    font-weight: 500;
-    color: var(--ink);
-    font-size: 0.875rem;
-  }
-
-  .note-body {
-    margin: 0.375rem 0 0;
-    font-size: 0.8125rem;
-    color: var(--muted);
-    line-height: 1.5;
-  }
-
-  /* Field */
-  .field {
-    display: grid;
-    gap: 0.375rem;
-  }
-
-  .field label {
-    font-size: 0.875rem;
-    font-weight: 500;
-  }
-
-  .field select {
-    padding: 10px 36px 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--ink);
-    font-size: 0.875rem;
-    font-family: inherit;
-    appearance: none;
-    -webkit-appearance: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 12px center;
-    cursor: pointer;
-    transition: border-color 0.15s;
-  }
-
-  .field select:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-
-  /* Filter */
   .filter-field select {
     padding: 6px 32px 6px 10px;
     border: 1px solid var(--line);
@@ -370,320 +187,14 @@ function fmtSize(bytes: number): string {
     outline: none;
     border-color: var(--accent);
   }
-
-  /* Backup table — :global so dynamically-inserted rows get the styles */
-  :global(.backup-table) {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.875rem;
-  }
-
-  :global(.backup-table th) {
-    text-align: left;
-    padding: 0.625rem 1rem;
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted);
-    border-bottom: 1px solid var(--line);
-  }
-
-  :global(.backup-table td) {
-    padding: 0.75rem 1rem;
-    border-bottom: 1px solid var(--line);
-    vertical-align: middle;
-  }
-
-  :global(.backup-table tbody tr:last-child td) {
-    border-bottom: none;
-  }
-
-  :global(.backup-table tbody tr:hover td) {
-    background: var(--panel-2, rgba(0,0,0,0.02));
-  }
-
-  :global(.slug-cell) {
-    font-family: var(--font-mono, monospace);
-    font-size: 0.8125rem;
-    color: var(--muted);
-    white-space: nowrap;
-  }
-
-  :global(.filename-cell) {
-    font-family: var(--font-mono, monospace);
-    font-size: 0.8125rem;
-    word-break: break-all;
-  }
-
-  :global(.num-cell) {
-    white-space: nowrap;
-    color: var(--muted);
-  }
-
-  :global(.action-cell) {
-    text-align: right;
-    white-space: nowrap;
-  }
-
-  :global(.dl-link) {
-    font-size: 0.8125rem;
-    color: var(--accent);
-    text-decoration: none;
-  }
-
-  :global(.dl-link:hover) {
-    text-decoration: underline;
-  }
-
-  :global(.empty-msg) {
-    padding: 2rem 1.5rem;
-    margin: 0;
-    font-size: 0.875rem;
-    color: var(--muted);
-    text-align: center;
-  }
-
-  /* Drop zone */
-  .drop-zone {
-    border: 2px dashed var(--line);
-    border-radius: var(--radius);
-    padding: 2rem 1.5rem;
-    text-align: center;
-    cursor: pointer;
-    transition: border-color 0.15s, background 0.15s;
-  }
-
-  .drop-zone:hover,
-  .drop-zone.dragover {
-    border-color: var(--ink);
-    background: var(--panel-2, #f5f5f5);
-  }
-
-  .drop-zone.has-file {
-    border-style: solid;
-    cursor: default;
-    padding: 1.25rem 1.5rem;
-    text-align: left;
-  }
-
-  #importPlaceholder svg {
-    color: var(--muted);
-    margin-bottom: 0.75rem;
-  }
-
-  .drop-primary {
-    margin: 0 0 0.25rem;
-    font-size: 0.875rem;
-    font-weight: 500;
-  }
-
-  .drop-link {
-    color: var(--accent);
-    text-decoration: underline;
-    cursor: pointer;
-  }
-
-  .drop-secondary {
-    margin: 0;
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-
-  #importFileInfo {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-  }
-
-  #importFileInfo svg {
-    flex-shrink: 0;
-    color: var(--muted);
-  }
-
-  .file-meta {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .file-name {
-    margin: 0;
-    font-weight: 600;
-    font-size: 0.875rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .file-size {
-    margin: 0.125rem 0 0;
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-
-  .clear-btn {
-    flex-shrink: 0;
-    background: none;
-    border: 1px solid var(--line);
-    border-radius: 50%;
-    width: 28px;
-    height: 28px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    font-size: 0.75rem;
-    color: var(--muted);
-    transition: border-color 0.15s, color 0.15s;
-  }
-
-  .clear-btn:hover {
-    border-color: var(--ink);
-    color: var(--ink);
-  }
-
-  /* Overwrite */
-  .overwrite-label {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    grid-template-rows: auto auto;
-    column-gap: 0.5rem;
-    row-gap: 0.125rem;
-    font-size: 0.875rem;
-    cursor: pointer;
-    align-items: start;
-  }
-
-  .overwrite-label input[type="checkbox"] {
-    margin-top: 3px;
-    grid-row: 1 / 3;
-  }
-
-  .overwrite-label span {
-    font-weight: 500;
-  }
-
-  .overwrite-label small {
-    font-size: 0.75rem;
-    color: var(--muted);
-    line-height: 1.4;
-  }
-
-  /* Actions */
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-  }
-
-  .status-msg {
-    font-size: 0.875rem;
-  }
-
-  /* Backup key */
-  .key-result {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-  }
-
-  .key-input {
-    flex: 1;
-    min-width: 0;
-    padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--ink);
-    font-size: 0.8125rem;
-  }
-
-  .key-input:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-
-  .mono {
-    font-family: var(--font-mono, monospace);
-  }
-
-  .button-secondary {
-    padding: 9px 14px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--bg);
-    color: var(--ink);
-    font-size: 0.8125rem;
-    font-family: inherit;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: border-color 0.15s;
-  }
-
-  .button-secondary:hover {
-    border-color: var(--ink);
-  }
-
-  .optional {
-    font-weight: 400;
-    color: var(--muted);
-  }
-
-  .hint {
-    font-size: 0.75rem;
-    color: var(--muted);
-    line-height: 1.4;
-  }
 </style>
 
 <script>
-  import { BACKUP_COLUMNS, type BackupFile, backupCells } from '@/lib/admin/backups';
+  import { backupDownloadHref, type BackupFile } from '@/lib/admin/backups';
+  import { backupBody, backupRow, failureText, requestJson, wireBundleImport, wireKeyBox } from '@/lib/backupPage';
 
-  function fmt(bytes: number): string {
-    if (bytes === 0) return '0 B';
-    const k = 1024, sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return (bytes / Math.pow(k, i)).toFixed(1) + ' ' + sizes[i];
-  }
-
-  function fmtDate(iso: string): string {
-    return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  }
-
-  // Built with textContent, never innerHTML: filenames and slugs come from the server.
-  function makeRow(b: BackupFile): HTMLTableRowElement {
-    const tr = document.createElement('tr');
-    for (const cell of backupCells(b, fmt, fmtDate)) {
-      const td = document.createElement('td');
-      td.className = cell.className;
-      if (cell.link) {
-        const a = document.createElement('a');
-        a.href = cell.link.href;
-        a.download = cell.link.download;
-        a.className = 'dl-link';
-        a.textContent = cell.text;
-        td.append(a);
-      } else {
-        td.textContent = cell.text;
-      }
-      tr.append(td);
-    }
-    return tr;
-  }
-
-  // The bundle table when the page rendered none (no backups yet, or a filter emptied it).
-  function makeTable(): HTMLTableElement {
-    const table = document.createElement('table');
-    table.id = 'backup-table';
-    table.className = 'backup-table';
-    const headRow = table.createTHead().insertRow();
-    for (const label of BACKUP_COLUMNS) {
-      const th = document.createElement('th');
-      th.textContent = label;
-      headRow.append(th);
-    }
-    const tbody = table.createTBody();
-    tbody.id = 'backup-tbody';
-    return table;
-  }
+  const table = { workspace: true, href: backupDownloadHref };
+  const listCard = document.getElementById('filter-workspace')!.closest('.card')!;
 
   // ── Create Backup ──────────────────────────────────────────────────────────
   const createSelect = document.getElementById('create-workspace') as HTMLSelectElement;
@@ -704,29 +215,12 @@ function fmtSize(bytes: number): string {
     createStatus.textContent = '';
 
     try {
-      const res = await fetch(`/api/admin/backups/workspaces/${id}`, { method: 'POST', credentials: 'include' });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.detail || `Server error: ${res.status}`);
-
-      // Remove empty-state message if present
+      const made = await requestJson<BackupFile>(`/api/admin/backups/workspaces/${id}`, { method: 'POST' });
       document.getElementById('empty-msg')?.remove();
-
-      // Ensure table exists
-      let table = document.getElementById('backup-table') as HTMLTableElement | null;
-      if (!table) {
-        const section = createBtn.closest('.sections')?.querySelectorAll('.card')[2];
-        if (section) {
-          table = makeTable();
-          section.appendChild(table);
-        }
-      }
-
-      const tbody = document.getElementById('backup-tbody') as HTMLTableSectionElement | null;
-      tbody?.insertBefore(makeRow(json), tbody.firstChild);
-
+      backupBody(listCard, table).prepend(backupRow(made, table));
       createStatus.textContent = '✓ Backup created';
     } catch (err) {
-      createStatus.textContent = '✗ ' + (err instanceof Error ? err.message : 'Failed');
+      createStatus.textContent = failureText(err);
     } finally {
       createBtn.disabled = !createSelect.value;
       createBtn.textContent = 'Create Backup';
@@ -739,8 +233,6 @@ function fmtSize(bytes: number): string {
   const keyStatus = document.getElementById('key-status') as HTMLElement;
   const keyResult = document.getElementById('key-result') as HTMLElement;
   const keyValue = document.getElementById('key-value') as HTMLInputElement;
-  const keyCopy = document.getElementById('key-copy') as HTMLButtonElement;
-  const keyDownload = document.getElementById('key-download') as HTMLButtonElement;
   let keyFilename = 'backup-key.txt';
 
   keySelect?.addEventListener('change', () => {
@@ -758,40 +250,20 @@ function fmtSize(bytes: number): string {
     keyStatus.textContent = '';
 
     try {
-      const res = await fetch(`/api/admin/backups/workspaces/${id}/key`, { credentials: 'include' });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.detail || `Server error: ${res.status}`);
-
+      const json = await requestJson(`/api/admin/backups/workspaces/${id}/key`);
       keyValue.value = json.backup_key;
       keyFilename = json.filename || `marvin-backup-key-${json.workspace_slug || 'workspace'}.txt`;
       keyResult.style.display = 'flex';
       keyStatus.textContent = '✓ Store this somewhere safe';
     } catch (err) {
-      keyStatus.textContent = '✗ ' + (err instanceof Error ? err.message : 'Failed');
+      keyStatus.textContent = failureText(err);
     } finally {
       keyBtn.disabled = !keySelect.value;
       keyBtn.textContent = 'Reveal Key';
     }
   });
 
-  keyCopy?.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(keyValue.value);
-      keyStatus.textContent = '✓ Copied to clipboard';
-    } catch {
-      keyValue.select();
-      keyStatus.textContent = 'Press Ctrl+C to copy';
-    }
-  });
-
-  keyDownload?.addEventListener('click', () => {
-    const blob = new Blob([keyValue.value], { type: 'text/plain' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = keyFilename;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  });
+  wireKeyBox('key', () => keyFilename, keyStatus);
 
   // ── Filter by workspace ────────────────────────────────────────────────────
   const filterSelect = document.getElementById('filter-workspace') as HTMLSelectElement | null;
@@ -800,38 +272,21 @@ function fmtSize(bytes: number): string {
     const slug = filterSelect.value;
     const qs = slug ? `?workspace_slug=${encodeURIComponent(slug)}` : '';
     try {
-      const res = await fetch(`/api/admin/backups${qs}`, { credentials: 'include' });
-      const list = await res.json() as BackupFile[];
-
-      const tbody = document.getElementById('backup-tbody') as HTMLTableSectionElement | null;
+      const list = await requestJson<BackupFile[]>(`/api/admin/backups${qs}`);
       const emptyMsg = document.getElementById('empty-msg');
 
       if (!list.length) {
-        tbody?.replaceChildren();
-        if (!emptyMsg) {
-          const p = document.createElement('p');
-          p.id = 'empty-msg';
-          p.className = 'empty-msg';
-          p.textContent = 'No backups for this workspace.';
-          document.getElementById('backup-table')?.after(p);
-          document.getElementById('backup-table')?.remove();
-        } else {
-          emptyMsg.textContent = 'No backups for this workspace.';
-        }
+        const none = emptyMsg ?? document.createElement('p');
+        none.id = 'empty-msg';
+        none.className = 'empty-msg';
+        none.textContent = 'No backups for this workspace.';
+        if (!emptyMsg) listCard.appendChild(none);
+        document.getElementById('backup-table')?.remove();
         return;
       }
 
       emptyMsg?.remove();
-
-      let table = document.getElementById('backup-table') as HTMLTableElement | null;
-      if (!table) {
-        const section = filterSelect.closest('.card');
-        table = makeTable();
-        section?.appendChild(table);
-      }
-
-      const newTbody = document.getElementById('backup-tbody') as HTMLTableSectionElement | null;
-      newTbody?.replaceChildren(...list.map(makeRow));
+      backupBody(listCard, table).replaceChildren(...list.map((b) => backupRow(b, table)));
     } catch (err) {
       console.error('Failed to filter backups:', err);
     }
@@ -839,96 +294,9 @@ function fmtSize(bytes: number): string {
 
   // ── Import ─────────────────────────────────────────────────────────────────
   const importSelect = document.getElementById('import-workspace') as HTMLSelectElement;
-  const dropZone = document.getElementById('importDropZone') as HTMLElement;
-  const fileInput = document.getElementById('import-file') as HTMLInputElement;
-  const placeholder = document.getElementById('importPlaceholder') as HTMLElement;
-  const fileInfo = document.getElementById('importFileInfo') as HTMLElement;
-  const fileNameEl = document.getElementById('importFileName') as HTMLElement;
-  const fileSizeEl = document.getElementById('importFileSize') as HTMLElement;
-  const clearBtn = document.getElementById('importClearFile') as HTMLButtonElement;
-  const importBtn = document.getElementById('import-btn') as HTMLButtonElement;
-  const importStatus = document.getElementById('import-status') as HTMLElement;
-
-  let selectedFile: File | null = null;
-
-  function syncImportBtn() {
-    importBtn.disabled = !selectedFile || !importSelect.value;
-  }
-
-  function setFile(file: File) {
-    selectedFile = file;
-    if (fileNameEl) fileNameEl.textContent = file.name;
-    if (fileSizeEl) fileSizeEl.textContent = fmt(file.size);
-    placeholder.style.display = 'none';
-    fileInfo.style.display = 'flex';
-    dropZone.classList.add('has-file');
-    importStatus.textContent = '';
-    syncImportBtn();
-  }
-
-  function clearFile() {
-    selectedFile = null;
-    if (fileInput) fileInput.value = '';
-    placeholder.style.display = '';
-    fileInfo.style.display = 'none';
-    dropZone.classList.remove('has-file');
-    syncImportBtn();
-  }
-
-  importSelect?.addEventListener('change', () => { importStatus.textContent = ''; syncImportBtn(); });
-
-  dropZone?.addEventListener('click', (e) => {
-    if (clearBtn && (e.target === clearBtn || clearBtn.contains(e.target as Node))) return;
-    if (!dropZone.classList.contains('has-file')) fileInput?.click();
-  });
-
-  document.addEventListener('dragover', (e) => e.preventDefault());
-  document.addEventListener('drop', (e) => e.preventDefault());
-
-  dropZone?.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
-  dropZone?.addEventListener('dragleave', (e) => {
-    if (!dropZone.contains(e.relatedTarget as Node)) dropZone.classList.remove('dragover');
-  });
-  dropZone?.addEventListener('drop', (e) => {
-    e.preventDefault();
-    dropZone.classList.remove('dragover');
-    const file = e.dataTransfer?.files[0];
-    if (file) { if (fileInput) fileInput.files = e.dataTransfer!.files; setFile(file); }
-  });
-
-  fileInput?.addEventListener('change', () => { const f = fileInput?.files?.[0]; if (f) setFile(f); });
-  clearBtn?.addEventListener('click', (e) => { e.stopPropagation(); clearFile(); });
-
-  importBtn?.addEventListener('click', async () => {
-    if (!selectedFile || !importSelect.value) return;
-    const workspaceId = importSelect.value;
-    const overwrite = (document.getElementById('import-overwrite') as HTMLInputElement)?.checked ?? false;
-
-    importBtn.disabled = true;
-    importBtn.textContent = 'Importing…';
-    importStatus.textContent = '';
-
-    try {
-      const body = new FormData();
-      body.append('file', selectedFile);
-      const backupKey = (document.getElementById('import-key') as HTMLInputElement)?.value.trim();
-      if (backupKey) body.append('backup_key', backupKey);
-      const qs = overwrite ? '?overwrite=true' : '';
-      const res = await fetch(`/api/admin/backups/workspaces/${workspaceId}/import${qs}`, {
-        method: 'POST', credentials: 'include', body,
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json?.detail || `Server error: ${res.status}`);
-
-      const counts = (json?.imported ?? {}) as Record<string, number>;
-      const summary = Object.entries(counts).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${k}`).join(', ');
-      importStatus.textContent = `✓ ${summary || 'nothing new'}`;
-      clearFile();
-    } catch (err) {
-      importStatus.textContent = '✗ ' + (err instanceof Error ? err.message : 'Import failed');
-    } finally {
-      importBtn.disabled = !selectedFile || !importSelect.value;
-      importBtn.textContent = 'Import Bundle';
-    }
+  const bundle = wireBundleImport(() => (importSelect.value ? `/api/admin/backups/workspaces/${importSelect.value}/import` : null));
+  importSelect?.addEventListener('change', () => {
+    document.getElementById('import-status')!.textContent = '';
+    bundle.sync();
   });
 </script>

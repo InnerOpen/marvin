@@ -169,6 +169,31 @@ def existing(session: Session, group_id, *, metric: str, variant: str, subject: 
     return _key(session, group_id, metric, variant, subject, window).first()
 
 
+def _refuse_past_the_cap(session: Session, group_id) -> None:
+    kept = session.query(func.count(MetricObservationModel.id)).filter(MetricObservationModel.group_id == group_id).scalar()
+    if kept >= MAX_PER_WORKSPACE:
+        raise MetricError(f"this workspace holds {MAX_PER_WORKSPACE:,} observations, the most it keeps: remove some on the Metrics page")
+
+
+def _new_observation(
+    session: Session, group_id, metric: str, variant: str, subject: str, window: Window, value: float, *, unit: str | None, automation_id
+) -> MetricObservationModel:
+    """The row for a window's first number (not yet added to the session)."""
+    return MetricObservationModel(
+        session=session,
+        group_id=group_id,
+        metric=metric,
+        variant=variant,
+        subject=subject,
+        window_label=window.label,
+        granularity=window.granularity,
+        window_start=window.start,
+        value=value,
+        unit=unit or "",
+        automation_id=automation_id,
+    )
+
+
 def record(
     session: Session,
     group_id,
@@ -197,21 +222,8 @@ def record(
             row.automation_id = automation_id
         session.commit()
         return row, previous, True
-    if session.query(func.count(MetricObservationModel.id)).filter(MetricObservationModel.group_id == group_id).scalar() >= MAX_PER_WORKSPACE:
-        raise MetricError(f"this workspace holds {MAX_PER_WORKSPACE:,} observations, the most it keeps: remove some on the Metrics page")
-    row = MetricObservationModel(
-        session=session,
-        group_id=group_id,
-        metric=metric,
-        variant=variant,
-        subject=subject,
-        window_label=window.label,
-        granularity=window.granularity,
-        window_start=window.start,
-        value=value,
-        unit=unit or "",
-        automation_id=automation_id,
-    )
+    _refuse_past_the_cap(session, group_id)
+    row = _new_observation(session, group_id, metric, variant, subject, window, value, unit=unit, automation_id=automation_id)
     session.add(row)
     try:
         session.commit()
@@ -312,21 +324,8 @@ def add(
         bumped = _bump(session, group_id, metric, variant, subject, window, amount, automation_id, unit)
         created = bumped is None
         if bumped is None:
-            if session.query(func.count(MetricObservationModel.id)).filter(MetricObservationModel.group_id == group_id).scalar() >= MAX_PER_WORKSPACE:
-                raise MetricError(f"this workspace holds {MAX_PER_WORKSPACE:,} observations, the most it keeps: remove some on the Metrics page")
-            row = MetricObservationModel(
-                session=session,
-                group_id=group_id,
-                metric=metric,
-                variant=variant,
-                subject=subject,
-                window_label=window.label,
-                granularity=window.granularity,
-                window_start=window.start,
-                value=amount,
-                unit=unit or "",
-                automation_id=automation_id,
-            )
+            _refuse_past_the_cap(session, group_id)
+            row = _new_observation(session, group_id, metric, variant, subject, window, amount, unit=unit, automation_id=automation_id)
             try:
                 with session.begin_nested():
                     session.add(row)

@@ -3721,9 +3721,7 @@ def test_a_workflow_on_a_submission_classifies_what_was_submitted_and_branches_o
     assert _reload(ws, lead).status == "inbox"  # the branch on is_spam held for one only
 
 
-def test_a_submission_is_the_entry_the_form_saved_or_a_legacy_row_in_this_workspace_only(ws):
-    from marvin.db.models.platform.form_submissions import FormSubmissions
-    from marvin.db.models.platform.forms import Forms
+def test_a_submission_is_the_entry_the_form_saved_in_this_workspace_only(ws):
     from marvin.services import form_submissions
 
     entry = _entry(
@@ -3738,22 +3736,6 @@ def test_a_submission_is_the_entry_the_form_saved_or_a_legacy_row_in_this_worksp
     assert form_submissions.load(ws.session, ws.gid, "not-an-id") is None
     article = _entry(ws, "article", "Post", data={"body": "x"})
     assert form_submissions.load(ws.session, ws.gid, article.id) is None  # an entry of a type that takes no submissions
-
-    form = Forms(session=ws.session, group_id=ws.gid, name="Old form", slug="old-form")
-    form.id = uuid.uuid4()
-    ws.session.add(form)
-    ws.session.flush()
-    legacy = FormSubmissions(session=ws.session, form_id=form.id, group_id=ws.gid, data_json={"message": "from the old table"})
-    ws.session.add(legacy)
-    ws.session.commit()
-    try:
-        found = form_submissions.load(ws.session, ws.gid, legacy.id)
-        assert (found["form"], found["data"], found["status"], found["flagged"]) == ("Old form", {"message": "from the old table"}, "received", False)
-        assert form_submissions.load(ws.session, uuid.uuid4(), legacy.id) is None
-    finally:
-        ws.session.delete(legacy)
-        ws.session.delete(form)
-        ws.session.commit()
 
 
 def test_form_submission_is_bound_for_a_submittable_entry_and_nothing_else(ws):

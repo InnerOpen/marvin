@@ -1030,7 +1030,7 @@ CATALOG: list[CatalogEntry] = [
         description="Someone submitted a form in the workspace.",
         category="Forms",
         triggerable=True,
-        sent_by=["A site visitor submitting a form (a Form, or an entry type that takes submissions)"],
+        sent_by=["A site visitor submitting a form (an entry type that takes submissions)"],
         variables=COMMON_VARS
         + [
             EventVariable("form_name", "Name of the form", "Contact Form", type="name"),
@@ -1044,8 +1044,6 @@ CATALOG: list[CatalogEntry] = [
         name="Form Created",
         description="A new form was created.",
         category="Forms",
-        triggerable=True,
-        sent_by=["Creating a form (app, API)"],
         variables=COMMON_VARS
         + [
             EventVariable("form_name", "Name of the form", "Contact Form", type="name"),
@@ -1057,8 +1055,6 @@ CATALOG: list[CatalogEntry] = [
         name="Form Updated",
         description="A form was updated.",
         category="Forms",
-        triggerable=True,
-        sent_by=["Editing a form (app, API)"],
         variables=COMMON_VARS
         + [
             EventVariable("form_name", "Name of the form", "Contact Form", type="name"),
@@ -1070,8 +1066,6 @@ CATALOG: list[CatalogEntry] = [
         name="Form Published",
         description="A form was published and is now accepting submissions.",
         category="Forms",
-        triggerable=True,
-        sent_by=["Publishing a form (app, API)"],
         variables=COMMON_VARS
         + [
             EventVariable("form_name", "Name of the form", "Contact Form", type="name"),
@@ -1083,8 +1077,6 @@ CATALOG: list[CatalogEntry] = [
         name="Form Archived",
         description="A form was archived and is no longer accepting submissions.",
         category="Forms",
-        triggerable=True,
-        sent_by=["Archiving a form (app, API)"],
         variables=COMMON_VARS
         + [
             EventVariable("form_name", "Name of the form", "Contact Form", type="name"),
@@ -1095,8 +1087,6 @@ CATALOG: list[CatalogEntry] = [
         name="Form Deleted",
         description="A form was permanently deleted.",
         category="Forms",
-        triggerable=True,
-        sent_by=["Deleting a form (app, API)"],
         variables=COMMON_VARS
         + [
             EventVariable("form_name", "Name of the deleted form", "Contact Form", type="name"),
@@ -2472,10 +2462,15 @@ _NO_EMITTER: frozenset[str] = frozenset(
         "comment_deleted",
         "comment_updated",
         "entry_shared",
+        # The legacy Forms tables' own create/edit/delete events. The system is gone; old Event Log rows keep a name.
+        "form_archived",
+        "form_created",
+        "form_deleted",
+        "form_published",
+        "form_updated",
         "form_submission_failed",
         "form_submission_processed",
-        # form_submission_received now has an emitter (the publishing submit path — legacy Forms and
-        # the submittable entry-type path) — no longer dead.
+        # form_submission_received has an emitter (the publishing submit path) — not dead.
         # login_failed_multiple_times has an emitter (sign-in throttling, routes/auth/auth_controller.py).
         "mention_created",
         "scheduled_task_cancelled",
@@ -2633,7 +2628,7 @@ def diff_fields(event_type: str) -> dict[str, dict[str, str]]:
 
 
 FORM_SUBMISSION_FIELDS: dict[str, str] = {
-    "id": "the submission's id (an entry of the form's type — the same as ${entry.id} — or a legacy Forms row)",
+    "id": "the submission's id (an entry of the form's type — the same as ${entry.id})",
     "form": "the form's name",
     "form_slug": "the form's slug (its entry type's)",
     "data.<field>": "what the visitor submitted, by field",

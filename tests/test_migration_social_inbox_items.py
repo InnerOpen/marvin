@@ -3,37 +3,27 @@
 Run on PostgreSQL (the test database; DDL is transactional, so each case rolls back) and on a scratch in-memory SQLite.
 """
 
-import importlib.util
 import uuid
 from datetime import UTC, datetime
-from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
-from sqlalchemy.pool import StaticPool
 
-from marvin.db.models import SqlAlchemyBase
 from marvin.db.models.groups.social_inbox import SocialInboxItemModel
+from tests._migrations import load_migration, scratch_engine, step_runner
 
 TABLE = "social_inbox_items"
 # added by ef911a9c1779, e2c7f4a9b815, f3d8a1c6e927, b6d2f8a41c93, c3a7e1d95b28, d8f2b6c4e1a7
 LATER_COLUMNS = {
     "reply_rule", "reply_text", "reply_note", "attachments", "trashed_at", "held", "bucket", "bucket_source", "bucket_at", "idea_entry_id",
 }  # fmt: skip
-_PATH = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_7c3f9a1e5b82_*.py"))
-_spec = importlib.util.spec_from_file_location("social_inbox_items_migration", _PATH)
-mig = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mig)
+mig = load_migration("7c3f9a1e5b82")
 
 
 @pytest.fixture(scope="module")
 def sqlite_engine():
-    engine = sa.create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    SqlAlchemyBase.metadata.create_all(engine)
-    yield engine
-    engine.dispose()
+    with scratch_engine() as engine:
+        yield engine
 
 
 @pytest.fixture(params=["postgres", "sqlite"])
@@ -57,9 +47,7 @@ def conn(request):
                 SocialInboxItemModel.__table__.create(c)
 
 
-def _run(conn, step: str) -> None:
-    with Operations.context(MigrationContext.configure(conn)):
-        getattr(mig, step)()
+_run = step_runner(mig)
 
 
 def _exists(conn) -> bool:

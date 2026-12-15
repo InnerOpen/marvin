@@ -9,7 +9,6 @@ from marvin.routes._base import BaseUserController, controller
 from marvin.routes._base.checks import require_workspace_admin
 from marvin.schemas.admin.email import EmailSuccess, EmailTest
 from marvin.services.email.email_service import EmailService
-from marvin.services.event_bus_service.event_types import EventEmailTemplateData, EventOperation, EventTypes
 
 router = APIRouter(prefix="/email")
 
@@ -94,122 +93,52 @@ class PlatformEmailController(BaseUserController):
     def update_template(self, template_id: UUID4, data: dict):
         """Update a workspace template. Cannot update system templates."""
         require_workspace_admin(self.user, self.group_id)
-        from marvin.db.db_setup import session_context
+        from pydantic import ValidationError
+        from sqlalchemy import select
+
         from marvin.db.models.groups.email_templates import EmailTemplateModel
-        from marvin.schemas.group.email_template import EmailTemplateRead
+        from marvin.schemas.group.email_template import EmailTemplateUpdate
+        from marvin.services.email.template_admin import update_workspace_template
 
-        with session_context() as session:
-            template = session.execute(
-                __import__("sqlalchemy", fromlist=["select"])
-                .select(EmailTemplateModel)
-                .where(
-                    EmailTemplateModel.id == template_id,
-                    EmailTemplateModel.group_id == self.group_id,
-                )
-            ).scalar_one_or_none()
-            if not template:
-                raise HTTPException(status_code=404, detail="Template not found or not editable.")
+        template = self.session.execute(
+            select(EmailTemplateModel.id).where(EmailTemplateModel.id == template_id, EmailTemplateModel.group_id == self.group_id)
+        ).scalar_one_or_none()
+        if not template:
+            raise HTTPException(status_code=404, detail="Template not found or not editable.")
 
-            # The same rule create applies: the password reset email is never a workspace's own.
-            if data.get("template_type") == "password_reset":
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="The password reset email is the platform's own; a workspace template can't replace it.",
-                )
-
-            allowed = {"name", "description", "subject", "body_markdown", "custom_html", "enabled", "template_type"}
-            for key, val in data.items():
-                if key in allowed:
-                    # Treat empty string same as None so callers can clear fields
-                    setattr(template, key, None if val == "" else val)
-            session.commit()
-            session.refresh(template)
-            updated = EmailTemplateRead.model_validate(template)
-
-        self.event_bus.dispatch(
-            integration_id="email_template_management",
-            group_id=self.group_id,
-            event_type=EventTypes.email_template_updated,
-            document_data=EventEmailTemplateData(
-                operation=EventOperation.update,
-                template_id=str(template_id),
-                template_type=updated.template_type,
-                system_template=False,
-                workspace_id=self.group_id,
-            ),
-            message=f"Email template updated: {updated.name}",
-            user_id=self.user.id if self.user else None,
+        # The body stays a free-form object (this route's published schema); its values are checked here.
+        allowed = {"name", "description", "subject", "body_markdown", "custom_html", "enabled"}
+        try:
+            given = {key: None if value == "" else value for key, value in data.items() if key in allowed}
+            changes = EmailTemplateUpdate.model_validate(given).model_dump(exclude_unset=True)
+        except ValidationError as e:
+            first = e.errors()[0]
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"{first['loc'][0]}: {first['msg']}") from e
+        # A blank name or subject is kept as written, as the workspace route keeps it.
+        changes.update({key: "" for key in ("name", "subject") if data.get(key) == ""})
+        if "template_type" in data:
+            changes["template_type"] = data["template_type"] or None
+        return update_workspace_template(
+            self.session, template_id, changes, group_id=self.group_id, event_bus=self.event_bus, user_id=self.user.id if self.user else None
         )
-        return updated
 
     @router.post("/templates/{template_id}/test")
     def send_template_test_email(self, template_id: UUID4, data: TemplateTestRequest) -> dict:
         """Send a test email using a specific workspace template with its subject and body."""
         require_workspace_admin(self.user, self.group_id)
-        from sqlalchemy import and_, select
+        from sqlalchemy import or_, select
 
-        from marvin.db.db_setup import session_context
         from marvin.db.models.groups.email_templates import EmailTemplateModel
+        from marvin.services.email.template_admin import sample_variables, send_template_test
 
-        with session_context() as session:
-            from sqlalchemy import or_
+        template = self.session.execute(
+            select(EmailTemplateModel).where(
+                EmailTemplateModel.id == template_id,
+                or_(EmailTemplateModel.group_id == self.group_id, EmailTemplateModel.group_id.is_(None)),  # or a system one
+            )
+        ).scalar_one_or_none()
+        if not template:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Email template not found.")
 
-            template = session.execute(
-                select(EmailTemplateModel).where(
-                    and_(
-                        EmailTemplateModel.id == template_id,
-                        or_(
-                            EmailTemplateModel.group_id == self.group_id,
-                            EmailTemplateModel.group_id.is_(None),  # allow system templates
-                        ),
-                    )
-                )
-            ).scalar_one_or_none()
-
-            if not template:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="Email template not found.",
-                )
-
-            base = str(self.settings.BASE_URL)
-            workspace_name = self.group.name if hasattr(self, "group") else "Your Workspace"
-            test_variables = {
-                # Defaults — user-provided values in data.variables override these
-                "workspace_name": workspace_name,
-                "button_link": base,
-                "invitation_url": base,
-                "reset_url": base,
-                "login_url": base,
-                "action_url": base,
-                "inviter_name": "A teammate",
-                "username": "testuser",
-                "first_name": "Test",
-                "expiry_hours": "24",
-                "title": "Test Notification",
-                "message": "This is a test notification message.",
-                **data.variables,  # User-provided values take priority
-            }
-
-            warning = None
-            email_service = EmailService(group_id=str(self.group_id))
-            try:
-                try:
-                    success = email_service._send_db_template(data.recipient_email, template, test_variables)
-                except ValueError as e:
-                    # A test shows the template as it is: warn about the missing required variables and send it anyway.
-                    warning = str(e)
-                    success = email_service._send_db_template(data.recipient_email, template, test_variables, require_vars=False)
-            except Exception as e:
-                self.logger.error(f"Template test email failed: {e}")
-                raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e)) from e
-            if not success:
-                raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail="Failed to send test email. Check SMTP configuration.",
-                )
-
-        result = {"message": f"Test email sent to {data.recipient_email}"}
-        if warning:
-            result["warning"] = f"Some required variables were missing from the template: {warning}"
-        return result
+        variables = sample_variables(str(self.settings.BASE_URL), data.recipient_email, self.group.name, data.variables)
+        return send_template_test(EmailService(group_id=str(self.group_id)), template, data.recipient_email, variables)

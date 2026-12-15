@@ -1,7 +1,6 @@
 """Workspace secrets: only workspace OWNERs/ADMINs (and platform super admins) may list, create, change
 or delete them. Members can still list the slugs (no values) — workflow and webhook forms reference them."""
 
-import uuid
 from types import SimpleNamespace
 
 import pytest
@@ -11,6 +10,7 @@ from pytest import fixture
 from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
+from tests._workspaces import throwaway_workspace
 
 BASE = "/api/groups/secrets"
 
@@ -18,40 +18,10 @@ BASE = "/api/groups/secrets"
 @fixture
 def workspace(db_session):
     """A workspace with one user in it; tests sign that user in with whatever role they need."""
-    from marvin.db.models.groups import Groups
     from marvin.db.models.groups.secrets import WorkspaceSecret
-    from marvin.db.models.users.users import Users
 
-    gid, uid = uuid.uuid4(), uuid.uuid4()
-    marker = gid.hex[:8]
-    group = Groups(session=db_session, name=f"sec-{marker}", slug=f"sec-{marker}")
-    group.id = gid
-    db_session.add(group)
-    db_session.flush()
-    db_session.execute(
-        Users.__table__.insert().values(
-            id=uid,
-            group_id=gid,
-            username=f"sec-{marker}",
-            email=f"sec-{marker}@t.test",
-            full_name="SEC",
-            password="x",
-            is_superuser=False,
-            platform_role="NONE",
-            auth_method="MARVIN",
-        )
-    )
-    db_session.commit()
-    yield SimpleNamespace(gid=gid, uid=uid)
-    app.dependency_overrides.pop(get_current_user, None)
-    from marvin.services.group.group_purge import purge_group_dependents
-
-    db_session.rollback()
-    db_session.query(WorkspaceSecret).filter(WorkspaceSecret.group_id == gid).delete()
-    purge_group_dependents(db_session, gid)
-    db_session.query(Users).filter(Users.id == uid).delete()
-    db_session.query(Groups).filter(Groups.id == gid).delete()
-    db_session.commit()
+    with throwaway_workspace(db_session, "sec", not_purged=(WorkspaceSecret,)) as ws:
+        yield ws
 
 
 def _sign_in(workspace, role: WorkspaceRole | None, platform_role: PlatformRole = PlatformRole.NONE) -> TestClient:

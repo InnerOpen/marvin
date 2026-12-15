@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from pytest import fixture
 from sqlalchemy import delete, select
 
+from marvin.core.coerce import as_aware
 from marvin.db.models.platform.scheduler_lock import SCHEDULER_LOCK_ID, SchedulerLockModel
 from marvin.services.scheduler import leader
 
@@ -35,7 +36,7 @@ def _holder(session) -> str | None:
     ).first()
     if not row or not row.holder_id:
         return None
-    return row.holder_id if leader._as_aware(row.expires_at) > leader._now() else None
+    return row.holder_id if as_aware(row.expires_at) > leader._now() else None
 
 
 def _as(monkeypatch, instance_id: str):

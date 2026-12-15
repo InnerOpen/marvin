@@ -1,0 +1,30 @@
+/* The expandable log tables (scheduled-task, webhook, AI and event logs). Imported by each page that has one;
+   what only one log shows stays in that page. */
+.table-wrap { overflow-x: auto; }
+.log-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.log-table th { text-align: left; padding: 10px 12px; font-size: 11px; font-weight: 600; color: var(--muted); border-bottom: 2px solid var(--line); white-space: nowrap; }
+.log-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.log-row:hover td { background: var(--panel); }
+.log-table .expand-cell { width: 32px; padding: 10px 6px 10px 12px; }
+.expand-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 11px; padding: 2px 4px; border-radius: 3px; }
+.expand-btn:hover { background: var(--line); color: var(--ink); }
+.log-table .detail-row td { padding: 0; border-bottom: 1px solid var(--line); }
+.log-table .detail-row[hidden] { display: none; }
+.detail-body { padding: 16px 16px 16px 52px; background: var(--panel); display: flex; flex-direction: column; gap: 12px; }
+.detail-section { display: flex; flex-direction: column; gap: 4px; }
+.detail-label { font-size: 11px; font-weight: 600; color: var(--muted); }
+.detail-message { font-size: 13px; color: var(--color-error); font-family: ui-monospace, monospace; }
+.payload-json { font-size: 12px; font-family: ui-monospace, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin: 0; overflow: auto; max-height: 400px; white-space: pre; color: var(--ink); }
+.nowrap { white-space: nowrap; }
+
+/* The status filter over a log, and the status in a row. */
+.filters { display: flex; gap: 8px; margin-bottom: 24px; }
+.filter-btn { padding: 6px 14px; border-radius: var(--radius); font-size: 13px; font-weight: 500; text-decoration: none; color: var(--muted); border: 1px solid var(--line); background: var(--panel); transition: all 0.15s; }
+.filter-btn:hover { color: var(--ink); border-color: var(--ink); }
+.filter-btn.active { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.status-chip { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; text-transform: capitalize; }
+.status-success { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
+.status-failed { background: rgba(239, 68, 68, 0.1); color: var(--color-error); }
+.status-timeout, .status-running { background: rgba(217, 119, 6, 0.1); color: #d97706; }
+.status-cancelled { background: rgba(128, 128, 128, 0.1); color: var(--muted); }
+.status-none { color: var(--muted); }

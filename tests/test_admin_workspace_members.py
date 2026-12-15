@@ -1,4 +1,4 @@
-"""The admin workspace-members API: removing a member and changing their role.
+"""The workspace-members APIs (admin and platform URL sets): removing a member and changing their role.
 
 Regression from 2026-10-07: both read ``membership.username``, which the membership doesn't have (it carries
 the user), so removing a member always answered 500 before removing anything, and a role change answered
@@ -15,10 +15,12 @@ from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole
 
+URL_SETS = [("/api/admin", "workspace_management_admin"), ("/api/platform", "workspace_management")]
 
-@fixture
-def world(db_session):
-    """A workspace and a user who is a VIEWER in it; a platform super admin calls."""
+
+@fixture(params=URL_SETS, ids=["admin", "platform"])
+def world(db_session, request):
+    """A workspace and a user who is a VIEWER in it; a platform super admin calls, over each URL set in turn."""
     from marvin.db.models.groups import Groups
     from marvin.db.models.users.users import Users
 
@@ -46,6 +48,7 @@ def world(db_session):
     app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
         id=admin_id,
         group_id=gid,
+        active_group_id=gid,
         admin=True,
         is_superuser=True,
         username="platform-admin",
@@ -53,9 +56,11 @@ def world(db_session):
         platform_role=PlatformRole.SUPER_ADMIN,
     )
     client = TestClient(app)
-    res = client.post(f"/api/admin/workspaces/{gid}/members", json={"userId": str(uid), "workspaceRole": "VIEWER"})
+    prefix, events_source = request.param
+    base = f"{prefix}/workspaces/{gid}/members"
+    res = client.post(base, json={"userId": str(uid), "workspaceRole": "VIEWER"})
     assert res.status_code in (200, 201), res.text
-    yield SimpleNamespace(client=client, gid=gid, uid=uid, base=f"/api/admin/workspaces/{gid}/members")
+    yield SimpleNamespace(client=client, gid=gid, uid=uid, base=base, events_source=events_source)
     app.dependency_overrides.pop(get_current_user, None)
     from marvin.services.group.group_purge import purge_group_dependents
 
@@ -88,7 +93,7 @@ def test_admin_changes_a_members_role(world):
     assert world.client.get(f"{world.base}/{world.uid}").json()["workspaceRole"] == "EDITOR"
 
 
-def test_each_change_is_announced_with_the_admin_source(world, monkeypatch):
+def test_each_change_is_announced_with_its_routes_source(world, monkeypatch):
     from marvin.services.event_bus_service.event_bus_service import EventBusService
 
     sent = []
@@ -98,10 +103,16 @@ def test_each_change_is_announced_with_the_admin_source(world, monkeypatch):
     world.client.delete(f"{world.base}/{world.uid}")
 
     assert [(source, event) for source, event, _ in sent] == [
-        ("workspace_management_admin", "member_role_changed"),
-        ("workspace_management_admin", "member_removed"),
+        (world.events_source, "member_role_changed"),
+        (world.events_source, "member_removed"),
     ]
     assert sent[0][2].endswith("role changed from VIEWER to EDITOR")
+
+
+def test_a_user_who_is_not_a_member_is_not_found(world):
+    res = world.client.get(f"{world.base}/{uuid.uuid4()}")
+
+    assert res.status_code == 404 and "is not a member of workspace" in res.json()["detail"]
 
 
 def test_the_events_source_is_not_something_a_caller_can_set():

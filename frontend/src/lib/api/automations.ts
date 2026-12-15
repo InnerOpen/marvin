@@ -73,6 +73,7 @@ export interface DryRunSample {
  * Dry-run an automation: resolve target + inputs, execute nothing, return the plan. An
  * event-triggered workflow runs against `sample` (or, without one, the latest matching event) and
  * the result also carries `sample`, `trigger_matched`, `conditions` and `would_fire`.
+ * With a sample it is a plain fetchApi call, like the samples below: the SDK's error drops the server's message on 403 and 404.
  */
 export async function dryRunAutomation(id: string, sample?: Pick<DryRunSample, "kind" | "id">, authToken?: string) {
   if (!sample) return createSdkClient(authToken).automations.dryRun(id);

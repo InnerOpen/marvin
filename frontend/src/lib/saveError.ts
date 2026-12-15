@@ -2,6 +2,8 @@
 // (components/SaveErrorBanner.astro). Kept out of the pages so it can be tested with plain
 // `node --test` (see saveError.test.mjs).
 
+import { parsedErrorBody } from "./api/errorBody.ts";
+
 export type SaveError = {
   /** One line: what went wrong. */
   message: string;
@@ -10,18 +12,6 @@ export type SaveError = {
 };
 
 const GENERIC = "Couldn't save your changes.";
-
-/** The parsed JSON body of a failed API call: the SDK keeps it as a string, fetchApi as an object. */
-function errorBody(error: unknown): unknown {
-  const e = error as { responseBody?: unknown; body?: unknown } | null;
-  const raw = e?.responseBody ?? e?.body;
-  if (typeof raw !== "string") return raw;
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
-}
 
 /** A FastAPI validation error's field path, without the leading "body". */
 function fieldPath(loc: unknown): string {
@@ -59,7 +49,7 @@ function fromDetail(detail: unknown): SaveError | null {
 
 /** A readable account of why a save failed, from whatever the API client threw. */
 export function describeSaveError(error: unknown): SaveError {
-  const body = errorBody(error) as { detail?: unknown } | undefined;
+  const body = parsedErrorBody(error) as { detail?: unknown } | undefined;
   const described = body && typeof body === "object" ? fromDetail(body.detail) : null;
   if (described) return described;
   const e = error as { statusCode?: unknown; status?: unknown } | null;

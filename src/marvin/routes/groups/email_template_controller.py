@@ -354,26 +354,16 @@ class EmailTemplateController(BaseUserController):
                 detail="Cannot update system-wide templates from workspace controller",
             )
 
-        update_data = data.model_dump(exclude_unset=True)
-        updated_template = self.repo.update(template_id, update_data)
+        from marvin.services.email.template_admin import update_workspace_template
 
-        # Dispatch event
-        self.event_bus.dispatch(
-            integration_id="email_template_management",
+        return update_workspace_template(
+            self.repos.session,
+            template_id,
+            data.model_dump(exclude_unset=True),
             group_id=group_id,
-            event_type=EventTypes.email_template_updated,
-            document_data=EventEmailTemplateData(
-                operation=EventOperation.update,
-                template_id=str(template_id),
-                template_type=updated_template.template_type,
-                system_template=False,
-                workspace_id=group_id,
-            ),
-            message=f"Email template updated: {updated_template.name}",
+            event_bus=self.event_bus,
             user_id=self.user.id if self.user else None,
         )
-
-        return EmailTemplateRead.model_validate(updated_template)
 
     @router.delete("/{template_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete Email Template")
     def delete_template(self, group_id: UUID4, template_id: UUID4) -> None:
@@ -434,47 +424,14 @@ class EmailTemplateController(BaseUserController):
         self._check_admin_access(group_id)
         template = self._template_or_404(group_id, template_id)
 
-        # Send test email
         from marvin.services.email.email_service import EmailService
+        from marvin.services.email.template_admin import sample_variables, send_template_test
 
         # Through this workspace, as its real emails go: its SMTP profile (else the platform's) and its brand — also for
         # a system template it hasn't replaced, which is what its recipients get.
-        email_service = EmailService(group_id=str(group_id))
         workspace = self.session.get(Groups, group_id)
-
-        # Build test variables covering all system template types
-        test_variables = {
-            "workspace_name": workspace.name if workspace else "Test Workspace",
-            "inviter_name": "A Teammate",
-            "invitee_email": data.recipient_email,
-            "invitation_url": f"{self.settings.BASE_URL}/register?token=test",
-            "reset_url": f"{self.settings.BASE_URL}/reset-password/?token=test",
-            "login_url": str(self.settings.BASE_URL),
-            "button_link": str(self.settings.BASE_URL),
-            "username": "testuser",
-            "first_name": "Test",
-            "email": data.recipient_email,
-            "email_address": data.recipient_email,
-            "message_title": "Test Email",
-            "message_body": "This is a test email from Marvin.",
-        }
-
-        try:
-            success = email_service._send_db_template(data.recipient_email, template, test_variables)
-
-            if not success:
-                raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail="Failed to send test email. Check SMTP configuration.",
-                )
-
-            return {"message": f"Test email sent to {data.recipient_email}"}
-
-        except Exception as e:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f"Error sending test email: {str(e)}",
-            ) from e
+        variables = sample_variables(str(self.settings.BASE_URL), data.recipient_email, workspace.name if workspace else "Test Workspace")
+        return send_template_test(EmailService(group_id=str(group_id)), template, data.recipient_email, variables)
 
     def _template_or_404(self, group_id: UUID4, template_id: UUID4) -> EmailTemplateRead:
         """The template if it belongs to `group_id` or is a system template (no workspace).

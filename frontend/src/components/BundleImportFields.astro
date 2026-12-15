@@ -1,0 +1,42 @@
+---
+// The bundle to import: the drop zone, whether to overwrite, and the key that restores secrets. Wired by
+// wireBundleImport (lib/backupPage.ts) with the page's Import button.
+---
+
+<div class="drop-zone" id="importDropZone">
+  <input type="file" id="import-file" accept=".zip" hidden />
+
+  <div id="importPlaceholder">
+    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+      <polyline points="17 8 12 3 7 8"/>
+      <line x1="12" y1="3" x2="12" y2="15"/>
+    </svg>
+    <p class="drop-primary">Drop .zip bundle here or <span class="drop-link">browse</span></p>
+    <p class="drop-secondary">Exported from a Backup above</p>
+  </div>
+
+  <div id="importFileInfo" style="display:none;">
+    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>
+      <polyline points="13 2 13 9 20 9"/>
+    </svg>
+    <div class="file-meta">
+      <p id="importFileName" class="file-name"></p>
+      <p id="importFileSize" class="file-size"></p>
+    </div>
+    <button type="button" id="importClearFile" class="clear-btn" title="Remove file">✕</button>
+  </div>
+</div>
+
+<label class="overwrite-label">
+  <input type="checkbox" id="import-overwrite" />
+  <span>Overwrite existing records</span>
+  <small>Updates entries, collections, resources, and assets matched by slug. Junction rows are cleared and rebuilt.</small>
+</label>
+
+<div class="field">
+  <label for="import-key">Backup key <span class="optional">(optional)</span></label>
+  <input type="text" id="import-key" class="key-input mono" placeholder="Paste the workspace backup key to restore secret values" />
+  <small class="hint">Leave blank to restore secrets as empty placeholders you re-enter. Restoring into the same workspace that made the backup uses its stored key automatically.</small>
+</div>

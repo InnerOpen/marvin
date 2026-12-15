@@ -83,3 +83,16 @@ class EntryTypeRecipe(_MarvinModel):
     enrichment: dict | None = None
 
     model_config = ConfigDict(extra="allow")
+
+
+def asset_roles(recipe_json: dict | None) -> list[str]:
+    """The asset roles a type's recipe declares, in order (e.g. hero, then gallery)."""
+    recipe = EntryTypeRecipe.model_validate(recipe_json or {})
+    return [r.role for r in recipe.assets.roles] if (recipe.assets and recipe.assets.roles) else []
+
+
+def role_at(roles: list[str], position: int) -> str | None:
+    """The role of the asset at `position`: its own place in `roles`, the last one past the end, None without roles."""
+    if not roles:
+        return None
+    return roles[min(position, len(roles) - 1)]

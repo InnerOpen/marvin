@@ -4,19 +4,13 @@ Schema: up, down, up on both engines (PostgreSQL — the test database, DDL is t
 scratch in-memory SQLite). Data: the steps move nothing of anyone's content and are safe to run twice.
 """
 
-import importlib.util
 import uuid
 from datetime import UTC, datetime
-from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
 
-from marvin.db.models import SqlAlchemyBase
 from marvin.db.models.groups.ai_embeddings import AIEmbeddingModel
 from marvin.db.models.groups.groups import Groups
 from marvin.db.models.groups.integrations import IntegrationModel
@@ -25,21 +19,17 @@ from marvin.db.models.platform.collections import Collections
 from marvin.db.models.platform.entries import Entries
 from marvin.db.models.platform.entry_collections import EntryCollections
 from marvin.db.models.platform.entry_types import EntryTypes
+from tests._migrations import load_migration, scratch_engine, step_runner
 
 TABLE = "social_inbox_items"
 NEW_COLUMNS = {"reply_rule", "reply_text", "reply_note"}
-_PATH = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_ef911a9c1779_*.py"))
-_spec = importlib.util.spec_from_file_location("social_replies_migration", _PATH)
-mig = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mig)
+mig = load_migration("ef911a9c1779")
 
 
 @pytest.fixture(scope="module")
 def sqlite_engine():
-    engine = sa.create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    SqlAlchemyBase.metadata.create_all(engine)
-    yield engine
-    engine.dispose()
+    with scratch_engine() as engine:
+        yield engine
 
 
 @pytest.fixture(params=["postgres", "sqlite"])
@@ -64,9 +54,7 @@ def conn(request):
                 c.execute(sa.text(f"ALTER TABLE {TABLE} ADD COLUMN {name} {'TEXT' if name == 'reply_text' else 'VARCHAR'}"))
 
 
-def _run(conn, step: str) -> None:
-    with Operations.context(MigrationContext.configure(conn)):
-        getattr(mig, step)()
+_run = step_runner(mig)
 
 
 def _columns(conn) -> set[str]:

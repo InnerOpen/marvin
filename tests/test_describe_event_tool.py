@@ -80,7 +80,7 @@ def test_a_hint_resolves_through_the_catalog(db_session, world, hint, event_type
 def test_a_hint_with_several_matches_lists_the_others(db_session, world):
     out = _ask(db_session, world, "published")
     assert out["eventType"] == "entry_published"
-    assert "form_published" in {m["eventType"] for m in out["otherMatches"]}
+    assert "entry_scheduled_publish_blocked" in {m["eventType"] for m in out["otherMatches"]}
 
 
 @pytest.mark.parametrize("event", ["webhook_delivery_succeeded", "site_published", "no such thing", "user_signup"])

@@ -218,3 +218,13 @@ def db_session() -> Generator[Session, None, None]:
         yield session
     finally:
         session.close()
+
+
+@fixture(autouse=True)
+def _restore_dependency_overrides():
+    """A test that signs someone in (`app.dependency_overrides`) never leaves them signed in for the next one. What a
+    wider-scoped fixture set before the test stays."""
+    before = dict(app.dependency_overrides)
+    yield
+    app.dependency_overrides.clear()
+    app.dependency_overrides.update(before)

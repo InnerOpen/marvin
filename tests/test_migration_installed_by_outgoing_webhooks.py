@@ -7,25 +7,19 @@ Checked on both engines (PostgreSQL, the test database, rolled back after; and a
 already at head, so each case first downgrades, then runs the migration.
 """
 
-import importlib.util
 import re
 import uuid
-from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from marvin.db.models import SqlAlchemyBase
 from marvin.db.models.groups.groups import Groups
+from tests._migrations import load_migration, step_runner
 
-_PATH = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_f2a6c8d41b95_*.py"))
-_spec = importlib.util.spec_from_file_location("installed_by_outgoing_webhooks_migration", _PATH)
-mig = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mig)
+mig = load_migration("f2a6c8d41b95")
 
 KNOWN = [{"provider": "acme", "slug": "acme-notify", "name": "Acme: notify", "host": "hooks.acme.test"}]
 
@@ -34,9 +28,7 @@ def _columns(conn) -> set[str]:
     return {c["name"] for c in sa.inspect(conn).get_columns("webhook_urls")}
 
 
-def _run(conn, step: str, *args):
-    with Operations.context(MigrationContext.configure(conn)):
-        return getattr(mig, step)(*args)
+_run = step_runner(mig)
 
 
 @pytest.fixture

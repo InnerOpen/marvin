@@ -13,3 +13,20 @@ export function slugify(name: string): string {
     .replace(/[\s_-]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
+
+/** An environment variable's or secret's slug from its name: "Site URL" is "SITE_URL". */
+export const envSlug = (name: string): string => foldAccents(name).toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+
+type Field = Pick<HTMLInputElement, "value" | "addEventListener">;
+
+/** The slug box follows the name box until something is typed in the slug itself. */
+export function followName(name: Field | null, slug: Field | null, toSlug: (name: string) => string = slugify): void {
+  if (!name || !slug) return;
+  let typed = false;
+  slug.addEventListener("input", () => {
+    typed = true;
+  });
+  name.addEventListener("input", () => {
+    if (!typed) slug.value = toSlug(name.value);
+  });
+}

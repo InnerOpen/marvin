@@ -32,6 +32,7 @@ from types import SimpleNamespace
 
 import sqlalchemy as sa
 
+from marvin.core.coerce import as_aware
 from marvin.core.root_logger import get_logger
 from marvin.db.locking import begin_write
 
@@ -57,10 +58,6 @@ class UploadError(Exception):
 
 def _now() -> datetime:
     return datetime.now(UTC)
-
-
-def _aware(value: datetime | None) -> datetime | None:
-    return value if value is None or value.tzinfo else value.replace(tzinfo=UTC)
 
 
 def _hash(value: str) -> str:
@@ -158,7 +155,7 @@ def _usable(session, secret: str, *, claimed: bool = False) -> Usable:
         raise UploadError("This upload link isn't valid. Ask the assistant for a new one.", 404)
     if link.used_at is not None and not claimed:
         raise UploadError("This upload link was already used. Ask the assistant for a new one.", 410)
-    if _aware(link.expires_at) < _now():
+    if as_aware(link.expires_at) < _now():
         raise UploadError("This upload link has expired. Ask the assistant for a new one.", 410)
     grant = session.get(OAuthGrantModel, link.grant_id)
     if grant is None or grant.revoked_at is not None:
@@ -185,7 +182,7 @@ def describe(session, secret: str) -> dict:
         "user": ok.user.full_name or ok.user.username,
         "app": ok.grant.client_name_snapshot,
         "name": ok.link.name,
-        "expiresAt": _aware(ok.link.expires_at).isoformat(),
+        "expiresAt": as_aware(ok.link.expires_at).isoformat(),
         "maxBytes": size_cap(),
     }
 
@@ -339,9 +336,9 @@ def status_of(session, conn, link_id: str) -> dict:
         return {"status": "uploading"}  # claimed: the file is on its way in
     if link.used_at is not None:
         return {"status": "failed", "note": "the file was refused too many times; ask for a new link"}
-    if _aware(link.expires_at) < _now():
+    if as_aware(link.expires_at) < _now():
         return {"status": "expired"}
-    return {"status": "waiting", "expiresAt": _aware(link.expires_at).isoformat()}
+    return {"status": "waiting", "expiresAt": as_aware(link.expires_at).isoformat()}
 
 
 def purge(session, now: datetime) -> int:

@@ -4,24 +4,16 @@ Checked on both engines (PostgreSQL, the test database, rolled back after; and a
 already at head, so each case first downgrades, then runs the migration.
 """
 
-import importlib.util
 import uuid
-from pathlib import Path
 
 import pytest
 import sqlalchemy as sa
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
 from sqlalchemy.orm import Session
-from sqlalchemy.pool import StaticPool
 
-from marvin.db.models import SqlAlchemyBase
 from marvin.db.models.groups.groups import Groups
+from tests._migrations import load_migration, scratch_engine, step_runner
 
-_PATH = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_b5e9c3a72d18_*.py"))
-_spec = importlib.util.spec_from_file_location("system_playbooks_off_migration", _PATH)
-mig = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mig)
+mig = load_migration("b5e9c3a72d18")
 
 COLUMN = "system_playbooks_off"
 
@@ -30,17 +22,13 @@ def _columns(conn) -> dict:
     return {c["name"]: c for c in sa.inspect(conn).get_columns("workspace_ai_settings")}
 
 
-def _run(conn, step: str):
-    with Operations.context(MigrationContext.configure(conn)):
-        return getattr(mig, step)()
+_run = step_runner(mig)
 
 
 @pytest.fixture
 def sqlite_engine():
-    engine = sa.create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    SqlAlchemyBase.metadata.create_all(engine)
-    yield engine
-    engine.dispose()
+    with scratch_engine() as engine:
+        yield engine
 
 
 @pytest.fixture(params=["postgres", "sqlite"])

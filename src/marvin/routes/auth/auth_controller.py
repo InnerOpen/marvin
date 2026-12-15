@@ -324,7 +324,7 @@ class PublicAuthenticiationController(BasePublicController):
 @controller(user_router)
 class UserAuthenticationController(BaseUserController):
     @user_router.get("/refresh", response_model=MarvinAuthToken, summary="Refresh Access Token")
-    async def refresh_token(self, current_user: PrivateUser = Depends(session_user)) -> dict[str, str]:
+    def refresh_token(self, current_user: PrivateUser = Depends(session_user)) -> dict[str, str]:
         """
         Refreshes an access token for an currently authenticated user.
 

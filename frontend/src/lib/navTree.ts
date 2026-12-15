@@ -106,13 +106,6 @@ const NODES: NavNode[] = [
     title: "Workspace Details",
   },
   { id: "settings.environment", label: "Environment", href: "/workspace/settings/environment", parent: "settings" },
-  {
-    id: "settings.secrets",
-    label: "Secrets",
-    href: "/workspace/settings/secrets",
-    parent: "settings.environment",
-    title: "Workspace Secrets",
-  },
   { id: "settings.backups", label: "Backups", href: "/workspace/settings/backups", parent: "settings" },
   { id: "settings.storage", label: "Storage", href: "/workspace/settings/storage", parent: "settings" },
   { id: "settings.members", label: "Members", href: "/workspace/members", parent: "settings" },

@@ -1,0 +1,59 @@
+---
+import { type Tone, toneOptions } from "@/lib/tones";
+
+// Model, kind, tone, who may talk to it, and the three switches: shared by the New and Edit agent forms. The Edit
+// form's script picks the agent's values (and adds back a model or tone the lists no longer offer).
+interface Props {
+  ids?: boolean;
+  models: { id: string; label: string; tools: boolean }[];
+  tones: Tone[];
+  roles: readonly (readonly [number, string])[];
+}
+
+const { ids = false, models, tones, roles } = Astro.props;
+const id = (name: string) => (ids ? `n-${name}` : undefined);
+---
+
+<div class="form-row four">
+  <div class="form-field">
+    <label class="label" for={id("model")}>Model</label>
+    <select class="input" id={id("model")} name="modelOverride">
+      <option value="">Workspace default</option>
+      {models.map((m) => <option value={m.id}>{m.label}{m.tools ? "" : " (no tools)"}</option>)}
+    </select>
+  </div>
+  <div class="form-field">
+    <label class="label" for={id("kind")}>Kind</label>
+    <select class="input" id={id("kind")} name="kind">
+      <option value="persona">Persona: instructions + tools</option>
+      <option value="model">Model: plain chat, no tools</option>
+    </select>
+  </div>
+  <div class="form-field">
+    <label class="label" for={id("register")}>Default tone</label>
+    <select class="input" id={id("register")} name="defaultRegister" set:html={toneOptions(tones, "", { inherit: "Workspace default" })}></select>
+  </div>
+  <div class="form-field">
+    <label class="label" for={id("role")}>Who may talk to it</label>
+    <select class="input" id={id("role")} name="minRole">
+      {roles.map(([v, n]) => <option value={v}>{n} and above</option>)}
+    </select>
+  </div>
+</div>
+<div class="form-row toggles">
+  <label class="toggle-label">
+    <input type="checkbox" id={id("writes")} name="allowWrites" class="toggle-input" />
+    <span class="toggle-track"><span class="toggle-thumb"></span></span>
+    <span class="toggle-text">Allow writes <span class="muted">(authoring, links, AI operations, external tools)</span></span>
+  </label>
+  <label class="toggle-label">
+    <input type="checkbox" id={id("enabled")} name="enabled" class="toggle-input" checked />
+    <span class="toggle-track"><span class="toggle-thumb"></span></span>
+    <span class="toggle-text">Enabled</span>
+  </label>
+  <label class="toggle-label" title="Before it answers, Marvin checks for failed tools and drafts that can't be published yet, and the agent goes through the Done when list of the Playbooks it follows.">
+    <input type="checkbox" id={id("check-work")} name="checkWork" class="toggle-input" />
+    <span class="toggle-track"><span class="toggle-thumb"></span></span>
+    <span class="toggle-text">Check its work before finishing</span>
+  </label>
+</div>

@@ -39,6 +39,7 @@ import time
 from collections import Counter
 from datetime import UTC, datetime
 
+from marvin.core.coerce import plural
 from marvin.core.root_logger import get_logger
 from marvin.schemas.platform.entries import TRASH_KEY
 from marvin.services.automation.authz import ROLE_ADMIN, ROLE_AUTHOR, ROLE_EDITOR
@@ -121,17 +122,6 @@ def _matching(session, group_id, spec: dict, mode: str) -> list:
     return [(e.id, e.entry_type_id, e.status) for e in rows if all(entry_query.condition_matches(e, w) for w in where)]
 
 
-def _plural(name: str, n: int) -> str:
-    word = (name or "entry").strip().lower()
-    if n == 1:
-        return word
-    if word.endswith("y") and word[-2:-1] not in ("a", "e", "i", "o", "u"):
-        return word[:-1] + "ies"
-    if word.endswith(("s", "x", "ch", "sh")):
-        return word + "es"
-    return word + "s"
-
-
 def _describe(session, group_id, rows: list) -> dict:
     """What ``rows`` (from _matching) are: the counts a preview shows and the summary event carries."""
     from marvin.db.models.platform.entry_types import EntryTypes
@@ -142,7 +132,7 @@ def _describe(session, group_id, rows: list) -> dict:
         ({"entry_type": names.get(tid, ("?", "entry"))[0], "name": names.get(tid, ("?", "entry"))[1], "count": n} for tid, n in counts.items()),
         key=lambda t: (-t["count"], t["entry_type"]),
     )
-    said = [f"{t['count']:,} {_plural(t['name'], t['count'])}" for t in types]
+    said = [f"{t['count']:,} {plural((t['name'] or 'entry').strip().lower(), t['count'])}" for t in types]
     text = ", ".join(said[:-1]) + " and " + said[-1] if len(said) > 1 else "".join(said) or "nothing"
     return {
         "total": len(rows),

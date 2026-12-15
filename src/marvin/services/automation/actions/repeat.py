@@ -13,13 +13,12 @@ from __future__ import annotations
 from typing import Any
 
 from marvin.schemas.group.automation_definition import MAX_REPEAT_ITEMS as MAX_ITEMS
+from marvin.schemas.group.automation_definition import NOT_IN_A_CONTAINER
 from marvin.schemas.group.automation_definition import RESERVED_ITEM_NAMES as RESERVED
 
 from ..matcher import interpolate
 from .base import AutomationActionError, register_action
 from .inner import run_inner_steps, scoped
-
-NOT_INSIDE = frozenset({"wait", "approval", "repeat"})
 
 
 def _items(value: Any) -> list:
@@ -42,7 +41,7 @@ def _check(action: dict) -> tuple[str, list[dict]]:
         raise AutomationActionError("a repeat needs steps to repeat")
     if any(s.get("kind") == "agent" for s in steps):
         raise AutomationActionError("a repeat can't hold an agent step: it would run the agent once per item, unbounded")
-    if inside := sorted({str(s.get("kind")) for s in steps} & NOT_INSIDE):
+    if inside := sorted({str(s.get("kind")) for s in steps} & set(NOT_IN_A_CONTAINER)):
         raise AutomationActionError(f"a repeat can't hold a {', '.join(inside)} step: a run can't wait in the middle of a loop")
     return name, steps
 

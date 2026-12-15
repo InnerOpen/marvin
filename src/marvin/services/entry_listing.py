@@ -54,7 +54,10 @@ def _caps(entry_type) -> dict:
 
 def submission_settings(entry_type) -> dict | None:
     """The submission settings of a submittable type (``{}`` when it stores none), or None for a type that isn't a form."""
-    caps = _caps(entry_type)
+    return _submission_in(_caps(entry_type))
+
+
+def _submission_in(caps: dict) -> dict | None:
     if caps.get("submittable") is not True:
         return None
     submission = caps.get("submission")
@@ -63,7 +66,10 @@ def submission_settings(entry_type) -> dict | None:
 
 def submission_destination(entry_type) -> str | None:
     """``audience`` or ``entries`` for a submittable type (the default is audience), None for a type that isn't a form."""
-    submission = submission_settings(entry_type)
+    return _destination(submission_settings(entry_type))
+
+
+def _destination(submission: dict | None) -> str | None:
     if submission is None:
         return None
     return "entries" if submission.get("destination") == "entries" else "audience"
@@ -88,8 +94,8 @@ def with_destination_default(old_caps: dict | None, new_caps: dict) -> dict:
     After this, ``listed`` is toggled on its own.
     """
     old = old_caps if isinstance(old_caps, dict) else {}
-    old_dest = submission_destination(_Caps(old))
-    new_dest = submission_destination(_Caps(new_caps))
+    old_dest = _destination(_submission_in(old))
+    new_dest = _destination(_submission_in(new_caps))
     if new_dest == old_dest:
         return new_caps
     if old_caps is None:  # a new type: a `listed` in the request is the caller's own choice
@@ -104,11 +110,6 @@ def with_destination_default(old_caps: dict | None, new_caps: dict) -> dict:
     if old_dest == "audience":  # no longer a form
         return {**new_caps, "listed": True}
     return new_caps
-
-
-class _Caps:
-    def __init__(self, caps: dict) -> None:
-        self.capabilities_json = caps
 
 
 def is_listed_type(entry_type) -> bool:

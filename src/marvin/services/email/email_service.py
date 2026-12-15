@@ -28,6 +28,9 @@ from .email_senders import ABCEmailSender, email_ready, platform_sender
 
 # Current working directory of this file, used to locate the 'templates' subdirectory.
 CWD = Path(__file__).parent
+SHARED_LAYOUT = CWD / "templates" / "layout.html"
+PALETTE_MARKER = "{# palette:"
+"""How a template file that only sets `theme` for the shared layout begins; any other file is the whole page."""
 
 # Logger instance for this module
 logger = get_logger()
@@ -102,6 +105,8 @@ class EmailTemplate(BaseModel):
         """
         # Read the template file content
         tmpl_str = template_file.read_text(encoding="utf-8")  # Added encoding
+        if tmpl_str.startswith(PALETTE_MARKER):  # a look, not a whole page: it dresses the shared layout
+            tmpl_str += SHARED_LAYOUT.read_text(encoding="utf-8")
 
         # The template sees this email's fields plus the brand: brand_name, brand_footer, brand_color.
         if brand is None:

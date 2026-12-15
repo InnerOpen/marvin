@@ -43,16 +43,6 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _as_aware(value: datetime) -> datetime:
-    """Treat a naive timestamp as UTC.
-
-    SQLite hands back naive datetimes even for DateTime(timezone=True) columns, so comparing a
-    stored expiry against an aware `now` would raise. Postgres returns aware values and passes
-    through untouched.
-    """
-    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-
-
 def _ensure_row(session: Session, now: datetime) -> None:
     """Create the singleton row if this is the first process to ever look.
 

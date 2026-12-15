@@ -55,7 +55,6 @@ from marvin.services.integrations import (
     INTEGRATION_REGISTRY,
     IntegrationContext,
     IntegrationProvider,
-    build_http,
     errors,
     get_provider,
     health,
@@ -64,6 +63,8 @@ from marvin.services.integrations import (
     logos,
 )
 from marvin.services.integrations.alert_routing import needs_approval
+from marvin.services.integrations.arg_secrets import MissingSecretError, resolve_arg_secrets, resolved_values
+from marvin.services.integrations.invoke import action_context, connection_secret, run_provider_action
 from marvin.services.secrets import get_secret_backend
 from marvin.services.secrets.resolver import resolve_secret
 
@@ -165,8 +166,7 @@ class IntegrationsController(BaseUserController):
     def _context(self, row: IntegrationModel) -> IntegrationContext:
         # Narrow, core-free context: providers get config + resolved secret + logger + safe http,
         # and nothing else. The core owns persistence and event dispatch.
-        secret = resolve_secret(row.secret_ref, self.group_id) if row.secret_ref else None
-        return IntegrationContext(config=row.config or {}, secret=secret, logger=logger, http=build_http())
+        return action_context(row.config, connection_secret(row.secret_ref, self.group_id), logger=logger)
 
     # ---- provider catalog --------------------------------------------------------
 
@@ -544,18 +544,19 @@ class IntegrationsController(BaseUserController):
         if provider.get_action(action_key) is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"No action '{action_key}' on this provider.")
 
-        from marvin.services.integrations.arg_secrets import MissingSecretError, resolve_arg_secrets
-
         try:
             resolved = resolve_arg_secrets(args, self.group_id)
         except MissingSecretError as e:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
+        context = self._context(row)
         try:
-            result = provider.run_action(action_key, resolved, self._context(row))
+            # approved: an admin clicked Run action (the option picker runs only the read action a plugin's hint names)
+            result = run_provider_action(provider, action_key, resolved, context, approved=True)
         except NotImplementedError as e:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"No action '{action_key}' on this provider.") from e
         except ValueError as e:
-            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(e)) from e
+            detail = errors.redact(str(e), errors.secret_values(context.secret, *resolved_values(args, resolved)))
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=detail) from e
         return result
 
     @router.post("/{integration_id}/actions/{action_key}", response_model=IntegrationActionResult)

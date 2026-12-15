@@ -1,7 +1,7 @@
 /**
  * Events hub reads: what sends an event type and what reacts to it. Workspace OWNER/ADMIN for the workspace
  * routes, super admin for the admin one. Pass authToken in SSR (from Astro.cookies); omit it in the browser.
- * Plain fetchApi until the SDK release carries these routes.
+ * Plain fetchApi: the SDK's error drops the server's message on 403 and 404.
  */
 
 import type { AdminEventConnections, EventConnectionCounts, EventConnections } from "../eventConnections";

@@ -22,6 +22,7 @@ from marvin.services.event_bus_service.event_bus_listener import AuditLogListene
 from marvin.services.event_bus_service.event_types import Event, EventBusMessage, EventTypes
 from marvin.services.events import audit_settings
 from marvin.services.events.event_catalog import CATALOG, PLATFORM_EVENT_TYPES, get_catalog_entry
+from tests._workspaces import throwaway_workspace
 
 URL = "/api/groups/audit-settings"
 V, A, E, AD, OW = WorkspaceRole.VIEWER, WorkspaceRole.AUTHOR, WorkspaceRole.EDITOR, WorkspaceRole.ADMIN, WorkspaceRole.OWNER
@@ -34,43 +35,15 @@ OFF = "scheduled_task_started"
 
 @fixture
 def workspace(db_session):
-    from marvin.db.models.groups import Groups
     from marvin.db.models.groups.preferences import GroupPreferencesModel
-    from marvin.db.models.users.users import Users
 
-    gid, uid = uuid.uuid4(), uuid.uuid4()
-    slug = f"audit-{gid.hex[:8]}"
-    group = Groups(session=db_session, name=slug, slug=slug)
-    group.id = gid
-    db_session.add(group)
-    db_session.flush()
-    if db_session.query(GroupPreferencesModel).filter_by(group_id=gid).first() is None:
-        db_session.add(GroupPreferencesModel(session=db_session, group_id=gid))
-    db_session.execute(
-        Users.__table__.insert().values(
-            id=uid,
-            group_id=gid,
-            username=slug,
-            email=f"{slug}@t.test",
-            full_name="AUDIT",
-            password="x",
-            is_superuser=False,
-            platform_role="NONE",
-            auth_method="MARVIN",
-        )
-    )
-    db_session.commit()
-    audit_settings.invalidate()
-    yield SimpleNamespace(gid=gid, uid=uid, slug=slug)
-    app.dependency_overrides.pop(get_current_user, None)
-    audit_settings.invalidate()
-    from marvin.services.group.group_purge import purge_group_dependents
-
-    db_session.rollback()
-    purge_group_dependents(db_session, gid)
-    db_session.query(Users).filter(Users.id == uid).delete()
-    db_session.query(Groups).filter(Groups.id == gid).delete()
-    db_session.commit()
+    with throwaway_workspace(db_session, "audit") as ws:
+        if db_session.query(GroupPreferencesModel).filter_by(group_id=ws.gid).first() is None:
+            db_session.add(GroupPreferencesModel(session=db_session, group_id=ws.gid))
+            db_session.commit()
+        audit_settings.invalidate()
+        yield ws
+        audit_settings.invalidate()
 
 
 def _sign_in(workspace, role: WorkspaceRole | None, platform_role: PlatformRole = PlatformRole.NONE) -> TestClient:

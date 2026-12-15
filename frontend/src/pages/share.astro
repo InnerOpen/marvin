@@ -168,6 +168,7 @@ const here = `/share${isShareId(shareId) ? `?id=${shareId}` : ""}`;
 </style>
 
 <script>
+  import { formatBytes } from "@/lib/format";
   import { iconSvg } from "@/lib/icons";
   import { createSdkClient } from "@/lib/sdk";
   import { isRetryable } from "@/lib/uploadQueue";
@@ -269,7 +270,7 @@ const here = `/share${isShareId(shareId) ? `?id=${shareId}` : ""}`;
         doc.innerHTML = iconSvg(kind === "pdf" ? "file-text" : "file");
         li.append(doc);
       }
-      li.append(`${file.name} · ${Math.max(1, Math.round(file.size / 1024))} KB`);
+      li.append(`${file.name} · ${formatBytes(file.size)}`);
       list.append(li);
     }
     $("share-assets").hidden = !files.length;

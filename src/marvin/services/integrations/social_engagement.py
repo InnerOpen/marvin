@@ -262,15 +262,16 @@ class PluginCaller:
 
         return capability_action(self.provider, capability, {}, approved=True) is not None
 
-    def _run(self, key: str, args: dict) -> dict:
-        from marvin.services.integrations import IntegrationContext, build_http, errors
-        from marvin.services.secrets.resolver import resolve_secret
+    def _run(self, key: str, args: dict, *, approved: bool) -> dict:
+        from marvin.services.integrations import errors
+
+        from .invoke import action_context, connection_secret, run_provider_action
 
         if self._ctx is None:
-            self._secret = resolve_secret(self.row.secret_ref, self.group_id) if self.row.secret_ref else None
-            self._ctx = IntegrationContext(config=self.row.config or {}, secret=self._secret, logger=logger, http=build_http())
+            self._secret = connection_secret(self.row.secret_ref, self.group_id)
+            self._ctx = action_context(self.row.config, self._secret, logger=logger)
         try:
-            result = self.provider.run_action(key, args, self._ctx)
+            result = run_provider_action(self.provider, key, args, self._ctx, approved=approved)
         except Exception as e:  # noqa: BLE001 — every plugin failure is the caller's to classify
             code = errors.error_code(e)
             detail = errors.redact(str(e) or type(e).__name__, errors.secret_values(self._secret))
@@ -299,7 +300,7 @@ class _Network(PluginCaller):
         found = capability_action(self.provider, capability, args, approved=approved)
         if found is None:
             raise EngineCallError(f"'{self.row.slug}' has no way to {capability} that a published rule approves", "unsupported")
-        return self._run(*found)
+        return self._run(*found, approved=approved)
 
 
 # ── rules and the log ─────────────────────────────────────────────────────────────────────────────────────────────

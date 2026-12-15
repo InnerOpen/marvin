@@ -13,7 +13,8 @@ import { DASHBOARD_LINKS } from "@/lib/automationResults";
 import { mediaKind } from "@/lib/workflowApprovals";
 import { unpricedNotice } from "@/lib/aiUsage";
 import { dashboardLine } from "@/lib/automationAttention";
-import { type DashboardData, relTime } from "@/lib/dashboard";
+import type { DashboardData } from "@/lib/dashboard";
+import { agoWithin } from "@/lib/format";
 
 interface Props {
   dashboard: DashboardData | null;
@@ -213,7 +214,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
                 <p class="approval-meta">
                   {a.automationName ?? "Workflow"}
                   {(a.entryTitle) && <> · {a.entryTitle}</>}
-                  {(a.createdAt) && <> · asked {relTime(a.createdAt) ?? "a while ago"}</>}
+                  {(a.createdAt) && <> · asked {agoWithin(a.createdAt, Date.now(), 7) ?? "a while ago"}</>}
                 </p>
                 <div class="approval-decide">
                   {a.choices?.length ? (
@@ -321,7 +322,7 @@ if (showAi && (monthLimit != null || dayLimit != null)) {
                 <a href={`/workspace/entries/${e.id}`} class="pickup-item">
                   <span class="pickup-title">{e.title}</span>
                   <span class="pickup-meta">
-                    {(e.typeSlug) && <>{e.typeSlug} · </>}{String(e.status).replace("_", " ")} · {relTime(e.touchedAt) ?? "earlier"}
+                    {(e.typeSlug) && <>{e.typeSlug} · </>}{String(e.status).replace("_", " ")} · {agoWithin(e.touchedAt, Date.now(), 7) ?? "earlier"}
                   </span>
                 </a>
               </li>

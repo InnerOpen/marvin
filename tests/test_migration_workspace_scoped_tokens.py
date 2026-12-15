@@ -4,9 +4,6 @@ Both directions are run on a scratch in-memory SQLite (the suite's other schema 
 would never run the migration). Existing tokens keep a NULL ``group_id``: they stay global.
 """
 
-import importlib.util
-from pathlib import Path
-
 import pytest
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
@@ -14,11 +11,9 @@ from alembic.operations import Operations
 from sqlalchemy.pool import StaticPool
 
 from marvin.db.models import SqlAlchemyBase
+from tests._migrations import load_migration
 
-_PATH = next((Path(__file__).resolve().parents[1] / "src" / "marvin" / "alembic" / "versions").glob("*_84b33c929065_*.py"))
-_spec = importlib.util.spec_from_file_location("workspace_scoped_tokens_migration", _PATH)
-mig = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mig)
+mig = load_migration("84b33c929065")
 
 
 @pytest.fixture

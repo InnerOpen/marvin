@@ -497,7 +497,7 @@ def match_context(session, group_id, event_ctx: dict) -> dict:
 
 def _form_submission_context(session, group_id, event_ctx: dict) -> dict | None:
     """`form_submission` for a run on a submission: a form_submission_received event's (its `submission_id`: the entry
-    the public form made, or a legacy Forms row), or any run on an entry of a submittable type — read as it is now,
+    the public form made), or any run on an entry of a submittable type — read as it is now,
     like `entry`. It is also what an operation step (classify-form-submission) is handed."""
     from marvin.services import form_submissions
 

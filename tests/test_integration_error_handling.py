@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 from pytest import fixture
 
+from marvin.core.coerce import as_aware
 from marvin.services.automation.actions.base import IntegrationStepError
 from marvin.services.automation.engine import run_automations_for_event, run_retry
 from marvin.services.automation.recorder import ExecutionRecorder
@@ -328,7 +329,7 @@ def test_retry_resumes_at_the_failed_step_with_its_partial_progress(db_session, 
     (row,) = _retries(db_session, shop)
     assert (row.status, row.attempt, row.max_attempts, row.code) == ("pending", 0, 2, "unavailable")
     assert row.partial == {"item_id": "I1"} and row.idempotency_seed == "seed-1"
-    due_in = (errors._aware(row.next_attempt_at) - datetime.now(UTC)).total_seconds()
+    due_in = (as_aware(row.next_attempt_at) - datetime.now(UTC)).total_seconds()
     assert 100 < due_in <= 120
     assert row.snapshot["steps"]["prep"] == {"output": {"ok": "prep"}}
     (first,) = _runs(db_session, shop)
@@ -357,7 +358,7 @@ def test_a_retry_that_fails_again_backs_off_then_applies_then(db_session, shop, 
 
     _publish(db_session, shop, runner)
     (row,) = _retries(db_session, shop)
-    assert (errors._aware(row.next_attempt_at) - datetime.now(UTC)).total_seconds() > 250  # the remote's retry_after wins
+    assert (as_aware(row.next_attempt_at) - datetime.now(UTC)).total_seconds() > 250  # the remote's retry_after wins
 
     assert _retry_now(db_session, shop, runner) == "failed"
     (row,) = _retries(db_session, shop)
@@ -705,7 +706,7 @@ def test_attempts_are_at_least_a_minute_apart(db_session, shop, events):
 
     (row,) = _retries(db_session, shop)
     assert row.status == "pending"
-    assert (errors._aware(row.next_attempt_at) - datetime.now(UTC)).total_seconds() > 55
+    assert (as_aware(row.next_attempt_at) - datetime.now(UTC)).total_seconds() > 55
 
 
 def test_parked_retries_without_an_open_alert_go_back_to_pending(db_session, shop, events):

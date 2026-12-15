@@ -5,7 +5,6 @@ Submissions are made the way the public form route makes them (`_submit_to_entry
 what the page lists is what a visitor's submission really leaves behind.
 """
 
-import asyncio
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -101,7 +100,7 @@ def site(workspace, db_session, verdict):  # noqa: F811
         caps = CapabilitiesDefinition(**(entry_type.capabilities_json or {}))
         cfg = caps.submission or SubmissionConfig()
         bg = BackgroundTasks()
-        response = asyncio.run(forms_controller._submit_to_entry_type(entry_type, cfg, dict(data), request, group, bg, db_session))
+        response = forms_controller._submit_to_entry_type(entry_type, cfg, dict(data), request, group, bg, db_session)
         events = [(t.kwargs["event"].event_type.name, t.kwargs["event"].document_data) for t in bg.tasks]
         db_session.expire_all()
         return db_session.get(Entries, response.submission_id), events

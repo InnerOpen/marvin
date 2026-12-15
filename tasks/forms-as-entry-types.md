@@ -47,15 +47,16 @@ and `form_rate_limits` tables are gone**; everything is `entry_types` + `entries
       the generic renderer can't yet do). Swap it once FormRenderer learns labeled/dynamic `select`
       options + URL prefill. THEN it's lossless.
 
-## Phase 3 — Remove the forms tables entirely (no Forms in the DB)
-- [ ] Migrate the 2 live forms (contact, newsletter) → submittable entry types (same slugs, same
-      fields via schema). Discard the 3 existing test submissions (all throwaway).
-- [ ] Verify the live site end-to-end against the entry-type path.
-- [ ] Remove the legacy fallback in the submit path; delete `Forms`, `FormSubmissions`,
-      `FormRateLimits` models + `FormRead`/`FormCreate`/`FormUpdate`/`FormSchemaDefinition` schemas +
-      platform forms controller + `validate_form_submission` (converged into `validate_content`).
-      NOTE: this deletes `FormRead`, so the earlier #5 serialization fix becomes moot — fine.
-- [ ] Alembic migration to drop `forms`, `form_submissions`, `form_rate_limits`.
+## Phase 3 — Retire the legacy Forms system (the data stays)
+- [x] Public fallback removed: `/forms/{slug}` serves submittable entry types only (the live site's slugs
+      `newsletter` and `inquiry` both are). `tests/test_public_form_url.py` pins that URL.
+- [x] Deleted the platform forms controller, `FormRead`/`FormCreate`/`FormUpdate`/`FormSchemaDefinition`,
+      the submission schema and both repos, `validate_form_submission`, `RateLimitService.check_limit`, the
+      `form_*` management events' senders (the enum members stay for old Event Log rows).
+- [x] Kept: the `Forms`, `FormSubmissions`, `FormRateLimits` models and tables (now registered in
+      `db/models/platform/__init__.py`), workspace export/import of the definitions, the rate-limit sweep,
+      the admin statistics count. **No drop migration**: supersedes the "tables are gone" end-state above.
+- [ ] Not decided: dropping the tables, which would discard the old submissions.
 
 ## Review
 (to be filled in as phases land)

@@ -932,34 +932,12 @@ const noPattern = (siteLinks?.problems ?? [])
   .sl-results:empty { display: none; }
   .sl-results :global(li) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 8px 12px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); margin-top: 6px; font-size: 14px; overflow-wrap: anywhere; }
   .sl-results :global(.sl-fix) { color: var(--accent); font-size: 13px; text-decoration: none; }
-  .toolbar {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    margin-bottom: 32px;
-    padding-bottom: 20px;
-    border-bottom: 1px solid var(--line);
-  }
 
-
-
-  .alert {
-    padding: 16px;
-    margin-bottom: 24px;
-    border-radius: var(--radius);
-    font-size: 14px;
-  }
 
   .alert-success {
     background: rgb(53 122 85 / 0.1);
     color: var(--good);
     border: 1px solid var(--good);
-  }
-
-  .alert-error {
-    background: var(--color-error-bg);
-    color: var(--color-error);
-    border: 1px solid var(--color-error);
   }
 
   .site-form {

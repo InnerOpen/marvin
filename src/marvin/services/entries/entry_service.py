@@ -19,10 +19,12 @@ reaction depends on). `reaction_depth` is threaded so an automation's write-back
 """
 
 import re
+import uuid
 from types import SimpleNamespace
 
 from fastapi import HTTPException
 
+from marvin.core.coerce import as_uuid
 from marvin.core.root_logger import get_logger
 from marvin.repos.repository_factory import AllRepositories
 from marvin.schemas.platform.entries import TRASH_KEY, TRASHED
@@ -89,16 +91,6 @@ _TRANSITION_EVENTS = (
 # Statuses a restore must not return an entry to: restoring never re-publishes by itself (nor does it
 # re-approve an entry that may be scheduled), and "processing" belongs to a run that is long gone.
 _RESTORE_AS_DRAFT = frozenset({"published", "processing", TRASHED})
-
-
-def _is_uuid(value: str) -> bool:
-    import uuid as _uuid
-
-    try:
-        _uuid.UUID(str(value))
-        return True
-    except (ValueError, TypeError, AttributeError):
-        return False
 
 
 def _shown(key: str, value):
@@ -419,9 +411,8 @@ class EntryService:
             )
 
     def apply_fields(self, entry_id, fields: dict, *, reaction_depth: int = 0):
-        """Apply a dict of fields to an entry (the automation write-back path) — same mutation the AI
-        write-back used, but now emitting `entry_updated` AND status transitions, so a write-back that
-        changes status fires the right events and chains reliably. Returns the entry or None."""
+        """Apply a dict of fields to an entry and emit what changed (the automation write-back path). A write-back
+        can't set an entry's status (`WRITEBACK_FIELDS`). Returns the entry or None."""
         old = self.repos.entries.get_one(entry_id)
         if not old:
             return None
@@ -542,24 +533,23 @@ class EntryService:
             return entry
         return self.set_status(entry_id, restore_status(entry), reaction_depth=reaction_depth)
 
-    # ── Collection membership ──────────────────────────────────────────────────
-    def _resolve_collection(self, collection_ref):
-        """Resolve a collection within this workspace by id, slug, or name (same vocabulary the
-        target selector uses). Returns the Collections row or None."""
-        import uuid as _uuid
+    def _resolve(self, model, ref, *, by_name: bool = True):
+        """The row of `model` in this workspace that `ref` names: its id, else its slug (or `by_name`, its name)."""
+        row_id = as_uuid(ref) if isinstance(ref, uuid.UUID | str) else None
+        if row_id is not None:
+            row = self.session.get(model, row_id)
+            return row if row and row.group_id == self.group_id else None
+        matches = model.slug == str(ref)
+        if by_name:
+            matches = matches | (model.name == str(ref))
+        return self.session.query(model).filter(model.group_id == self.group_id, matches).first()
 
+    # ── Collection membership ──────────────────────────────────────────────────
+    def _resolve_collection(self, ref):
+        """A collection in this workspace by id, slug or name (the target selector's vocabulary), or None."""
         from marvin.db.models.platform.collections import Collections
 
-        ref = collection_ref
-        if isinstance(ref, _uuid.UUID) or (isinstance(ref, str) and _is_uuid(ref)):
-            coll = self.session.get(Collections, ref if isinstance(ref, _uuid.UUID) else _uuid.UUID(str(ref)))
-            return coll if coll and coll.group_id == self.group_id else None
-        return (
-            self.session.query(Collections)
-            .filter(Collections.group_id == self.group_id)
-            .filter((Collections.slug == str(ref)) | (Collections.name == str(ref)))
-            .first()
-        )
+        return self._resolve(Collections, ref)
 
     def add_to_collection(self, entry_id, collection_ref, *, reaction_depth: int = 0) -> str | None:
         """Add an entry to a collection (idempotent). Returns ``"added"`` (newly added, emits
@@ -634,22 +624,11 @@ class EntryService:
         return "removed"
 
     # ── Resource attachments ───────────────────────────────────────────────────
-    def _resolve_resource(self, resource_ref):
-        """Resolve a resource within this workspace by id, slug, or name. Returns the row or None."""
-        import uuid as _uuid
-
+    def _resolve_resource(self, ref):
+        """A resource in this workspace by id, slug or name, or None."""
         from marvin.db.models.platform.resources import Resources
 
-        ref = resource_ref
-        if isinstance(ref, _uuid.UUID) or (isinstance(ref, str) and _is_uuid(ref)):
-            res = self.session.get(Resources, ref if isinstance(ref, _uuid.UUID) else _uuid.UUID(str(ref)))
-            return res if res and res.group_id == self.group_id else None
-        return (
-            self.session.query(Resources)
-            .filter(Resources.group_id == self.group_id)
-            .filter((Resources.slug == str(ref)) | (Resources.name == str(ref)))
-            .first()
-        )
+        return self._resolve(Resources, ref)
 
     def attach_resource(self, entry_id, resource_ref, *, role: str | None = None, reaction_depth: int = 0) -> str | None:
         """Attach a reusable resource to an entry (idempotent). Returns ``"attached"`` (newly linked,
@@ -753,17 +732,11 @@ class EntryService:
         )
 
     # ── Asset attachments ──────────────────────────────────────────────────────
-    def _resolve_asset(self, asset_ref):
-        """Resolve an asset within this workspace by id or slug. Returns the row or None."""
-        import uuid as _uuid
-
+    def _resolve_asset(self, ref):
+        """An asset in this workspace by id or slug, or None."""
         from marvin.db.models.platform.assets import Assets
 
-        ref = asset_ref
-        if isinstance(ref, _uuid.UUID) or (isinstance(ref, str) and _is_uuid(ref)):
-            a = self.session.get(Assets, ref if isinstance(ref, _uuid.UUID) else _uuid.UUID(str(ref)))
-            return a if a and a.group_id == self.group_id else None
-        return self.session.query(Assets).filter(Assets.group_id == self.group_id, Assets.slug == str(ref)).first()
+        return self._resolve(Assets, ref, by_name=False)
 
     def attach_asset(self, entry_id, asset_ref, *, role: str | None = None, reaction_depth: int = 0) -> str | None:
         """Attach an asset to an entry (idempotent). Returns ``"attached"`` (emits

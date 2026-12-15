@@ -11,12 +11,18 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session, selectinload
 
+from marvin.core.coerce import as_uuid
 from marvin.db.models.platform import Assets, Resources
 from marvin.schemas.publishing import PublishedAssetRead, PublishedResourceSummary
 from marvin.services.assets.scope import LIBRARY
 from marvin.services.storage.provider_factory import asset_public_url
 
 _LINK_FIELDS = {"asset": ("asset", False), "asset-list": ("asset", True), "resource": ("resource", False), "resource-list": ("resource", True)}
+
+
+def _as_id(value) -> UUID | None:
+    """`value` as an id: an entry's data may hold one with spaces round it."""
+    return as_uuid(value.strip() if isinstance(value, str) else value)
 
 
 def published_asset(asset: Assets) -> PublishedAssetRead:
@@ -64,17 +70,6 @@ def _link_fields(entry) -> list[tuple[str, str, bool]]:
         if kind and field.get("key") in data and data[field["key"]] is not None:
             found.append((field["key"], *kind))
     return found
-
-
-def _as_id(value) -> UUID | None:
-    if isinstance(value, UUID):
-        return value
-    if isinstance(value, str):
-        try:
-            return UUID(value.strip())
-        except ValueError:
-            return None
-    return None
 
 
 def linked_ids(entry, kind: str) -> set[UUID]:

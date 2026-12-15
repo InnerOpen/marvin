@@ -224,28 +224,6 @@ function renderLine(type: EntryTypeRead): string {
 </script>
 
 <style>
-  .error-banner {
-    padding: 1.5rem;
-    background: var(--color-error-bg);
-    border: 1px solid var(--color-error);
-    border-radius: var(--radius);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-  }
-
-  .error-banner p {
-    margin: 0;
-    color: var(--color-error);
-  }
-
-  .empty-title {
-    margin: 0;
-    font-size: 1.5rem;
-    font-weight: 600;
-  }
-
   .empty-description {
     margin: 0;
     color: var(--muted);
@@ -371,21 +349,6 @@ function renderLine(type: EntryTypeRead): string {
     .types td {
       vertical-align: middle;
     }
-  }
-
-  .button.small {
-    min-height: 32px;
-    padding: 6px 10px;
-    font-size: 0.875rem;
-  }
-
-  .button.danger {
-    color: var(--color-error);
-    border-color: var(--color-error);
-  }
-
-  .button.danger:hover {
-    background: var(--color-error-bg);
   }
 
   .empty-type {
