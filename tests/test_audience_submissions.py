@@ -40,7 +40,7 @@ from marvin.services.entry_listing import (
 from marvin.services.publish_visibility import is_publishable_type
 from marvin.services.push_actions import inbox_count
 from marvin.services.security.submission_protection import Verdict
-from tests.test_content_role_gates import _sign_in, workspace  # noqa: F401  (the `workspace` fixture)
+from tests._content_role_gates import _sign_in, workspace  # noqa: F401  (the `workspace` fixture)
 
 P = "/api/groups/audience"
 API = "/api/platform"

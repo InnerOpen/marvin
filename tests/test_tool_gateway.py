@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY, WorkspaceRole
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 
 workspace = gates.workspace  # fixture: a workspace with a signed-in user
 

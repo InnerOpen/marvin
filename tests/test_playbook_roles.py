@@ -9,7 +9,7 @@ import json
 import pytest
 
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 from tests.test_playbooks import BENCH, _playbook
 
 workspace = gates.workspace  # fixture: a workspace with a signed-in user

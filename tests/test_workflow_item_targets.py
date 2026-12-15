@@ -22,7 +22,7 @@ from marvin.services.automation import recipes
 from marvin.services.automation.authoring import authoring_guide, draft_issues
 from marvin.services.automation.engine import match_context, run_automation_now, run_automations_for_event
 from marvin.services.automation.selector import resolve_target_entities
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 from tests.test_workflow_authoring import AD, P, _rows, _tool, workspace, ws  # noqa: F401 — fixtures
 from tests.workflow_fakes import fake_workflow
 

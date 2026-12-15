@@ -12,7 +12,7 @@ from marvin.db.models.platform.entry_types import EntryTypes
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.schemas.platform.entry_type_rendering import CapabilitiesDefinition
 from marvin.services.blueprints import packages
-from tests.test_content_role_gates import _sign_in, workspace  # noqa: F401  (the `workspace` fixture)
+from tests._content_role_gates import _sign_in, workspace  # noqa: F401  (the `workspace` fixture)
 
 API = "/api/platform"
 

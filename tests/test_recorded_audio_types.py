@@ -12,8 +12,8 @@ import uuid
 import pytest
 
 from marvin.services.assets.metadata_extractor import AssetMetadataExtractor
-from tests import test_content_role_gates as gates
-from tests.test_content_role_gates import P, workspace  # noqa: F401 — fixture
+from tests import _content_role_gates as gates
+from tests._content_role_gates import P, workspace  # noqa: F401 — fixture
 
 
 def _extract(tmp_path, name: str, declared: str | None = None):

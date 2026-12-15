@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from marvin.db.models.platform.oauth import OAuthAuthorizationRequestModel, OAuthClientModel, OAuthGrantModel, OAuthTokenModel
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 
 workspace = gates.workspace  # fixture: a workspace with a user
 

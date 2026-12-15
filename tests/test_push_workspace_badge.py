@@ -10,7 +10,7 @@ import uuid
 from types import SimpleNamespace
 
 from marvin.services import push_actions, push_notifications, web_push
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 from tests._users import member_of
 from tests.test_workflow_authoring import AD, P, workspace, ws  # noqa: F401 — fixtures
 

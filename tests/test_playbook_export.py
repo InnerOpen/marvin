@@ -10,7 +10,7 @@ import zipfile
 
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services import playbooks
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 from tests.test_playbook_import import _entry, make_zip, post, skill
 
 workspace = gates.workspace

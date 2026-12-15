@@ -14,7 +14,7 @@ import pytest
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.ai.base import ToolCall
 from marvin.services.playbooks import ALWAYS_WARN_CHARS, PlaybookScope, is_named
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 from tests.test_playbooks import FakeModel, _invoke, _playbook, _tools_called, _turn, model, workspace  # noqa: F401 — fixtures
 
 MANUAL = "refund-policy"

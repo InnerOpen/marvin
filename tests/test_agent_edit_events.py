@@ -10,7 +10,7 @@ import pytest
 
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.ai.agents import describe_policy_change
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 
 AD = WorkspaceRole.ADMIN
 workspace = gates.workspace  # fixture: a workspace with a signed-in user

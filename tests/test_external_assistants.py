@@ -11,8 +11,8 @@ from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.schemas.group.agent import AgentCreate
 from marvin.services.ai import agents
+from tests import _content_role_gates as gates
 from tests import test_builtin_agent_matrix as matrix
-from tests import test_content_role_gates as gates
 from tests import test_invoke_follows_matrix as inv
 
 workspace = matrix.workspace  # fixture: a workspace with a signed-in user

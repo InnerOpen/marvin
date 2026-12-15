@@ -9,8 +9,8 @@ import pytest
 
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services import item_query
-from tests import test_content_role_gates as gates
-from tests.test_content_role_gates import P, workspace  # noqa: F401 — fixture
+from tests import _content_role_gates as gates
+from tests._content_role_gates import P, workspace  # noqa: F401 — fixture
 
 
 def _asset(s, gid, uid, name, *, origin="upload", source=None, mime="image/png", trashed=False, size=10, age_days=0):

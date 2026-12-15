@@ -16,7 +16,7 @@ from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services import playbooks
 from marvin.services.playbooks import importer
 from marvin.services.playbooks.importer import ImportRefused, read_package, review_package
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 
 workspace = gates.workspace  # fixture: a workspace with a signed-in user
 

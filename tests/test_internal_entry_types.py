@@ -28,7 +28,7 @@ from marvin.services.entries.query import run as run_query  # noqa: E402
 from marvin.services.entry_listing import is_listed_type, unlisted_entry_ids, unlisted_type_ids  # noqa: E402
 from marvin.services.publish_visibility import is_publishable_type  # noqa: E402
 from marvin.services.push_actions import inbox_count  # noqa: E402
-from tests import test_content_role_gates as gates  # noqa: E402
+from tests import _content_role_gates as gates  # noqa: E402
 from tests import test_social_engagement as se  # noqa: E402
 
 ws, nets, _types = se.ws, se.nets, se._types

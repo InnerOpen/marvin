@@ -17,8 +17,8 @@ from dataclasses import replace
 import pytest
 
 from marvin.db.models.users.roles import WorkspaceRole
+from tests import _content_role_gates as gates
 from tests import test_bulk_tag_tool as bulk
-from tests import test_content_role_gates as gates
 
 workspace = gates.workspace  # fixture: a workspace with a signed-in user
 ws = bulk.ws  # fixture: a workspace with assets to tag

@@ -177,7 +177,7 @@ def test_the_limit_still_holds_on_later_turns_of_the_thread(workspace, db_sessio
     """A Playbook loaded on turn 1 stays in effect for the thread, so its `allowed-tools` narrows turn 2 as well."""
     from marvin.routes.ai.operations_controller import AIOperationsController
     from marvin.services.ai.base import ToolCall
-    from tests import test_content_role_gates as gates
+    from tests import _content_role_gates as gates
     from tests import test_playbooks as base
 
     class Lookup(base.FakeModel):

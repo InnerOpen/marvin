@@ -10,8 +10,8 @@ from marvin.db.models.groups.automations import WorkspaceAutomationModel
 from marvin.db.models.groups.integrations import IntegrationModel
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.automation import attention
-from tests import test_content_role_gates as gates
-from tests.test_content_role_gates import workspace  # noqa: F401 — fixture
+from tests import _content_role_gates as gates
+from tests._content_role_gates import workspace  # noqa: F401 — fixture
 
 NOW = datetime(2026, 10, 21, 12, 0, tzinfo=UTC)
 DEFINITION = {"trigger": {"type": "manual"}, "actions": []}

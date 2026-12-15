@@ -31,7 +31,7 @@ from marvin.services.integrations import social_inbox
 from marvin.services.integrations import social_inbox_actions as actions
 from marvin.services.integrations.social_engagement import Settings, run_engagement
 from marvin.services.integrations.social_rules import suggest_keywords
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 from tests import test_social_engagement as se
 
 NOW, item, rule, logs = se.NOW, se.item, se.rule, se.logs

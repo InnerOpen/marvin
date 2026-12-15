@@ -11,7 +11,7 @@ import json
 
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.ai.base import ToolCall
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 from tests.test_playbook_roles import _invoke
 from tests.test_playbooks import BENCH, BENCH_BODY, FakeModel, _playbook, _turn
 from tests.test_playbooks import model as _model  # noqa: F401

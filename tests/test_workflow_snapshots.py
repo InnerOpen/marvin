@@ -22,7 +22,7 @@ from marvin.services.automation.engine import run_automations_for_event
 from marvin.services.automation.recorder import ExecutionRecorder
 from marvin.services.entries import EntryService
 from marvin.services.event_bus_service.event_bus_service import EventBusService
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 from tests.test_workflow_authoring import workspace, ws  # noqa: F401 — fixtures
 
 P = gates.P

@@ -18,7 +18,7 @@ from marvin.schemas.platform.blueprints import Blueprint
 from marvin.services import playbooks
 from marvin.services.blueprints import apply_many, list_blueprints
 from marvin.services.playbooks.blueprint import PROVENANCE_KEY, payload_problem
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 
 sdk = pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
 workspace = gates.workspace  # fixture: a workspace with a signed-in user

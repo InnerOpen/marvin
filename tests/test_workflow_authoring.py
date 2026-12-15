@@ -20,7 +20,7 @@ from marvin.db.models.groups.automations import WorkspaceAutomationModel
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.ai.tools import get_tool
 from marvin.services.automation.authoring import INDEX_BUDGET, SECTION_BUDGET, SECTIONS, authoring_guide, draft_issues
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 
 workspace = gates.workspace  # fixture: a workspace with a signed-in user (gates._sign_in)
 P = gates.P

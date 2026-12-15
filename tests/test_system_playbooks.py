@@ -17,7 +17,7 @@ from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
 from marvin.services.playbooks import PlaybookScope, find_published, published_playbooks, system
 from marvin.services.playbooks.skill_md import parse_skill_md
 from marvin.services.playbooks.system import Declared
-from tests import test_content_role_gates as gates
+from tests import _content_role_gates as gates
 from tests.test_playbooks import _invoke, _playbook, model, workspace  # noqa: F401 — fixtures
 
 PLAYBOOKS = "/api/groups/playbooks"
