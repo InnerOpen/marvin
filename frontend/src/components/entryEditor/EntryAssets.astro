@@ -1,0 +1,148 @@
+---
+// The files attached to an entry: the ones waiting for review, the attached ones in order, and the picker that adds one.
+import Icon from "@/components/Icon.astro";
+import InlineVideo from "@/components/InlineVideo.astro";
+import type { EntryRead } from "@/lib/api/entries";
+import type { assetFieldOf } from "@/lib/assetField";
+import { keysHint } from "@/lib/disclosure";
+import { isVideoAsset, videoPosterOf } from "@/lib/videoAsset";
+
+interface Props {
+  entry: EntryRead;
+  canEditThis: boolean;
+  confirmedAssets: any[];
+  suggestedAssets: any[];
+  assetField: ReturnType<typeof assetFieldOf>;
+  currentFieldAsset: any;
+  usableIds: Set<any>;
+  allAssets: any[];
+  attachedAssetIds: Set<any>;
+}
+
+const { entry, canEditThis, confirmedAssets, suggestedAssets, assetField, currentFieldAsset, usableIds, allAssets, attachedAssetIds } = Astro.props;
+---
+
+<div class="sidebar-section" id="entry-assets-section">
+  <h3>Assets (<span id="asset-count">{confirmedAssets.length}</span>)</h3>
+  <p class="section-help">Attach images, files, and media</p>
+
+  {suggestedAssets.length > 0 && (
+    <div id="suggested-assets" class="suggested-assets" data-entry-id={entry.id}>
+      <div class="suggested-assets-head">
+        <span class="suggested-assets-title"><Icon name="sparkles" /> AI-generated · pending review</span>
+        <span class="suggested-assets-sub">Approve to keep &amp; publish, or reject to discard.</span>
+      </div>
+      {suggestedAssets.map((asset: any) => {
+        const meta = (asset.placementMetadata as any) || {};
+        return (
+          <div class="suggested-asset-card" data-asset-id={asset.id}>
+            <div class="attachment-header">
+              <div class="attachment-preview">
+                {asset.publicUrl && asset.mimeType?.startsWith('image/') ? (
+                  <img src={asset.publicUrl} alt={asset.altText || asset.name} />
+                ) : (
+                  <span class="attachment-icon"><Icon name="image" /></span>
+                )}
+              </div>
+              <div class="attachment-name">
+                <strong>{asset.name}</strong>
+                <span class="suggested-badge">AI · pending review</span>
+                {asset.role && <span class="picker-meta">{asset.role}</span>}
+              </div>
+            </div>
+            {meta.prompt && (
+              <p class="suggested-prompt"><span class="suggested-prompt-label">Prompt</span> {meta.prompt}</p>
+            )}
+            <div class="suggested-asset-actions">
+              <button type="button" class="button suggested-approve">Approve</button>
+              <button type="button" class="button secondary suggested-reject">Reject</button>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  )}
+
+  <div id="attached-assets" class="attached-list">
+    {confirmedAssets.map((asset: any, idx: number) => (
+      <div class="attachment-card" data-asset-id={asset.id}>
+        <div class="attachment-header">
+          <div class="attachment-preview">
+            {asset.publicUrl && asset.mimeType?.startsWith('image/') ? (
+              <img src={asset.publicUrl} alt={asset.altText || asset.name} />
+            ) : (
+              <span class="attachment-icon"><Icon name="file-text" /></span>
+            )}
+          </div>
+          <div class="attachment-name">
+            <strong>{asset.name}</strong>
+            <span class="picker-meta">{asset.mimeType}</span>
+            {assetField && asset.id === currentFieldAsset && <span class="pill">In use as {assetField.label}</span>}
+            {canEditThis && usableIds.has(asset.id) && (
+              <button type="button" class="button secondary tiny js-use-asset" data-asset={asset.id}>Use as {assetField?.label}</button>
+            )}
+          </div>
+          <div class="attachment-actions">
+            <button type="button" class="move-up-btn icon-btn" title="Move up">↑</button>
+            <button type="button" class="move-down-btn icon-btn" title="Move down">↓</button>
+            <button type="button" class="remove-btn icon-btn" title="Remove">×</button>
+          </div>
+        </div>
+        {asset.publicUrl && asset.mimeType?.startsWith('audio/') && <audio class="attachment-audio" controls preload="none" src={asset.publicUrl}></audio>}
+        {isVideoAsset(asset) && <InlineVideo src={asset.publicUrl} label={asset.name} poster={videoPosterOf(asset, confirmedAssets)} href={`/workspace/assets/${asset.id}/view`} />}
+        {asset.publicUrl && asset.mimeType === 'text/html' && (
+          <details class="attachment-html">
+            <summary>Preview the page <a href={asset.publicUrl} target="_blank" rel="noopener noreferrer">Open in its own tab ↗</a></summary>
+            {/* Same isolation as the asset page: its scripts run, with no access to this app. */}
+            <iframe src={asset.publicUrl} title={asset.name} sandbox="allow-scripts" referrerpolicy="no-referrer" loading="lazy"></iframe>
+          </details>
+        )}
+        <div class="attachment-fields">
+          <input type="hidden" name={`asset_attachments[${idx}].asset_id`} value={asset.id} form="entry-form" />
+          <div class="field-row">
+            <label>Role</label>
+            <input type="text" name={`asset_attachments[${idx}].role`} value={asset.role || ''} placeholder="e.g. hero, thumbnail" form="entry-form" />
+          </div>
+          <details class="json-disclosure attachment-meta-disclosure" open={asset.metadataText !== undefined}>
+            <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{asset.metadataText !== undefined ? "not valid JSON; fix it to save" : (keysHint(asset.placementMetadata) || "none set")}</span></summary>
+            <textarea name={`asset_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"focal_point": "50% 30%"}' form="entry-form" class="attachment-metadata">{asset.metadataText ?? (asset.placementMetadata ? JSON.stringify(asset.placementMetadata, null, 2) : '')}</textarea>
+          </details>
+        </div>
+      </div>
+    ))}
+  </div>
+
+  <details class="add-picker">
+    <summary>Add Asset</summary>
+    <div class="add-picker-panel">
+      <div class="picker-search">
+        <input type="search" id="asset-search" placeholder="Search assets..." />
+      </div>
+      <div class="picker-list">
+        {allAssets.map((asset: any) => (
+          <div class="attachment-card add-asset-item" data-added={attachedAssetIds.has(asset.id) ? "" : undefined} style={attachedAssetIds.has(asset.id) ? "display: none" : undefined} data-asset-id={asset.id} data-asset-name={asset.name} data-asset-mime={asset.mimeType} data-asset-url={asset.publicUrl || ''} data-asset-alt={asset.altText || ''}>
+            <div class="attachment-header">
+              <div class="attachment-preview">
+                {asset.publicUrl && asset.mimeType?.startsWith('image/') ? (
+                  <img src={asset.publicUrl} alt={asset.altText || asset.name} />
+                ) : (
+                  <span class="attachment-icon"><Icon name="file-text" /></span>
+                )}
+              </div>
+              <div class="attachment-name">
+                <strong>{asset.name}</strong>
+                <span class="picker-meta">{asset.mimeType}</span>
+              </div>
+              <div class="attachment-actions">
+                <button type="button" class="add-btn icon-btn" title="Add">+</button>
+              </div>
+            </div>
+          </div>
+        ))}
+        {allAssets.length === 0 && (
+          <p class="empty-message">No assets available. <a href="/workspace/assets/new">Upload one</a>.</p>
+        )}
+      </div>
+    </div>
+  </details>
+</div>

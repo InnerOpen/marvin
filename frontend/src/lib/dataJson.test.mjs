@@ -53,5 +53,5 @@ test("New Entry draws a type's fields with the schema form the editor uses, not 
 
   assert.doesNotMatch(page, /switch \(field\.type\)/);
   assert.doesNotMatch(page, /define:vars/);
-  for (const source of [page, read("../pages/workspace/entries/[id].astro")]) assert.match(source, /applyDataJson\(form, /);
+  for (const source of [page, read("./entryEditor/fieldsClient.ts")]) assert.match(source, /applyDataJson\(form, /);
 });

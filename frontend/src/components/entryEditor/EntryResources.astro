@@ -1,0 +1,73 @@
+---
+// The resources attached to an entry, in order, and the picker that adds one.
+import { keysHint } from "@/lib/disclosure";
+
+interface Props {
+  attachedResources: any[];
+  allResources: any[];
+  attachedResourceIds: Set<any>;
+}
+
+const { attachedResources, allResources, attachedResourceIds } = Astro.props;
+---
+
+<div class="sidebar-section">
+  <h3>Resources (<span id="resource-count">{attachedResources.length}</span>)</h3>
+  <p class="section-help">Attach external resources and references</p>
+
+  <div id="attached-resources" class="attached-list">
+    {attachedResources.map((resource: any, idx: number) => (
+      <div class="attachment-card" data-resource-id={resource.id}>
+        <div class="attachment-header">
+          <div class="attachment-name">
+            <strong>{resource.name}</strong>
+            <span class="picker-meta">{resource.resourceType}{resource.url ? ` • ${resource.url}` : ''}</span>
+          </div>
+          <div class="attachment-actions">
+            <button type="button" class="move-up-btn icon-btn" title="Move up">↑</button>
+            <button type="button" class="move-down-btn icon-btn" title="Move down">↓</button>
+            <button type="button" class="remove-btn icon-btn" title="Remove">×</button>
+          </div>
+        </div>
+        <div class="attachment-fields">
+          <input type="hidden" name={`resource_attachments[${idx}].resource_id`} value={resource.id} form="entry-form" />
+          <div class="field-row">
+            <label>Role</label>
+            <input type="text" name={`resource_attachments[${idx}].role`} value={resource.role || ''} placeholder="e.g. primary, accent" form="entry-form" />
+          </div>
+          <details class="json-disclosure attachment-meta-disclosure" open={resource.metadataText !== undefined}>
+            <summary>Placement metadata (JSON) <span class="json-disclosure-hint">{resource.metadataText !== undefined ? "not valid JSON; fix it to save" : (keysHint(resource.placementMetadata) || "none set")}</span></summary>
+            <textarea name={`resource_attachments[${idx}].metadata`} aria-label="Placement metadata (JSON)" rows="2" placeholder='{"quantity": "2.5", "unit": "yards"}' form="entry-form" class="attachment-metadata">{resource.metadataText ?? (resource.placementMetadata ? JSON.stringify(resource.placementMetadata, null, 2) : '')}</textarea>
+          </details>
+        </div>
+      </div>
+    ))}
+  </div>
+
+  <details class="add-picker">
+    <summary>Add Resource</summary>
+    <div class="add-picker-panel">
+      <div class="picker-search">
+        <input type="search" id="resource-search" placeholder="Search resources..." />
+      </div>
+      <div class="picker-list">
+        {allResources.map((resource: any) => (
+          <div class="attachment-card add-resource-item" data-added={attachedResourceIds.has(resource.id) ? "" : undefined} style={attachedResourceIds.has(resource.id) ? "display: none" : undefined} data-resource-id={resource.id} data-resource-name={resource.name} data-resource-type={resource.resourceType} data-resource-url={resource.url || ''}>
+            <div class="attachment-header">
+              <div class="attachment-name">
+                <strong>{resource.name}</strong>
+                <span class="picker-meta">{resource.resourceType}{resource.url ? ` • ${resource.url}` : ''}</span>
+              </div>
+              <div class="attachment-actions">
+                <button type="button" class="add-btn icon-btn" title="Add">+</button>
+              </div>
+            </div>
+          </div>
+        ))}
+        {allResources.length === 0 && (
+          <p class="empty-message">No resources available. <a href="/workspace/resources/new">Create one</a>.</p>
+        )}
+      </div>
+    </div>
+  </details>
+</div>

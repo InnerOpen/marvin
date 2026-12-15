@@ -8,7 +8,7 @@ import { test } from "node:test";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("the entry editor calls the route the backend has", () => {
-  const page = read("../pages/workspace/entries/[id].astro");
+  const page = read("./entryEditor/actionsClient.ts");
   const backend = read("../../../src/marvin/routes/platform/entries_controller.py");
 
   assert.match(page, /fetch\(`\/api\/platform\/entries\/\$\{entryId\}\/suggested-assets\/\$\{assetId\}\/\$\{kind\}`, \{ method: 'POST' \}\)/);
