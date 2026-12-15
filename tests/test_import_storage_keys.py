@@ -10,8 +10,8 @@ from marvin.db.models.platform import Assets
 from marvin.repos.all_repositories import get_repositories
 from marvin.repos.seed.workspace_seed_loader import WorkspaceSeedLoader
 from marvin.services.storage.local_provider import LocalStorageProvider
+from tests._storage_providers import entry_points  # noqa: F401  (fixture)
 from tests.test_opaque_storage_keys import _upload, member, other_workspace, platform, workspace  # noqa: F401  (fixtures)
-from tests.test_storage_providers import entry_points  # noqa: F401  (fixture)
 
 
 def _import_without_binary(db_session, workspace, storage_key: str) -> tuple[int, str]:  # noqa: F811

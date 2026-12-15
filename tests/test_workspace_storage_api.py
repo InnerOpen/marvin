@@ -15,8 +15,8 @@ from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
 from marvin.services.storage import workspace as ws_storage
 from marvin.services.storage import workspace_admin
+from tests._storage_providers import entry_points  # noqa: F401  (fixture)
 from tests.test_opaque_storage_keys import platform  # noqa: F401  (fixture)
-from tests.test_storage_providers import entry_points  # noqa: F401  (fixture)
 from tests.test_workspace_storage import R2, BucketProvider, _upload, byo  # noqa: F401  (fixture)
 
 BASE = "/api/groups/storage-settings"

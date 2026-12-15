@@ -28,7 +28,7 @@ from marvin_integration_sdk.storage.memory import MemoryBackupTarget, MemoryStor
 from marvin.db.models.users.roles import PlatformRole
 from marvin.services.storage import keys, migration, provider_factory
 from marvin.services.storage.local_provider import LocalStorageProvider
-from tests.test_storage_providers import _EP, _settings, entry_points  # noqa: F401  (fixture)
+from tests._storage_providers import _EP, _settings, entry_points  # noqa: F401  (fixture)
 
 STORAGE_URL = "/api/admin/storage"
 
@@ -530,7 +530,7 @@ def test_a_provider_without_a_public_url_setting_keeps_its_own_urls(db_session, 
     from marvin.db.db_setup import session_context
     from marvin.services.storage import registry
     from marvin.services.storage.admin import set_workspace_public_base_url
-    from tests.test_storage_providers import FAKE_PLUGIN
+    from tests._storage_providers import FAKE_PLUGIN
 
     entry_points.append(_EP("fake", FAKE_PLUGIN))
     registry.reset()
