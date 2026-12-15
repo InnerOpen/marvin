@@ -50,8 +50,13 @@ class WorkspaceSeedLoader(
         """
         self.repos = repos
         self.logger = logger or get_logger(__name__)
-        self._rejected = 0  # bundle rows that failed the validation a save gets
+        self._failed: list[dict[str, str | None]] = []  # what did not come back from the load in progress: {kind, item, problem}
         self._seed_user_id: str | None  # lazily cached by _get_seed_user_id (guarded by hasattr)
+
+    @property
+    def failed(self) -> list[dict[str, str | None]]:
+        """What the last load did not restore, one {kind, item, problem} per row, secret or setting (its length is the result's `errors`)."""
+        return list(self._failed)
 
     def load_seed_file(
         self, seed_file: Path, overwrite: bool = False, target_group_id: str | None = None, backup_key: str | None = None
@@ -128,6 +133,7 @@ class WorkspaceSeedLoader(
         """
         self._overwrite = overwrite
         self._backup_key = backup_key
+        self._failed = []
         results = {
             "collections": 0,
             "tags": 0,
@@ -191,7 +197,7 @@ class WorkspaceSeedLoader(
                 except Exception as e:
                     self.repos.session.rollback()
                     self.logger.error(f"Failed to create collection {coll_data.get('slug')}: {e}")
-                    results["errors"] += 1
+                    self._record("collections", coll_data.get("slug"), e)
 
         # 1.5 Tags — recreate the vocabulary (slug + name + color) before entries so entry tag
         # links resolve. Find-or-create by slug, so re-importing is idempotent.
@@ -205,7 +211,7 @@ class WorkspaceSeedLoader(
                 except Exception as e:
                     self.repos.session.rollback()
                     self.logger.error(f"Failed to create tag {tag_data.get('slug')}: {e}")
-                    results["errors"] += 1
+                    self._record("tags", tag_data.get("slug"), e)
 
         # 2. Entry Types
         entry_types_data = data.get("entry_types", [])
@@ -218,7 +224,7 @@ class WorkspaceSeedLoader(
                 except Exception as e:
                     self.repos.session.rollback()
                     self.logger.error(f"Failed to create entry type {et_data.get('slug')}: {e}")
-                    results["errors"] += 1
+                    self._record("entry_types", et_data.get("slug"), e)
 
         # 3. Resources (before entries so entry-resource links can resolve)
         resources_data = data.get("resources", [])
@@ -231,7 +237,7 @@ class WorkspaceSeedLoader(
                 except Exception as e:
                     self.repos.session.rollback()
                     self.logger.error(f"Failed to create resource {res_data.get('slug')}: {e}")
-                    results["errors"] += 1
+                    self._record("resources", res_data.get("slug"), e)
 
         # 4. Assets (before entries so entry-asset links can resolve)
         assets_data = data.get("assets", [])
@@ -250,7 +256,7 @@ class WorkspaceSeedLoader(
                 except Exception as e:
                     self.repos.session.rollback()
                     self.logger.error(f"Failed to create entry {entry_data.get('slug')}: {e}")
-                    results["errors"] += 1
+                    self._record("entries", entry_data.get("slug"), e)
 
         # 6. Workspace settings: variables, AI policy, secrets. Scoped to the resolved workspace, so
         # they are skipped on a metadata-only load that never bound a group_id.
@@ -286,8 +292,8 @@ class WorkspaceSeedLoader(
             results["scheduled_tasks"] = self._import_scheduled_tasks(data.get("scheduled_tasks", []))
             results["forms"] = self._import_forms(data.get("forms", []))
             results["packages"] = self._import_packages(data.get("packages", []))
-            results["errors"] += self._rejected
 
+        results["errors"] = len(self._failed)
         self.logger.info(
             f"Seed loaded: {results['collections']} collections, "
             f"{results['tags']} tags, "
@@ -321,6 +327,7 @@ class WorkspaceSeedLoader(
                     self._send_owner_invitation(owner_email, workspace)
                 except Exception as e:
                     self.logger.error(f"Failed to send owner invitation to {owner_email}: {e}")
-                    results["errors"] += 1
+                    self._record("owner_invitations", owner_email, e)
 
+        results["errors"] = len(self._failed)
         return results

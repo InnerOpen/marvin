@@ -34,8 +34,29 @@ export function backupCells(
   ];
 }
 
-/** What an import brought in, in words: "3 entries, 2 assets". */
+/** What an import brought in, in words: "3 entries, 2 assets". The failures are told apart (importReport). */
 export function importSummary(imported: Record<string, number> | null | undefined): string {
-  const parts = Object.entries(imported ?? {}).filter(([, n]) => n > 0).map(([what, n]) => `${n} ${what}`);
+  const parts = Object.entries(imported ?? {}).filter(([what, n]) => what !== "errors" && n > 0).map(([what, n]) => `${n} ${what}`);
   return parts.join(", ") || "nothing new";
+}
+
+/** One thing an import could not restore, as the import routes list it under `failed`. */
+export type ImportFailure = { kind: string; item?: string | null; problem?: string };
+
+const FAILURES_SHOWN = 5;
+
+/** The line under the import button: a tick when everything came back, a warning naming what did not when something failed.
+ * `errors` counts what failed even when an older server sends no `failed` list. */
+export function importReport(body: { imported?: Record<string, number> | null; failed?: ImportFailure[] | null } | null | undefined): {
+  ok: boolean;
+  text: string;
+} {
+  const summary = importSummary(body?.imported);
+  const failed = body?.failed ?? [];
+  const count = Math.max(failed.length, body?.imported?.errors ?? 0);
+  if (!count) return { ok: true, text: `✓ ${summary}` };
+  const named = failed.slice(0, FAILURES_SHOWN).map((f) => [f.kind, f.item].filter(Boolean).join(" "));
+  const more = failed.length > FAILURES_SHOWN ? `, and ${failed.length - FAILURES_SHOWN} more` : "";
+  const what = named.length ? `: ${named.join(", ")}${more}` : "";
+  return { ok: false, text: `⚠ Imported with ${count} ${count === 1 ? "failure" : "failures"} (${summary})${what}. The server log has the details.` };
 }

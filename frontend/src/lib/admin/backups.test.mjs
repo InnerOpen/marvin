@@ -1,7 +1,7 @@
 // Admin → Backups table rows (backups.ts). Run with `npm test`.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { BACKUP_COLUMNS, backupCells, backupColumns, backupDownloadHref, importSummary, workspaceDownloadHref } from "./backups.ts";
+import { BACKUP_COLUMNS, backupCells, backupColumns, backupDownloadHref, importReport, importSummary, workspaceDownloadHref } from "./backups.ts";
 
 const size = (n) => `${n} B`;
 const date = (iso) => `on ${iso}`;
@@ -61,4 +61,36 @@ test("an import says what it brought in", () => {
   assert.equal(importSummary({ entries: 3, tags: 0, assets: 2 }), "3 entries, 2 assets");
   assert.equal(importSummary({ entries: 0 }), "nothing new");
   assert.equal(importSummary(undefined), "nothing new");
+});
+
+test("the failure count is not read as something imported", () => {
+  assert.equal(importSummary({ entries: 3, errors: 2 }), "3 entries");
+});
+
+describe("importReport", () => {
+  test("a clean import gets a tick", () => {
+    assert.deepEqual(importReport({ imported: { entries: 3, errors: 0 }, failed: [] }), { ok: true, text: "✓ 3 entries" });
+  });
+
+  test("a failure is named, not buried under a tick", () => {
+    const { ok, text } = importReport({
+      imported: { secrets: 0, tags: 1, errors: 1 },
+      failed: [{ kind: "secrets", item: "API_KEY", problem: "read-only" }],
+    });
+    assert.equal(ok, false);
+    assert.match(text, /^⚠ Imported with 1 failure \(1 tags\): secrets API_KEY/);
+    assert.doesNotMatch(text, /✓/);
+  });
+
+  test("a long list is cut short; an older server's bare count still warns", () => {
+    const failed = Array.from({ length: 7 }, (_, i) => ({ kind: "agents", item: `a${i}` }));
+    assert.match(importReport({ imported: { errors: 7 }, failed }).text, /a4, and 2 more\./);
+    const bare = importReport({ imported: { entries: 2, errors: 3 } });
+    assert.equal(bare.ok, false);
+    assert.match(bare.text, /3 failures \(2 entries\)\./);
+  });
+
+  test("no body at all is nothing new, not a failure", () => {
+    assert.deepEqual(importReport(undefined), { ok: true, text: "✓ nothing new" });
+  });
 });

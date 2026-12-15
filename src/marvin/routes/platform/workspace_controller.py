@@ -284,6 +284,6 @@ class WorkspaceController(BaseUserController):
                     status_code=http_status.HTTP_400_BAD_REQUEST, detail="The uploaded file is not a workspace bundle (zip)."
                 ) from None
 
-            return {"imported": results}
+            return {"imported": results, "failed": loader.failed}
         finally:
             zip_path.unlink(missing_ok=True)

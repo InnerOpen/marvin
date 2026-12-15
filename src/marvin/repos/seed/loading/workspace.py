@@ -141,4 +141,5 @@ class WorkspaceRestore:
             except Exception as e:
                 self.repos.session.rollback()
                 self.logger.error(f"Failed to import variable {slug}: {e}")
+                self._record("variables", slug, e)
         return count
