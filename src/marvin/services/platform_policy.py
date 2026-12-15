@@ -96,15 +96,11 @@ def security(name: str) -> int:
     return int(override) if override is not None else int(getattr(get_app_settings(), name))
 
 
-def security_view(session) -> list[dict]:
-    """Every editable security setting: its value in force, the environment's, and whether an admin set it."""
-    from marvin.core.config import get_app_settings
-    from marvin.services.platform_settings import PlatformSettingsService
-
-    stored = PlatformSettingsService(session).get(SECURITY_KEY) or {}
-    env = get_app_settings()
+def _int_rows(fields, stored: dict, env) -> list[dict]:
+    """Each whole-number setting as the admin page shows it: its value in force, the environment's, and whether an admin
+    set it."""
     rows = []
-    for f in SECURITY_FIELDS:
+    for f in fields:
         default = int(getattr(env, f.key))
         value = stored.get(f.key)
         rows.append(
@@ -123,6 +119,34 @@ def security_view(session) -> list[dict]:
     return rows
 
 
+def _save_int(stored: dict, field, raw, env) -> None:
+    """Put one whole-number admin value in `stored`. None, blank or the environment's own value clears it. Raises
+    PolicyError for anything else that isn't a number in the field's range."""
+    if raw is None or raw == "":
+        stored.pop(field.key, None)
+        return
+    try:
+        value = int(raw)
+    except (TypeError, ValueError) as e:
+        raise PolicyError(f"{field.label} must be a whole number") from e
+    if not field.minimum <= value <= field.maximum:
+        raise PolicyError(f"{field.label} must be between {field.minimum} and {field.maximum} {field.unit}")
+    if value == int(getattr(env, field.key)):
+        stored.pop(field.key, None)
+    else:
+        stored[field.key] = value
+
+
+def security_view(session) -> list[dict]:
+    """Every editable security setting: its value in force, the environment's, and whether an admin set it."""
+    from marvin.core.config import get_app_settings
+    from marvin.services.platform_settings import PlatformSettingsService
+
+    stored = PlatformSettingsService(session).get(SECURITY_KEY) or {}
+    env = get_app_settings()
+    return _int_rows(SECURITY_FIELDS, stored, env)
+
+
 def save_security(session, values: dict) -> list[dict]:
     """Set (an int) or clear (None) admin values; a value equal to the environment's is stored as cleared."""
     from marvin.core.config import get_app_settings
@@ -135,19 +159,7 @@ def save_security(session, values: dict) -> list[dict]:
         field = _FIELDS.get(key)
         if field is None:
             raise PolicyError(f"{key} is not an editable security setting")
-        if raw is None or raw == "":
-            stored.pop(key, None)
-            continue
-        try:
-            value = int(raw)
-        except (TypeError, ValueError) as e:
-            raise PolicyError(f"{field.label} must be a whole number") from e
-        if not field.minimum <= value <= field.maximum:
-            raise PolicyError(f"{field.label} must be between {field.minimum} and {field.maximum} {field.unit}")
-        if value == int(getattr(env, key)):
-            stored.pop(key, None)
-        else:
-            stored[key] = value
+        _save_int(stored, field, raw, env)
     svc.set(SECURITY_KEY, stored)
     clear_cache()
     return security_view(session)
@@ -256,23 +268,7 @@ def remote_mcp_view(session) -> dict:
 
     stored = PlatformSettingsService(session).get(REMOTE_MCP_KEY) or {}
     env = get_app_settings()
-    fields = []
-    for f in REMOTE_MCP_FIELDS:
-        default = int(getattr(env, f.key))
-        value = stored.get(f.key)
-        fields.append(
-            {
-                "key": f.key,
-                "label": f.label,
-                "help": f.help,
-                "unit": f.unit,
-                "min": f.minimum,
-                "max": f.maximum,
-                "default": default,
-                "value": int(value) if value is not None else default,
-                "overridden": value is not None,
-            }
-        )
+    fields = _int_rows(REMOTE_MCP_FIELDS, stored, env)
     switched_on = stored.get("enabled")
     issuer = env.PUBLIC_API_URL or None
     return {
@@ -321,20 +317,7 @@ def save_remote_mcp(session, values: dict) -> dict:
             else:
                 stored.pop(key, None)
         elif key in _MCP_FIELDS:
-            field = _MCP_FIELDS[key]
-            if raw is None or raw == "":
-                stored.pop(key, None)
-                continue
-            try:
-                value = int(raw)
-            except (TypeError, ValueError) as e:
-                raise PolicyError(f"{field.label} must be a whole number") from e
-            if not field.minimum <= value <= field.maximum:
-                raise PolicyError(f"{field.label} must be between {field.minimum} and {field.maximum} {field.unit}")
-            if value == int(getattr(env, key)):
-                stored.pop(key, None)
-            else:
-                stored[key] = value
+            _save_int(stored, _MCP_FIELDS[key], raw, env)
         else:
             raise PolicyError(f"{key} is not a remote MCP setting")
     if _mcp_int(stored, "MCP_REFRESH_TOKEN_DAYS") > _mcp_int(stored, "MCP_GRANT_MAX_DAYS"):

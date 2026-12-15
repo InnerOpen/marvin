@@ -227,10 +227,16 @@ def _source(sub: dict, full_ip: bool) -> dict:
     }
 
 
-def read(entry: Entries, entry_type: EntryTypes, *, full_ip: bool, new: int = 0) -> dict:
-    """One submission as the API returns it."""
+def _submission_meta(entry: Entries) -> tuple[dict, dict]:
+    """The entry's metadata and, inside it, what the public form route recorded about the submission."""
     meta = entry.metadata_json if isinstance(entry.metadata_json, dict) else {}
     sub = meta.get("submission") if isinstance(meta.get("submission"), dict) else {}
+    return meta, sub
+
+
+def read(entry: Entries, entry_type: EntryTypes, *, full_ip: bool, new: int = 0) -> dict:
+    """One submission as the API returns it."""
+    meta, sub = _submission_meta(entry)
     reasons = _review_reasons(entry)
     return {
         "id": entry.id,
@@ -330,8 +336,7 @@ def identity(entry_type: EntryTypes, entry: Entries) -> tuple[str | None, str | 
 
 
 def _review_reasons(entry: Entries) -> list[str]:
-    meta = entry.metadata_json if isinstance(entry.metadata_json, dict) else {}
-    sub = meta.get("submission") if isinstance(meta.get("submission"), dict) else {}
+    meta, sub = _submission_meta(entry)
     return [*dict.fromkeys(_strings(sub.get("review_reasons")) + _strings(meta.get("review_reasons")))]
 
 
@@ -488,8 +493,7 @@ def history(session, group_id, entry_id) -> list[dict]:
 
 def subscriber_detail(session, entry: Entries, entry_type: EntryTypes, *, full_ip: bool) -> dict:
     """One subscriber in full: the row, every submitted field, where the signup came from (the IP masked below ADMIN) and its history."""
-    meta = entry.metadata_json if isinstance(entry.metadata_json, dict) else {}
-    sub = meta.get("submission") if isinstance(meta.get("submission"), dict) else {}
+    meta, sub = _submission_meta(entry)
     return {
         **subscriber_row(entry, entry_type, by_hand=entry.id in archived_in_marvin(session, entry.group_id, [entry.id])),
         "fields": fields_of(entry_type, entry.data_json if isinstance(entry.data_json, dict) else {}),
