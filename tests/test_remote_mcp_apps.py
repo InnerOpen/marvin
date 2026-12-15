@@ -12,7 +12,7 @@ import re
 from mcp import types
 
 from marvin.services.mcp_remote import viewer
-from tests.test_remote_mcp_oauth import _connect, _open_session, client, on, ws
+from tests._remote_mcp_oauth import _connect, _open_session, client, on, ws
 from tests.test_remote_mcp_server import _call, _tools
 
 
@@ -73,7 +73,7 @@ def test_an_unknown_ui_resource_is_still_refused(client, on, ws):
 def test_a_client_that_advertises_mcp_apps_is_noted_in_the_log(client, on, ws, caplog):
     import logging
 
-    from tests.test_remote_mcp_oauth import _mcp, _rpc_body
+    from tests._remote_mcp_oauth import _mcp, _rpc_body
 
     caplog.set_level(logging.INFO)
     owner = ws()

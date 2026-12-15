@@ -13,7 +13,7 @@ from mcp.shared.auth import ProtectedResourceMetadata
 
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services import platform_policy
-from tests.test_remote_mcp_oauth import (
+from tests._remote_mcp_oauth import (
     ISSUER,
     REDIRECT,
     _authorize,

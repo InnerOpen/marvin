@@ -20,7 +20,7 @@ import pytest
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.ai.base import AIProvider, CompletionResult, ToolCall
 from tests import _content_role_gates as gates
-from tests.test_remote_mcp_oauth import _connect, _mcp, _open_session, _rpc_body, client, on, ws  # noqa: F401 — fixtures
+from tests._remote_mcp_oauth import _connect, _mcp, _open_session, _rpc_body, client, on, ws  # noqa: F401 — fixtures
 
 workspace = gates.workspace  # fixture: a workspace with a signed-in user
 

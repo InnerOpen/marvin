@@ -20,8 +20,8 @@ from PIL import Image
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services import platform_policy
 from marvin.services.mcp_remote import limits, uploads
+from tests._remote_mcp_oauth import _connect, _open_session, client, on, ws
 from tests.test_opaque_storage_keys import platform
-from tests.test_remote_mcp_oauth import _connect, _open_session, client, on, ws
 from tests.test_remote_mcp_server import _call, _tool, _tools
 from tests.test_storage_providers import entry_points
 
