@@ -130,28 +130,58 @@ export interface ApprovalCard {
 
 type Esc = (s: unknown) => string;
 
+export const APPROVAL_TITLE = "Before I continue, approve these actions:";
+
+export interface ApprovalRowsOptions {
+  /** The classes' prefix on this surface: `${prefix}-via`, `-list`, `-row`, `-bulk`. */
+  prefix: string;
+  /** The class of a specialist group's "via …" chip, and of a row's one-line arguments. */
+  chipClass: string;
+  argsClass: string;
+  /** How long a row's arguments line may be. */
+  argsMax?: number;
+  disabled?: boolean;
+  checked?: (call: PendingCall) => boolean;
+  nameOf?: (slug: string) => string;
+  /** More to put after a group's chip, or under a call's row. */
+  groupExtra?: (group: ApprovalGroup) => string;
+  rowExtra?: (call: PendingCall) => string;
+}
+
+/** The calls waiting for a decision, grouped by who asked: a checkbox each, and a big write spelled out under it. */
+export function approvalGroupsHtml(pending: readonly PendingCall[], esc: Esc, o: ApprovalRowsOptions): string {
+  const row = (c: PendingCall): string => {
+    const detail = c.preview ? c.preview.summary : argsPreview(c.arguments, o.argsMax);
+    const checked = o.checked?.(c) === false ? "" : " checked";
+    return (
+      `<li class="${o.prefix}-row"><label><input type="checkbox" data-call-id="${esc(c.id)}"${checked}${o.disabled ? " disabled" : ""} /> <code>${esc(c.tool)}</code>` +
+      `${detail ? ` <span class="${o.argsClass}">${esc(detail)}</span>` : ""}</label>` +
+      `${c.preview ? bulkPreviewHtml(c.preview, `${o.prefix}-bulk`, esc) : ""}${o.rowExtra?.(c) ?? ""}</li>`
+    );
+  };
+  return groupPending(pending)
+    .map((g) => {
+      const head = g.via
+        ? `<div class="${o.prefix}-via"><span class="${o.chipClass}">${esc(viaText(g, o.nameOf))}</span>${o.groupExtra?.(g) ?? ""}</div>`
+        : "";
+      return `${head}<ul class="${o.prefix}-list">${g.calls.map(row).join("")}</ul>`;
+    })
+    .join("");
+}
+
 /** The card for a parked run, or its decided form. */
 export function approvalCardHtml(card: ApprovalCard, esc: Esc): string {
   const done = card.decided !== undefined;
   const disabled = done ? " disabled" : "";
-  const groups = groupPending(card.pending)
-    .map((g) => {
-      const head = g.via ? `<div class="mv-approval-via"><span class="mv-chip">${esc(viaText(g))}</span></div>` : "";
-      const rows = g.calls
-        .map((c) => {
-          const checked =
-            !done || (card.decided !== "superseded" && card.decided?.[c.id] === "approve") ? " checked" : "";
-          const detail = c.preview ? c.preview.summary : argsPreview(c.arguments, 60);
-          return (
-            `<li><label><input type="checkbox" data-call-id="${esc(c.id)}"${checked}${disabled} /> <code>${esc(c.tool)}</code>` +
-            `${detail ? ` <span class="mv-approval-args">${esc(detail)}</span>` : ""}</label>` +
-            `${c.preview ? bulkPreviewHtml(c.preview, "mv-approval-bulk", esc) : ""}</li>`
-          );
-        })
-        .join("");
-      return `${head}<ul class="mv-approval-list">${rows}</ul>`;
-    })
-    .join("");
+  const decisions = card.decided === "superseded" ? undefined : card.decided;
+  const groups = approvalGroupsHtml(card.pending, esc, {
+    prefix: "mv-approval",
+    chipClass: "mv-chip",
+    argsClass: "mv-approval-args",
+    argsMax: 60,
+    disabled: done,
+    checked: (c) => !done || decisions?.[c.id] === "approve",
+  });
   const ask = card.askHref ? `<a class="mv-approval-open" href="${esc(card.askHref)}">Open on Ask page ↗</a>` : "";
   let foot: string;
   if (card.decided === "superseded")
@@ -164,7 +194,7 @@ export function approvalCardHtml(card: ApprovalCard, esc: Esc): string {
       `<button type="button" class="mv-btn secondary" data-mv-deny>Deny all</button>${ask}</div>`;
   return (
     `<div class="mv-approval${done ? " resolved" : ""}" data-card-id="${esc(card.cardId)}">` +
-    `<div class="mv-approval-title">I need your go-ahead first:</div>${groups}${foot}` +
+    `<div class="mv-approval-title">${APPROVAL_TITLE}</div>${groups}${foot}` +
     `${done && ask ? `<div class="mv-approval-actions">${ask}</div>` : ""}</div>`
   );
 }
