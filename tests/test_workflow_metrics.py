@@ -18,7 +18,7 @@ from marvin.services.automation.actions.base import AutomationActionError
 from marvin.services.automation.actions.metric import run_metric_action
 from marvin.services.automation.authoring import draft_issues
 from tests import _content_role_gates as gates
-from tests.test_workflow_authoring import workspace, ws  # noqa: F401 — fixtures
+from tests._workflow_authoring import workspace, ws  # noqa: F401 — fixtures
 
 NY = ZoneInfo("America/New_York")
 UTC_ = ZoneInfo("UTC")

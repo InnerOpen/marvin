@@ -9,7 +9,7 @@ import pytest
 
 from marvin.services.automation.actions.fetch import check_links, extract_links, fetch
 from marvin.services.automation.authoring import draft_issues
-from tests.test_workflow_authoring import workspace, ws  # noqa: F401 — fixtures
+from tests._workflow_authoring import workspace, ws  # noqa: F401 — fixtures
 
 
 def _web(monkeypatch, pages: dict) -> list:

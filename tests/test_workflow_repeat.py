@@ -14,7 +14,7 @@ from marvin.schemas.group.automation_definition import AutomationDefinition
 from marvin.services.automation.context import event_context
 from marvin.services.automation.engine import run_automation_now, run_automations_for_event
 from marvin.services.automation.recorder import ExecutionRecorder
-from tests.test_workflow_authoring import workspace, ws  # noqa: F401 — fixtures
+from tests._workflow_authoring import workspace, ws  # noqa: F401 — fixtures
 
 
 def _entry(ws, title, data=None, status="published"):

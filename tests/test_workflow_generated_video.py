@@ -24,8 +24,8 @@ pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not insta
 from marvin_integration_sdk import INTEGRATION_REGISTRY, Handle, IntegrationError, IntegrationProvider, ProviderAction, Retry  # noqa: E402
 
 from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
+from tests._workflow_authoring import workspace, ws  # noqa: E402, F401 — fixtures
 from tests.retry_claims import claim_due  # noqa: E402
-from tests.test_workflow_authoring import workspace, ws  # noqa: E402, F401 — fixtures
 from tests.test_workflow_media import _entry, _png, _stored, _workflow, media  # noqa: E402, F401 — fixtures
 
 MP4 = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + b"\x00" * 64  # an MP4-looking blob; the type comes from the mime

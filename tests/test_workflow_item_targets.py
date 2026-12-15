@@ -23,7 +23,7 @@ from marvin.services.automation.authoring import authoring_guide, draft_issues
 from marvin.services.automation.engine import match_context, run_automation_now, run_automations_for_event
 from marvin.services.automation.selector import resolve_target_entities
 from tests import _content_role_gates as gates
-from tests.test_workflow_authoring import AD, P, _rows, _tool, workspace, ws  # noqa: F401 — fixtures
+from tests._workflow_authoring import AD, P, _rows, _tool, workspace, ws  # noqa: F401 — fixtures
 from tests.workflow_fakes import fake_workflow
 
 # The owner's draft, as the agent saved it — a workflow that could never run.
@@ -528,7 +528,7 @@ AGENT_SWEEPS = [
 @pytest.mark.parametrize("definition", AGENT_SWEEPS)
 def test_the_agent_cannot_draft_a_trash_sweep_that_runs_on_its_own(ws, definition):
     """Nothing is saved; the agent is told to make it manual and leave any other trigger to the user, in the editor."""
-    from tests.test_workflow_authoring import _rows, _tool
+    from tests._workflow_authoring import _rows, _tool
 
     out = _tool(ws, "draft_workflow", {"name": "Trash unattached images", "definition": definition})
     assert out.get("workflow") is None and [r for r in _rows(ws) if r.name == "Trash unattached images"] == []
@@ -537,7 +537,7 @@ def test_the_agent_cannot_draft_a_trash_sweep_that_runs_on_its_own(ws, definitio
 
 
 def test_the_agents_sweep_drafted_manual_saves_off_without_a_warning(ws):
-    from tests.test_workflow_authoring import _tool
+    from tests._workflow_authoring import _tool
 
     out = _tool(ws, "draft_workflow", {"name": "Trash unattached images", "definition": {**AGENT_SWEEPS[1], "trigger": MANUAL}})
     assert out["workflow"]["enabled"] is False and "warnings" not in out

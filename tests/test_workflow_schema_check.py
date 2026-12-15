@@ -18,7 +18,7 @@ from marvin.services.automation.actions.schema_check import (
     schema_problem,
 )
 from marvin.services.automation.authoring import draft_issues
-from tests.test_workflow_authoring import workspace, ws  # noqa: F401 — fixtures
+from tests._workflow_authoring import workspace, ws  # noqa: F401 — fixtures
 from tests.test_workflow_fetch import _web
 from tests.test_workflow_item_targets import _resource
 

@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from marvin.services.assets import scope
 from tests import _content_role_gates as gates
-from tests.test_workflow_authoring import AD, P, workspace, ws  # noqa: F401 — fixtures
+from tests._workflow_authoring import AD, P, workspace, ws  # noqa: F401 — fixtures
 
 
 def _asset(ws, name, *, ask=True, mime="image/png", asset_type="image"):

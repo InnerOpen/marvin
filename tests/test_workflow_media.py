@@ -21,7 +21,7 @@ from marvin.services.automation.context import event_context
 from marvin.services.automation.engine import run_automation_now, run_automations_for_event
 from marvin.services.automation.matcher import matches
 from marvin.services.automation.recorder import ExecutionRecorder
-from tests.test_workflow_authoring import workspace, ws  # noqa: F401 — fixtures
+from tests._workflow_authoring import workspace, ws  # noqa: F401 — fixtures
 
 
 def _png(size=(400, 300), color=(200, 40, 40), mode="RGB", fmt="PNG") -> bytes:

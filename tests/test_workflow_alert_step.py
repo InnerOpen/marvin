@@ -11,7 +11,8 @@ from marvin.db.models.groups.automations import WorkspaceAutomationModel
 from marvin.services import alerting, workspace_alerts
 from marvin.services.automation.engine import run_automation_now
 from marvin.services.automation.recorder import ExecutionRecorder
-from tests.test_workflow_authoring import AD, _tool, gates, workspace, ws  # noqa: F401 — fixtures
+from tests import _content_role_gates as gates  # noqa: F401
+from tests._workflow_authoring import AD, _tool, workspace, ws  # noqa: F401
 
 ALERT = {"kind": "alert", "id": "ping", "title": "Stock low: ${input.item}", "message": "Only ${input.left} left."}
 
