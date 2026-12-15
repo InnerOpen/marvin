@@ -22,7 +22,8 @@ class SecretRestore:
         try:
             get_secret_backend().set(slug, value, self.repos.group_id, self.repos.session)
         except Exception as e:
-            self._fail("secrets", slug, f"the value could not be stored, the secret is a shell to re-enter: {type(e).__name__}")
+            self.logger.error(f"Failed to store secret '{slug}' in backend: {e}")
+            self._record("secrets", slug, f"the value could not be stored, the secret is a shell to re-enter: {type(e).__name__}")
             return False
         return True
 
@@ -49,7 +50,6 @@ class SecretRestore:
                 continue
 
             value = None
-            lost = False  # the value could not be stored
             token = s.get("encryptedBackupValue")
             if token and backup_key:
                 try:
@@ -70,17 +70,18 @@ class SecretRestore:
                 if not existing:
                     self.repos.session.add(row)
                     self.repos.session.flush()
-                if value is not None and not self._store_secret_value(row, slug, value):
-                    lost = True
                 if value is None:
                     shells += 1
+                elif not self._store_secret_value(row, slug, value):
+                    self.repos.session.commit()  # it stays a shell to re-enter, but is not counted as restored
+                    continue
                 self.repos.session.commit()
-                if not lost:  # a secret whose value was lost stays a shell, but is not counted as restored
-                    count += 1
-                    self.logger.info(f"Imported secret: {slug}{'' if value is not None else ' (no value — needs re-entry)'}")
+                count += 1
+                self.logger.info(f"Imported secret: {slug}{'' if value is not None else ' (no value — needs re-entry)'}")
             except Exception as e:
                 self.repos.session.rollback()
-                self._fail("secrets", slug, e)
+                self.logger.error(f"Failed to import secret {slug}: {e}")
+                self._record("secrets", slug, e)
 
         if shells:
             self.logger.warning(f"{shells} secret(s) imported without a value (no/invalid backup key) — re-enter them in the workspace")
