@@ -5,7 +5,7 @@
 
 import type { PlatformAPIClient, PlatformAsset } from "@inneropen/marvin-sdk/platform";
 import { createSdkClient } from "../sdk";
-import { fetchApi, fetchApiPage } from "./client";
+import { fetchApiPage } from "./client";
 
 // Re-export SDK types with legacy names for backward compatibility
 export type MarvinAsset = PlatformAsset;
