@@ -41,7 +41,7 @@ from marvin.schemas.group.ai_settings import (
 from marvin.schemas.group.ai_thread import AIThreadDetail, AIThreadMessageRead, AIThreadRead, AIThreadResumeRequest, AIThreadUpdate
 from marvin.services.ai.agents import ROUTER_SLUG
 from marvin.services.ai.entry_events import emit_entry_event
-from marvin.services.ai.executions import link_child_execution, logging_policy, record_usage
+from marvin.services.ai.executions import link_child_execution, logging_policy, record_failure, record_success
 from marvin.services.ai.mood import prompt_line
 from marvin.services.ai.operations.base import AGENT_SURFACES
 from marvin.services.ai.parked_runs import ABANDONED_ERROR, ABANDONED_MESSAGE, EXECUTION_STATUS_AWAITING  # noqa: F401 — re-exported
@@ -2537,7 +2537,6 @@ class AIOperationsController(BaseUserController):
 
         from marvin.core.config import get_app_settings
         from marvin.services.ai.base import CompletionOptions, Message
-        from marvin.services.ai.pricing import cost_of
         from marvin.services.ai.threads import create_thread
 
         _app = get_app_settings()
@@ -2582,15 +2581,7 @@ class AIOperationsController(BaseUserController):
             self._maybe_emit_quota(execution, str(e))
             self._discard_empty_thread(thread if opened_here else None)
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Agent failed: {e}") from e
-        execution.status = "completed"
-        execution.completed_at = datetime.now(UTC)
-        execution.duration_ms = int((time.monotonic() - start) * 1000)
-        execution.prompt_tokens = result.prompt_tokens
-        execution.completion_tokens = result.completion_tokens
-        execution.total_tokens = result.total_tokens
-        execution.cached_prompt_tokens = getattr(result, "cached_prompt_tokens", 0) or 0
-        execution.cache_write_tokens = getattr(result, "cache_write_tokens", 0) or 0
-        execution.estimated_cost_usd = cost_of(provider.provider_type, model, result)
+        record_success(execution, provider.provider_type, model, start, result)
         execution.output_json = {"answer": result.content} if log_outputs else None
         thread = self._record_thread_turns(
             thread, body, spec.slug, execution, result.content, [], [], result.total_tokens, parent_thread_id=parent_thread_id
@@ -2681,10 +2672,7 @@ class AIOperationsController(BaseUserController):
             self._maybe_emit_quota(execution, str(e))
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Chat failed: {e}") from e
 
-        execution.status = "completed"
-        execution.completed_at = datetime.now(UTC)
-        execution.duration_ms = int((time.monotonic() - start) * 1000)
-        record_usage(execution, provider.provider_type, model, result)
+        record_success(execution, provider.provider_type, model, start, result)
         execution.output_json = {"reply": result.content} if log_outputs else None
         self.session.commit()
         self._emit_ai_event(execution, "completed", None)
@@ -2907,18 +2895,7 @@ class AIOperationsController(BaseUserController):
     # ── Helpers ────────────────────────────────────────────────────────
 
     def _fail_execution(self, execution, error: str, start: float) -> None:
-        """Mark an execution failed. Rolls back first so a poisoned transaction (e.g. an
-        IntegrityError during create) can't block writing the failure record."""
-        import time
-        from datetime import UTC, datetime
-
-        self.session.rollback()
-        row = self.session.get(AIExecutionModel, execution.id) or execution
-        row.status = "failed"
-        row.completed_at = datetime.now(UTC)
-        row.duration_ms = int((time.monotonic() - start) * 1000)
-        row.error_message = (error or "")[:2000]
-        self.session.commit()
+        record_failure(self.session, execution, error or "", start)
 
     def _resolve_retrieved_sources(self, retrieved: list[dict]) -> list[dict]:
         """Map retrieved chunks (in citation order) to their entity + resolved title.

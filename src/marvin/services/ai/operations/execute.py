@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from marvin.services.ai.base import Message
+from marvin.services.ai.executions import record_failure, record_success
 from marvin.services.ai.operations.custom import output_problems
 
 
@@ -86,7 +87,6 @@ def run_operation(
     from marvin.services.ai import budget
     from marvin.services.ai.base import CompletionOptions
     from marvin.services.ai.context import resolve_prompt_messages
-    from marvin.services.ai.pricing import estimate_cost
 
     execution = AIExecutionModel(
         session=session,
@@ -111,26 +111,10 @@ def run_operation(
         parsed, usage = complete(provider, operation, messages, model, opts, check=check_schema)
         if finish is not None:
             parsed = finish(parsed)
-        prompt_tokens = sum(c.prompt_tokens or 0 for c in usage)  # a retried custom answer costs both calls
-        completion_tokens = sum(c.completion_tokens or 0 for c in usage)
-        cached = sum(getattr(c, "cached_prompt_tokens", 0) or 0 for c in usage)
-        written = sum(getattr(c, "cache_write_tokens", 0) or 0 for c in usage)
-        execution.status = "completed"
-        execution.completed_at = datetime.now(UTC)
-        execution.duration_ms = int((time.monotonic() - start) * 1000)
+        record_success(execution, provider.provider_type, model, start, *usage)  # a retried custom answer costs both calls
         execution.output_json = parsed if log_outputs else None
-        execution.prompt_tokens = prompt_tokens
-        execution.completion_tokens = completion_tokens
-        execution.total_tokens = sum(c.total_tokens or 0 for c in usage)
-        execution.cached_prompt_tokens = cached
-        execution.cache_write_tokens = written
-        execution.estimated_cost_usd = estimate_cost(provider.provider_type, model, prompt_tokens, completion_tokens, cached, written)
         session.commit()
     except Exception as e:
-        execution.status = "failed"
-        execution.error_message = str(e)
-        execution.completed_at = datetime.now(UTC)
-        execution.duration_ms = int((time.monotonic() - start) * 1000)
-        session.commit()
+        record_failure(session, execution, str(e), start)
         raise OperationFailed(execution, e) from e
     return OperationRun(execution=execution, parsed=parsed, usage=usage)

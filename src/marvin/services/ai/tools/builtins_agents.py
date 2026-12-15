@@ -297,8 +297,7 @@ def run_unattended(
     from marvin.services.ai.agent import run_agent_loop
     from marvin.services.ai.base import CompletionOptions, Message
     from marvin.services.ai.budget import max_output_tokens
-    from marvin.services.ai.executions import logging_policy
-    from marvin.services.ai.pricing import estimate_cost
+    from marvin.services.ai.executions import logging_policy, record_failure, record_success
     from marvin.services.ai.tool_gateway import run_tool_limit
     from marvin.services.playbooks import USED_KEY, PlaybookScope, always_playbooks, frame_block, playbooks_used
 
@@ -345,8 +344,6 @@ def run_unattended(
         if spec.kind == "model" or not tools:
             res = provider.complete(messages, model, opts)
             answer, steps = res.content if hasattr(res, "content") else str(res), []
-            p_tok, c_tok, t_tok = getattr(res, "prompt_tokens", 0), getattr(res, "completion_tokens", 0), getattr(res, "total_tokens", 0)
-            cached_tok, written_tok = getattr(res, "cached_prompt_tokens", 0) or 0, getattr(res, "cache_write_tokens", 0) or 0
         else:
             from marvin.services.ai.work_check import for_run
 
@@ -362,25 +359,14 @@ def run_unattended(
             )
             check = getattr(res, "check", None)
             answer, steps, stopped = res.answer, list(res.steps), getattr(res, "stopped_reason", "complete")
-            p_tok, c_tok, t_tok = res.prompt_tokens, res.completion_tokens, res.total_tokens
-            cached_tok, written_tok = getattr(res, "cached_prompt_tokens", 0) or 0, getattr(res, "cache_write_tokens", 0) or 0
     except Exception as e:  # noqa: BLE001 — surface to the caller, never raise into a tool
-        execution.status = "failed"
-        execution.error_message = str(e)[:2000]
-        execution.completed_at = datetime.now(UTC)
-        execution.duration_ms = int((time.monotonic() - start) * 1000)
-        ctx.session.commit()
+        record_failure(ctx.session, execution, str(e), start)
         raise UnattendedRunError(f"agent '{spec.slug}' failed: {e}", str(execution.id)) from e
 
     used = [{"id": p.id, "name": p.name, **({"version": p.version} if p.version else {})} for p in always_playbooks(ctx.session, ctx.group_id, scope)]
     used += [p for p in playbooks_used(steps) if p["id"] not in {u["id"] for u in used}]
     tool_names = list(dict.fromkeys(s.tool for s in steps))
-    execution.status = "completed"
-    execution.completed_at = datetime.now(UTC)
-    execution.duration_ms = int((time.monotonic() - start) * 1000)
-    execution.prompt_tokens, execution.completion_tokens, execution.total_tokens = p_tok, c_tok, t_tok
-    execution.cached_prompt_tokens, execution.cache_write_tokens = cached_tok, written_tok
-    execution.estimated_cost_usd = estimate_cost(provider.provider_type, model, p_tok, c_tok, cached_tok, written_tok)
+    record_success(execution, provider.provider_type, model, start, res)
     execution.output_json = (
         {"answer": answer, "steps": [{"tool": s.tool, "arguments": s.arguments} for s in steps]} if log_outputs else {"steps": len(steps)}
     )
@@ -393,7 +379,7 @@ def run_unattended(
         steps=steps,
         stopped=stopped,
         execution_id=str(execution.id),
-        total_tokens=t_tok,
+        total_tokens=execution.total_tokens,
         cost_usd=execution.estimated_cost_usd,
         playbooks=used,
         entries=entries_touched(steps),

@@ -46,7 +46,7 @@ def view_image(ctx: ToolContext, args: dict) -> str:
     from marvin.services.ai.budget import max_output_tokens
     from marvin.services.ai.context import ContextBuilder
     from marvin.services.ai.entity_resolve import resolve_entity_id
-    from marvin.services.ai.executions import announce_crossing, logging_policy, record_failure, record_usage
+    from marvin.services.ai.executions import announce_crossing, logging_policy, record_failure, record_success
     from marvin.services.ai.factory import default_model
 
     ref = str(args.get("asset") or "").strip()
@@ -114,10 +114,7 @@ def view_image(ctx: ToolContext, args: dict) -> str:
         record_failure(ctx.session, execution, str(e), start)
         return json.dumps({"error": f"vision call failed: {e}"})
 
-    execution.status = "completed"
-    execution.completed_at = datetime.now(UTC)
-    execution.duration_ms = int((time.monotonic() - start) * 1000)
-    record_usage(execution, provider.provider_type, model, res)
+    record_success(execution, provider.provider_type, model, start, res)
     execution.output_json = {"description": res.content} if log_outputs else None
     ctx.session.commit()
     announce_crossing(ctx.session, ctx.group_id, execution.estimated_cost_usd, user_id=getattr(ctx.user, "id", None))

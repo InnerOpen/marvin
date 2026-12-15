@@ -22,7 +22,7 @@ from marvin.core.root_logger import get_logger
 from marvin.schemas.platform.entry_type_recipe import asset_roles, role_at
 from marvin.services.ai.budget import max_output_tokens
 from marvin.services.ai.entry_events import emit_entry_event
-from marvin.services.ai.executions import logging_policy, parent_meta, record_failure, record_usage
+from marvin.services.ai.executions import logging_policy, parent_meta, record_failure, record_success
 from marvin.services.ui_links import entry_edit_url, entry_review_link
 
 # The author only sees the brief, so it can't know any page's address; a brief that names other
@@ -1077,13 +1077,10 @@ class AuthoringService:
         return workspace_approval_mode(self.session, self.group_id)
 
     def _complete_execution(self, execution, completion, start, *, entity_id, output: dict) -> None:
-        execution.status = "completed"
-        execution.completed_at = datetime.now(UTC)
-        execution.duration_ms = int((time.monotonic() - start) * 1000)
+        record_success(execution, self.provider.provider_type, self.model, start, completion, *self._helper_calls)
         execution.entity_type = "entry"
         execution.entity_id = entity_id
         execution.output_json = output
-        record_usage(execution, self.provider.provider_type, self.model, completion, *self._helper_calls)
         self.session.commit()
 
     def _fail_execution(self, execution, message: str, start) -> None:
