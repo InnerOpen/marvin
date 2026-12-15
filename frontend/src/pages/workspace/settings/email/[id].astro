@@ -1,5 +1,6 @@
 ---
 import { editableSubscriptions } from "@/lib/emailSubscriptions";
+import { bodyTabView, initialBodyMode } from "@/lib/emailTemplateForm";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { getBrowserFetchBaseUrl } from "@/lib/api/config";
@@ -49,6 +50,9 @@ if (!template && !error) {
 }
 
 const isSystem = template && !(template.groupId ?? template.group_id);
+// A template with custom HTML opens on that tab; the markup below is rendered that way, so no click has to set it up.
+const bodyMode = initialBodyMode(template ?? {});
+const bodyView = bodyTabView(bodyMode);
 const templateType: string = template?.templateType ?? template?.template_type ?? "";
 
 // Subscriptions for this template
@@ -156,11 +160,11 @@ for (const evtType of connectedEventTypes) {
           <div class="form-group">
             <label>Body</label>
             <div class="body-tabs">
-              <button type="button" class="body-tab active" data-body-mode="markdown">Markdown</button>
-              <button type="button" class="body-tab" data-body-mode="html">Custom HTML</button>
+              <button type="button" class={`body-tab${bodyMode === "markdown" ? " active" : ""}`} data-body-mode="markdown">Markdown</button>
+              <button type="button" class={`body-tab${bodyMode === "html" ? " active" : ""}`} data-body-mode="html">Custom HTML</button>
               <button type="button" class="body-tab" data-body-mode="preview">Preview</button>
             </div>
-            <div id="body-markdown-field">
+            <div id="body-markdown-field" style={`display:${bodyView.markdownDisplay}`}>
               <textarea
                 id="tpl-body-markdown"
                 rows="14"
@@ -170,7 +174,7 @@ for (const evtType of connectedEventTypes) {
               >{template.bodyMarkdown ?? template.body_markdown ?? ''}</textarea>
               <small class="input-hint">Rendered to HTML and wrapped in the standard email template</small>
             </div>
-            <div id="body-html-field" style="display:none">
+            <div id="body-html-field" style={`display:${bodyView.htmlDisplay}`}>
               <textarea
                 id="tpl-custom-html"
                 rows="14"
@@ -367,7 +371,7 @@ for (const evtType of connectedEventTypes) {
     </div>
   </div>
 
-  <script define:vars={{ wsId, id, isSystem, systemHardcodedEvent, subIdMap, apiUrl, replaceRecipient }}>
+  <script define:vars={{ bodyMode, wsId, id, isSystem, systemHardcodedEvent, subIdMap, apiUrl, replaceRecipient }}>
     const GROUP_ID = wsId;
     const TEMPLATE_ID = id;
     const SUB_ID_MAP = subIdMap;
@@ -430,13 +434,8 @@ for (const evtType of connectedEventTypes) {
 
     // ── Body mode tabs ────────────────────────────────────────────────────────
     // Track which non-preview mode is active so preview knows what to render
-    let activeBodyMode = 'markdown';
-
-    const isHtmlMode = !!(document.getElementById('tpl-custom-html').value.trim());
-    if (isHtmlMode) {
-      activeBodyMode = 'html';
-      document.querySelector('[data-body-mode="html"]')?.click();
-    }
+    // The page is rendered on the template's own tab (bodyMode), so the mode starts right without a click.
+    let activeBodyMode = bodyMode;
 
     document.querySelectorAll('[data-body-mode]').forEach(btn => {
       btn.addEventListener('click', () => {
