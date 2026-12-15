@@ -1,31 +1,26 @@
 ---
+import PendingInvites from "@/components/PendingInvites.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
 import { listInviteTokens } from "@/lib/api/invites";
-import { getCurrentWorkspace } from "@/lib/api/workspaces";
+import { canManageCurrentWorkspace, getCurrentWorkspace } from "@/lib/api/workspaces";
 import Icon from "@/components/Icon.astro";
-
-// SDK type for invite token response (only has token and usesLeft)
-interface InviteTokenSummary {
-  token: string;
-  usesLeft: number;
-}
 
 const authToken = getAuthToken(Astro.cookies);
 
 let workspace = null;
-let invites: InviteTokenSummary[] = [];
+let invites: any[] = [];
+let canManage = false;
 let error: string | null = null;
 
 try {
   workspace = await getCurrentWorkspace(authToken, Astro.locals);
   invites = await listInviteTokens(authToken);
+  canManage = await canManageCurrentWorkspace(authToken, Astro.locals);
 } catch (e) {
   console.error("[invites] Error:", e);
   error = e instanceof Error ? e.message : String(e);
 }
-
-const baseUrl = Astro.url.origin;
 ---
 
 <AppLayout crumb="settings.invites">
@@ -47,42 +42,9 @@ const baseUrl = Astro.url.origin;
       <a href="/workspace/invites/new" class="button">Create Invite</a>
     </div>
   ) : (
-    <div class="invites-list">
-      {invites.map((invite) => (
-        <div class="invite-card">
-          <div class="invite-info">
-            <code class="invite-token">{invite.token}</code>
-            <span class="invite-meta">
-              {invite.usesLeft === -1 ? 'Unlimited uses' : `${invite.usesLeft} uses left`}
-            </span>
-          </div>
-          <div class="invite-actions">
-            <button class="button secondary small copy-btn" data-token={invite.token}>
-              Copy Link
-            </button>
-            <a href={`/workspace/invites/${invite.token}/email`} class="button secondary small">
-              Email
-            </a>
-          </div>
-        </div>
-      ))}
-    </div>
+    <PendingInvites invites={invites} canManage={canManage} />
   )}
-
-  </AppLayout>
-
-<script define:vars={{ baseUrl }}>
-  // Copy invite link
-  document.querySelectorAll('.copy-btn').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const token = btn.dataset.token;
-      const link = `${baseUrl}/register?token=${token}`;
-      await navigator.clipboard.writeText(link);
-      btn.textContent = 'Copied!';
-      setTimeout(() => btn.textContent = 'Copy Link', 2000);
-    });
-  });
-</script>
+</AppLayout>
 
 <style>
   .toolbar { display: flex; justify-content: space-between; margin-bottom: 32px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
@@ -91,16 +53,4 @@ const baseUrl = Astro.url.origin;
   .empty-icon { font-size: 48px; margin-bottom: 16px; }
   .empty-title { margin: 0 0 8px; font-size: 18px; font-weight: 600; }
   .empty-description { margin: 0 0 24px; color: var(--muted); }
-  .invites-list { display: grid; gap: 12px; }
-  .invite-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
-  .invite-info { display: grid; gap: 4px; flex: 1; min-width: 0; }
-  .invite-token { font-family: monospace; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }  /* one long word: wraps */
-  .invite-meta { font-size: 12px; color: var(--muted); }
-  .invite-actions { display: flex; gap: 8px; }
-  /* A phone: the buttons below the token, not beside it (side by side they push the card past the screen). */
-  @media (max-width: 640px) {
-    .invite-card { flex-direction: column; align-items: stretch; gap: 10px; }
-    .invite-actions { flex-wrap: wrap; }
-  }
-  .button.small { padding: 6px 12px; font-size: 13px; }
 </style>
