@@ -167,7 +167,7 @@ class AdminBackupsController(BaseAdminController):
             backup_key: Per-workspace backup key for decrypting secret values
 
         Returns:
-            Import counts by type
+            Import counts by type (`imported`, whose `errors` is the number of failures) and what failed (`failed`: kind, item, problem)
         """
         from marvin.repos.all_repositories import get_repositories
 
@@ -184,6 +184,6 @@ class AdminBackupsController(BaseAdminController):
             loader = WorkspaceSeedLoader(workspace_repos)
             results = loader.load_seed_zip(zip_path, overwrite=overwrite, target_group_id=str(workspace_id), backup_key=backup_key)
 
-            return {"imported": results}
+            return {"imported": results, "failed": loader.failed}
         finally:
             zip_path.unlink(missing_ok=True)

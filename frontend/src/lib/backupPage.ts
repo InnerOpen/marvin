@@ -1,7 +1,7 @@
 // What the two Backups pages do in the browser: the bundle table, the key box and the import. DOM.
 // Cells are built with textContent, never innerHTML: filenames and slugs come from the server.
 
-import { type BackupFile, backupCells, backupColumns, importSummary } from "./admin/backups.ts";
+import { type BackupFile, backupCells, backupColumns, importReport } from "./admin/backups.ts";
 import { formatBytes } from "./format.ts";
 
 /** A JSON call that throws the server's `detail` when it is refused. */
@@ -163,8 +163,9 @@ export function wireBundleImport(urlFor: () => string | null): { sync: () => voi
       if (key) body.append("backup_key", key);
       const overwrite = byId<HTMLInputElement>("import-overwrite").checked;
       const json = await requestJson(`${url}${overwrite ? "?overwrite=true" : ""}`, { method: "POST", body });
-      status.textContent = `✓ ${importSummary(json?.imported)}`;
-      pick(null);
+      const report = importReport(json);
+      status.textContent = report.text;
+      if (report.ok) pick(null); // after a partial restore the bundle stays picked: fix the cause and import it again
     } catch (error) {
       status.textContent = failureText(error, "Import failed");
     } finally {

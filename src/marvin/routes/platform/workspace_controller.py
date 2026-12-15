@@ -251,7 +251,7 @@ class WorkspaceController(BaseUserController):
             backup_key: Per-workspace backup key for decrypting secret values
 
         Returns:
-            Import counts by type
+            Import counts by type (`imported`, whose `errors` is the number of failures) and what failed (`failed`: kind, item, problem)
         """
         from fastapi import HTTPException
         from fastapi import status as http_status
@@ -283,6 +283,6 @@ class WorkspaceController(BaseUserController):
                     status_code=http_status.HTTP_400_BAD_REQUEST, detail="The uploaded file is not a workspace bundle (zip)."
                 ) from None
 
-            return {"imported": results}
+            return {"imported": results, "failed": loader.failed}
         finally:
             zip_path.unlink(missing_ok=True)

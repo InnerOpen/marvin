@@ -110,7 +110,7 @@ class EmailRestore:
                 count += 1
             except Exception as e:
                 self.repos.session.rollback()
-                self.logger.error(f"Failed to import email subscription: {e}")
+                self._fail("email_subscriptions", d.get("templateType") or d.get("templateName"), e)
         return count
 
     def _import_notifications(self, data: dict[str, Any] | None) -> int:
@@ -152,7 +152,7 @@ class EmailRestore:
             self.repos.session.commit()
         except Exception as e:
             self.repos.session.rollback()
-            self.logger.error(f"Failed to import notification settings: {e}")
+            self._fail("notifications", None, e)
             return 0
         return 1
 
