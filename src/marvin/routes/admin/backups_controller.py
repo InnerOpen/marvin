@@ -167,7 +167,7 @@ class AdminBackupsController(BaseAdminController):
             backup_key: Per-workspace backup key for decrypting secret values
 
         Returns:
-            Import counts by type (`imported`, whose `errors` is the number of failures) and what failed (`failed`: kind, item, problem)
+            Import counts by type
         """
         from marvin.repos.all_repositories import get_repositories
 
