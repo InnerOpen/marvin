@@ -8,7 +8,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from marvin.services.automation import engine, entry_turn
-from tests.test_workflow_library import _entry, _entry_doc, _fire, _reload, ws  # noqa: F401 — the fixture
+from tests._workflow_library import _entry, _entry_doc, _fire, _reload, ws  # noqa: F401 — the fixture
 
 LIST_FOR_SALE = {
     "trigger": {"type": "event", "event": "entry_updated"},

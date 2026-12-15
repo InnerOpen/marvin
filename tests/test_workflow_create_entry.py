@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from marvin.schemas.group.automation_definition import AutomationDefinition
 from marvin.services.automation.authoring import draft_issues
-from tests.test_workflow_library import _entry, _entry_doc, _fire, _runs, ws  # noqa: F401 — the fixture
+from tests._workflow_library import _entry, _entry_doc, _fire, _runs, ws  # noqa: F401 — the fixture
 
 CREATE = {
     "kind": "entry",

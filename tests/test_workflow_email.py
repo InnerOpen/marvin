@@ -19,7 +19,7 @@ from marvin.services.automation.actions.email import run_email
 from marvin.services.automation.authoring import authoring_guide, draft_issues
 from marvin.services.automation.authz import ROLE_AUTHOR
 from marvin.services.email import email_senders
-from tests.test_workflow_library import _fire, _install_workflow, _person, _runs, outbox, ws  # noqa: F401 — fixtures and helpers
+from tests._workflow_library import _fire, _install_workflow, _person, _runs, outbox, ws  # noqa: F401 — fixtures and helpers
 
 
 def _step(**kw) -> dict:

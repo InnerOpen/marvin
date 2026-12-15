@@ -25,7 +25,7 @@ from marvin.services.automation.recorder import ExecutionRecorder
 from tests import _workflow_agent_step
 from tests._playbooks import _playbook
 from tests._workflow_agent_step import DRAFT_ARGS, Scripted, _agent, _turn
-from tests.test_workflow_library import _entry, _fire, _person, _reload, ws  # noqa: F401 — the fixture
+from tests._workflow_library import _entry, _fire, _person, _reload, ws  # noqa: F401 — the fixture
 
 model = _workflow_agent_step.model
 STEP = {"kind": "agent", "id": "work", "agent": "writer", "message": "Draft a post about ${entry.title}."}

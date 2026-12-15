@@ -17,7 +17,7 @@ from marvin.schemas.group.automation_definition import IntegrationAction, Webhoo
 from marvin.services.automation import idempotency
 from marvin.services.automation.engine import dry_run_for_event
 from marvin.services.automation.idempotency import _now
-from tests.test_workflow_library import _entry, _entry_doc, _fire, _http, _install_workflow, _runs, ws  # noqa: F401 — fixtures and helpers
+from tests._workflow_library import _entry, _entry_doc, _fire, _http, _install_workflow, _runs, ws  # noqa: F401 — fixtures and helpers
 
 HANDOFF = "https://client.example/intake"
 

@@ -8,7 +8,7 @@ pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not insta
 from marvin.db.models.groups.agents import WorkspaceAgentModel  # noqa: E402
 from marvin.services.ai import factory  # noqa: E402
 from marvin.services.ai.base import AIProvider, CompletionResult, ToolCall  # noqa: E402
-from tests.test_workflow_library import ws  # noqa: F401, E402
+from tests._workflow_library import ws  # noqa: F401, E402
 
 DRAFT_ARGS = {"entry_type": "newsletter-issue", "title": "Launch post", "fields": {"body": "We shipped."}}
 

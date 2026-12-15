@@ -13,7 +13,7 @@ from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, Pr
 from marvin.services.automation import approvals
 from marvin.services.automation.authoring import draft_issues
 from marvin.services.automation.authz import ROLE_ADMIN, ROLE_AUTHOR, ROLE_EDITOR
-from tests.test_workflow_library import _entry, _entry_doc, _fire, _reload, ws  # noqa: F401 — the fixture
+from tests._workflow_library import _entry, _entry_doc, _fire, _reload, ws  # noqa: F401 — the fixture
 
 APPROVED = {"field": "steps.ok.output.decision", "op": "eq", "value": "approved"}
 DEFINITION = {
@@ -537,7 +537,7 @@ def test_attach_asset_links_a_picture_in_a_role_once(ws):  # noqa: F811
     from marvin.db.models.platform import EntryAssets
     from marvin.services.automation.engine import run_automation_now
     from marvin.services.automation.recorder import ExecutionRecorder
-    from tests.test_workflow_library import _asset
+    from tests._workflow_item_targets import _asset
 
     picture = _asset(ws, "cover-pic", mime="image/png")
     ws.session.commit()
