@@ -1,4 +1,5 @@
 ---
+import "@/styles/entry-type-form.css";
 import SchemaEditor from "@/components/SchemaEditor.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
@@ -109,6 +110,7 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
   entityId={id}
   entityLabel={entryType?.name}
 >
+  <div class="entry-type-page">
   {error ? (
     <div class="error-banner">
       <p><strong>Error loading entry type:</strong> {error}</p>
@@ -777,22 +779,10 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
       </section>
     </>
   ) : null}
+  </div>
 </AppLayout>
 
 <style>
-  .form-section {
-    max-width: 42rem;
-  }
-
-  .form {
-    display: grid;
-    gap: 1.5rem;
-    padding: 2rem;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-
   .form-row {
     display: grid;
     /* minmax(0, …): a column's floor is otherwise its input's own width, which pushes two columns past a phone. */
@@ -803,41 +793,9 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
     .form-row { grid-template-columns: minmax(0, 1fr); }
   }
 
-  label {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: var(--ink);
-  }
-
-  input[type="text"],
-  input[type="number"],
-  input[type="color"],
-  textarea {
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--bg);
-    font-size: 0.875rem;
-  }
-
   input:disabled {
     opacity: 0.6;
     cursor: not-allowed;
-  }
-
-  input[type="color"] {
-    height: 40px;
-    cursor: pointer;
-  }
-
-  textarea {
-    resize: vertical;
-    font-family: inherit;
-  }
-
-  .schema-section {
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--line);
   }
 
   .notice {
@@ -859,25 +817,6 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
     color: var(--muted);
   }
 
-  .config-section {
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--line);
-  }
-
-  .section-heading {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: var(--ink);
-    cursor: pointer;
-    user-select: none;
-    padding: 0.25rem 0;
-  }
-
-  .config-fields {
-    display: grid;
-    gap: 1rem;
-    padding-top: 1rem;
-  }
   .config-fields > * { min-width: 0; }
 
   .submission-settings {
@@ -911,18 +850,6 @@ const presetSliders: { key: GradeSetting; label: string; help: string }[] = [
     font-weight: 400;
     font-size: 0.875rem;
     cursor: pointer;
-  }
-
-  .checkbox-label input[type="checkbox"] {
-    width: 16px;
-    height: 16px;
-  }
-
-  .form-actions {
-    display: flex;
-    gap: 0.75rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--line);
   }
 
   /* Delete lives here as well as (on desktop) in the list, so it is reachable on a phone, where the list rows just open

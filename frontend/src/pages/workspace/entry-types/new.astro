@@ -1,4 +1,5 @@
 ---
+import "@/styles/entry-type-form.css";
 import EmojiPicker from "@/components/EmojiPicker.astro";
 import SchemaEditor from "@/components/SchemaEditor.astro";
 import SlugInput from "@/components/SlugInput.astro";
@@ -12,6 +13,7 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
 ---
 
 <AppLayout crumb="settings.entry-types.new" adminOnly={adminOnly}>
+  <div class="entry-type-page">
   <div class="toolbar">
     <div>
       <h2>New Entry Type</h2>
@@ -186,22 +188,10 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
       </div>
     </form>
   </section>
+  </div>
 </AppLayout>
 
 <style>
-  .form-section {
-    max-width: 42rem;
-  }
-
-  .form {
-    display: grid;
-    gap: 1.5rem;
-    padding: 2rem;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-  }
-
   .form-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -212,58 +202,6 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
     .form-row { grid-template-columns: minmax(0, 1fr); }
   }
 
-  label {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: var(--ink);
-  }
-
-  input[type="text"],
-  input[type="number"],
-  input[type="color"],
-  textarea {
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--bg);
-    font-size: 0.875rem;
-  }
-
-  input[type="color"] {
-    height: 40px;
-    cursor: pointer;
-  }
-
-  textarea {
-    resize: vertical;
-    font-family: inherit;
-  }
-
-  .schema-section {
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--line);
-  }
-
-  .config-section {
-    padding-top: 1.5rem;
-    border-top: 1px solid var(--line);
-  }
-
-  .section-heading {
-    font-weight: 600;
-    font-size: 0.875rem;
-    color: var(--ink);
-    cursor: pointer;
-    user-select: none;
-    padding: 0.25rem 0;
-  }
-
-  .config-fields {
-    display: grid;
-    gap: 1rem;
-    padding-top: 1rem;
-  }
-
   .checkbox-label {
     display: flex;
     align-items: center;
@@ -271,18 +209,6 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
     font-weight: 400;
     font-size: 0.875rem;
     cursor: pointer;
-  }
-
-  .checkbox-label input[type="checkbox"] {
-    width: 16px;
-    height: 16px;
-  }
-
-  .form-actions {
-    display: flex;
-    gap: 0.75rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--line);
   }
 
   /* Phones: less padding round the form (the schema cards inside need the width), 16px inputs so iOS does not zoom

@@ -1,0 +1,20 @@
+/* What the AI settings pages (Workflow, MCP servers) look like.
+   Under .ai-page (a wrapper that draws no box of its own), so the rules weigh what the pages' own do. */
+.ai-page { display: contents; }
+.ai-page .section-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.ai-page .section-title h3, .ai-page .section-header h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+.ai-page .section-title p, .ai-page .section-header p { margin: 0; font-size: 13px; color: var(--muted); }
+.ai-page .toggle-label { display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; flex-shrink: 0; }
+.ai-page .toggle-input { position: absolute; opacity: 0; width: 0; height: 0; }
+.ai-page .toggle-track { display: inline-block; width: 40px; height: 22px; background: var(--line); border-radius: 11px; position: relative; transition: background 0.2s; flex-shrink: 0; }
+.ai-page .toggle-input:checked + .toggle-track { background: var(--accent); }
+.ai-page .toggle-thumb { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: white; border-radius: 50%; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2); }
+.ai-page .toggle-input:checked + .toggle-track .toggle-thumb { transform: translateX(18px); }
+.ai-page .info-banner { background: color-mix(in srgb, var(--accent) 8%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); border-radius: var(--radius); padding: 12px 16px; font-size: 13px; color: var(--ink); }
+.ai-page .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.ai-page .input { width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 14px; background: var(--bg); color: var(--ink); box-sizing: border-box; }
+.ai-page .input:focus { border-color: var(--accent); outline: none; }
+.ai-page .form-actions { display: flex; align-items: center; gap: 16px; margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
+.ai-page .save-status { font-size: 13px; color: var(--muted); }
+.ai-page .save-status.success { color: var(--accent); }
+.ai-page .save-status.error { color: var(--color-error); }
