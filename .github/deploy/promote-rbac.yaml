@@ -1,13 +1,19 @@
 # RBAC for the Promote workflow (.github/workflows/promote.yml): helm upgrade / rollback of release `marvin` in
 # marvin-dev and marvin, as the `deployer` ServiceAccount (namespace github-arc-runners) the in-cluster runner uses.
 #
-# Apply once, as a cluster admin (CI never applies this):
+# Apply as a cluster admin (CI never applies this):
 #   oc apply -f .github/deploy/promote-rbac.yaml
+# A RoleBinding's roleRef cannot be edited: to point an existing binding at a different role, `oc delete rolebinding
+# deployer-promotes-marvin` in that namespace first, then apply (done 2026-12-15, when `admin` was replaced by marvin-promote).
 #
 # What it grants:
-# - `admin` in each namespace: everything the chart renders there (Deployments, Services, Routes, ConfigMaps, Secrets,
-#   PVCs, CronJobs, PDBs, ServiceAccounts), helm's release Secrets, pods/log for the smoke check. OLM aggregates the
-#   CloudNativePG roles into `admin`, so that covers the chart's postgresql.cnpg.io Cluster too.
+# - `marvin-promote` (below) in each namespace, instead of the broad `admin` role: exactly the object kinds the chart renders
+#   (`helm template` of values-iwobble.yaml and values-dev.yaml, with the Route capability on), helm's release Secrets, and
+#   the pod reads the rollout and smoke check make. Nothing else in the namespace: no pods/exec, no other workloads, no
+#   quotas, no access to other people's roles. If the chart starts rendering a new kind (an Ingress, a ServiceMonitor, an
+#   HPA), add it to the ClusterRole first or the upgrade's server-side dry run fails on it.
+# - Creating the chart's backup-runner Role needs the rights it grants (the cluster refuses to hand out more than you hold),
+#   which is why cronjobs and jobs are listed.
 # - The one cluster-scoped object the chart renders: production's static NFS PersistentVolume for the `nas-nightly`
 #   backup target. Only that PV, by name; `create` can't be limited by name, so a PV a values change adds must be
 #   created by an admin first (`helm template ... | oc apply` of that one object) or the upgrade fails on it. List the
@@ -22,6 +28,51 @@
 #   deploys as soon as marvin-dev passes. For an approval gate before production, add a required reviewer to the
 #   `production` environment (and limit its deployment branches to `develop`); the workflow needs no change.
 apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: marvin-promote
+rules:
+  # What the chart renders, and what helm and `kubectl apply --server-side` need to create, change and remove it.
+  - apiGroups: [""]
+    resources: ["services", "configmaps", "serviceaccounts", "persistentvolumeclaims", "secrets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"] # secrets: the chart's own, and helm's release records
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["route.openshift.io"]
+    resources: ["routes"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["route.openshift.io"]
+    resources: ["routes/custom-host"] # setting spec.host on a Route
+    verbs: ["create"]
+  - apiGroups: ["postgresql.cnpg.io"]
+    resources: ["clusters"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["roles", "rolebindings"] # the chart's backup-runner pair
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # What the backup-runner Role hands the backend (templates/backup-runner-rbac.yaml): held here so the cluster lets us create it.
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "list"]
+  # Read-only, for `rollout status` and the smoke check.
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: deployer-promotes-marvin
@@ -29,7 +80,7 @@ metadata:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: admin
+  name: marvin-promote
 subjects:
   - kind: ServiceAccount
     name: deployer
@@ -43,7 +94,7 @@ metadata:
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: admin
+  name: marvin-promote
 subjects:
   - kind: ServiceAccount
     name: deployer
