@@ -11,7 +11,7 @@ import type {
 } from "@inneropen/marvin-sdk/platform";
 import { type RequestScope, readOnce } from "../requestCache";
 import { createSdkClient } from "../sdk";
-import { fetchApiPage } from "./client";
+import { fetchApi, fetchApiPage } from "./client";
 
 // Re-export SDK types with legacy names for backward compatibility
 export type CollectionRead = PlatformCollection;
@@ -112,6 +112,7 @@ export interface SmartRulesPreview {
 /**
  * Evaluate unsaved smart-collection rules — what the collection would contain if saved now.
  * Same matching code as materialization, so the count is the real membership. Saves nothing.
+ * Plain fetchApi: the SDK's error drops the server's message on 403 and 404.
  */
 export async function previewSmartRules(
   targetType: CollectionMember["type"],
@@ -119,5 +120,13 @@ export async function previewSmartRules(
   limit = 10,
   authToken?: string,
 ): Promise<SmartRulesPreview> {
-  return createSdkClient(authToken).collections.preview({ targetType, smartRules, limit }) as Promise<SmartRulesPreview>;
+  return fetchApi<SmartRulesPreview>(
+    "/api/platform/collections/preview",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetType, smartRules, limit }),
+    },
+    authToken,
+  );
 }

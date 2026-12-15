@@ -73,15 +73,22 @@ export interface DryRunSample {
  * Dry-run an automation: resolve target + inputs, execute nothing, return the plan. An
  * event-triggered workflow runs against `sample` (or, without one, the latest matching event) and
  * the result also carries `sample`, `trigger_matched`, `conditions` and `would_fire`.
+ * With a sample it is a plain fetchApi call, like the samples below: the SDK's error drops the server's message on 403 and 404.
  */
 export async function dryRunAutomation(id: string, sample?: Pick<DryRunSample, "kind" | "id">, authToken?: string) {
-  const options = sample && (sample.kind === "entry" ? { entryId: sample.id } : { eventId: sample.id });
-  return createSdkClient(authToken).automations.dryRun(id, options);
+  if (!sample) return createSdkClient(authToken).automations.dryRun(id);
+  const param = sample.kind === "entry" ? "entry_id" : "event_id";
+  const query = new URLSearchParams({ dry_run: "true", [param]: sample.id });
+  return fetchApi<Record<string, unknown>>(`/api/automations/${encodeURIComponent(id)}/run?${query}`, {
+    method: "POST",
+  });
 }
 
 /** Recent events (then entries) an event-triggered workflow's dry run can test against. */
 export async function listDryRunSamples(id: string, limit = 10) {
-  return createSdkClient().automations.samples(id, limit) as Promise<{ event_type: string | null; samples: DryRunSample[] }>;
+  return fetchApi<{ event_type: string | null; samples: DryRunSample[] }>(
+    `/api/automations/${encodeURIComponent(id)}/samples?limit=${limit}`,
+  );
 }
 
 /** Recent runs of an automation (history list). */

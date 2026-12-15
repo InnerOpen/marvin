@@ -194,7 +194,6 @@ const vocabJson = JSON.stringify({ entryTypes, tags }).replace(/</g, "\\u003c");
 <script>
   import { escapeHtml as esc } from "@/lib/html";
   import { previewSmartRules, type SmartRulesPreview } from "@/lib/api/collections";
-  import { apiErrorText } from "@/lib/text";
   import {
     ASSET_ORIGINS,
     ASSET_TYPES,
@@ -462,7 +461,7 @@ const vocabJson = JSON.stringify({ entryTypes, tags }).replace(/</g, "\\u003c");
       renderPreview(await previewSmartRules(t, parsed.rules, 10), t);
       statusEl.textContent = "";
     } catch (e) {
-      statusEl.textContent = `Couldn't run the query: ${apiErrorText(e)}`;
+      statusEl.textContent = `Couldn't run the query: ${e instanceof Error ? e.message : String(e)}`;
       statusEl.className = "sr-status error";
     }
   }

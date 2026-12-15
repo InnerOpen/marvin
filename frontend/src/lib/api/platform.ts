@@ -5,7 +5,7 @@
 
 import type { PlatformAPIClient, PlatformAsset } from "@inneropen/marvin-sdk/platform";
 import { createSdkClient } from "../sdk";
-import { fetchApiPage } from "./client";
+import { fetchApi, fetchApiPage } from "./client";
 
 // Re-export SDK types with legacy names for backward compatibility
 export type MarvinAsset = PlatformAsset;
@@ -20,7 +20,9 @@ export type APIClientRead = PlatformAPIClient;
 export type AssetListParams = Record<string, string | number | boolean | string[]>;
 
 export async function getAssets(authToken: string, params?: AssetListParams): Promise<MarvinAsset[]> {
-  return createSdkClient(authToken).assets.list(params);
+  if (!params) return createSdkClient(authToken).assets.list();
+  // Called directly: the SDK's error drops the server's message on 403 and 404.
+  return fetchApi<MarvinAsset[]>(`/api/platform/assets?${assetQuery(params)}`, {}, authToken);
 }
 
 /** One page of the library (`limit`/`offset` among the params) and how many match in all (`X-Total-Count`). */

@@ -1,6 +1,7 @@
 ---
 import "@/styles/email-templates.css";
 import AdminLayout from "@/layouts/AdminLayout.astro";
+import { listSystemEmailTemplates } from "@/lib/api/admin/emailTemplates";
 import { getPlatformSmtp, type PlatformSmtp } from "@/lib/api/admin/platformSmtp";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
@@ -36,7 +37,7 @@ try {
   smtpFeature = settings?.smtpFeature || null;
 
   // Fetch system email templates
-  emailTemplates = await sdk.adminSystem.listEmailTemplates();
+  emailTemplates = await listSystemEmailTemplates(authToken);
 } catch (e) {
   console.error("Could not fetch settings:", e);
 }
@@ -397,8 +398,13 @@ try {
 
   <script>
     import { fetchApi } from "@/lib/api/client";
-    import { createSdkClient } from '@/lib/sdk';
-    import { apiErrorText } from '@/lib/text';
+    import {
+      getSystemEmailTemplate,
+      createSystemEmailTemplate,
+      updateSystemEmailTemplate,
+      deleteSystemEmailTemplate,
+      sendSystemTemplateTestEmail,
+    } from '@/lib/api/admin/emailTemplates';
     import { bodyFields, bodyPayload } from '@/lib/emailTemplateForm';
     import { foldAccents } from '@/lib/slug';
 
@@ -467,7 +473,7 @@ try {
       btn.addEventListener('click', async () => {
         const templateId = (btn as HTMLElement).dataset.templateId!;
         try {
-          const template = await createSdkClient().adminSystem.getEmailTemplate(templateId);
+          const template = await getSystemEmailTemplate(templateId);
 
           isEditMode = true;
           document.getElementById('modal-title')!.textContent = 'Edit System Email Template';
@@ -517,16 +523,16 @@ try {
 
       try {
         if (templateId) {
-          await createSdkClient().adminSystem.updateEmailTemplate(templateId, data);
+          await updateSystemEmailTemplate(templateId, data);
         } else {
-          await createSdkClient().adminSystem.createEmailTemplate(data as any);
+          await createSystemEmailTemplate(data as any);
         }
 
         hideModal(templateModal);
         window.location.reload();
       } catch (error) {
         console.error('Error saving template:', error);
-        alert(apiErrorText(error));
+        alert(error instanceof Error ? error.message : 'Failed to save template');
       }
     });
 
@@ -537,7 +543,7 @@ try {
         if (!confirm('Are you sure you want to delete this system template?')) return;
 
         try {
-          await createSdkClient().adminSystem.deleteEmailTemplate(templateId);
+          await deleteSystemEmailTemplate(templateId);
           window.location.reload();
         } catch (error) {
           console.error('Error deleting template:', error);
@@ -561,12 +567,12 @@ try {
       const recipient = (document.getElementById('test-recipient') as HTMLInputElement).value;
 
       try {
-        await createSdkClient().adminSystem.sendEmailTemplateTest(templateId, recipient);
+        await sendSystemTemplateTestEmail(templateId, recipient);
         alert('Test email sent successfully!');
         hideModal(testSendModal);
       } catch (error) {
         console.error('Error sending test email:', error);
-        alert(apiErrorText(error));
+        alert(error instanceof Error ? error.message : 'Failed to send test email');
       }
     });
 
