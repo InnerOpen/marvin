@@ -12,7 +12,7 @@ import re
 from marvin.services.events.event_catalog import _NO_EMITTER, CATALOG
 
 # Files where an EventTypes reference is a *declaration/advertisement*, not an emission.
-_EXCLUDE = {"event_types.py", "event_catalog.py", "payload_schemas.py", "event_variables.py"}
+_EXCLUDE = {"event_types.py", "event_catalog.py", "event_variables.py"}
 _PAT = re.compile(r"EventTypes\.(\w+)")
 
 

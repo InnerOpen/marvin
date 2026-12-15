@@ -32,7 +32,7 @@ class EventTypesController(BaseUserController):
         by_category["Other"] = []
 
         from marvin.services.events import custom_events
-        from marvin.services.events.payload_schemas import get_payload_example
+        from marvin.services.events.payload_examples import payload_example
 
         own = custom_events.read(self.session, self.group_id)  # the workspace's own events come with their fields
         examples = {custom_events.event_type_of(e.name): custom_events.payload_example(e) for e in own}
@@ -48,7 +48,7 @@ class EventTypesController(BaseUserController):
                     "category": entry.category,
                     "enabled": entry.enabled,
                     "variables": [{"slug": v.slug, "description": v.description, "example": v.example, "type": v.type} for v in entry.variables],
-                    "payloadExample": examples.get(entry.event_type) or get_payload_example(entry.event_type),
+                    "payloadExample": examples.get(entry.event_type) or payload_example(entry.event_type, entry),
                 }
             )
 

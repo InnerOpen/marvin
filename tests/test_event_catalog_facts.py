@@ -32,7 +32,7 @@ from marvin.services.events.event_catalog import (
     trigger_groups,
 )
 
-_DECLARATIONS = {"event_types.py", "event_catalog.py", "payload_schemas.py", "event_variables.py"}
+_DECLARATIONS = {"event_types.py", "event_catalog.py", "event_variables.py"}
 
 
 def _referenced_in_code() -> set[str]:

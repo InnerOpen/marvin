@@ -60,9 +60,9 @@ def _stub() -> dict:
 
 
 def _example(event_type: str) -> dict:
-    from marvin.services.events.payload_schemas import get_payload_example
+    from marvin.services.events.payload_examples import payload_example
 
-    return get_payload_example(event_type)
+    return payload_example(event_type, catalog.get_catalog_entry(event_type))
 
 
 def _take(client) -> dict:
@@ -130,3 +130,50 @@ def test_example_payloads_only_change_where_they_were_the_generic_stub(taken):
         changed.append(event_type)
     # Not a ceiling: a stub that is now derived can only get more specific.
     assert len(changed) <= sum(1 for was in saved.values() if was["documentData"] == _stub())
+
+
+# ── the registry: one entry says what an event is, what it carries and what its example looks like ──
+
+
+def _wire_names(model) -> set[str]:
+    return {f.alias or n for n, f in model.model_fields.items()}
+
+
+def test_every_shown_event_declares_the_payload_it_is_sent_with():
+    # workspace_activated is dispatched with no document data at all.
+    assert [e.event_type for e in CATALOG if not e.hidden and e.payload is None] == ["workspace_activated"]
+
+
+def test_every_example_is_made_of_fields_of_its_payload():
+    from marvin.services.events.payload_examples import document_data_example
+
+    for e in CATALOG:
+        if e.payload is None:
+            continue
+        stray = set(document_data_example(e.event_type, e)) - _wire_names(e.payload) - {"workspaceId"}
+        assert not stray, f"{e.event_type}: example has keys {sorted(stray)} that {e.payload.__name__} lacks"
+
+
+def test_a_derived_example_carries_every_required_field():
+    from marvin.services.events.payload_examples import derived_example
+
+    for e in CATALOG:
+        if e.payload is None:
+            continue
+        derived = derived_example(e.event_type, e)
+        missing = {f.alias or n for n, f in e.payload.model_fields.items() if f.is_required()} - set(derived)
+        assert not missing, f"{e.event_type}: derived example lacks {sorted(missing)}"
+
+
+def test_every_variable_an_event_offers_is_carried_by_its_payload():
+    # B4-03: a slug no payload carries renders blank in a template, and an email-typed one gives a "send to" field that
+    # never sends. Allowed: the common ones, a payload field, and what `build_event_variables` derives from one.
+    from marvin.services.events.event_variables import _ALIASES
+
+    derived = {offered for offered, _, _ in _ALIASES} | {"first_name", "login_url", "email_address"}
+    common = {v.slug for v in catalog.COMMON_VARS}
+    for e in CATALOG:
+        if e.payload is None:
+            continue
+        stray = {v.slug for v in e.variables} - common - set(e.payload.model_fields) - derived
+        assert not stray, f"{e.event_type}: offers {sorted(stray)}, which {e.payload.__name__} doesn't carry"

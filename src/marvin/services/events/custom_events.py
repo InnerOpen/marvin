@@ -181,7 +181,7 @@ def entry_for(session: Session, group_id, event_type: str) -> CatalogEntry | Non
 
 
 def payload_example(definition: CustomEventDefinition) -> dict:
-    """What a subscription receives for the event, in the shape of `payload_schemas.get_payload_example`."""
+    """What a subscription receives for the event, in the shape of `payload_examples.payload_example`."""
     return {
         "eventType": event_type_of(definition.name),
         "eventId": "851a54f3-bc85-4123-aa35-7c139db2cb59",
