@@ -1441,7 +1441,7 @@ summary.subgroup-label:hover { color: var(--ink); }
 .empty-desc, .empty-description { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
 
 .button.small { padding: 6px 14px; font-size: 13px; }
-.button.danger { color: var(--color-error); border-color: var(--color-error); }
+.button.danger { background: var(--panel); color: var(--color-error); border-color: var(--color-error); }
 .button.secondary.danger:hover, .button.danger:hover { background: var(--color-error-bg); }
 
 .view-toggle { display: flex; gap: 2px; width: fit-content; margin-bottom: 1.5rem; padding: 2px; background: var(--panel-2); border-radius: 6px; }

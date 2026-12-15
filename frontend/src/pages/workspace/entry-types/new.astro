@@ -192,6 +192,11 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
 </AppLayout>
 
 <style>
+  label { font-weight: 600; font-size: 0.875rem; color: var(--ink); }
+  input[type="text"], input[type="number"], input[type="color"], textarea { padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: 0.875rem; }
+  input[type="color"] { height: 40px; cursor: pointer; }
+  textarea { resize: vertical; font-family: inherit; }
+
   .form-row {
     display: grid;
     grid-template-columns: 1fr 1fr;
