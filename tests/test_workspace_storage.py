@@ -18,8 +18,8 @@ from marvin_integration_sdk.storage.memory import MemoryBackupTarget, MemoryStor
 from marvin.services.storage import provider_factory
 from marvin.services.storage import workspace as ws_storage
 from marvin.services.storage.workspace import WorkspaceStorageUnavailable
+from tests._opaque_storage_keys import _drop_workspace, _make_workspace, platform  # noqa: F401  (fixture)
 from tests._storage_providers import _EP, entry_points  # noqa: F401  (fixture)
-from tests.test_opaque_storage_keys import _drop_workspace, _make_workspace, platform  # noqa: F401  (fixture)
 
 R2 = "https://acct.r2.cloudflarestorage.com"
 

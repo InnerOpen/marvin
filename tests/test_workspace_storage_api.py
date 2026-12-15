@@ -15,8 +15,8 @@ from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
 from marvin.services.storage import workspace as ws_storage
 from marvin.services.storage import workspace_admin
+from tests._opaque_storage_keys import platform  # noqa: F401  (fixture)
 from tests._storage_providers import entry_points  # noqa: F401  (fixture)
-from tests.test_opaque_storage_keys import platform  # noqa: F401  (fixture)
 from tests.test_workspace_storage import R2, BucketProvider, _upload, byo  # noqa: F401  (fixture)
 
 BASE = "/api/groups/storage-settings"
@@ -199,7 +199,7 @@ def test_a_run_into_a_workspace_bucket_only_takes_that_workspaces_files(api, db_
     conn = _verified(_as(api.workspace, WorkspaceRole.OWNER))
     with pytest.raises(MigrationError, match="give --workspace"):
         migrate(f"ws:{conn['id']}", dry_run=True)
-    from tests.test_opaque_storage_keys import _drop_workspace, _make_workspace
+    from tests._opaque_storage_keys import _drop_workspace, _make_workspace
 
     other = _make_workspace(db_session, "Other")
     try:
@@ -403,7 +403,7 @@ def test_bundles_leave_the_buckets_files_out_unless_the_workspace_asks(api, db_s
 def test_a_row_is_never_read_from_another_workspaces_bucket(api, db_session):
     from marvin.db.models.platform import Assets
     from marvin.services.storage.provider_factory import provider_for
-    from tests.test_opaque_storage_keys import _drop_workspace, _make_workspace
+    from tests._opaque_storage_keys import _drop_workspace, _make_workspace
 
     owner = _as(api.workspace, WorkspaceRole.OWNER)
     conn = _in_use(owner)
