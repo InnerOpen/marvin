@@ -34,8 +34,8 @@ from marvin.services.collections.smart_collections import (  # noqa: E402
     sync_entry,
 )
 from marvin.services.entry_listing import hidden_type_ids, listed_mode  # noqa: E402
-from tests import test_internal_entry_types as base  # noqa: E402
-from tests.test_internal_entry_types import API, NOTES, _entry  # noqa: E402
+from tests import _internal_entry_types as base  # noqa: E402
+from tests._internal_entry_types import API, NOTES, _entry  # noqa: E402
 
 content, client = base.content, base.client  # the fixtures of the internal-types tests, reused as they are
 ws, nets, _types = base.ws, base.nets, base._types
