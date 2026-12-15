@@ -40,6 +40,7 @@ from marvin.schemas.group.ai_settings import (
 )
 from marvin.schemas.group.ai_thread import AIThreadDetail, AIThreadMessageRead, AIThreadRead, AIThreadResumeRequest, AIThreadUpdate
 from marvin.services.ai.agents import ROUTER_SLUG
+from marvin.services.ai.entry_events import emit_entry_event
 from marvin.services.ai.executions import link_child_execution, logging_policy, record_usage
 from marvin.services.ai.mood import prompt_line
 from marvin.services.ai.operations.base import AGENT_SURFACES
@@ -363,12 +364,9 @@ class AIOperationsController(BaseUserController):
 
     @router.delete("/executions/{execution_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete Execution")
     def delete_execution(self, execution_id: UUID4) -> None:
-        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
-            for m in self.user.workspace_memberships:
-                if m.group_id == self.group_id and WORKSPACE_ROLE_HIERARCHY.get(m.workspace_role, 0) >= 4:
-                    break
-            else:
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="ADMIN or OWNER role required.")
+        from marvin.services.ai.operations.base import ROLE_ADMIN
+
+        self._require_role(ROLE_ADMIN, "ADMIN or OWNER role required.")
         row = self.session.get(AIExecutionModel, execution_id)
         if not row or row.group_id != self.group_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Execution not found.")
@@ -547,14 +545,7 @@ class AIOperationsController(BaseUserController):
         from marvin.services.ai.operations.base import ROLE_AUTHOR
 
         # AUTHOR or higher — revising mutates content.
-        if self.user.platform_role != PlatformRole.SUPER_ADMIN:
-            role = 0
-            for m in self.user.workspace_memberships:
-                if m.group_id == self.group_id:
-                    role = WORKSPACE_ROLE_HIERARCHY.get(m.workspace_role, 0)
-                    break
-            if role < ROLE_AUTHOR:
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="AUTHOR role or higher required.")
+        self._require_role(ROLE_AUTHOR, "AUTHOR role or higher required.")
 
         # Same authoring surfaces as compose (editor / MCP / agent / API), gated by policy.
         body.source = self._check_invocation_source(body.source, ("editor", "mcp", "agent", "api"))
@@ -3286,29 +3277,14 @@ class AIOperationsController(BaseUserController):
 
     def _emit_entry_updated(self, entry) -> None:
         """Dispatch entry_updated after an AI write-back so reactions fire (re-embed, smart collections)."""
-        from marvin.services.event_bus_service.event_types import EventEntryData, EventOperation, EventTypes
-
-        try:
-            self.event_bus.dispatch(
-                integration_id="ai_operations",
-                group_id=self.group_id,
-                event_type=EventTypes.entry_updated,
-                document_data=EventEntryData(
-                    operation=EventOperation.update,
-                    entry_id=entry.id,
-                    entry_title=entry.title,
-                    entry_type=None,
-                    workspace_id=self.group_id,
-                    workspace_name=self.group.name if self.group else None,
-                    author_id=self.user.id if self.user else None,
-                ),
-                message=f"Entry '{entry.title}' updated by AI write-back",
-                user_id=self.user.id if self.user else None,
-                entity_id=entry.id,
-                entity_type="entry",
-            )
-        except Exception as e:
-            self.logger.error(f"Failed to dispatch entry_updated (write-back): {e}")
+        emit_entry_event(
+            self.event_bus,
+            self.session,
+            entry,
+            group_id=self.group_id,
+            user_id=self.user.id if self.user else None,
+            message=f"Entry '{entry.title}' updated by AI write-back",
+        )
 
     def _resolve_entity_id(self, entity_type: str | None, entity_id):
         """Accept a UUID or a slug for entity_id so MCP/CLI callers can work in slugs.
@@ -3379,35 +3355,17 @@ class AIOperationsController(BaseUserController):
     # ── Event emission ─────────────────────────────────────────────────
 
     def _emit_entry_created(self, entry, entry_type) -> None:
-        """Dispatch entry_created for a composed entry.
-
-        Compose creates entries via the repo directly (not the entries controller), so without
-        this the entry would skip the lifecycle event and miss reactions like smart-collection
-        routing (e.g. a composed draft landing in a "Drafts" smart collection). Best-effort.
-        """
-        from marvin.services.event_bus_service.event_types import EventEntryData, EventOperation, EventTypes
-
-        try:
-            self.event_bus.dispatch(
-                integration_id="entry_management",
-                group_id=self.group_id,
-                event_type=EventTypes.entry_created,
-                document_data=EventEntryData(
-                    operation=EventOperation.create,
-                    entry_id=entry.id,
-                    entry_title=entry.title,
-                    entry_type=getattr(entry_type, "slug", None),
-                    workspace_id=self.group_id,
-                    workspace_name=self.group.name if self.group else None,
-                    author_id=self.user.id if self.user else None,
-                ),
-                message=f"Entry '{entry.title}' composed",
-                user_id=self.user.id if self.user else None,
-                entity_id=entry.id,
-                entity_type="entry",
-            )
-        except Exception as e:
-            self.logger.error(f"Failed to dispatch entry_created for composed entry: {e}", exc_info=True)
+        """Dispatch entry_created for a composed entry (compose writes through the repository, not the entries controller)."""
+        emit_entry_event(
+            self.event_bus,
+            self.session,
+            entry,
+            group_id=self.group_id,
+            user_id=self.user.id if self.user else None,
+            message=f"Entry '{entry.title}' composed",
+            created=True,
+            type_slug=getattr(entry_type, "slug", None),
+        )
 
     def _emit_ai_event(self, execution, status: str, error_message: str | None) -> None:
         """Dispatch ai_operation_executed / ai_operation_failed to the event bus."""

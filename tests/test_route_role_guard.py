@@ -390,8 +390,7 @@ IDIOM_SAMPLE = [
     ),
     ("GroupPreferencesController._user_has_admin_access", "PATCH", "/api/groups/{gid}/preferences", {}),
     ("AIOperationsController._require_role", "DELETE", "/api/ai/agents/no-such-agent", None),
-    ("inline role check: membership loop", "DELETE", f"/api/ai/executions/{NOPE}", None),
-    ("inline role check: role < ROLE_AUTHOR", "POST", "/api/ai/revise-entry", {"entry": "no-such-entry", "instruction": "x"}),
+    ("inline role check: role < spec.min_role", "POST", "/api/ai/tools/attach_tag/invoke", {"args": {}}),
 ]
 
 

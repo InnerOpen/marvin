@@ -19,7 +19,9 @@ from datetime import UTC, datetime
 from fastapi import HTTPException
 
 from marvin.core.root_logger import get_logger
+from marvin.schemas.platform.entry_type_recipe import asset_roles, role_at
 from marvin.services.ai.budget import max_output_tokens
+from marvin.services.ai.entry_events import emit_entry_event
 from marvin.services.ai.executions import logging_policy, parent_meta, record_failure, record_usage
 from marvin.services.ui_links import entry_edit_url, entry_review_link
 
@@ -986,43 +988,20 @@ class AuthoringService:
 
     def _emit_entry_updated(self, entry) -> None:
         """Dispatch entry_updated after a revise so reactions fire (re-embed, smart collections). Best-effort."""
-        from marvin.services.event_bus_service.event_types import EventEntryData, EventOperation, EventTypes
-
-        try:
-            grp = self.repos.groups.get_one(self.group_id)
-            self._event_bus_or_default().dispatch(
-                integration_id="ai_operations",
-                group_id=self.group_id,
-                event_type=EventTypes.entry_updated,
-                document_data=EventEntryData(
-                    operation=EventOperation.update,
-                    entry_id=entry.id,
-                    entry_title=entry.title,
-                    entry_type=None,
-                    workspace_id=self.group_id,
-                    workspace_name=getattr(grp, "name", None) if grp else None,
-                    author_id=getattr(self.user, "id", None),
-                ),
-                message=f"Entry '{entry.title}' revised by AI",
-                user_id=getattr(self.user, "id", None),
-                entity_id=entry.id,
-                entity_type="entry",
-            )
-        except Exception as e:
-            self.logger.error(f"AuthoringService: failed to dispatch entry_updated: {e}")
+        emit_entry_event(
+            self._event_bus_or_default(),
+            self.session,
+            entry,
+            group_id=self.group_id,
+            user_id=getattr(self.user, "id", None),
+            message=f"Entry '{entry.title}' revised by AI",
+        )
 
     @staticmethod
     def recipe_asset_attachments(asset_ids: list, entry_type) -> list[dict]:
         """Map provided assets to the type recipe's roles (first → hero, then declared order)."""
-        from marvin.schemas.platform.entry_type_recipe import EntryTypeRecipe
-
-        recipe = EntryTypeRecipe.model_validate(entry_type.recipe_json or {})
-        roles = [r.role for r in recipe.assets.roles] if (recipe.assets and recipe.assets.roles) else []
-        out: list[dict] = []
-        for i, aid in enumerate(asset_ids):
-            role = roles[i] if i < len(roles) else (roles[-1] if roles else None)
-            out.append({"asset_id": str(aid), "role": role, "position": i})
-        return out
+        roles = asset_roles(entry_type.recipe_json)
+        return [{"asset_id": str(aid), "role": role_at(roles, i), "position": i} for i, aid in enumerate(asset_ids)]
 
     # ── Catalog grounding (reuse, don't duplicate) ───────────────────────────
 
@@ -1123,27 +1102,13 @@ class AuthoringService:
 
     def _emit_entry_created(self, entry, entry_type) -> None:
         """Dispatch entry_created so reactions fire (smart-collection routing, RAG index, …). Best-effort."""
-        from marvin.services.event_bus_service.event_types import EventEntryData, EventOperation, EventTypes
-
-        try:
-            grp = self.repos.groups.get_one(self.group_id)
-            self._event_bus_or_default().dispatch(
-                integration_id="entry_management",
-                group_id=self.group_id,
-                event_type=EventTypes.entry_created,
-                document_data=EventEntryData(
-                    operation=EventOperation.create,
-                    entry_id=entry.id,
-                    entry_title=entry.title,
-                    entry_type=entry_type.slug,
-                    workspace_id=self.group_id,
-                    workspace_name=getattr(grp, "name", None) if grp else None,
-                    author_id=getattr(self.user, "id", None),
-                ),
-                message=f"Entry '{entry.title}' composed by AI",
-                user_id=getattr(self.user, "id", None),
-                entity_id=entry.id,
-                entity_type="entry",
-            )
-        except Exception as e:
-            self.logger.error(f"AuthoringService: failed to dispatch entry_created: {e}")
+        emit_entry_event(
+            self._event_bus_or_default(),
+            self.session,
+            entry,
+            group_id=self.group_id,
+            user_id=getattr(self.user, "id", None),
+            message=f"Entry '{entry.title}' composed by AI",
+            created=True,
+            type_slug=entry_type.slug,
+        )
