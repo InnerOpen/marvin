@@ -63,7 +63,7 @@ def test_a_draft_rule_sorts_nothing(ws):
 
 
 def test_an_item_a_webhook_pushed_is_sorted_by_the_rules_too(ws):
-    from tests import test_social_inbox_webhooks as hooks
+    from tests import _social_inbox_webhooks as hooks
 
     hooks._dm_rule(ws, keywords="price", networks="instagram", kinds="message")  # names DMs; published before they were sent
     hooks._parser(ws, [hooks._dm("m1", text="whats the price"), hooks._dm("m2", text="❤️", sender="u-bea")])
