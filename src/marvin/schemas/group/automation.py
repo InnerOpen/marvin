@@ -294,7 +294,7 @@ class AutomationExecutionRead(_MarvinModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class IntegrationRetryRead(_MarvinModel):
+class ExecutionRetryRead(_MarvinModel):
     """A failed integration step's retry chain — pending, parked (waiting for the connection), or done."""
 
     id: UUID4
@@ -321,7 +321,7 @@ class AutomationExecutionDetail(AutomationExecutionRead):
     actions: list[AutomationActionExecutionRead] = []
     retry_chain: list[AutomationExecutionRead] = []
     """The original run and each retry of it, oldest first — just this run when it has none."""
-    retries: list[IntegrationRetryRead] = []
+    retries: list[ExecutionRetryRead] = []
     """The retry chains its failures started (what happens next, or how it ended)."""
 
     model_config = ConfigDict(from_attributes=True)

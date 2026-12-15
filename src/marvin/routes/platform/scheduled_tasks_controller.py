@@ -9,7 +9,7 @@ task-type catalog: a task runs handlers the automation engine reserves for ADMIN
 from typing import Annotated
 
 import sqlalchemy as sa
-from fastapi import APIRouter, HTTPException, Path, status
+from fastapi import APIRouter, HTTPException, Path, Query, status
 from pydantic import UUID4
 
 from marvin.db.models.platform.scheduled_tasks import ScheduledTaskExecutionLogModel, ScheduledTaskModel
@@ -94,7 +94,7 @@ class ScheduledTasksController(BaseUserController):
         return task
 
     @router.get("/log", response_model=list[ScheduledTaskExecutionLogRead])
-    def get_workspace_log(self, limit: int = 100):
+    def get_workspace_log(self, limit: int = Query(100, ge=1, le=1000)):
         """Get execution log for all tasks in the current workspace."""
         require_workspace_admin(self.user, self.group_id)
         return self.repos.scheduled_task_executions.get_workspace_log(limit=limit)
@@ -122,7 +122,7 @@ class ScheduledTasksController(BaseUserController):
         ]
 
     @router.get("/overview/{task_id}/history", response_model=list[ScheduledTaskRunRead])
-    def overview_history(self, task_id: Annotated[UUID4, Path()], limit: int = 50):
+    def overview_history(self, task_id: Annotated[UUID4, Path()], limit: int = Query(50, ge=1, le=1000)):
         """A run history for a task on the overview (this workspace's or Marvin's own), EDITOR and above; errors, no tracebacks."""
         require_workspace_role(self.user, self.group_id, WorkspaceRole.EDITOR)
         task = self.session.get(ScheduledTaskModel, task_id)
@@ -255,7 +255,7 @@ class ScheduledTasksController(BaseUserController):
         return {"message": f"Task '{task.name}' execution triggered"}
 
     @router.get("/{id_or_slug}/history", response_model=list[ScheduledTaskExecutionLogRead])
-    def get_task_history(self, id_or_slug: Annotated[str, Path()], limit: int = 50):
+    def get_task_history(self, id_or_slug: Annotated[str, Path()], limit: int = Query(50, ge=1, le=1000)):
         """Get execution history for a task."""
         require_workspace_admin(self.user, self.group_id)
         # Try UUID first

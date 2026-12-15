@@ -12,7 +12,7 @@ URL, and its headers and execution logs can carry credentials and payloads.
 from datetime import UTC, datetime, time  # Added time for type hint
 from functools import cached_property  # For lazy-loading properties
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status  # Added status for HTTP_201_CREATED
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status  # Added status for HTTP_201_CREATED
 from pydantic import UUID4  # For UUID type validation
 
 # Marvin base controllers, schemas, services, and utilities
@@ -212,7 +212,7 @@ class WebhookReadController(BaseUserController):  # Consider renaming to Webhook
         return {"message": "Re-running scheduled webhooks for today has been initiated."}
 
     @router.get("/log", response_model=list[WebhookExecutionLogRead], summary="Get Workspace Webhook Execution Log")
-    def get_workspace_log(self, limit: int = 100) -> list[WebhookExecutionLogRead]:
+    def get_workspace_log(self, limit: int = Query(100, ge=1, le=1000)) -> list[WebhookExecutionLogRead]:
         """Get recent webhook execution log entries for the current workspace."""
         require_workspace_admin(self.user, self.group_id)
         return self.repos.webhook_logs.get_all(limit=limit, order_by="executed_at")
@@ -261,7 +261,7 @@ class WebhookReadController(BaseUserController):  # Consider renaming to Webhook
         return {"message": f"Test for webhook '{webhook_to_test.name or item_id}' has been scheduled."}
 
     @router.get("/{item_id}/logs", response_model=list[WebhookExecutionLogRead], summary="Get Execution Logs for a Webhook")
-    def get_webhook_logs(self, item_id: UUID4, limit: int = 50) -> list[WebhookExecutionLogRead]:
+    def get_webhook_logs(self, item_id: UUID4, limit: int = Query(50, ge=1, le=1000)) -> list[WebhookExecutionLogRead]:
         """Get execution history for a specific webhook."""
         require_workspace_admin(self.user, self.group_id)
         from sqlalchemy import desc, select
