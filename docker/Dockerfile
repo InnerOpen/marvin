@@ -28,7 +28,9 @@ RUN npm ci
 COPY frontend/ ./
 # `npm run build` is `astro build` only: the type check (`npm run check`) has a known error backlog and would fail the
 # image without affecting the compiled output (astro strips types at build time regardless).
-RUN npm run build
+# Dev dependencies (Biome, the type checker) are not needed once built, so they stay out of both runtime images; the SSR
+# adapter (@astrojs/node) is a runtime dependency and stays.
+RUN npm run build && npm prune --omit=dev
 
 ##################################
 # Builder Image - Python
