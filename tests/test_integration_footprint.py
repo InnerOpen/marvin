@@ -23,7 +23,7 @@ from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.schemas.platform.blueprints import Blueprint
 from marvin.services.blueprints import footprint
-from tests.test_integration_health import API, NEEDS_SDK, _sign_in, other, ws  # noqa: F401  (fixtures)
+from tests._integration_health import API, NEEDS_SDK, _sign_in, other, ws  # noqa: F401  (fixtures)
 
 KINDS = ("workflows", "incomingWebhooks", "outgoingWebhooks", "scheduledTasks", "collections")
 
