@@ -20,7 +20,7 @@ from marvin.services.ai.tools import bulk_writes, get_tool
 from marvin.services.ai.tools.base import ToolContext
 from marvin.services.ai.tools.categories import category_of
 from tests import test_event_connections as evc
-from tests.test_archive_entries_tool import _Provider, _result
+from tests._archive_entries_tool import _Provider, _result
 from tests.test_event_connections import world  # noqa: F401 — the fixture
 
 TOOL = "set_automation_enabled"
