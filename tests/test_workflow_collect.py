@@ -13,7 +13,7 @@ from marvin.services.ai.media import render
 from marvin.services.automation.authoring import draft_issues
 from marvin.services.entries.query import _when
 from tests._workflow_authoring import workspace, ws  # noqa: F401 — fixtures
-from tests.test_workflow_media import _derivatives, _link, _png, _stored, _workflow, media  # noqa: F401
+from tests._workflow_media import _derivatives, _link, _png, _stored, _workflow, media  # noqa: F401
 
 needs_browser = pytest.mark.skipif(render.browser_path() is None, reason="no headless Chromium (chromium-headless-shell) here")
 

@@ -17,7 +17,7 @@ from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, Pr
 
 from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
 from tests._workflow_authoring import workspace, ws  # noqa: E402, F401 — fixtures
-from tests.test_workflow_media import _entry, _fire, _last_run, _workflow, media  # noqa: E402, F401 — fixtures
+from tests._workflow_media import _entry, _fire, _last_run, _workflow, media  # noqa: E402, F401 — fixtures
 
 AUDIO = b"ID3\x04\x00\x00\x00\x00\x00\x00" + b"\xff\xfb\x90\x00" * 64  # an MP3-looking blob; the type comes from the extension
 AUDIO_B64 = base64.b64encode(AUDIO).decode()
@@ -261,7 +261,7 @@ def test_sound_effects_and_music_are_kept_as_audio_assets_named_for_their_descri
 
 
 def test_a_transcribe_step_is_handed_the_audio_asset_and_answers_text_with_nothing_kept(narrator):
-    from tests.test_workflow_media import _stored
+    from tests._workflow_media import _stored
 
     line = _stored(narrator, "line", AUDIO, mime="audio/mpeg")
     entry = _entry(narrator)
@@ -282,7 +282,7 @@ def test_a_transcribe_step_is_handed_the_audio_asset_and_answers_text_with_nothi
 
 
 def test_a_transcribe_source_that_is_not_audio_or_video_is_refused(narrator):
-    from tests.test_workflow_media import _png, _stored
+    from tests._workflow_media import _png, _stored
 
     picture = _stored(narrator, "photo", _png())
     entry = _entry(narrator)

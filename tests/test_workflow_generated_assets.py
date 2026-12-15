@@ -19,7 +19,7 @@ from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, Pr
 
 from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
 from tests._workflow_authoring import workspace, ws  # noqa: E402, F401 — fixtures
-from tests.test_workflow_media import _entry, _fire, _last_run, _workflow, media  # noqa: E402, F401 — fixtures
+from tests._workflow_media import _entry, _fire, _last_run, _workflow, media  # noqa: E402, F401 — fixtures
 
 
 def _picture(color=(30, 120, 200)) -> bytes:
@@ -259,7 +259,7 @@ def test_attach_as_on_an_action_that_makes_no_image_is_refused(painter):
 # ── An image.edit given a picture (`source`) ─────────────────────────────────
 def test_an_edit_gets_the_picture_and_its_result_is_a_version_of_it(painter):
     from marvin.db.models.platform.assets import Assets
-    from tests.test_workflow_media import _png, _stored
+    from tests._workflow_media import _png, _stored
 
     product = _stored(painter, "lamp", _png((300, 200)))
     _workflow(
@@ -328,7 +328,7 @@ def _run_manual(ws, dry_run=False):
 
 
 def test_references_alone_hand_the_provider_every_picture_and_the_result_is_a_new_picture(painter):
-    from tests.test_workflow_media import _png, _stored
+    from tests._workflow_media import _png, _stored
 
     cook = _stored(painter, "cook-master", _png((300, 200)))
     captain = _stored(painter, "captain-master", _png((200, 300)))
@@ -349,7 +349,7 @@ def test_references_alone_hand_the_provider_every_picture_and_the_result_is_a_ne
 
 def test_a_source_and_references_together_the_result_is_a_version_of_the_source(painter):
     from marvin.db.models.platform.assets import Assets
-    from tests.test_workflow_media import _png, _stored
+    from tests._workflow_media import _png, _stored
 
     base = _stored(painter, "deck", _png((300, 200)))
     master = _stored(painter, "cook-master", _png((200, 300)))
@@ -363,7 +363,7 @@ def test_a_source_and_references_together_the_result_is_a_version_of_the_source(
 
 
 def test_references_can_be_one_template_of_comma_separated_refs_with_blanks_dropped(painter):
-    from tests.test_workflow_media import _entry, _png, _stored
+    from tests._workflow_media import _entry, _png, _stored
 
     cook = _stored(painter, "cook-master", _png((300, 200)))
     captain = _stored(painter, "captain-master", _png((200, 300)))
@@ -377,7 +377,7 @@ def test_references_can_be_one_template_of_comma_separated_refs_with_blanks_drop
 
 
 def test_a_template_that_gives_no_references_goes_without(painter):
-    from tests.test_workflow_media import _entry
+    from tests._workflow_media import _entry
 
     beat = _entry(painter, title="a beat with no references")
     _workflow(painter, {"trigger": ON_PUBLISH, "actions": [_edit_step(references="${entry.summary}", args={"prompt": "an empty shelf"})]})
@@ -389,7 +389,7 @@ def test_a_template_that_gives_no_references_goes_without(painter):
 
 
 def test_a_dry_run_lists_the_references_and_calls_nothing(painter):
-    from tests.test_workflow_media import _png, _stored
+    from tests._workflow_media import _png, _stored
 
     master = _stored(painter, "cook-master", _png((300, 200)))
     _workflow(painter, {"trigger": {"type": "manual"}, "actions": [_edit_step(references=[master.slug])]})
@@ -400,7 +400,7 @@ def test_a_dry_run_lists_the_references_and_calls_nothing(painter):
 
 
 def test_too_many_references_or_one_that_is_not_a_picture_fails_the_step(painter):
-    from tests.test_workflow_media import _png, _stored
+    from tests._workflow_media import _png, _stored
 
     pic = _stored(painter, "cook-master", _png((300, 200)))
     _workflow(painter, {"trigger": {"type": "manual"}, "actions": [_edit_step(references=[pic.slug] * 17)]})
