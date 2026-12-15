@@ -6,30 +6,32 @@ from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
 from marvin.services.ai.executions import link_child_execution
 
 
+def restrict_tools(tools: list, agent, role: int, *, park_allowed: bool = False) -> list:
+    """Apply an agent's allowlist, permission matrix and write policy to the bound toolset.
+
+    Every bound tool carries a category (registry tools by name, AI operations `ai_ops`,
+    external MCP `mcp`); `resolve_policy` decides per tool and never lets a write through to a
+    caller below AUTHOR, whatever the matrix says. An "ask first" tool is kept — flagged
+    `requires_approval` — only when the run can park (`park_allowed`); otherwise it is dropped,
+    as if blocked.
+    """
+    from marvin.services.ai.agents import POLICY_ALLOW, POLICY_ASK, resolve_policy
+
+    kept = []
+    for t in tools:
+        decision = resolve_policy(agent, t.name, t.category or "other_write", role)[0]
+        if decision == POLICY_ALLOW:
+            kept.append(t)
+        elif decision == POLICY_ASK and park_allowed:
+            t.requires_approval = True
+            kept.append(t)
+    return kept
+
+
 class ToolBinding:
     """The tools an agent is offered and how each call is carried out."""
 
-    @staticmethod
-    def _restrict_tools(tools: list, agent, role: int, *, park_allowed: bool = False) -> list:
-        """Apply an agent's allowlist, permission matrix and write policy to the bound toolset.
-
-        Every bound tool carries a category (registry tools by name, AI operations `ai_ops`,
-        external MCP `mcp`); `resolve_policy` decides per tool and never lets a write through to a
-        caller below AUTHOR, whatever the matrix says. An "ask first" tool is kept — flagged
-        `requires_approval` — only when the run can park (`park_allowed`); otherwise it is dropped,
-        as if blocked.
-        """
-        from marvin.services.ai.agents import POLICY_ALLOW, POLICY_ASK, resolve_policy
-
-        kept = []
-        for t in tools:
-            decision = resolve_policy(agent, t.name, t.category or "other_write", role)[0]
-            if decision == POLICY_ALLOW:
-                kept.append(t)
-            elif decision == POLICY_ASK and park_allowed:
-                t.requires_approval = True
-                kept.append(t)
-        return kept
+    _restrict_tools = staticmethod(restrict_tools)
 
     def _catalog_with_mcp(self) -> list[dict]:
         """The registry catalog plus the MCP tools discovered right now, so the matrix can show and

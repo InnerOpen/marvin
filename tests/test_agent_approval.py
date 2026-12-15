@@ -22,6 +22,7 @@ from marvin.services.ai.agent import AgentStep, AgentTool, PendingCall
 from marvin.services.ai.agents import AgentSpec
 from marvin.services.ai.operations.base import ROLE_ADMIN, ROLE_EDITOR
 from marvin.services.ai.runs import loop
+from marvin.services.ai.runs.tool_binding import restrict_tools
 from marvin.services.event_bus_service.event_types import EventTypes
 from tests._agent_approval import _awaiting, _Bus, _done, _Loop
 from tests._users import member_of
@@ -125,9 +126,9 @@ def test_restrict_tools_keeps_ask_only_when_the_run_can_park():
         AgentTool(name="search_content", description="", input_schema={}, run=lambda a: "", category="entries_read"),
         AgentTool(name="compose_entry", description="", input_schema={}, run=lambda a: "", category="entries_author"),
     ]
-    dropped = oc.AIOperationsController._restrict_tools(tools, WRITER, ROLE_EDITOR)
+    dropped = restrict_tools(tools, WRITER, ROLE_EDITOR)
     assert [t.name for t in dropped] == ["search_content"]
-    kept = oc.AIOperationsController._restrict_tools(tools, WRITER, ROLE_EDITOR, park_allowed=True)
+    kept = restrict_tools(tools, WRITER, ROLE_EDITOR, park_allowed=True)
     assert [(t.name, t.requires_approval) for t in kept] == [("search_content", False), ("compose_entry", True)]
 
 

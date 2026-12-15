@@ -271,12 +271,10 @@ def test_controller_effective_register_skips_a_deleted_caller_tone_for_the_agent
     assert C._effective_register(ctrl, "auto", SimpleNamespace(default_register=None)) == "playful"
 
 
-def test_controller_register_clause_renders_a_custom_tone():
-    from marvin.routes.ai.operations_controller import AIOperationsController as C
-
-    ctrl = SimpleNamespace(_tones=lambda: WorkspaceTones(custom=(_custom("drop"),)))
-    assert C._register_clause(ctrl, "warm", PERSONA) == t.tone_clause(_custom("drop"), PERSONA)
-    assert C._register_clause(ctrl, "deleted", PERSONA) == GOLDEN_AUTO
+def test_register_clause_renders_a_custom_tone():
+    tones = WorkspaceTones(custom=(_custom("drop"),))
+    assert t.register_clause(tones, "warm", PERSONA) == t.tone_clause(_custom("drop"), PERSONA)
+    assert t.register_clause(tones, "deleted", PERSONA) == GOLDEN_AUTO
 
 
 @pytest.mark.parametrize(

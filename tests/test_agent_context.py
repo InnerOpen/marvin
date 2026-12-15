@@ -10,31 +10,26 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from marvin.routes.ai.operations_controller import AIOperationsController
 from marvin.schemas.group.ai_execution import AIAgentRequest
 from marvin.services.ai.context import ContextBuilder
 from marvin.services.ai.operations.base import OperationContext
-
-
-def _ctrl():
-    ctrl = MagicMock()
-    ctrl.group_id = "g1"
-    # Bind the real constants/helpers the method reads off self.
-    ctrl._CTX_TEXT_CHARS = AIOperationsController._CTX_TEXT_CHARS
-    ctrl._CTX_FIELD_CHARS = AIOperationsController._CTX_FIELD_CHARS
-    ctrl._CTX_LIST_CAP = AIOperationsController._CTX_LIST_CAP
-    ctrl._ctx_truncate = AIOperationsController._ctx_truncate
-    ctrl._HISTORY_MAX_CHARS = AIOperationsController._HISTORY_MAX_CHARS
-    ctrl._HISTORY_TURN_CHARS = AIOperationsController._HISTORY_TURN_CHARS
-    ctrl._tones = lambda: AIOperationsController._tones(ctrl)
-    return ctrl
+from marvin.services.ai.runs.entity_context import (
+    CTX_FIELD_CHARS,
+    CTX_LIST_CAP,
+    CTX_TEXT_CHARS,
+    HISTORY_MAX_CHARS,
+    HISTORY_TURN_CHARS,
+    agent_context_block,
+    bounded_history,
+)
+from marvin.services.ai.tones import WorkspaceTones, register_clause, workspace_tones
 
 
 def _block(ctx: OperationContext, entity_type="entry", entity_id="e1"):
     """Run _agent_context_block with ContextBuilder stubbed to yield `ctx`."""
     with patch("marvin.services.ai.context.ContextBuilder") as CB:
         CB.return_value.build.return_value = ctx
-        return AIOperationsController._agent_context_block(_ctrl(), entity_type, entity_id)
+        return agent_context_block(MagicMock(), "g1", MagicMock(), entity_type, entity_id)
 
 
 def _entry_ctx(**over):
@@ -112,19 +107,19 @@ def test_resource_block():
 def test_long_summary_is_truncated():
     block = _block(_entry_ctx(entry={"summary": "x" * 5000}))
     summary_line = next(ln for ln in block.splitlines() if ln.startswith("- Summary:"))
-    assert len(summary_line) < AIOperationsController._CTX_TEXT_CHARS + 40
+    assert len(summary_line) < CTX_TEXT_CHARS + 40
     assert summary_line.endswith("…")
 
 
 def test_long_fields_are_truncated():
     block = _block(_entry_ctx(entry={"content": "y" * 9000}))
     fields_line = next(ln for ln in block.splitlines() if ln.startswith("- Fields:"))
-    assert len(fields_line) < AIOperationsController._CTX_FIELD_CHARS + 40
+    assert len(fields_line) < CTX_FIELD_CHARS + 40
     assert fields_line.endswith("…")
 
 
 def test_attachment_lists_are_capped_and_report_the_remainder():
-    cap = AIOperationsController._CTX_LIST_CAP
+    cap = CTX_LIST_CAP
     ctx = _entry_ctx(assets=[{"name": f"a{i}.jpg", "mime_type": "image/jpeg"} for i in range(cap + 5)])
     block = _block(ctx)
     line = next(ln for ln in block.splitlines() if ln.startswith("- Attached assets"))
@@ -151,16 +146,16 @@ def test_missing_entity_returns_none():
 
 
 def test_no_entity_returns_none():
-    assert AIOperationsController._agent_context_block(_ctrl(), None, None) is None
-    assert AIOperationsController._agent_context_block(_ctrl(), "entry", None) is None
+    assert agent_context_block(MagicMock(), "g1", MagicMock(), None, None) is None
+    assert agent_context_block(MagicMock(), "g1", MagicMock(), "entry", None) is None
 
 
 def test_builder_failure_degrades_to_none():
-    ctrl = _ctrl()
+    logger = MagicMock()
     with patch("marvin.services.ai.context.ContextBuilder") as CB:
         CB.return_value.build.side_effect = RuntimeError("boom")
-        assert AIOperationsController._agent_context_block(ctrl, "entry", "e1") is None
-    ctrl.logger.warning.assert_called_once()
+        assert agent_context_block(MagicMock(), "g1", logger, "entry", "e1") is None
+    logger.warning.assert_called_once()
 
 
 # ── Workspace scoping (regression guard) ─────────────────────────────────────
@@ -188,7 +183,7 @@ def _turn(role, content):
 
 
 def _history(turns, max_turns=10):
-    return AIOperationsController._bounded_history(_ctrl(), turns, max_turns)
+    return bounded_history(turns, max_turns)
 
 
 def test_history_is_chronological_and_mapped_to_messages():
@@ -221,15 +216,15 @@ def test_history_drops_blank_turns():
 
 def test_history_truncates_an_overlong_turn():
     out = _history([_turn("user", "x" * 99_000)])
-    assert len(out[0].content) <= AIOperationsController._HISTORY_TURN_CHARS
+    assert len(out[0].content) <= HISTORY_TURN_CHARS
     assert out[0].content.endswith("…")
 
 
 def test_history_respects_the_total_char_budget():
     # Each turn is at the per-turn cap; only as many as the total budget allows survive.
-    big = "y" * AIOperationsController._HISTORY_TURN_CHARS
+    big = "y" * HISTORY_TURN_CHARS
     out = _history([_turn("user", big) for _ in range(10)])
-    assert sum(len(m.content) for m in out) <= AIOperationsController._HISTORY_MAX_CHARS
+    assert sum(len(m.content) for m in out) <= HISTORY_MAX_CHARS
     assert len(out) < 10  # budget bit before the turn cap
 
 
@@ -242,7 +237,7 @@ PERSONA = "Marvin the Paranoid Android; deadpan and gloomy."
 
 
 def _clause(register, persona=PERSONA):
-    return AIOperationsController._register_clause(_ctrl(), register, persona)
+    return register_clause(WorkspaceTones(), register, persona)
 
 
 def test_professional_register_withholds_the_persona_entirely():
@@ -294,23 +289,18 @@ def test_professional_still_instructs_even_without_a_persona():
 # ── Register resolution precedence (per-call > workspace default > "auto") ────
 
 
-def _ctrl_with_default(default_register):
-    ctrl = _ctrl()
-    settings = MagicMock(default_register=default_register)
-    ctrl.session.query.return_value.filter_by.return_value.first.return_value = settings
-    return ctrl
+def _default_register(settings_row):
+    return workspace_tones(settings_row).default.slug
 
 
 def test_default_register_reads_workspace_value():
-    assert AIOperationsController._default_register(_ctrl_with_default("professional")) == "professional"
+    assert _default_register(MagicMock(default_register="professional")) == "professional"
 
 
 def test_default_register_falls_back_to_auto_when_unset():
-    assert AIOperationsController._default_register(_ctrl_with_default(None)) == "auto"
+    assert _default_register(MagicMock(default_register=None)) == "auto"
     # no settings row at all
-    ctrl = _ctrl()
-    ctrl.session.query.return_value.filter_by.return_value.first.return_value = None
-    assert AIOperationsController._default_register(ctrl) == "auto"
+    assert _default_register(None) == "auto"
 
 
 # ── The wire alias is `register`; the Python attribute is `tone_register` ─────
