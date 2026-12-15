@@ -27,7 +27,7 @@ from marvin.core.dependencies import get_current_user
 from marvin.db.models.platform import Assets, EntryAssets, EntryResources, Resources
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
 from marvin.services import trash as T
-from tests.test_publishing_expand import make_workspace, site  # noqa: F401 — publishing fixtures
+from tests._publishing_expand import make_workspace, site  # noqa: F401 — publishing fixtures
 from tests.test_trash import _make_workspace, _SpyBus
 
 
@@ -511,7 +511,7 @@ def test_publishing_api_never_serves_a_trashed_asset_or_resource(db_session, mak
     hero.trashed_at = material.trashed_at = datetime.now(UTC)
     db_session.commit()
     try:
-        from tests.test_publishing_expand import SITE_TOKEN
+        from tests._publishing_expand import SITE_TOKEN
 
         ws.group.name = "Pub"  # the site endpoint reads it
         client = site(ws, SITE_TOKEN)
