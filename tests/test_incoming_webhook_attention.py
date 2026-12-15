@@ -9,8 +9,8 @@ from marvin.db.models.groups.incoming_webhooks import WorkspaceIncomingWebhookMo
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.automation import attention
 from tests import _content_role_gates as gates
+from tests._automation_attention import _integration
 from tests._content_role_gates import workspace  # noqa: F401 — fixture
-from tests.test_automation_attention import _integration
 
 
 def _hook(session, gid, name, *, enabled=True, received=0, integration=None, blueprint=None):
