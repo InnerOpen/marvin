@@ -9,6 +9,7 @@ import type {
   WorkspaceWithMembership,
 } from "@inneropen/marvin-sdk/platform";
 import type { RequestScope } from "../requestCache";
+import { isExpectedMiss, logFailure } from "../loudFailure";
 import { createSdkClient } from "../sdk";
 import { readCurrentWorkspace, readProfile, readWorkspaces } from "./self";
 import { canAuthorContent, canEditContent, canEditEntry, canManageWorkspace } from "../workspaceRole";
@@ -51,7 +52,15 @@ export interface ContentAccess {
   canEditEntry: (entry: { createdBy?: string | null; status?: string | null }) => boolean;
 }
 
-/** Everything allowed: what a page assumes when the role can't be read, leaving the API to decide. */
+/** Nothing allowed: what a page assumes when the API refused to say who the caller is (a 401 or 403). */
+export const NO_CONTENT_ACCESS: ContentAccess = {
+  canManage: false,
+  canEdit: false,
+  canAuthor: false,
+  canEditEntry: () => false,
+};
+
+/** Everything allowed: what a page assumes when the role can't be read (the network, a 5xx), leaving the API to decide. */
 export const FULL_CONTENT_ACCESS: ContentAccess = {
   canManage: true,
   canEdit: true,
@@ -60,7 +69,8 @@ export const FULL_CONTENT_ACCESS: ContentAccess = {
 };
 
 /**
- * The caller's content access in the active workspace; FULL_CONTENT_ACCESS if it can't be read.
+ * The caller's content access in the active workspace. When it can't be read: NO_CONTENT_ACCESS if the API refused (401/403),
+ * else FULL_CONTENT_ACCESS (the API still decides), and the failure is logged either way.
  * Without a token (in the browser) it reads with the session cookie.
  */
 export async function getContentAccess(authToken?: string, scope?: RequestScope): Promise<ContentAccess> {
@@ -72,8 +82,9 @@ export async function getContentAccess(authToken?: string, scope?: RequestScope)
       canAuthor: canAuthorContent(memberships, user),
       canEditEntry: (entry) => canEditEntry(memberships, user, entry),
     };
-  } catch {
-    return FULL_CONTENT_ACCESS;
+  } catch (e) {
+    logFailure("read the caller's role in this workspace", e);
+    return isExpectedMiss(e, [401, 403]) ? NO_CONTENT_ACCESS : FULL_CONTENT_ACCESS;
   }
 }
 

@@ -1,11 +1,12 @@
 /** The related entries of an entry (lib/related.ts), from the entries API, on the server. */
 
 import { fetchApi } from "./api/client";
-import { childrenOf, firstShown, type RelatedGroup, relatedQuery, SHOWN } from "./related";
+import { logFailure } from "./loudFailure";
+import { childrenOf, firstShown, type RelatedGroup, relatedQuery, shownGroups, SHOWN } from "./related";
 
 type Row = { id: string; title?: string | null; status?: string | null };
 
-/** For each `children` lookup of the schema: how many entries point at this one and the first few, in its own order or by title as people count. A lookup that fails shows nothing. */
+/** For each `children` lookup of the schema: how many entries point at this one and the first few, in its own order or by title as people count. A lookup that fails is logged and shown as a group that could not be loaded. */
 export async function relatedFor(
   schema: { children?: unknown } | null | undefined,
   entry: { slug?: string | null },
@@ -20,10 +21,14 @@ export async function relatedFor(
         "/api/platform/entries/query",
         { method: "POST", body: JSON.stringify(relatedQuery(c, slug)) },
         authToken,
-      ).catch(() => null);
-      const rows = firstShown<Row>(found?.entries ?? [], SHOWN, c.sort).map((e) => ({ id: e.id, title: e.title?.trim() || "(untitled)", status: e.status ?? null }));
-      return { title: c.title, entryType: c.entry_type, total: found?.total ?? rows.length, rows } satisfies RelatedGroup;
+      ).catch((e) => {
+        logFailure(`list the related ${c.title} of ${slug}`, e);
+        return null;
+      });
+      if (!found) return { title: c.title, entryType: c.entry_type, total: 0, rows: [], failed: true } satisfies RelatedGroup;
+      const rows = firstShown<Row>(found.entries ?? [], SHOWN, c.sort).map((e) => ({ id: e.id, title: e.title?.trim() || "(untitled)", status: e.status ?? null }));
+      return { title: c.title, entryType: c.entry_type, total: found.total ?? rows.length, rows } satisfies RelatedGroup;
     }),
   );
-  return groups.filter((g) => g.total > 0);
+  return shownGroups(groups);
 }

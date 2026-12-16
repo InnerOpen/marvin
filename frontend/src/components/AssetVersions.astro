@@ -3,6 +3,7 @@
 // thumbnails, with a link to the library filtered to them. Nothing when there are none.
 import { getAssets } from "@/lib/api/platform";
 import Icon from "@/components/Icon.astro";
+import { logUnlessExpected } from "@/lib/loudFailure";
 
 interface Props {
   assetId: string;
@@ -15,7 +16,8 @@ let versions: any[] = [];
 if (authToken) {
   try {
     versions = await getAssets(authToken, { source: assetId, sort: "newest" });
-  } catch {
+  } catch (e) {
+    logUnlessExpected("list the versions made from this asset", e); // a 403/404 is quiet; anything else is logged
     versions = []; // the page still shows the asset
   }
 }

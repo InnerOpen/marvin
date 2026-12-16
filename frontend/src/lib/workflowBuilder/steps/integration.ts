@@ -33,7 +33,12 @@ function loadIntegrationCatalog(): Promise<IntegrationCatalog> {
         providers: new Map(providers.map((p) => [p.slug, p])),
       };
     })
-    .catch(() => ({ bySlug: new Map(), providers: new Map() }));
+    .catch((e) => {
+      // Not cached: one transient failure must not switch the logos, suggestions and option pickers off until reload.
+      console.error("Could not load the integrations catalog:", e);
+      integrationCatalog = null;
+      return { bySlug: new Map(), providers: new Map() };
+    });
   return integrationCatalog;
 }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { childrenOf, FETCHED, firstShown, MAX_RELATED, relatedQuery, SHOWN } from "./related.ts";
+import { childrenOf, FETCHED, firstShown, MAX_RELATED, relatedQuery, shownGroups, SHOWN } from "./related.ts";
 
 test("children: the well-formed lookups of a schema, in order, at most ten", () => {
   const schema = {
@@ -71,4 +71,11 @@ test("a lookup with its own order asks the server to order every match and takes
   // Without one: as before, more than shown, by title.
   assert.deepEqual(relatedQuery(takes, "tin-line-1001-1"), { spec: { entry_type: "take", fields: { line: "tin-line-1001-1" } }, limit: FETCHED });
   assert.deepEqual(firstShown(rows, SHOWN, takes.sort).map((r) => r.title), ["Ext. Road", "Int. Attic", "Opening"]);
+});
+
+test("shownGroups: empty groups are left out, but a lookup that failed is kept so the page can say so", () => {
+  const empty = { title: "Beats", entryType: "beat", total: 0, rows: [] };
+  const full = { title: "Lines", entryType: "line", total: 2, rows: [{ id: "a", title: "A", status: null }] };
+  const failed = { title: "Takes", entryType: "take", total: 0, rows: [], failed: true };
+  assert.deepEqual(shownGroups([empty, full, failed]), [full, failed]);
 });

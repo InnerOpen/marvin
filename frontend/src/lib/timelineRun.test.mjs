@@ -33,3 +33,13 @@ test("failed stops the polling and says why: the job's last log line, else the r
 test("a run that is not on record ends the following", () => {
   assert.deepEqual(followed(null, "Render"), { text: "Render: started, but its run is not on record. Look under Workers.", finished: true, url: null, ask: false });
 });
+
+test("a finished run whose job record could not be read says so instead of a bare 'done.'", () => {
+  const done = followed(run("done", { job: job("done", true) }), "Render", null, true);
+  assert.equal(done.finished, true);
+  assert.equal(done.url, null);
+  assert.match(done.text, /^Render: done, but its record could not be read/);
+  const failed = followed(run("failed", { error: "no such entry" }), "Render", null, true);
+  assert.match(failed.text, /^Render failed: no such entry/);
+  assert.match(failed.text, /its log could not be read/);
+});

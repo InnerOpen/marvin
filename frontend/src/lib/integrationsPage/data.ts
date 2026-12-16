@@ -9,11 +9,12 @@ import { getIntegrationFootprint, listIntegrations, listProviders } from "../api
 import { getWorkflowLibrary } from "../api/workflowLibrary";
 import type { IntegrationFootprint } from "../integrationFootprint";
 import type { Recipe } from "../workflowLibrary";
+import { orFallback } from "../loudFailure";
 import { isForbidden } from "../workspaceRole";
 
 export async function loadIntegrationsPage(authToken: string | undefined) {
   // Library recipes that need a provider, listed on its card. Optional: started now, read below.
-  const libraryRequest = getWorkflowLibrary(authToken).catch(() => null);
+  const libraryRequest = getWorkflowLibrary(authToken).catch(orFallback("read the workflow library recipes", null));
 
   let providers: ProviderInfo[] = [];
   let integrations: IntegrationWithHealth[] = [];

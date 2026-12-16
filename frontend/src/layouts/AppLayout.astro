@@ -37,6 +37,7 @@ import { logoUrl } from "@/lib/integrationLogo";
 import { newMenuTypes } from "@/lib/entryTypeListing";
 import { isSubmissionsPath, showAudienceGroup, submissionsNav, subscribersNav } from "@/lib/audience";
 import { isSocialPath, socialNav } from "@/lib/socialSpace";
+import { logFailure, orFallback } from "@/lib/loudFailure";
 import { ADMINS_ONLY } from "@/lib/workspaceRole";
 import Icon from "@/components/Icon.astro";
 import type { IconName } from "@/lib/icons";
@@ -103,7 +104,7 @@ const environmentLabelRead = getEnvironmentLabel();
 // Check if user is admin and get platform role
 const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
-const profileRead = readProfile(authToken, Astro.locals).catch(() => null);
+const profileRead = readProfile(authToken, Astro.locals).catch(orFallback("read the signed-in profile", null, [401, 403, 404]));
 
 // Entries badge: how many entries wait in `inbox` (agents and forms drop drafts there). Best-effort —
 // a failed count just hides the badge.
@@ -153,16 +154,16 @@ let trashTotal: number | null = null;
 if (authToken) {
   try {
     const [types, access, colls, aTypes, rTypes, trash, wizards, views, places] = await Promise.all([
-      listEntryTypes(authToken, Astro.locals),
+      listEntryTypes(authToken, Astro.locals).catch(orFallback("list the entry types for the New menu", [], [])),
       getContentAccess(authToken, Astro.locals),
-      listCollections(authToken, Astro.locals),
-      listAssetTypes(authToken).catch(() => []),
-      listResourceTypes(authToken).catch(() => []),
-      getTrashCounts(authToken).catch(() => null),
-      listWizards(authToken, undefined, Astro.locals).catch(() => []),
-      listSidebarViews(authToken, Astro.locals).catch(() => []),
+      listCollections(authToken, Astro.locals).catch(orFallback("list the collections for the sidebar", [], [])),
+      listAssetTypes(authToken).catch(orFallback("list the asset types for the sidebar", [])),
+      listResourceTypes(authToken).catch(orFallback("list the resource types for the sidebar", [])),
+      getTrashCounts(authToken).catch(orFallback("count the trash for the sidebar", null)),
+      listWizards(authToken, undefined, Astro.locals).catch(orFallback("list the guided setups for the sidebar", [])),
+      listSidebarViews(authToken, Astro.locals).catch(orFallback("list the package views for the sidebar", [])),
       // Without it every package is listed under Collections, the default.
-      listPackagePlaces(authToken, Astro.locals).catch(() => []),
+      listPackagePlaces(authToken, Astro.locals).catch(orFallback("list where packages go in the sidebar", [])),
     ]);
     viewLinks = views;
     packagePlaces = places;
@@ -185,7 +186,9 @@ if (authToken) {
     folders = all.filter((c) => c.system);
     // In the Collections page's order; each collection's "Sidebar" switch decides whether it is listed.
     collections = all.filter((c) => !c.system && c.inSidebar);
-  } catch {
+  } catch (e) {
+    // The reads above have their own fallbacks, so this is a bug in the mapping code: leave a trace instead of an empty sidebar.
+    logFailure("build the sidebar and New menu", e);
     newTypes = [];
     moreNewTypes = false;
   }
