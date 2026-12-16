@@ -11,13 +11,10 @@ import io
 import json
 
 import pytest
+from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction
 from PIL import Image
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction  # noqa: E402
-
-from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
+from marvin.db.models.groups.integrations import IntegrationModel
 from tests._workflow_authoring import workspace, ws  # noqa: E402, F401 — fixtures
 from tests._workflow_media import _entry, _fire, _last_run, _workflow, media  # noqa: E402, F401 — fixtures
 

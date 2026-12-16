@@ -9,23 +9,20 @@ Built on the fixtures of test_internal_entry_types: a listed ``note`` type (note
 """
 
 import pytest
+from fastapi import HTTPException
+from pydantic import ValidationError
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from fastapi import HTTPException  # noqa: E402
-from pydantic import ValidationError  # noqa: E402
-
-from marvin.db.models.groups.groups import Groups  # noqa: E402
-from marvin.db.models.platform.collections import Collections  # noqa: E402
-from marvin.db.models.platform.entries import Entries  # noqa: E402
-from marvin.db.models.platform.entry_collections import EntryCollections  # noqa: E402
-from marvin.db.models.platform.entry_tags import EntryTags  # noqa: E402
-from marvin.db.models.platform.entry_types import EntryTypes  # noqa: E402
-from marvin.db.models.platform.tags import Tags  # noqa: E402
-from marvin.repos.platform.entry_types import EntryTypesRepository  # noqa: E402
-from marvin.routes.publish import publishing_controller as pub  # noqa: E402
-from marvin.schemas.platform.collections import CollectionCreate, CollectionUpdate, SmartRulesPreviewRequest  # noqa: E402
-from marvin.services.collections.smart_collections import (  # noqa: E402
+from marvin.db.models.groups.groups import Groups
+from marvin.db.models.platform.collections import Collections
+from marvin.db.models.platform.entries import Entries
+from marvin.db.models.platform.entry_collections import EntryCollections
+from marvin.db.models.platform.entry_tags import EntryTags
+from marvin.db.models.platform.entry_types import EntryTypes
+from marvin.db.models.platform.tags import Tags
+from marvin.repos.platform.entry_types import EntryTypesRepository
+from marvin.routes.publish import publishing_controller as pub
+from marvin.schemas.platform.collections import CollectionCreate, CollectionUpdate, SmartRulesPreviewRequest
+from marvin.services.collections.smart_collections import (
     has_rules,
     ignored_keys,
     matches_rules,
@@ -33,9 +30,9 @@ from marvin.services.collections.smart_collections import (  # noqa: E402
     sync_collection,
     sync_entry,
 )
-from marvin.services.entry_listing import hidden_type_ids, listed_mode  # noqa: E402
-from tests import _internal_entry_types as base  # noqa: E402
-from tests._internal_entry_types import API, NOTES, _entry  # noqa: E402
+from marvin.services.entry_listing import hidden_type_ids, listed_mode
+from tests import _internal_entry_types as base
+from tests._internal_entry_types import API, NOTES, _entry
 
 content, client = base.content, base.client  # the fixtures of the internal-types tests, reused as they are
 ws, nets, _types = base.ws, base.nets, base._types

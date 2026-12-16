@@ -1,14 +1,12 @@
 """Fixtures and helpers that several test modules share, first written for ``test_workflow_approvals_api``."""
 
+import uuid
+
 import pytest
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-import uuid  # noqa: E402
-
-from marvin.app import app  # noqa: E402
-from marvin.db.models.users.roles import WorkspaceRole  # noqa: E402
-from tests._workflow_library import _entry_doc, _fire  # noqa: E402
+from marvin.app import app
+from marvin.db.models.users.roles import WorkspaceRole
+from tests._workflow_library import _entry_doc, _fire
 from tests._workflow_library_api import ws  # noqa: F401, E402
 
 APPROVALS = "/api/automations/approvals"

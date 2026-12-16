@@ -4,17 +4,15 @@ and serves it with a locked-down CSP. Anything refused falls back to the provide
 import uuid
 from types import SimpleNamespace
 
+import marvin_integration_sdk as sdk
 import pytest
+from fastapi.testclient import TestClient
+from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider
 
-sdk = pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from fastapi.testclient import TestClient  # noqa: E402
-from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider  # noqa: E402
-
-from marvin.app import app  # noqa: E402
-from marvin.core.dependencies import get_current_user  # noqa: E402
-from marvin.services.integrations import logos  # noqa: E402
-from marvin.services.integrations.logos import MAX_LOGO_BYTES, PNG_MAGIC, LogoRejected, validate_logo  # noqa: E402
+from marvin.app import app
+from marvin.core.dependencies import get_current_user
+from marvin.services.integrations import logos
+from marvin.services.integrations.logos import MAX_LOGO_BYTES, PNG_MAGIC, LogoRejected, validate_logo
 
 SVG_TYPE = "image/svg+xml"
 CLEAN_SVG = (

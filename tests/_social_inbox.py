@@ -1,19 +1,17 @@
 # ruff: noqa: E402, F811 — fixtures are imported from the engine's tests
 """Fixtures and helpers that several test modules share, first written for ``test_social_inbox``."""
 
+from types import SimpleNamespace
+
 import pytest
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from types import SimpleNamespace  # noqa: E402
-
-from marvin.app import app  # noqa: E402
-from marvin.core.dependencies import get_current_user  # noqa: E402
-from marvin.db.models.groups.social_inbox import SocialInboxItemModel as Item  # noqa: E402
-from marvin.db.models.users.roles import WorkspaceRole  # noqa: E402
-from marvin.services.integrations.social_engagement import Settings, run_engagement  # noqa: E402
-from tests import _content_role_gates as gates  # noqa: E402
-from tests import _social_engagement as se  # noqa: E402
+from marvin.app import app
+from marvin.core.dependencies import get_current_user
+from marvin.db.models.groups.social_inbox import SocialInboxItemModel as Item
+from marvin.db.models.users.roles import WorkspaceRole
+from marvin.services.integrations.social_engagement import Settings, run_engagement
+from tests import _content_role_gates as gates
+from tests import _social_engagement as se
 
 NOW, item, rule, logs = se.NOW, se.item, se.rule, se.logs
 ws, nets, _types = se.ws, se.nets, se._types

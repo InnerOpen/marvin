@@ -1,16 +1,12 @@
 """Fixtures and helpers that several test modules share, first written for ``test_social_comment_trigger``."""
 
-import pytest
+from datetime import timedelta
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
+from fastapi.encoders import jsonable_encoder
 
-from datetime import timedelta  # noqa: E402
-
-from fastapi.encoders import jsonable_encoder  # noqa: E402
-
-from marvin.services.automation.context import event_context  # noqa: E402
-from marvin.services.integrations.social_engagement import Settings, run_engagement  # noqa: E402
-from tests import _social_engagement as se  # noqa: E402
+from marvin.services.automation.context import event_context
+from marvin.services.integrations.social_engagement import Settings, run_engagement
+from tests import _social_engagement as se
 
 NOW, item, rule, state = se.NOW, se.item, se.rule, se.state
 ws, nets, _types = se.ws, se.nets, se._types  # the fake networks and the workspace, as the engine's own tests have them

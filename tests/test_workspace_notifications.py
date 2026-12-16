@@ -367,7 +367,6 @@ def test_platform_events_never_reach_a_workspace(db_session, world):
 
 @pytest.fixture
 def providers(monkeypatch):
-    pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
     from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction
 
     class Chat(IntegrationProvider):

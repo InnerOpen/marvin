@@ -8,18 +8,15 @@ save and at run time, whether or not the plugin said `requires_approval`); `soci
 import uuid
 
 import pytest
+from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction  # noqa: E402
-
-from marvin.db.models.groups.groups import Groups  # noqa: E402
-from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
-from marvin.services.automation.actions.base import AutomationActionError  # noqa: E402
-from marvin.services.automation.actions.integration import run_integration_action  # noqa: E402
-from marvin.services.automation.authoring import reference_issues  # noqa: E402
-from marvin.services.automation.authz import ROLE_ADMIN  # noqa: E402
-from marvin.services.integrations.alert_routing import GATED_CAPABILITIES, capabilities_of, capability_action  # noqa: E402
+from marvin.db.models.groups.groups import Groups
+from marvin.db.models.groups.integrations import IntegrationModel
+from marvin.services.automation.actions.base import AutomationActionError
+from marvin.services.automation.actions.integration import run_integration_action
+from marvin.services.automation.authoring import reference_issues
+from marvin.services.automation.authz import ROLE_ADMIN
+from marvin.services.integrations.alert_routing import GATED_CAPABILITIES, capabilities_of, capability_action
 
 CAPS = {
     "social.comments": ("comments", False),

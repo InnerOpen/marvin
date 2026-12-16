@@ -223,8 +223,8 @@ def build(session, group_id, spec: dict | None, *, exclude_types: tuple[str, ...
 
     text = spec.get("text") or spec.get("query")
     if text:
-        like = f"%{text}%"
-        q = q.filter(Entries.title.ilike(like) | Entries.slug.ilike(like))
+        like = f"%{escape_like(str(text))}%"
+        q = q.filter(Entries.title.ilike(like, escape="\\") | Entries.slug.ilike(like, escape="\\"))
 
     tags = _as_list(spec.get("tags"))
     if tags:
@@ -396,6 +396,25 @@ def _matches(actual, op: str, expected) -> bool:
     return _equal(actual, expected)  # eq
 
 
+def where_conditions(raw) -> tuple[list[dict], str | None]:
+    """A spec's ``where`` as its conditions, and a note when it is not well formed: a ``where`` that is not a list, or a
+    condition that is not an object with a ``field``. A condition is never dropped quietly: ignoring one would WIDEN the
+    match, so the caller refuses the spec when there is a note."""
+    if not raw:
+        return [], None
+    if not isinstance(raw, list):
+        return [], 'where must be a list of conditions, each {"field", "op", "value"}'
+    bad = [str(i) for i, w in enumerate(raw, 1) if not (isinstance(w, dict) and w.get("field"))]
+    if bad:
+        return [], f'where condition {", ".join(bad)} has no "field": each condition is {{"field", "op", "value"}}'
+    return raw, None
+
+
+def escape_like(text: str) -> str:
+    """``text`` as a literal LIKE pattern body (``%``, ``_`` and the escape character itself escaped; use ``escape="\\"``)."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def condition_matches(entry, condition: dict) -> bool:
     """One ``where`` condition (``{"field", "op", "value"}``) against one entry.
 
@@ -467,7 +486,9 @@ def run(session, group_id, spec: dict | None, *, limit: int | None = None, offse
     if note:
         return EntryQueryResult(rows=[], total=0, note=note)
 
-    where = [w for w in (spec.get("where") or []) if isinstance(w, dict) and w.get("field")]
+    where, note = where_conditions(spec.get("where"))
+    if note:
+        return EntryQueryResult(rows=[], total=0, note=note)  # fail closed, as for an unknown op
     unknown_ops = sorted({str(w.get("op")) for w in where if (w.get("op") or "eq") not in WHERE_OPS})
     if unknown_ops:
         # Fail closed: ignoring a condition would WIDEN the match — a workflow could act on entries

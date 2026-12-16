@@ -1,12 +1,9 @@
 """Fixtures and helpers that several test modules share, first written for ``test_approval_estimate``."""
 
+import uuid
+
 import pytest
-
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-import uuid  # noqa: E402
-
-from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction  # noqa: E402
+from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction
 
 from tests._workflow_approvals import _install, _published, _waiting  # noqa: F401, E402
 from tests._workflow_library import _entry_doc, _fire, ws  # noqa: F401, E402

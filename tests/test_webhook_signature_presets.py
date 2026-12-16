@@ -111,7 +111,6 @@ def test_custom_config_that_cannot_work_has_no_spec(config):
 
 
 def test_integration_preset_resolves_and_is_listed(monkeypatch):
-    pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
     from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider
 
     class _Shop(IntegrationProvider):

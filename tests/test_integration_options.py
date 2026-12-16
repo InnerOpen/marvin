@@ -5,15 +5,12 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
+from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from fastapi.testclient import TestClient  # noqa: E402
-from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction  # noqa: E402
-
-from marvin.app import app  # noqa: E402
-from marvin.core.dependencies import get_current_user  # noqa: E402
-from marvin.db.models.users.roles import PlatformRole, WorkspaceRole  # noqa: E402
+from marvin.app import app
+from marvin.core.dependencies import get_current_user
+from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
 
 BASE = "/api/groups/integrations"
 

@@ -14,9 +14,9 @@ from pytest import fixture
 
 from marvin.core.coerce import as_aware
 from marvin.db.models.users.roles import WorkspaceRole
-from marvin.services.integrations import INTEGRATIONS_AVAILABLE, errors, health
+from marvin.services.integrations import errors, health
 from tests import _integration_health
-from tests._integration_health import API, NEEDS_SDK, _sign_in
+from tests._integration_health import API, _sign_in
 
 other = _integration_health.other
 ws = _integration_health.ws
@@ -451,8 +451,6 @@ def test_health_summary_per_connection(db_session, ws, other, events):
     assert (shop.failures_7d, shop.open_alerts, shop.alert_codes, shop.live_retries) == (3, 1, ["rate_limited"], 2)
     assert shop.last_success_at is not None and _now() - shop.last_success_at < timedelta(minutes=1)
     assert (mail.failures_7d, mail.open_alerts, mail.live_retries, mail.last_success_at, mail.enabled) == (0, 0, 0, None, False)
-    if not INTEGRATIONS_AVAILABLE:
-        assert shop.status == "unavailable"
 
 
 def test_a_passing_check_is_not_a_successful_action(db_session, ws):
@@ -475,7 +473,6 @@ ROUTES = [
 ]
 
 
-@NEEDS_SDK
 @pytest.mark.parametrize("role", [WorkspaceRole.EDITOR, WorkspaceRole.AUTHOR, WorkspaceRole.VIEWER, None])
 @pytest.mark.parametrize("route", ROUTES, ids=[f"{m} {p}" for m, p in ROUTES])
 def test_api_is_admin_only(ws, role, route):
@@ -483,7 +480,6 @@ def test_api_is_admin_only(ws, role, route):
     assert _sign_in(ws, role).request(*route).status_code == (409 if role is None else 403)
 
 
-@NEEDS_SDK
 def test_api_shapes(db_session, ws, other):
     _alert(db_session, ws)
     retry = _retry(db_session, ws)
@@ -512,7 +508,6 @@ def test_api_shapes(db_session, ws, other):
     assert failures["items"][0]["outcome"] == "sent to review" and failures["since"]
 
 
-@NEEDS_SDK
 def test_api_retry_levers(db_session, ws, other):
     pending = _retry(db_session, ws, status="pending")
     running = _retry(db_session, ws, status="running", step_index=1, attempt=1, lease_until=_now() + timedelta(minutes=4))

@@ -73,6 +73,18 @@ def _month_start(now: datetime) -> datetime:
 
 # ── health ───────────────────────────────────────────────────────────────────
 
+_CHECK_FAILED = {
+    "backups": ("Backups", "/admin/backup-health"),
+    "tasks": ("Tasks", "/admin/scheduled-tasks"),
+    "alerts": ("Integration alerts", "/admin/alerts"),
+    "unpriced": ("AI pricing", "/admin/ai-pricing"),
+    "price_feed": ("Price feed", "/admin/ai-pricing"),
+    "push": ("Push", "/admin/site-settings"),
+    "ui_address": ("Email links", "/admin/site-settings"),
+    "plugins": ("Plugin updates", "/admin/plugins"),
+}
+"""A health check's name and the page that explains it, for the dot shown when the check itself crashed."""
+
 
 def _health(session, now: datetime) -> list[HealthDot]:
     from marvin.core.config import get_app_settings
@@ -85,9 +97,11 @@ def _health(session, now: datetime) -> list[HealthDot]:
             dot = fn()
             if dot:
                 dots.append(dot)
-        except Exception:  # noqa: BLE001 — a dot that can't be read is left out, never the page
+        except Exception:  # noqa: BLE001 — a check that crashes shows as "check failed", never the page and never as healthy
             session.rollback()
-            logger.warning("overview health dot failed", exc_info=True)
+            logger.warning("overview health dot %s failed", fn.__name__, exc_info=True)
+            label, href = _CHECK_FAILED.get(fn.__name__, (fn.__name__.replace("_", " ").capitalize(), "/admin"))
+            dots.append(HealthDot(fn.__name__, f"{label} (check failed)", WARN, href))
 
     def backups():
         from marvin.services.backup_health import all_targets
@@ -173,7 +187,10 @@ def _health(session, now: datetime) -> list[HealthDot]:
 # ── workspaces ───────────────────────────────────────────────────────────────
 
 
-def _workspaces(session, now: datetime) -> list[WorkspaceRow]:
+def _workspaces(session, now: datetime, failed: list[str] | None = None) -> list[WorkspaceRow]:
+    """Every workspace with its numbers. A number that can't be read stays 0; its name is added to ``failed``, so the
+    overview can say so instead of showing a zero."""
+    failed = failed if failed is not None else []
     from marvin.db.models.groups import Groups
     from marvin.db.models.groups.ai_executions import AIExecutionModel as Run
     from marvin.db.models.groups.ai_settings import WorkspaceAISettingsModel
@@ -209,6 +226,7 @@ def _workspaces(session, now: datetime) -> list[WorkspaceRow]:
         except Exception:  # noqa: BLE001 — a column that can't be read stays empty
             session.rollback()
             logger.warning("overview workspace column %s failed", attr, exc_info=True)
+            failed.append(attr)
     try:
         from marvin.db.models.users.workspace_members import WorkspaceMembers
 
@@ -218,6 +236,7 @@ def _workspaces(session, now: datetime) -> list[WorkspaceRow]:
     except Exception:  # noqa: BLE001
         session.rollback()
         logger.warning("overview workspace members failed", exc_info=True)
+        failed.append("members")
     try:
         from marvin.services.ai.budget import limits_for
 
@@ -226,6 +245,7 @@ def _workspaces(session, now: datetime) -> list[WorkspaceRow]:
     except Exception:  # noqa: BLE001
         session.rollback()
         logger.warning("overview AI limits failed", exc_info=True)
+        failed.append("ai_limit_month")
     return sorted(rows.values(), key=lambda r: r.last_activity or datetime.min.replace(tzinfo=UTC), reverse=True)
 
 
@@ -277,14 +297,34 @@ def _plugin_updates(session, now: datetime) -> list:
     return available_updates(session, refresh_if_stale=False)  # the health dot already triggered any refresh
 
 
+_SECTIONS = {
+    "health": ("Health checks", "/admin"),
+    "workspaces": ("Workspace figures", "/admin"),
+    "spend": ("AI spend", "/admin/ai-pricing"),
+    "sign_ins": ("Recent sign-ins", "/admin"),
+    "plugin_updates": ("Plugin updates", "/admin/plugins"),
+}
+"""What each part of the overview is called when it could not be loaded, and the page to look at."""
+
+
 def overview(session, now: datetime | None = None) -> Overview:
+    """Every part of the overview. A part that fails is left empty and named in the health strip ("could not load"), so an
+    empty list is never mistaken for a quiet platform; the rest still shows."""
     now = now or datetime.now(UTC)
     out = Overview()
+    broken: list[HealthDot] = []
     parts = (("health", _health), ("workspaces", _workspaces), ("spend", _spend), ("sign_ins", _sign_ins), ("plugin_updates", _plugin_updates))
     for attr, fn in parts:
+        label, href = _SECTIONS[attr]
+        failed: list[str] = []
         try:
-            setattr(out, attr, fn(session, now))
-        except Exception:  # noqa: BLE001 — a part that fails is empty, the rest still shows
+            setattr(out, attr, fn(session, now, failed) if attr == "workspaces" else fn(session, now))
+        except Exception:  # noqa: BLE001 — a part that fails is empty and reported, the rest still shows
             session.rollback()
             logger.warning("admin overview: %s failed", attr, exc_info=True)
+            failed = [attr]
+        if failed:
+            what = label if failed == [attr] else f"{label} ({', '.join(failed)})"
+            broken.append(HealthDot(attr, f"{what} could not load", BAD, href))
+    out.health.extend(broken)
     return out

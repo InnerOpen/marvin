@@ -196,6 +196,17 @@ def evaluate_completeness(
     return report
 
 
+def _unparsed_required_issues(schema_json: dict, data_json: dict | None) -> list[CompletenessIssue]:
+    """The blocking issues for the required, empty fields of a schema that did not parse, read from the raw schema."""
+    data = data_json or {}
+    fields = schema_json.get("fields") if isinstance(schema_json, dict) else None
+    return [
+        CompletenessIssue(kind="field", key=str(f["key"]), message=f"Required field '{f.get('label') or f['key']}' is empty.", blocking=True)
+        for f in fields or []
+        if isinstance(f, dict) and f.get("key") and f.get("required") is True and not f.get("read_only") and data.get(f["key"]) in _EMPTY
+    ]
+
+
 def evaluate_entry(entry, entry_type, *, data_json=None, title=None, summary=None, description=None) -> CompletenessReport:
     """Evaluate a persisted ORM entry against its type. `data_json`/`title`/`summary`/`description`
     override the entry's stored values so a pending update can be projected before it's applied."""
@@ -207,10 +218,11 @@ def evaluate_entry(entry, entry_type, *, data_json=None, title=None, summary=Non
     ]
     resource_types = [r.resource_type for r in getattr(entry, "resources", []) or [] if getattr(r, "trashed_at", None) is None]
     tags = list(getattr(entry, "tag_names", []) or [])
-    return evaluate_completeness(
+    report_data = data_json if data_json is not None else getattr(entry, "data_json", None)
+    report = evaluate_completeness(
         schema=schema,
         recipe=recipe,
-        data_json=data_json if data_json is not None else getattr(entry, "data_json", None),
+        data_json=report_data,
         title=title if title is not None else getattr(entry, "title", None),
         asset_roles=asset_roles,
         resource_types=resource_types,
@@ -219,6 +231,11 @@ def evaluate_entry(entry, entry_type, *, data_json=None, title=None, summary=Non
         summary=summary if summary is not None else getattr(entry, "summary", None),
         description=description if description is not None else getattr(entry, "description", None),
     )
+    if schema is None and entry_type is not None and getattr(entry_type, "schema_json", None):
+        # A schema that is set but does not parse (a field type the parser doesn't know) must not read as "no required
+        # fields": its required fields are still enforced, from the raw schema.
+        report.blocking.extend(_unparsed_required_issues(entry_type.schema_json, report_data))
+    return report
 
 
 def as_utc(value: datetime | str | None) -> datetime | None:

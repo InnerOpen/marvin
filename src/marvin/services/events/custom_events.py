@@ -21,6 +21,7 @@ subscription or an old Event Log row may still name one. The catalog's static se
 """
 
 import json
+import logging
 import math
 from datetime import date, datetime
 from functools import lru_cache
@@ -30,6 +31,8 @@ from sqlalchemy.orm import Session
 
 from marvin.schemas.group.custom_events import FIELD_TYPES, MAX_EVENTS, PREFIX, CustomEventDefinition
 from marvin.services.events.event_catalog import CatalogEntry, EventVariable
+
+logger = logging.getLogger(__name__)
 
 CATEGORY = "Custom"
 TRIGGER_GROUP = "Custom"
@@ -71,10 +74,11 @@ def read(session: Session, group_id) -> list[CustomEventDefinition]:
     """The workspace's registered events, by name. A stored row that no longer validates is skipped."""
     prefs = _prefs(session, group_id)
     out: dict[str, CustomEventDefinition] = {}
-    for raw in (prefs.custom_events_json if prefs is not None else None) or []:
+    for position, raw in enumerate((prefs.custom_events_json if prefs is not None else None) or [], 1):
         try:
             parsed = CustomEventDefinition.model_validate(raw)
-        except ValueError:
+        except ValueError as e:
+            logger.warning("custom event #%d of a workspace no longer validates and is skipped (%s)", position, type(e).__name__)
             continue
         out.setdefault(parsed.name, parsed)
     return sorted(out.values(), key=lambda e: e.name)

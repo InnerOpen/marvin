@@ -10,7 +10,11 @@ The workspace's settings are `group_preferences.email_branding_json` (Settings â
 
 from __future__ import annotations
 
+import logging
+
 from marvin.services.platform_policy import clean_email_branding, email_branding
+
+logger = logging.getLogger(__name__)
 
 
 def _workspace_row(session, group_id):
@@ -68,4 +72,5 @@ def effective_branding(group_id=None) -> dict:
         with session_context() as session:
             return workspace_branding_view(session, group_id)["effective"]
     except Exception:  # noqa: BLE001 â€” no database (a script, a test without one): the platform's brand
+        logger.warning("email branding of a workspace could not be read; using the platform's brand", exc_info=True)
         return email_branding()

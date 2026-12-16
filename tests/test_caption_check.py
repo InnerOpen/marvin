@@ -3,10 +3,6 @@
 
 from types import SimpleNamespace
 
-import pytest
-
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
 # ruff: noqa: E402, F811 — fixtures are imported from other tests
 from marvin.services.integrations import caption_check
 from marvin.services.integrations.caption_check import check, count

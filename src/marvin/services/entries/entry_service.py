@@ -394,8 +394,8 @@ class EntryService:
                     summary=_get("summary"),
                     description=_get("description"),
                 )
-        except Exception as e:  # noqa: BLE001 — a gate bug must not break publishing
-            logger.warning("Publish completeness gate skipped for %s: %s", entry_id, e)
+        except Exception:  # noqa: BLE001 — a gate bug must not break publishing, but it must not pass quietly either
+            logger.exception("Publish completeness gate could not run; publishing without it")
 
         issues = report.blocking_messages() if report is not None else []
         expired = C.expiry_issue(_projected("expire_at"))

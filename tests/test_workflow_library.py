@@ -25,24 +25,21 @@ import pytest
 from PIL import Image, ImageFilter
 from pytest import fixture
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-
-from marvin.db.models.groups.workflow_email_sends import WorkflowEmailSendModel  # noqa: E402
-from marvin.db.models.users.roles import WorkspaceRole  # noqa: E402
-from marvin.services.ai.media import render  # noqa: E402
-from marvin.services.ai.tools import get_tool  # noqa: E402
-from marvin.services.automation import recipes  # noqa: E402
-from marvin.services.automation.authoring import authoring_guide, draft_issues, parse_workflow, workspace_refs  # noqa: E402
-from marvin.services.automation.context import event_context  # noqa: E402
-from marvin.services.automation.engine import run_automation_now, run_automations_for_event  # noqa: E402
-from marvin.services.automation.library import RecipeConfigError, configure, placeholders  # noqa: E402
-from marvin.services.automation.recorder import ExecutionRecorder  # noqa: E402
-from tests import _workflow_library  # noqa: E402
-from tests._workflow_fetch import _web  # noqa: E402
-from tests._workflow_item_targets import _asset, _resource  # noqa: E402
-from tests._workflow_library import _entry, _entry_doc, _field, _fire, _http, _install_workflow, _person, _picture, _reload, _runs  # noqa: E402
-from tests._workflow_media_documents import _Vision, pdf  # noqa: E402
+from marvin.db.models.groups.workflow_email_sends import WorkflowEmailSendModel
+from marvin.db.models.users.roles import WorkspaceRole
+from marvin.services.ai.media import render
+from marvin.services.ai.tools import get_tool
+from marvin.services.automation import recipes
+from marvin.services.automation.authoring import authoring_guide, draft_issues, parse_workflow, workspace_refs
+from marvin.services.automation.context import event_context
+from marvin.services.automation.engine import run_automation_now, run_automations_for_event
+from marvin.services.automation.library import RecipeConfigError, configure, placeholders
+from marvin.services.automation.recorder import ExecutionRecorder
+from tests import _workflow_library
+from tests._workflow_fetch import _web
+from tests._workflow_item_targets import _asset, _resource
+from tests._workflow_library import _entry, _entry_doc, _field, _fire, _http, _install_workflow, _person, _picture, _reload, _runs
+from tests._workflow_media_documents import _Vision, pdf
 
 outbox = _workflow_library.outbox
 ws = _workflow_library.ws

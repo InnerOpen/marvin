@@ -7,21 +7,19 @@ workflow's reply can't start the workflow again); the 7-day window; a templated 
 Approval; hide with none; the trigger's conditions and templates; the event's place in the catalogue.
 """
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from datetime import UTC, datetime, timedelta  # noqa: E402
-
-from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
-from marvin.services.automation.actions.base import AutomationActionError  # noqa: E402
-from marvin.services.automation.actions.integration import run_integration_action  # noqa: E402
-from marvin.services.automation.authoring import reference_issues  # noqa: E402
-from marvin.services.automation.authz import ROLE_ADMIN  # noqa: E402
-from marvin.services.automation.matcher import interpolate, matches  # noqa: E402
-from tests import _social_comment_trigger  # noqa: E402
-from tests import _social_engagement as se  # noqa: E402
-from tests._social_comment_trigger import Bus, ctx_of, first_poll, fresh, poll  # noqa: E402
+from marvin.db.models.groups.integrations import IntegrationModel
+from marvin.services.automation.actions.base import AutomationActionError
+from marvin.services.automation.actions.integration import run_integration_action
+from marvin.services.automation.authoring import reference_issues
+from marvin.services.automation.authz import ROLE_ADMIN
+from marvin.services.automation.matcher import interpolate, matches
+from tests import _social_comment_trigger
+from tests import _social_engagement as se
+from tests._social_comment_trigger import Bus, ctx_of, first_poll, fresh, poll
 
 NOW = _social_comment_trigger.NOW
 _types = _social_comment_trigger._types

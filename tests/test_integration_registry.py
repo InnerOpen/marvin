@@ -16,9 +16,6 @@ from types import SimpleNamespace
 
 import pytest
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-
 _LOG = logging.getLogger("test")
 
 

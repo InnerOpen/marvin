@@ -39,7 +39,9 @@ def installed(monkeypatch, db_session):
 def test_the_highest_version_tag_wins_and_other_tags_are_ignored():
     http = _GitHub({"o/r": ["v0.9.0", "v0.10.0", "nightly", "v0.2.1"]})
     assert pu.latest_tag("o/r", http) == "v0.10.0"
-    assert pu.latest_tag("o/missing", _GitHub({"o/missing": 404})) is None
+    assert pu.latest_tag("o/untagged", _GitHub({"o/untagged": ["nightly"]})) is None  # no release: not a failure
+    with pytest.raises(RuntimeError, match="404"):  # GitHub not answering is a failed check, not "no release"
+        pu.latest_tag("o/missing", _GitHub({"o/missing": 404}))
 
 
 def test_a_plugin_behind_its_newest_tag_is_listed_and_one_on_it_is_not(db_session, installed):

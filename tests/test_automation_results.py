@@ -14,23 +14,20 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from marvin_integration_sdk import INTEGRATION_REGISTRY, HandsOff, IntegrationProvider, ProviderAction
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from marvin_integration_sdk import INTEGRATION_REGISTRY, HandsOff, IntegrationProvider, ProviderAction  # noqa: E402
-
-from marvin.db.models.groups.automation_results import AutomationResultModel as Result  # noqa: E402
-from marvin.db.models.groups.automations import WorkspaceAutomationModel  # noqa: E402
-from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
-from marvin.db.models.platform import Entries, EntryTypes  # noqa: E402
-from marvin.db.models.users.roles import WorkspaceRole  # noqa: E402
-from marvin.services import automation_results as results  # noqa: E402
-from marvin.services.automation.actions.automation_result import run_automation_result_action  # noqa: E402
-from marvin.services.automation.actions.base import AutomationActionError  # noqa: E402
-from marvin.services.automation.actions.integration import run_integration_action  # noqa: E402
-from marvin.services.automation.authz import ROLE_ADMIN, ROLE_VIEWER  # noqa: E402
-from marvin.services.automation.engine import run_automations_for_event  # noqa: E402
-from marvin.services.automation.recorder import ExecutionRecorder  # noqa: E402
+from marvin.db.models.groups.automation_results import AutomationResultModel as Result
+from marvin.db.models.groups.automations import WorkspaceAutomationModel
+from marvin.db.models.groups.integrations import IntegrationModel
+from marvin.db.models.platform import Entries, EntryTypes
+from marvin.db.models.users.roles import WorkspaceRole
+from marvin.services import automation_results as results
+from marvin.services.automation.actions.automation_result import run_automation_result_action
+from marvin.services.automation.actions.base import AutomationActionError
+from marvin.services.automation.actions.integration import run_integration_action
+from marvin.services.automation.authz import ROLE_ADMIN, ROLE_VIEWER
+from marvin.services.automation.engine import run_automations_for_event
+from marvin.services.automation.recorder import ExecutionRecorder
 from tests._content_role_gates import _sign_in, workspace  # noqa: E402, F401  (the `workspace` fixture)
 
 API = "/api/groups/automation-results"

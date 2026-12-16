@@ -165,7 +165,7 @@ def _latest_versions(session: Session) -> dict[str, str]:
         return {_package_key(u.package): u.latest for u in available_updates(session)}
     except Exception:  # noqa: BLE001 — update notices are a courtesy; they never break the plugin list
         session.rollback()
-        logger.debug("plugin update lookup failed", exc_info=True)
+        logger.warning("plugin update lookup failed", exc_info=True)
         return {}
 
 

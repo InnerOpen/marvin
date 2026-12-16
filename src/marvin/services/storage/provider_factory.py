@@ -99,26 +99,48 @@ def env_provider_slug(settings: "AppSettings | None" = None) -> str:
     return getattr(settings or _settings(), "STORAGE_PROVIDER", None) or registry.LOCAL
 
 
-def _read_choice() -> str | None:
+_read_failed: set[str] = set()
+"""Which reads (``choice``, ``domains``) failed last time, so a database that stays down warns once, not on every upload."""
+
+
+def _read_failed_once(what: str, e: Exception) -> None:
+    if what not in _read_failed:
+        _read_failed.add(what)
+        logger.warning(
+            f"storage: {what} could not be read ({type(e).__name__}); using the defaults until it can, and trying again on the next request"
+        )
+
+
+def _read_ok(what: str) -> None:
+    _read_failed.discard(what)
+
+
+def _read_choice() -> tuple[bool, str | None]:
+    """(read, the admin's choice): ``read`` is False when the database could not be asked, so the answer is not cached."""
     try:
         from marvin.db.db_setup import session_context
         from marvin.services.platform_settings import PlatformSettingsService
 
         with session_context() as session:
             value = PlatformSettingsService(session).get(UPLOAD_SETTING_KEY) or {}
-    except Exception as e:  # no database yet (a script, startup before migrations): no choice
-        logger.debug(f"storage: the admin's upload provider choice is unreadable ({e}); using STORAGE_PROVIDER")
-        return None
+    except Exception as e:  # no database yet (a script, startup before migrations), or a blip: use STORAGE_PROVIDER for now
+        _read_failed_once("the admin's upload provider choice", e)
+        return False, None
+    _read_ok("the admin's upload provider choice")
     slug = value.get("upload_provider") if isinstance(value, dict) else None
-    return slug if isinstance(slug, str) and slug else None
+    return True, slug if isinstance(slug, str) and slug else None
 
 
 def chosen_upload_provider() -> str | None:
-    """The provider a platform admin chose for new uploads, or None (follow ``STORAGE_PROVIDER``)."""
+    """The provider a platform admin chose for new uploads, or None (follow ``STORAGE_PROVIDER``). A failed read is
+    not remembered: the next upload asks again."""
     global _choice
     now = time.monotonic()
     if _choice is None or _choice[0] <= now:
-        _choice = (now + CHOICE_TTL_SECONDS, _read_choice())
+        read, slug = _read_choice()
+        if not read:
+            return slug
+        _choice = (now + CHOICE_TTL_SECONDS, slug)
     return _choice[1]
 
 
@@ -216,17 +238,19 @@ _domain_providers: dict[tuple[str, str, int], BaseStorageProvider] = {}
 _domain_warned: set[tuple[str, str]] = set()
 
 
-def _read_workspace_public_bases() -> dict[str, str]:
+def _read_workspace_public_bases() -> tuple[bool, dict[str, str]]:
+    """(read, {workspace id: public base URL}): ``read`` is False when the database could not be asked, so the answer is not cached."""
     try:
         from marvin.db.db_setup import session_context
         from marvin.db.models.groups import Groups
 
         with session_context() as session:
             rows = session.query(Groups.id, Groups.asset_public_base_url).filter(Groups.asset_public_base_url.isnot(None)).all()
-    except Exception as e:  # no database yet (a script, startup): the providers' own URLs
-        logger.debug(f"storage: workspaces' public domains are unreadable ({e})")
-        return {}
-    return {str(gid): url for gid, url in rows if url}
+    except Exception as e:  # no database yet (a script, startup), or a blip: the providers' own URLs for now
+        _read_failed_once("the workspaces' public domains", e)
+        return False, {}
+    _read_ok("the workspaces' public domains")
+    return True, {str(gid): url for gid, url in rows if url}
 
 
 def workspace_public_bases() -> dict[str, str]:
@@ -235,7 +259,10 @@ def workspace_public_bases() -> dict[str, str]:
     global _domains
     now = time.monotonic()
     if _domains is None or _domains[0] <= now:
-        _domains = (now + CHOICE_TTL_SECONDS, _read_workspace_public_bases())
+        read, bases = _read_workspace_public_bases()
+        if not read:
+            return bases  # not remembered: the next URL asks again
+        _domains = (now + CHOICE_TTL_SECONDS, bases)
     return _domains[1]
 
 
