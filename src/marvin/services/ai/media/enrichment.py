@@ -39,7 +39,7 @@ def grade_presets(session, group_id) -> dict:
         row = session.query(WorkspaceAISettingsModel).filter_by(group_id=group_id).first()
         overrides = getattr(row, "media_presets", None) if row is not None else None
     except Exception as e:  # noqa: BLE001 — a settings read failure must not break enrichment
-        logger.debug("media: media_presets read failed for %s: %s", group_id, e)
+        logger.warning("media: media_presets read failed for %s; using the built-in presets: %s", group_id, e, exc_info=True)
     if isinstance(overrides, dict) and overrides:
         return {**transforms.GRADE_PRESETS, **overrides}
     return dict(transforms.GRADE_PRESETS)
@@ -80,7 +80,7 @@ class MediaEnrichmentService:
         try:
             recipe = EntryTypeRecipe.model_validate(entry_type.recipe_json or {})
         except Exception as e:  # noqa: BLE001
-            logger.debug("media: recipe parse failed for %s: %s", entry_id, e)
+            logger.warning("media: recipe parse failed for %s; no media derived: %s", entry_id, e, exc_info=True)
             return []
         if not recipe.assets or not recipe.assets.roles:
             return []

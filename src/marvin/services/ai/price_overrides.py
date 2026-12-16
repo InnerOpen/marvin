@@ -20,6 +20,10 @@ from datetime import UTC, datetime
 
 from marvin_integration_sdk.ai import ModelPrice, price_for
 
+from marvin.core.root_logger import get_logger
+
+logger = get_logger(__name__)
+
 SETTINGS_KEY = "ai_price_overrides"
 CACHE_SECONDS = 60
 MAX_PRICE_PER_1M = 10_000.0  # USD per million tokens: anything higher is a typo, not a model
@@ -60,8 +64,12 @@ def overrides() -> dict[str, dict[str, ModelPrice]]:
 
         with session_context() as session:
             table = _to_table(_rows(PlatformSettingsService(session).get(SETTINGS_KEY)))
-    except Exception:  # noqa: BLE001 — no database (a script, a test): no overrides, estimates still work
-        table = {}
+    except Exception:  # noqa: BLE001 — no database or a damaged row: estimates still work, on the last good overrides
+        # Never cache the failure as if it were the table: it would unprice every run for CACHE_SECONDS. Keep what
+        # was loaded before (stale beats empty) and look again on the next call.
+        logger.warning("could not read the price overrides; estimates use the last loaded ones and retry on the next call", exc_info=True)
+        with _lock:
+            return _cache if _cache is not None else {}
     with _lock:
         _cache, _cache_at = table, time.monotonic()
     return table

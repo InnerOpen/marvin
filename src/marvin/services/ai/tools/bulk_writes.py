@@ -28,6 +28,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from marvin.core.coerce import counted
+from marvin.core.root_logger import get_logger
+
+logger = get_logger(__name__)
 
 # More links than this (targets × items) in one call asks first.
 BULK_WRITE_ASK_THRESHOLD = 20
@@ -107,12 +110,36 @@ def refusal(write: BulkWrite, threshold: int = BULK_WRITE_ASK_THRESHOLD) -> str:
     )
 
 
-def size_call(spec, ctx, args: dict) -> BulkWrite | None:
-    """Size one call; a sizing failure is not a reason to block — the handler reports bad input itself."""
-    try:
-        return spec.bulk_write(ctx, args)
-    except Exception:  # noqa: BLE001 — the handler surfaces the real error to the model
-        return None
+def check_failed_preview(name: str) -> dict:
+    """The approval card for a call whose check could not run: no targets to list, just why it is asking."""
+    return {
+        "summary": f"Marvin could not check what this {name} call would change, so it is asking first",
+        "action": "check_failed",
+        "links": 0,
+        "targetType": "",
+        "targetCount": 0,
+        "targets": [],
+        "itemKind": "",
+        "items": [],
+    }
+
+
+def could_not_check(spec, exc: Exception) -> tuple[dict, str]:
+    """A gate that cannot decide fails closed: the call pends (or, where nothing can park, is refused) with this
+    card and refusal, and the cause is logged. Bad input is the one exception (a `ValueError`, handled by the callers)."""
+    name = getattr(spec, "name", "this tool")
+    logger.warning("approval check for %s failed; holding the call for approval instead of running it unchecked", name, exc_info=exc)
+    preview = check_failed_preview(name)
+    summary_line = preview["summary"]
+    refusal_text = json.dumps(
+        {
+            "error": (
+                f"Not done: {summary_line}, and this call cannot pause to ask. Try again, or run it from the Ask page "
+                "or an agent conversation, where the user can approve it."
+            )
+        }
+    )
+    return preview, refusal_text
 
 
 @dataclass(frozen=True)
@@ -134,7 +161,13 @@ def _bulk_gate(spec, ctx) -> Gate | None:
     def gate(args: dict) -> tuple[dict, str] | None:
         from marvin.services.ai.budget import agent_limit
 
-        write = size_call(spec, ctx, args)
+        try:
+            write = spec.bulk_write(ctx, args)
+        except ValueError:  # bad input: the handler reports it itself
+            logger.debug("bulk_write sizing rejected the input for %s", getattr(spec, "name", "tool"), exc_info=True)
+            return None
+        except Exception as exc:  # noqa: BLE001 — a sizing fault is not a reason to run a possibly-large write unasked
+            return could_not_check(spec, exc)
         session, group_id = getattr(ctx, "session", None), getattr(ctx, "group_id", None)
         threshold = agent_limit(session, group_id, "bulk_ask_threshold") if session is not None else BULK_WRITE_ASK_THRESHOLD
         return (approval_preview(write), refusal(write, threshold)) if needs_approval(write, threshold) else None
@@ -150,8 +183,11 @@ def _ask_first_gate(spec, ctx) -> Gate | None:
     def gate(args: dict) -> tuple[dict, str] | None:
         try:
             flagged = ask(ctx, args)
-        except Exception:  # noqa: BLE001 — a check failure is not a reason to block; the handler reports bad input
+        except ValueError:  # bad input: the handler reports it itself
+            logger.debug("ask_first check rejected the input for %s", getattr(spec, "name", "tool"), exc_info=True)
             return None
+        except Exception as exc:  # noqa: BLE001 — a check that cannot decide asks first (fail closed)
+            return could_not_check(spec, exc)
         return (flagged.preview, flagged.refusal) if flagged is not None else None
 
     return gate

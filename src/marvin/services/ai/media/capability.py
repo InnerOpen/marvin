@@ -342,7 +342,7 @@ def _integrations_providing(kind: str, group_id) -> list[CapabilityHandler]:
         # Protocol; list invariance is the only mismatch, so the ignore is safe.
         return list(integrations_providing(kind, group_id) or [])  # type: ignore[arg-type]
     except Exception as e:  # noqa: BLE001 — never let an integrations error break resolution
-        logger.debug("media: integrations_providing(%s) failed: %s", kind, e)
+        logger.warning("media: integrations_providing(%s) failed; routing without integrations: %s", kind, e, exc_info=True)
         return []
 
 

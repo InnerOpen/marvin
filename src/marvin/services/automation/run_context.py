@@ -3,6 +3,10 @@
 import uuid
 from datetime import UTC
 
+from marvin.core.root_logger import get_logger
+
+logger = get_logger(__name__)
+
 
 def _entry_context(session, group_id, entry_id) -> dict | None:
     """Load the entry facts conditions and actions reference: type slug, status, title, slug, summary,
@@ -113,6 +117,7 @@ def _item_context(session, group_id, kind: str, item_id) -> dict | None:
         try:
             url = asset_public_url(row)
         except Exception:  # noqa: BLE001 — a missing file must never break the workflow context
+            logger.warning("asset %s: could not build its public URL; ${asset.url} is empty for this run", row.id, exc_info=True)
             url = None
         file = {k: getattr(row, k, None) for k in ("mime_type", "file_size", "width", "height", "alt_text", "checksum")}
         # The asset it was made from (a media step's or the media pipeline's derivative), so a workflow can tell a
@@ -178,6 +183,9 @@ def _featured_image_url(entry) -> str | None:
     try:
         return asset_public_url(chosen.asset)
     except Exception:  # noqa: BLE001 — a missing image must never break the workflow context
+        logger.warning(
+            "entry %s: could not build its featured image URL; ${entry.image} is empty for this run", getattr(entry, "id", "?"), exc_info=True
+        )
         return None
 
 

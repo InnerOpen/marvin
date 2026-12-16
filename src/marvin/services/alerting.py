@@ -735,4 +735,10 @@ def event_data(event) -> dict:
     try:
         return document.model_dump(mode="json")
     except Exception:  # noqa: BLE001
+        # Empty data makes a reason-narrowed alert kind silently not match, so the alert would be dropped unexplained.
+        logger.warning(
+            "alert event %s: its payload could not be read as data; reason-narrowed alerts will not match",
+            getattr(event, "event_type", "?"),
+            exc_info=True,
+        )
         return {}

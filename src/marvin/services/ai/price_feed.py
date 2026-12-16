@@ -25,6 +25,10 @@ from typing import Any
 import httpx
 from marvin_integration_sdk.ai import ModelPrice, price_for
 
+from marvin.core.root_logger import get_logger
+
+logger = get_logger(__name__)
+
 SETTINGS_KEY = "ai_price_feed"
 DEFAULT_URL = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 MAX_BYTES = 10 * 1024 * 1024
@@ -206,8 +210,12 @@ def _table() -> dict[str, dict[str, ModelPrice]]:
         with session_context() as session:
             raw = _state(session).get("prices") or {}
         table = {slug: {m: _price(p) for m, p in models.items()} for slug, models in raw.items()}
-    except Exception:  # noqa: BLE001 — no database or a damaged row: no feed prices, estimates still work
-        table = {}
+    except Exception:  # noqa: BLE001 — no database or a damaged row: estimates still work, on the last good table
+        # Never cache the failure as if it were the table: it would unprice every run for CACHE_SECONDS. Keep what
+        # was loaded before (stale beats empty) and look again on the next call.
+        logger.warning("could not read the price feed; estimates use the last loaded prices and retry on the next call", exc_info=True)
+        with _lock:
+            return _cache if _cache is not None else {}
     with _lock:
         _cache, _cache_at = table, time.monotonic()
     return table

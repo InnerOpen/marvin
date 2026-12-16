@@ -12,6 +12,7 @@ import json
 
 from sqlalchemy import func
 
+from marvin.core.root_logger import get_logger
 from marvin.db.models.platform import EntryCollections
 from marvin.db.models.platform.assets import Assets
 from marvin.db.models.platform.collections import Collections
@@ -29,6 +30,8 @@ from ..entity_resolve import resolve_entity_id, resolve_retrieved_sources
 from ..operations.base import ROLE_ADMIN, ROLE_EDITOR
 from .base import ToolContext, register_tool
 
+logger = get_logger(__name__)
+
 
 def _asset_public_url(asset) -> str | None:
     """The displayable URL for an asset — same value the admin UI's <img> tags use.
@@ -43,7 +46,7 @@ def _asset_public_url(asset) -> str | None:
 
             return asset_public_url(asset)
         except Exception:
-            pass
+            logger.warning("could not build the public URL of asset %s; using its stored URL", getattr(asset, "id", "?"), exc_info=True)
     return getattr(asset, "public_url", None)
 
 
