@@ -67,7 +67,7 @@ def _by_name(res):
     return {r["name"]: r for r in res.json()}
 
 
-def test_the_overview_has_the_workspaces_tasks_and_marvins_own(db_session, workspace, system_task):
+def test_the_overview_has_only_the_workspaces_own_tasks(db_session, workspace, system_task):
     _task(db_session, workspace.gid, "Mine")
     other = uuid.uuid4()
     db_session.add(Groups(session=db_session, name="x", slug=f"x-{other.hex[:6]}", id=other))
@@ -75,16 +75,19 @@ def test_the_overview_has_the_workspaces_tasks_and_marvins_own(db_session, works
     _task(db_session, other, "Someone else's")
     try:
         rows = _by_name(_client(workspace, ED).get(f"{URL}/overview"))
-        # The platform's own seeded tasks are in there too (whatever the database holds), so look at the workspace's rows exactly.
-        assert {n for n, r in rows.items() if not r["system"]} == {"Mine"}
-        assert "Marvin Housekeeping" in rows and "Someone else's" not in rows
-        assert all(r["attention"] is None for r in rows.values() if r["system"])
-        assert rows["Mine"]["system"] is False and rows["Marvin Housekeeping"]["system"] is True
+        # Marvin's own platform tasks (no workspace) and another workspace's are not here: an error on one would show in a
+        # workspace that cannot fix it. Admin → Scheduled tasks has them.
+        assert set(rows) == {"Mine"}
+        assert rows["Mine"]["system"] is False
         assert rows["Mine"]["scheduleConfig"] == {"cron_expression": "0 * * * *"}
     finally:
         db_session.query(ScheduledTaskModel).filter(ScheduledTaskModel.group_id == other).delete()
         db_session.query(Groups).filter(Groups.id == other).delete()
         db_session.commit()
+
+
+def test_a_platform_task_has_no_history_in_a_workspace(db_session, workspace, system_task):
+    assert _client(workspace, ED).get(f"{URL}/overview/{system_task.id}/history").status_code == 404
 
 
 def test_the_overview_leaves_out_what_a_task_is_configured_with(db_session, workspace):
@@ -126,12 +129,11 @@ def test_a_task_is_flagged_when_it_is_on_and_its_last_run_failed(db_session, wor
     assert attention.scheduled_tasks_needing_a_look(db_session, workspace.gid) == 2
 
 
-def test_marvins_own_and_a_removed_integrations_tasks_are_never_flagged(db_session, workspace, system_task):
+def test_a_removed_integrations_tasks_are_never_flagged(db_session, workspace):
     _task(db_session, workspace.gid, "Left behind", status="failed", blueprint="acme/sync")
     live = _integration(db_session, workspace.gid)
     _task(db_session, workspace.gid, "Installed", status="failed", integration=live.id, blueprint="acme/sync")
     rows = _by_name(_client(workspace).get(f"{URL}/overview"))
-    assert rows["Marvin Housekeeping"]["attention"] is None
     assert rows["Left behind"]["attention"] is None
     assert rows["Installed"]["attention"] == "last_run_failed"
     assert attention.scheduled_tasks_needing_a_look(db_session, workspace.gid) == 1
@@ -156,15 +158,13 @@ def _run(session, task, status, error=None, traceback=None):
     session.commit()
 
 
-def test_a_tasks_history_is_there_for_the_workspaces_task_and_marvins_own(db_session, workspace, system_task):
+def test_a_tasks_history_is_there_for_the_workspaces_task(db_session, workspace):
     mine = _task(db_session, workspace.gid, "Mine")
     _run(db_session, mine, "failed", "boom", "Traceback: secret frames")
-    _run(db_session, system_task, "success")
     client = _client(workspace, ED)
     history = client.get(f"{URL}/overview/{mine.id}/history").json()
     assert [(h["status"], h["errorMessage"], h["output"]) for h in history] == [("failed", "boom", "did things")]
     assert "errorTraceback" not in history[0] and "secret frames" not in str(history)
-    assert [h["status"] for h in client.get(f"{URL}/overview/{system_task.id}/history").json()] == ["success"]
 
 
 def test_another_workspaces_task_history_is_not_found(db_session, workspace):
