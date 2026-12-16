@@ -7,6 +7,8 @@
  * expired one goes to the login page and back (middleware.ts: expiredSessionRedirect).
  */
 
+import { isSitePath } from "./sitePath.ts";
+
 /** How long a cookie lives when its token's expiry can't be read: the old fixed lifetime. */
 export const FALLBACK_COOKIE_SECONDS = 60 * 60 * 24 * 7;
 
@@ -63,8 +65,7 @@ export function expiredSessionRedirect(method: string, url: URL): string | null 
  * `return=//elsewhere` after login would send a user off-site (an open redirect).
  */
 export function safeReturnPath(value: string | null | undefined): string {
-  if (!value?.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
-  return value;
+  return isSitePath(value) ? value : "/";
 }
 
 /** How long a session the API accepted isn't asked about again (per token, in this server's memory). */

@@ -51,6 +51,8 @@ test("an empty step may point at a path in the app, and never outside it or at a
   assert.deepEqual(to({ text: "Open the open call", href: "/workspace/setups/open-call" }), [{ label: "Open the open call", href: "/workspace/setups/open-call" }]);
   assert.deepEqual(to({ text: "Elsewhere", href: "https://example.com" }), []);
   assert.deepEqual(to({ text: "Elsewhere", href: "//example.com" }), []);
+  assert.deepEqual(to({ text: "Elsewhere", href: "/\t/example.com" }), []);
+  assert.deepEqual(to({ text: "Elsewhere", href: "/\\example.com" }), []);
   assert.deepEqual(to({ step: "lines" }), []); // a later step
   assert.deepEqual(to({ step: "write" }), []); // not shown: its `when` does not hold
 });

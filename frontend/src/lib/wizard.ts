@@ -5,6 +5,7 @@
  */
 
 import type { ApprovalField } from "./workflowApprovals";
+import { isSitePath } from "./sitePath.ts";
 import { isVideoAsset } from "./videoAsset.ts";
 
 export type Ctx = Record<string, string>;
@@ -724,7 +725,7 @@ const SETUP_PATH = /^\/workspace\/setups\/([a-z0-9][a-z0-9_-]{0,79})$/;
 /** The marker as the page may use it, or null: only a path of a guided setup in this app (never another site, another page, or a path
  *  that walks out with `..`), and the link back is built again from its setup, step and choices, never handed on as it came. */
 export function parseBack(raw: string | null | undefined): Back | null {
-  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.length > MAX_BACK || /[\\\s]/.test(raw)) return null;
+  if (!isSitePath(raw) || raw.length > MAX_BACK || /\s/.test(raw)) return null;
   let url: URL;
   try {
     url = new URL(raw, BACK_ORIGIN);

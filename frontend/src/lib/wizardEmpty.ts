@@ -3,6 +3,7 @@
  * `empty`, or a default every kind of step shares), the place that fills it (`empty_next`), the earlier choices that narrow it, and, for
  * a run step whose `requires` is not met, which earlier step fills what is missing. Pure, so it runs under `node --test`: the page fetches.
  */
+import { isSitePath } from "./sitePath.ts";
 import { type Ctx, type Step, type WizardDefinition, isSetupLink, isShown, setupLinkHref, stepHref } from "./wizard.ts";
 
 const REF = /\$\{([^}]*)\}/g;
@@ -58,9 +59,6 @@ export function emptyLine(step: Step, noun: string, about: { owner?: string | nu
   return about.todo ? `${why} ${about.todo}` : why;
 }
 
-/** A path inside the app, never a full address (the definition is checked when its package is installed; this is the page's own check). */
-const inApp = (href: unknown): href is string => typeof href === "string" && href.startsWith("/") && !href.startsWith("//");
-
 /** Where an empty step points. First the place its package names (`empty_next`: `{step}`, an earlier step of the setup, `{text, setup,
  *  step?, carry?}`, another setup opened with the choices it carries and the way back here, or `{text, href}`, a path in the app), then
  *  each earlier choice in `change`, to pick something else there. `entries` are the chosen entries, for a carry of `key.field`. */
@@ -79,7 +77,8 @@ export function emptyLinks(
   const to = next?.step && !elsewhere ? stepsBefore(def, step).find((s) => s.id === next.step && isShown(s, ctx)) : undefined;
   if (elsewhere) links.push({ label: words, href: setupLinkHref(elsewhere, { def, slug, step: step.id, ctx, entries }) });
   else if (to) links.push({ label: words || `Go to “${to.title}”`, href: stepHref(slug, ctx, to.id) });
-  else if (inApp(next?.href) && words) links.push({ label: words, href: next.href });
+  // A path inside the app, never a full address (the definition is checked when its package is installed; this is the page's own check).
+  else if (isSitePath(next?.href) && words) links.push({ label: words, href: next.href });
   for (const s of change) if (s.id !== to?.id) links.push({ label: `Change “${s.title}”`, href: stepHref(slug, ctx, s.id) });
   return links;
 }

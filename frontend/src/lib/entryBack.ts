@@ -4,19 +4,18 @@
 // A page that opens an entry in the editor can say where it came from with `?return=<path on this site>`: the Social network
 // page does, so a rule opened from a network's Rules tab comes back to that tab. Without one, a Social rule (an internal entry
 // type, hidden from All entries) goes back to Social: its network's Rules tab when it names exactly one network, else the
-// Social page. Everything else goes back to All entries. Only same-site paths are ever followed (`safeReturnPath`).
+// Social page. Everything else goes back to All entries. Only same-site paths are ever followed (`isSitePath`).
 
 import { networkPath } from "./socialSpace.ts";
 import { SOCIAL_INBOX_PATH } from "./socialInbox.ts";
-import { safeReturnPath } from "./session.ts";
+import { isSitePath } from "./sitePath.ts";
 
 export const ENTRIES_PATH = "/workspace/entries";
 export const RULE_TYPE_SLUG = "social-auto-reply";
 
 /** The `return` value as a same-site path, or null when there is none or it could leave the site. */
 export function returnPathOf(value: string | null | undefined): string | null {
-  if (!value || /[\u0000-\u001f\u007f]/.test(value)) return null;
-  return safeReturnPath(value) === value ? value : null;
+  return isSitePath(value) ? value : null;
 }
 
 /** An editor link that remembers where it was opened from. */
