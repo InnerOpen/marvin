@@ -215,6 +215,10 @@ The chart runs Marvin in one of two topologies, chosen with `mode`:
   frontend origin and the backend never needs public exposure. (With S3 storage, media URLs point at
   the bucket directly and neither is involved.)
 
+  The session cookie's `Secure` flag follows how the browser reached the frontend (an HTTPS route sets
+  `X-Forwarded-Proto: https`; a plain-HTTP NodePort does not), not `config.publicApiUrl`. To force it either
+  way, set `MARVIN_COOKIE_SECURE` to `true` or `false` through `extraEnv`.
+
 ```yaml
 # split mode
 mode: split

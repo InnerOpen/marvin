@@ -97,6 +97,7 @@ With `SECRET_BACKEND=env`, a workspace's `{{SLUG}}` reads `MARVIN_SECRET_<first 
 | `SECURITY_PASSWORD_RESET_IP_MAX_PER_HOUR` | `10` | reset requests per client IP per hour |
 | `TOKEN_TIME` | `48` | session JWT lifetime in hours |
 | `AUTH_COOKIE_NAME` | `marvin.access_token` | session cookie |
+| `MARVIN_COOKIE_SECURE` | unset | frontend only. Whether the session cookie carries `Secure`. Unset, the frontend decides per request from how the browser reached it: an `https:` request, or `X-Forwarded-Proto: https` from a TLS-terminating proxy, is `Secure`; plain HTTP (a NodePort) is not, because browsers drop `Secure` cookies over HTTP. The API's URL does not matter. Set `true` or `false` to force it. Chart: `extraEnv` |
 
 !!! warning "`/openapi.json` stays public"
     `API_DOCS=false` sets `DOCS_URL` and `REDOC_URL` to `None`, which removes Swagger UI and ReDoc. `app.py` does not pass `openapi_url`, so FastAPI keeps serving the schema at `/openapi.json`.
