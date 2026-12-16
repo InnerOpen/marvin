@@ -6,6 +6,7 @@ from fastapi import APIRouter
 from pydantic import UUID4
 from sqlalchemy import func, select
 
+from marvin.core.root_logger import get_logger
 from marvin.db.models.groups import GroupWebhooksModel
 from marvin.db.models.groups.ai_embeddings import AIEmbeddingModel
 from marvin.db.models.groups.ai_executions import AIExecutionModel
@@ -22,6 +23,7 @@ from marvin.services.dashboard import ApprovalBrief, EntryBrief, HealthStrip, Pu
 from marvin.services.entry_listing import listed_clause
 
 router = APIRouter(prefix="/stats")
+logger = get_logger(__name__)
 
 
 class WorkspaceStats(_MarvinModel):
@@ -96,23 +98,28 @@ def _event_message(e) -> str:
     return (e.event_type or "event").replace("_", " ").replace(".", " ").strip().capitalize()
 
 
-def _count(session, model, group_id: UUID4, *where) -> int:
-    """Return a group-scoped row count, defaulting to 0 on any error."""
+def _scalar(session, stmt, panel: str):
+    """One scalar query for a stats tile or dashboard panel. A failure is logged and the session rolled back (on
+    PostgreSQL one failed statement aborts the transaction and every later query on it would fail too); the panel gets 0."""
     try:
-        return session.execute(select(func.count(model.id)).where(model.group_id == group_id, *where)).scalar() or 0
+        return session.execute(stmt).scalar() or 0
     except Exception:
+        logger.exception("stats: a count for %s failed; the panel shows 0 for it", panel)
+        session.rollback()
         return 0
+
+
+def _count(session, model, group_id: UUID4, *where) -> int:
+    """Return a group-scoped row count (0, logged, when the query fails)."""
+    return _scalar(session, select(func.count(model.id)).where(model.group_id == group_id, *where), model.__tablename__)
 
 
 def _sum(session, model, column, group_id: UUID4, since: datetime | None = None):
-    """Return a group-scoped SUM of `column`, optionally since `since`, defaulting to 0 on error."""
-    try:
-        stmt = select(func.coalesce(func.sum(column), 0)).where(model.group_id == group_id)
-        if since is not None:
-            stmt = stmt.where(model.created_at >= since)
-        return session.execute(stmt).scalar() or 0
-    except Exception:
-        return 0
+    """Return a group-scoped SUM of `column`, optionally since `since` (0, logged, when the query fails)."""
+    stmt = select(func.coalesce(func.sum(column), 0)).where(model.group_id == group_id)
+    if since is not None:
+        stmt = stmt.where(model.created_at >= since)
+    return _scalar(session, stmt, f"{model.__tablename__}.{column.key}")
 
 
 @controller(router)
@@ -129,6 +136,8 @@ class StatsController(BaseUserController):
             members = self.repos.workspace_members.get_members_by_workspace(workspace_id)
             members_count = len(members)
         except Exception:
+            logger.exception("stats: members could not be counted; the tile shows 0")
+            session.rollback()
             members_count = 0
 
         return WorkspaceStats(
@@ -164,6 +173,7 @@ class StatsController(BaseUserController):
         except HTTPException:
             return 0, 0
         except Exception:  # a caller the role helpers can't read, or a failed count: the panel just leaves the line out
+            logger.exception("stats: the Audience counts failed; the panel leaves the line out")
             session.rollback()
             return 0, 0
 
@@ -182,6 +192,7 @@ class StatsController(BaseUserController):
         except HTTPException:
             return 0, 0
         except Exception:  # a failed count: the panel just leaves the lines out
+            logger.exception("stats: the Automation results counts failed; the panel leaves the lines out")
             session.rollback()
             return 0, 0
 
@@ -201,6 +212,7 @@ class StatsController(BaseUserController):
         except HTTPException:
             return 0, None
         except Exception:  # a failed count: the panel just leaves the line out
+            logger.exception("stats: the Automation counts failed; the panel leaves the line out")
             session.rollback()
             return 0, None
 
@@ -234,13 +246,12 @@ class StatsController(BaseUserController):
                 for e in rows
             ]
         except Exception:
+            logger.exception("stats: recent activity could not be read; the panel shows none")
+            session.rollback()
             recent = []
 
         def _c(stmt) -> int:
-            try:
-                return session.execute(stmt).scalar() or 0
-            except Exception:
-                return 0
+            return _scalar(session, stmt, "the attention queue")
 
         listed = listed_clause(session, gid)
         inbox = _c(select(func.count(Entries.id)).where(Entries.group_id == gid, Entries.status == "inbox", listed))
@@ -274,6 +285,7 @@ class StatsController(BaseUserController):
         try:  # a caller the role helpers can't read gets the member-level dashboard, like any other guarded panel
             role, sees_backups = _rank(self.user, gid), _bypasses_workspace_roles(self.user)
         except Exception:
+            logger.warning("stats: the caller's role could not be read; the dashboard is the member-level one", exc_info=True)
             role, sees_backups = 0, False
         approvals_count, approvals = dash.approvals_waiting(session, gid, role)
         audience_new, audience_problems = self._audience(gid)
