@@ -96,12 +96,11 @@ def test_an_unknown_approval_mode_is_refused(owner, db_session, team):  # noqa: 
     assert body["imported"]["errors"] == 1
 
 
-def test_a_provider_that_is_not_installed_is_refused(owner, db_session, team):  # noqa: F811
-    body = _import(owner, _bundle(ai_settings={"provider": "no-such-provider", "model": "m"}))
-    row = _settings(db_session, team)
-    assert row.provider != "no-such-provider" and row.model == "m"
-    assert list(_failed(body)) == ["provider"]
-    assert body["imported"]["errors"] == 1
+def test_a_provider_not_installed_here_is_kept(owner, db_session, team):  # noqa: F811
+    """A backup restored before its provider plugin is installed keeps the provider, as a save keeps a stored one that has gone."""
+    body = _import(owner, _bundle(ai_settings={"provider": "not-installed-yet", "model": "m"}))
+    assert _settings(db_session, team).provider == "not-installed-yet"
+    assert body["imported"]["errors"] == 0 and body["failed"] == []
 
 
 # ---- assets ----
