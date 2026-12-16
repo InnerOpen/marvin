@@ -8,7 +8,6 @@ task-type catalog: a task runs handlers the automation engine reserves for ADMIN
 
 from typing import Annotated
 
-import sqlalchemy as sa
 from fastapi import APIRouter, HTTPException, Path, Query, status
 from pydantic import UUID4
 
@@ -101,32 +100,27 @@ class ScheduledTasksController(BaseUserController):
 
     @router.get("/overview", response_model=list[ScheduledTaskOverview])
     def overview(self):
-        """The workspace Scheduled tasks page: this workspace's tasks and Marvin's own (`system`, read-only), EDITOR and above.
+        """The workspace Scheduled tasks page: this workspace's tasks, EDITOR and above.
 
+        Marvin's own platform tasks (no workspace) are not here: they belong to no workspace, so an error on one would show
+        in every workspace that cannot fix it. A platform admin sees them, with runs, under Admin → Scheduled tasks.
         Acting on a task (switch, run now, edit, delete) stays with the ADMIN routes below.
         """
         require_workspace_role(self.user, self.group_id, WorkspaceRole.EDITOR)
         from marvin.services.automation.attention import scheduled_task_reason_of
 
-        tasks = (
-            self.session.query(ScheduledTaskModel)
-            .filter(sa.or_(ScheduledTaskModel.group_id == self.group_id, ScheduledTaskModel.group_id.is_(None)))
-            .order_by(ScheduledTaskModel.name)
-            .all()
-        )
+        tasks = self.session.query(ScheduledTaskModel).filter(ScheduledTaskModel.group_id == self.group_id).order_by(ScheduledTaskModel.name).all()
         return [
-            ScheduledTaskOverview.model_validate(task).model_copy(
-                update={"system": task.group_id is None, "attention": scheduled_task_reason_of(task)}
-            )
+            ScheduledTaskOverview.model_validate(task).model_copy(update={"system": False, "attention": scheduled_task_reason_of(task)})
             for task in tasks
         ]
 
     @router.get("/overview/{task_id}/history", response_model=list[ScheduledTaskRunRead])
     def overview_history(self, task_id: Annotated[UUID4, Path()], limit: int = Query(50, ge=1, le=1000)):
-        """A run history for a task on the overview (this workspace's or Marvin's own), EDITOR and above; errors, no tracebacks."""
+        """A run history for one of this workspace's tasks on the overview, EDITOR and above; errors, no tracebacks."""
         require_workspace_role(self.user, self.group_id, WorkspaceRole.EDITOR)
         task = self.session.get(ScheduledTaskModel, task_id)
-        if task is None or task.group_id not in (self.group_id, None):
+        if task is None or task.group_id != self.group_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Scheduled task not found")
         runs = (
             self.session.query(ScheduledTaskExecutionLogModel)
