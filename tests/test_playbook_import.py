@@ -274,6 +274,13 @@ def test_an_invalid_skill_md_says_what_is_wrong(workspace):
     assert res.status_code == 400 and "lowercase" in res.json()["detail"]
 
 
+def test_a_yaml_alias_bomb_is_refused_with_a_clear_error(workspace, db_session):
+    bomb = b"---\nname: bomb\ndescription: d\na0: &a0 [x, x, x, x]\na1: &a1 [*a0, *a0, *a0, *a0]\n---\nx"
+    res = post(workspace, bomb, filename="SKILL.md")
+    assert res.status_code == 400 and "anchors or aliases" in res.json()["detail"]
+    assert playbooks.all_playbooks(db_session, workspace.gid) == []
+
+
 def test_a_name_that_is_taken_is_refused_not_renamed(workspace, db_session):
     assert post(workspace, skill("taken").encode(), filename="SKILL.md").status_code == 201
     again = post(workspace, skill("taken").encode(), filename="SKILL.md")
