@@ -78,7 +78,7 @@ class RunIntegrationActionHandler(ScheduledTaskHandler):
         from marvin.db.models.groups.integrations import IntegrationModel
         from marvin.services.integrations import get_provider
         from marvin.services.integrations.arg_secrets import resolve_arg_secrets, resolved_values
-        from marvin.services.integrations.invoke import action_context, connection_secret, requires_a_person, run_provider_action
+        from marvin.services.integrations.invoke import action_context, connection_secret, raise_if_refused, requires_a_person, run_provider_action
 
         cfg = task.task_config or {}
         slug, action = cfg.get("integration"), cfg.get("action")
@@ -117,6 +117,7 @@ class RunIntegrationActionHandler(ScheduledTaskHandler):
 
             try:
                 result = run_provider_action(provider, action, args, ctx, approved=False) or {}
+                raise_if_refused(provider, action, result)  # a send the service rejected (`sent: false`) is a failed run, not a success
             except Exception as e:
                 # A network blip is not "needs attention" while it's a blip (scheduled_tasks/blips.py: failing under
                 # ten minutes, next run within ten); the run is still recorded failed.
