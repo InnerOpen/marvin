@@ -41,12 +41,14 @@ class OperationChecks:
     user: PrivateUser
     """The user object whose permissions are being checked."""
 
-    # Pre-defined HTTP exceptions for common authentication/authorization errors.
-    ForbiddenException = HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="User does not have sufficient permissions for this operation.",  # Added more specific default detail
-    )
-    """HTTPException raised when a permission check fails (403 Forbidden)."""
+    @staticmethod
+    def ForbiddenException() -> HTTPException:  # noqa: N802 - kept under its old name for callers that raise it
+        """A new 403 for each failed check. One shared instance would grow its ``__traceback__`` (and keep every
+        frame's locals alive) on each raise."""
+        return HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User does not have sufficient permissions for this operation.",
+        )
 
     def __init__(self, user: PrivateUser) -> None:
         """
@@ -78,7 +80,7 @@ class OperationChecks:
             return True
         role = self.user.get_workspace_role(group_id)
         if role is None or not workspace_role_can_manage_members(role):
-            raise self.ForbiddenException
+            raise self.ForbiddenException()
         if granting is not None and not workspace_role_has_higher_or_equal_privilege(role, granting):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -97,7 +99,7 @@ class OperationChecks:
             return True
         role = self.user.get_workspace_role(group_id)
         if role is None or not workspace_role_can_manage_settings(role):
-            raise self.ForbiddenException
+            raise self.ForbiddenException()
         return True
 
     # =========================================

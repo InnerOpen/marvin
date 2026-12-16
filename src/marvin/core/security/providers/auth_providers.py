@@ -69,6 +69,7 @@ class AuthProvider(Generic[T], metaclass=abc.ABCMeta):
             self.session.query(Users).filter(Users.id == user.id).update({Users.last_login_at: datetime.now(UTC)}, synchronize_session=False)
             self.session.commit()
         except Exception:  # noqa: BLE001
+            root_logger.get_logger(__name__).warning("could not record the last sign-in of %s", user.id, exc_info=True)
             self.session.rollback()
 
     def get_access_token(self, user: PrivateUser, remember_me=False) -> tuple[str, timedelta]:

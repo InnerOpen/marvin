@@ -6,13 +6,13 @@ It provides read-only endpoints for administrators: storage usage summaries,
 directory sizes and system statistics. Cleanup *actions* (temp files, revoked tokens,
 old events, VACUUM) are scheduled tasks — Admin → Scheduled Tasks → Run Now — so they
 share its execution log, config and retention (services/scheduled_tasks/handlers/maintenance.py).
-It also includes a utility function for tailing log files (not exposed via HTTP).
 """
 
 from fastapi import APIRouter
 from pydantic import BaseModel  # For stats response model
 
 # Marvin specific imports
+from marvin.core.root_logger import get_logger
 from marvin.db.size import database_size_bytes
 from marvin.pkgs.stats import fs_stats  # Filesystem statistics utilities
 from marvin.routes._base import BaseAdminController, controller  # Base admin controller
@@ -22,6 +22,17 @@ from marvin.schemas.admin.maintenance import DatabaseReport, MaintenanceStorageD
 # APIRouter for admin maintenance section, prefixed with /maintenance
 # All routes here will be under /admin/maintenance.
 router = APIRouter(prefix="/maintenance")
+logger = get_logger(__name__)
+
+
+def readable_database_size(session) -> str:
+    """The database's size as the engine counts it, or "unknown" (logged) when the query fails: never "0 B" for a database we could not measure."""
+    try:
+        return fs_stats.pretty_size(database_size_bytes(session))
+    except Exception:  # noqa: BLE001 — a stat, never a failed page
+        logger.exception("maintenance: the database size could not be read; the page shows it as unknown")
+        session.rollback()
+        return "unknown"
 
 
 class SystemStats(BaseModel):
@@ -109,7 +120,6 @@ class AdminMaintenanceController(BaseAdminController):
         Returns:
             SystemStats: A Pydantic model containing system statistics and storage info.
         """
-        from marvin.db.db_setup import session_context
         from marvin.db.models.groups.groups import Groups
         from marvin.db.models.groups.webhooks import GroupWebhooksModel
         from marvin.db.models.platform.assets import Assets
@@ -117,13 +127,13 @@ class AdminMaintenanceController(BaseAdminController):
         from marvin.db.models.users.users import LongLiveToken, Users
 
         # Count records using SQLAlchemy
-        with session_context() as session:
-            users_count = session.query(Users).count()
-            groups_count = session.query(Groups).count()
-            entries_count = session.query(Entries).count()
-            assets_count = session.query(Assets).count()
-            api_tokens_count = session.query(LongLiveToken).count()
-            webhooks_count = session.query(GroupWebhooksModel).count()
+        session = self.session
+        users_count = session.query(Users).count()
+        groups_count = session.query(Groups).count()
+        entries_count = session.query(Entries).count()
+        assets_count = session.query(Assets).count()
+        api_tokens_count = session.query(LongLiveToken).count()
+        webhooks_count = session.query(GroupWebhooksModel).count()
 
         # Get directory sizes
         dirs = self.directories
@@ -134,12 +144,8 @@ class AdminMaintenanceController(BaseAdminController):
         assets_dir = dirs.DATA_DIR / "assets"
         assets_size = fs_stats.get_dir_size(assets_dir) if assets_dir.exists() else 0
 
-        # Database size, as the engine counts it (0 when it can't say).
-        try:
-            db_size = database_size_bytes(self.session)
-        except Exception:  # noqa: BLE001 — a stat, never a failed page
-            self.session.rollback()
-            db_size = 0
+        # Database size, as the engine counts it ("unknown" when it can't say).
+        database_size = readable_database_size(self.session)
 
         total_size = data_dir_size
 
@@ -150,7 +156,7 @@ class AdminMaintenanceController(BaseAdminController):
             assets_count=assets_count,
             api_tokens_count=api_tokens_count,
             webhooks_count=webhooks_count,
-            database_size=fs_stats.pretty_size(db_size),
+            database_size=database_size,
             database_path=self.session.get_bind().url.render_as_string(hide_password=True),
             assets_size=fs_stats.pretty_size(assets_size),
             assets_path=str(assets_dir),

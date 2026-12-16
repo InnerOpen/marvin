@@ -43,7 +43,9 @@ def _derive_submission_title(cfg: SubmissionConfig, entry_type: EntryTypes, data
             if rendered:
                 return rendered[:200]
         except Exception:  # noqa: BLE001 — a bad template must never break a submission
-            pass
+            logger.warning(
+                "form %s: its title template does not render; the entry is titled from the first text value", entry_type.name, exc_info=True
+            )
     for value in data.values():
         if isinstance(value, str) and value.strip():
             return value.strip()[:200]

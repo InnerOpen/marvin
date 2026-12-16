@@ -27,6 +27,11 @@ from marvin.services.email.email_senders import email_ready
 router = APIRouter(prefix="/about")
 
 
+def latest_version_label(url: str) -> str:
+    """The latest release as the About page shows it: "unknown" when it could not be read (never a made-up version string)."""
+    return get_latest_version(url) or "unknown"
+
+
 @controller(router)
 class AdminAboutController(BaseAdminController):
     """
@@ -57,7 +62,7 @@ class AdminAboutController(BaseAdminController):
         return AdminAboutInfo(
             production=settings.PRODUCTION,
             version=APP_VERSION,
-            versionLatest=get_latest_version(settings.GITHUB_VERSION_URL),  # Fetches latest version from GitHub
+            versionLatest=latest_version_label(settings.GITHUB_VERSION_URL),  # Fetches latest version from GitHub
             demo_status=settings.IS_DEMO,
             environment_label=settings.ENVIRONMENT_LABEL,
             api_port=settings.API_PORT,
@@ -253,6 +258,7 @@ class AdminAboutController(BaseAdminController):
         # Determine if the application is considered up-to-date.
         # 'develop' or 'nightly' versions are always considered "up-to-date" for this check.
         # Otherwise, compare current APP_VERSION with the latest fetched version.
+        # An unknown latest version (offline) is not "up to date" and not a version either: it never equals APP_VERSION.
         is_up_to_date_status = APP_VERSION in ["develop", "nightly"] or get_latest_version(settings.GITHUB_VERSION_URL) == APP_VERSION
 
         return CheckAppConfig(

@@ -45,4 +45,4 @@ _HTML = _HtmlEnvironment()
 def render_workspace_template(source: str, variables: dict, *, html: bool = False) -> str:
     """`source` filled in with `variables`: as plain text, or with `html` as HTML, where values are escaped."""
     template = _HTML.from_html(source) if html else _TEXT.from_string(source)
-    return template.render(**variables)
+    return template.render(variables)  # as one mapping: a submitted key such as "self" cannot collide with a keyword
