@@ -5,6 +5,7 @@ import type { ScheduledTaskRead } from "@/lib/api/admin/scheduledTasks";
 import { listAllTasks } from "@/lib/api/admin/scheduledTasks";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
+import { adminTaskRow, attentionHtml, lastRunHtml } from "@/lib/scheduledTaskList";
 
 await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 const authToken = getAuthToken(Astro.cookies);
@@ -85,8 +86,10 @@ function formatSchedule(task: ScheduledTaskRead): string {
           <span class="section-count">{sec.tasks.length}</span>
         </h3>
       <div class="tasks-grid">
-        {sec.tasks.map((task) => (
-          <article class="task-card">
+        {sec.tasks.map((task) => {
+          const row = adminTaskRow(task);
+          return (
+          <article class="task-card" data-id={task.id}>
             <div class="task-header">
               <div>
                 <div class="task-title-row">
@@ -111,17 +114,19 @@ function formatSchedule(task: ScheduledTaskRead): string {
                 <span class="meta-value">{formatSchedule(task)}</span>
               </div>
               <div class="meta-item">
-                <span class="meta-label">Last Run</span>
-                <span class="meta-value">{task.lastStatus || 'Never'}</span>
-              </div>
-              <div class="meta-item">
                 <span class="meta-label">Next Run</span>
                 <span class="meta-value">
                   <LocalTime iso={task.nextRunAt} fallback="Not scheduled" />
                 </span>
               </div>
             </div>
+            <div class="task-last-run">
+              <Fragment set:html={attentionHtml(row)} />
+              <Fragment set:html={lastRunHtml(row)} />
+              <div class="st-history" hidden></div>
+            </div>
             <div class="task-actions">
+              <button class="button secondary small" data-action="history" data-id={task.id}>Runs</button>
               <a href={`/admin/scheduled-tasks/${task.id}`} class="button secondary small">Edit</a>
               <button
                 class="button secondary small"
@@ -143,7 +148,8 @@ function formatSchedule(task: ScheduledTaskRead): string {
               >Delete</button>
             </div>
           </article>
-        ))}
+          );
+        })}
       </div>
       </section>
         ))}
@@ -153,6 +159,9 @@ function formatSchedule(task: ScheduledTaskRead): string {
 </AdminLayout>
 
 <script>
+  import { getSystemTaskHistory } from '@/lib/api/admin/scheduledTasks';
+  import { historyHtml } from '@/lib/scheduledTaskList';
+
   async function apiCall(url: string, method: string, body?: any) {
     const res = await fetch(url, {
       method,
@@ -163,6 +172,25 @@ function formatSchedule(task: ScheduledTaskRead): string {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.status === 204 ? null : res.json();
   }
+
+  document.querySelectorAll('[data-action="history"]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const id = (btn as HTMLElement).dataset.id!;
+      const panel = btn.closest('.task-card')!.querySelector<HTMLElement>('.st-history')!;
+      if (!panel.hidden) {
+        panel.hidden = true;
+        return;
+      }
+      panel.hidden = false;
+      panel.textContent = 'Loading…';
+      try {
+        panel.innerHTML = historyHtml(await getSystemTaskHistory(id, 20));
+      } catch (e) {
+        console.error('[admin/scheduled-tasks] Could not load the runs:', e);
+        panel.textContent = 'Could not load the runs.';
+      }
+    });
+  });
 
   document.querySelectorAll('[data-action="toggle"]').forEach(btn => {
     btn.addEventListener('click', async () => {
@@ -200,7 +228,15 @@ function formatSchedule(task: ScheduledTaskRead): string {
   });
 </script>
 
-<style>
+<style is:global>
+  .task-card .task-last-run { margin-bottom: 16px; }
+  .task-card .st-attention { font-size: 12px; color: var(--color-error); }
+  .task-card .st-last { margin-top: 2px; font-size: 13px; color: var(--muted); }
+  .task-card .st-last.failed { color: var(--color-error); font-weight: 600; }
+  .task-card .st-history { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .task-card .st-history[hidden] { display: none; }
+  .task-card .st-run.failed { color: var(--color-error); }
+  .task-card .st-run-note { margin-top: 1px; overflow-wrap: anywhere; font-weight: 400; white-space: pre-wrap; }
 
   .toolbar-actions { display: flex; gap: 8px; }
 

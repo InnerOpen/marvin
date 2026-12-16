@@ -129,6 +129,16 @@ const isFailure = (status: string | null | undefined) => status === "failed" || 
 
 const ATTENTION_REASONS: Record<string, string> = { last_run_failed: "The last run failed" };
 
+/** A task as the admin list (`GET /api/admin/scheduled-tasks`) returns it, as far as the shared cards need. */
+export type AdminTaskRow = Omit<ScheduledTaskRow, "attention" | "system"> & { groupId: string | null };
+
+/** The admin list carries no `attention` flag (only the workspace overview computes it), so it is derived the way the server does
+ * (services/automation/attention.py): on, and the last run failed or timed out. Unlike the workspace, Marvin's own tasks count:
+ * the admin is the one who watches the platform's. */
+export function adminTaskRow(task: AdminTaskRow): ScheduledTaskRow {
+  return { ...task, system: !task.groupId, attention: task.enabled && isFailure(task.lastStatus) ? "last_run_failed" : null };
+}
+
 /** "Last run 2 h ago · failed" (failures marked), or "Not run yet". */
 export function lastRunHtml(task: ScheduledTaskRow, now: Date = new Date()): string {
   const when = timeAgo(task.lastRunAt, now);
