@@ -19,6 +19,12 @@ image:
   tag: develop
   pullPolicy: Always
 
+# The image runs as UID 1000, not root. local-path hands out root-owned volumes, so the kubelet must give the data
+# volume to that group on mount or the app cannot write its SQLite file, assets and .secret. Plain Kubernetes only: on
+# OpenShift the restricted SCC rejects a pinned fsGroup, so no other overlay sets this.
+podSecurityContext:
+  fsGroup: 1000
+
 config:
   production: true
   logLevel: INFO

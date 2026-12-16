@@ -1,7 +1,10 @@
 """The published images must not run as root: every runtime stage ends on a numeric non-root USER."""
 
 import re
+import shutil
 from pathlib import Path
+
+import pytest
 
 DOCKERFILE = Path(__file__).parents[1] / "docker" / "Dockerfile"
 
@@ -51,3 +54,38 @@ def test_the_data_directory_is_made_writable_before_it_becomes_a_volume():
     assert prepared and prepared[0] < volume, "create and chown the data directory before the VOLUME instruction"
     # OpenShift runs an arbitrary UID in group 0: group access must equal the owner's.
     assert "chmod g=u" in steps[prepared[0]][1] and ":0" in steps[prepared[0]][1]
+
+
+CHART = Path(__file__).parents[1] / "marvin-chart"
+
+
+def _pod_security_contexts(values_file: str) -> list[dict]:
+    """The pod-level securityContext of every workload the chart renders with that overlay."""
+    import subprocess
+
+    import yaml
+
+    out = subprocess.run(  # noqa: S603, S607 — fixed argv
+        ["helm", "template", "t", str(CHART), "-f", str(CHART / values_file)], capture_output=True, text=True, check=True
+    ).stdout
+    pods = []
+    for doc in yaml.safe_load_all(out):
+        if doc and doc.get("kind") in {"Deployment", "StatefulSet", "Job"}:
+            pods.append(doc["spec"]["template"]["spec"].get("securityContext") or {})
+        elif doc and doc.get("kind") == "CronJob":
+            pods.append(doc["spec"]["jobTemplate"]["spec"]["template"]["spec"].get("securityContext") or {})
+    return pods
+
+
+@pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
+def test_plain_kubernetes_overlay_hands_the_data_volume_to_the_image_user():
+    pods = _pod_security_contexts("values-k8s.yaml")
+    assert pods and all(p.get("fsGroup") == 1000 for p in pods)
+
+
+@pytest.mark.skipif(shutil.which("helm") is None, reason="helm not installed")
+@pytest.mark.parametrize("overlay", ["values-iwobble.yaml", "values-dev.yaml", "values-production.yaml"])
+def test_openshift_overlays_pin_no_group_or_user(overlay):
+    # The restricted SCC assigns the UID and group itself and rejects ones outside the namespace's range.
+    pods = _pod_security_contexts(overlay)
+    assert pods and all("fsGroup" not in p and "runAsUser" not in p for p in pods)
