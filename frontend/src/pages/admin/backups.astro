@@ -13,11 +13,15 @@ await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.loca
 const authToken = getAuthToken(Astro.cookies);
 let workspaces: { id: string; name: string; slug: string }[] = [];
 let allBackups: { filename: string; size: number; created_at: string; workspace_slug: string }[] = [];
+// A failed read is shown as such, never as "No backups yet" or an empty workspace picker.
+let workspacesError: string | null = null;
+let backupsError: string | null = null;
 
 try {
   workspaces = (await listAllWorkspaces<any>(authToken)).map((w: any) => ({ id: w.id, name: w.name, slug: w.slug }));
 } catch (e) {
   console.error("[admin/backups] Failed to load workspaces:", e);
+  workspacesError = e instanceof Error ? e.message : String(e);
 }
 
 try {
@@ -29,6 +33,7 @@ try {
   allBackups = Array.isArray(list) ? list : [];
 } catch (e) {
   console.error("[admin/backups] Failed to load backups:", e);
+  backupsError = e instanceof Error ? e.message : String(e);
 }
 
 ---
@@ -43,6 +48,12 @@ try {
       </p>
     </div>
   </div>
+
+  {workspacesError && (
+    <div class="alert error" role="alert" data-testid="workspaces-error">
+      Could not load the workspaces: {workspacesError}. The workspace pickers below are empty; reload to try again.
+    </div>
+  )}
 
   <div class="sections">
 
@@ -118,7 +129,10 @@ try {
         </div>
       </div>
 
-      {allBackups.length > 0 ? (
+      <p id="filter-error" class="empty-msg" role="alert" hidden></p>
+      {backupsError ? (
+        <p class="empty-msg" role="alert" data-testid="backups-error">Could not load the backups: {backupsError}. Reload to try again.</p>
+      ) : allBackups.length > 0 ? (
         <BackupTable backups={allBackups} href={backupDownloadHref} workspace />
       ) : (
         <p id="empty-msg" class="empty-msg">No backups yet. Use "Create Backup" above to get started.</p>
@@ -271,8 +285,10 @@ try {
   filterSelect?.addEventListener('change', async () => {
     const slug = filterSelect.value;
     const qs = slug ? `?workspace_slug=${encodeURIComponent(slug)}` : '';
+    const filterError = document.getElementById('filter-error') as HTMLElement;
     try {
       const list = await requestJson<BackupFile[]>(`/api/admin/backups${qs}`);
+      filterError.hidden = true;
       const emptyMsg = document.getElementById('empty-msg');
 
       if (!list.length) {
@@ -289,6 +305,9 @@ try {
       backupBody(listCard, table).replaceChildren(...list.map((b) => backupRow(b, table)));
     } catch (err) {
       console.error('Failed to filter backups:', err);
+      // The table below still shows the previous filter: say so rather than leave it under the new choice.
+      filterError.textContent = 'Could not load the backups for this filter, so the list below may be for another workspace. ' + failureText(err);
+      filterError.hidden = false;
     }
   });
 

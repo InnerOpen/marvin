@@ -183,8 +183,13 @@ const unpricedTotal = prices.reduce((n, p) => n + (p.source === "none" ? p.unpri
     btn.textContent = 'Refreshing…';
     try {
       await fetchApi('/api/admin/ai-prices/feed/refresh', { method: 'POST' });
-    } finally {
       location.reload();
+    } catch (err) {
+      // Reload only on success: a reload would wipe the message and the click would look like it worked.
+      console.error('[admin/ai-pricing] Price feed refresh failed:', err);
+      alert('Refresh failed: ' + (err instanceof Error ? err.message : String(err)));
+      btn.disabled = false;
+      btn.textContent = 'Refresh now';
     }
   });
 
