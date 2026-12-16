@@ -137,7 +137,7 @@ def _browser(document: str, width: int, height: int, out_name: str, *flags: str)
         page.write_text(document, encoding="utf-8")
         args = [
             browser,
-            "--no-sandbox",  # the container's unprivileged user can't use Chromium's sandbox; the CSP keeps the page inert
+            "--no-sandbox",  # Chromium's sandbox needs user namespaces a container doesn't grant; the non-root user and the CSP contain it
             "--disable-gpu",
             "--disable-dev-shm-usage",
             "--hide-scrollbars",
@@ -147,7 +147,7 @@ def _browser(document: str, width: int, height: int, out_name: str, *flags: str)
             *(flag.format(out=out) for flag in flags),
             page.as_uri(),
         ]
-        env = {**os.environ, "HOME": tmp}  # an unprivileged container user may have no writable home
+        env = {**os.environ, "HOME": tmp}  # the non-root container user (or an arbitrary OpenShift UID) may have no writable home
         try:
             done = subprocess.run(args, capture_output=True, timeout=timeout, env=env, check=False)  # noqa: S603 — fixed argv
         except subprocess.TimeoutExpired as e:

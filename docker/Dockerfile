@@ -44,7 +44,8 @@ ENV MARVIN_HOME="/app"
 # production build on this stage).
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 
-RUN useradd -U -d $MARVIN_HOME -s /bin/bash app && \
+# The runtime stages drop to this user (`USER 1000` below: numeric, so a Kubernetes runAsNonRoot check can verify it).
+RUN useradd -U -u 1000 -d $MARVIN_HOME -s /bin/bash app && \
     usermod -G users app && \
     mkdir $MARVIN_HOME
 
@@ -116,8 +117,10 @@ COPY --chown=app:app docs/manual $MARVIN_HOME/docs/manual
 # Marvin's built-in embedding model (services/ai/embeddings.py BUILTIN_EMBEDDING_MODEL), for workspaces whose AI
 # provider has no embeddings (Anthropic): fetched once here (~65 MB) so a pod never downloads it at run time.
 ENV EMBEDDINGS_BUILTIN_CACHE=$MARVIN_HOME/models/fastembed
+# Owned by app and group 0 with group permissions equal to the owner's: OpenShift runs the container as an arbitrary
+# UID that is always in group 0, and it must be able to use (and, for the library's lock files, write) the cache too.
 RUN /app/.venv/bin/python -c "from fastembed import TextEmbedding; TextEmbedding('BAAI/bge-small-en-v1.5', cache_dir='$EMBEDDINGS_BUILTIN_CACHE')" \
-    && chown -R app:app $MARVIN_HOME/models
+    && chown -R app:0 $MARVIN_HOME/models && chmod -R g=u $MARVIN_HOME/models
 
 # ##################################
 # Backend Image — the API only (no frontend, no Node)
@@ -131,7 +134,9 @@ RUN apt-get update && apt-get install --no-install-recommends -y postgresql-clie
 
 # Headless Chromium for workflow render steps (services/ai/media/render.py screenshots HTML templates with it;
 # found on PATH as /usr/bin/chromium-headless-shell) and the fonts its templates name. ~300 MB. Runs as the
-# container's unprivileged user with --no-sandbox; the page's Content-Security-Policy keeps it off the network.
+# container's non-root user (USER below) with --no-sandbox, because Chromium's own sandbox needs user namespaces or a
+# setuid helper that a default container does not grant; the container's user and the page's Content-Security-Policy
+# (which keeps it off the network) are what contain it, not Chromium.
 RUN apt-get update && apt-get install --no-install-recommends -y \
         chromium-headless-shell \
         fonts-dejavu-core fonts-liberation fonts-noto-color-emoji fonts-open-sans fonts-lato \
@@ -142,6 +147,12 @@ ENV TESTING=False
 ENV DATA_DIR="$MARVIN_HOME/data"
 # create directory used for Docker Secrets
 RUN mkdir -p /run/secrets
+
+# The data directory (SQLite file, assets, .secret, logs, backups). It must exist, owned by app, BEFORE the VOLUME
+# instruction: a new Docker volume is seeded with the image's directory and its ownership, and nothing changed under a
+# VOLUME afterwards persists. Group 0 with g=u is for OpenShift, whose restricted SCC runs the container as an arbitrary
+# UID in group 0 (an attached PVC is fsGroup-managed there, but a bare emptyDir or hostPath is not).
+RUN mkdir -p "$DATA_DIR" && chown app:0 "$DATA_DIR" && chmod g=u "$DATA_DIR"
 
 VOLUME [ "$MARVIN_HOME/data/" ]
 
@@ -158,6 +169,11 @@ ENV HOST=0.0.0.0
 # covers first-boot migrations + seeding so the container isn't marked unhealthy while starting.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
     CMD python -m marvin.scripts.healthcheck || exit 1
+
+# Every step that needs root is above. The API (and the Chromium it spawns) runs as app, not root. Numeric, so
+# Kubernetes' runAsNonRoot can verify it; OpenShift overrides it with an arbitrary UID in group 0, which the g=u
+# permissions above cover.
+USER 1000
 
 # API only — uvicorn via the console script. No frontend, no supervisor.
 ENTRYPOINT ["marvin-server"]
@@ -200,8 +216,11 @@ EXPOSE ${FRONTEND_PORT}
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD node -e "require('http').get('http://127.0.0.1:'+(process.env.FRONTEND_PORT||4322)+'/healthz',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))" || exit 1
 
-COPY docker/start-frontend.sh /app/start-frontend.sh
-RUN chmod +x /app/start-frontend.sh
+COPY --chmod=0755 docker/start-frontend.sh /app/start-frontend.sh
+
+# The node image's own unprivileged `node` user (UID 1000). The server only reads /app/frontend, so nothing needs to be
+# owned by it, and an arbitrary OpenShift UID works the same way.
+USER 1000
 ENTRYPOINT ["/app/start-frontend.sh"]
 
 # ##################################
@@ -230,6 +249,8 @@ EXPOSE ${API_PORT} 4322
 
 # Supervise the API and the frontend SSR server together; either exiting brings the container down.
 # Overrides the backend stage's API-only entrypoint.
-COPY --chown=app:app docker/start.sh /app/start.sh
-RUN chmod +x /app/start.sh
+COPY --chown=app:app --chmod=0755 docker/start.sh /app/start.sh
+
+# Already app from the backend stage; stated again so this image never depends on that by accident.
+USER 1000
 ENTRYPOINT ["/app/start.sh"]
