@@ -49,7 +49,7 @@ export async function signIn(context: SignInContext, username: string, password:
     context.cookies.set(getCookieName(), accessToken, {
       path: "/",
       httpOnly: true,
-      secure: getCookieSecure(), // HTTPS deploys secure; HTTP (homelab NodePort) must not, or the cookie is dropped
+      secure: getCookieSecure(context.request), // from how the browser reached us: HTTPS secure; HTTP (homelab NodePort) must not, or the cookie is dropped
       sameSite: "lax",
       maxAge: cookieMaxAge(accessToken), // as long as the token itself: a dead token in a live cookie fails every page
     });

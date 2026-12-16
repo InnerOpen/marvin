@@ -21,7 +21,7 @@ async function exchangeCode(code: string): Promise<string | null> {
   return body.access_token || null;
 }
 
-export const GET: APIRoute = async ({ url, cookies, redirect }) => {
+export const GET: APIRoute = async ({ request, url, cookies, redirect }) => {
   const code = url.searchParams.get("code");
 
   if (!code) {
@@ -41,7 +41,7 @@ export const GET: APIRoute = async ({ url, cookies, redirect }) => {
   cookies.set(getCookieName(), token, {
     path: "/",
     httpOnly: true,
-    secure: getCookieSecure(), // HTTPS deploys secure; HTTP (homelab NodePort) must not, or the cookie is dropped
+    secure: getCookieSecure(request), // from how the browser reached us: HTTPS secure; HTTP (homelab NodePort) must not, or the cookie is dropped
     sameSite: "lax",
     maxAge: cookieMaxAge(token), // as long as the token itself (lib/session.ts)
   });
