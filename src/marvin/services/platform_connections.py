@@ -15,6 +15,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import asdict, dataclass, field
 
+from marvin.services.integrations.notification_urls import UnsafeNotificationUrlError, check_credential
 from marvin.services.platform_settings import PlatformSettingsService
 from marvin.services.secrets.platform import PlatformSecretReadOnly, delete_platform_secret, set_platform_secret
 
@@ -117,7 +118,11 @@ def _clean_name(items: list[PlatformConnection], name: str, keep_id: str | None 
     return name
 
 
-def _store_credential(session, ref: str, value: str) -> None:
+def _store_credential(session, ref: str, value: str, provider: str) -> None:
+    try:
+        check_credential(provider, value)
+    except UnsafeNotificationUrlError as e:
+        raise PlatformConnectionError(str(e)) from e
     try:
         set_platform_secret(ref, value, session)
     except PlatformSecretReadOnly as e:
@@ -142,7 +147,7 @@ def create(session, *, provider: str, name: str, config: dict | None = None, cre
     conn = PlatformConnection(id=str(uuid.uuid4()), provider=provider, name=clean_name, config=clean_config)
     if (credential or "").strip():
         conn.secret_ref = secret_ref_for(conn.id)
-        _store_credential(session, conn.secret_ref, credential.strip())
+        _store_credential(session, conn.secret_ref, credential.strip(), conn.provider)
     _store(session, [*items, conn])
     return conn
 
@@ -162,7 +167,7 @@ def update(
         conn.config = _check_config(_provider(conn.provider), config)
     if credential is not None and credential.strip():
         conn.secret_ref = conn.secret_ref or secret_ref_for(conn.id)
-        _store_credential(session, conn.secret_ref, credential.strip())
+        _store_credential(session, conn.secret_ref, credential.strip(), conn.provider)
     _store(session, items)
     return conn
 
