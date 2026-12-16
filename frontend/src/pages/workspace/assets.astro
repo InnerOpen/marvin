@@ -20,6 +20,8 @@ import { isVideoAsset, videoPosterOf } from "@/lib/videoAsset";
 import { pastEndHref, readPage } from "@/lib/pagination";
 import { createSdkClient } from "@/lib/sdk";
 import Icon from "@/components/Icon.astro";
+import LoadFailures from "@/components/LoadFailures.astro";
+import { loadTracker } from "@/lib/loadFailures";
 
 const authToken = getAuthToken(Astro.cookies);
 // Everyone reads; uploading is AUTHOR+, editing and deleting assets EDITOR+.
@@ -44,17 +46,19 @@ let askFiles = 0;
 // "Not searchable yet": pictures in this view search and the assistants can't find, having no alt text or description.
 let unsearchableCount = 0;
 let typesInUse: { type: string; count: number }[] = [];
-const countOf = (params: Record<string, string | number | boolean | string[]>) =>
-  getAssetsPage(authToken, { ...params, limit: 1 }).then((p) => p.total).catch(() => 0);
+// Each side read is best-effort, but a failure is logged and named on the page: a failed count is not "0", a failed list is not "none".
+const loads = loadTracker("[Assets]");
+const countOf = (label: string, params: Record<string, string | number | boolean | string[]>) =>
+  loads.attempt(label, () => getAssetsPage(authToken, { ...params, limit: 1 }).then((p) => p.total), 0);
 try {
   const [page, asks, trashed, unsearchable, tagList, collectionList, types] = await Promise.all([
     getAssetsPage(authToken, { ...listParams(view), limit: per, offset }),
-    countOf({ scope: "ask" }),
-    countOf({ trashed: true }),
-    inTrash || view.searchable === "no" ? Promise.resolve(0) : countOf({ ...listParams(view), searchable: false }),
-    listTags(authToken).catch(() => []),
-    listCollections(authToken, Astro.locals).catch(() => []),
-    listAssetTypes(authToken).catch(() => []),
+    countOf("Ask files count", { scope: "ask" }),
+    countOf("Trash count", { trashed: true }),
+    inTrash || view.searchable === "no" ? Promise.resolve(0) : countOf("Not-searchable count", { ...listParams(view), searchable: false }),
+    loads.attempt("Tags", () => listTags(authToken), []),
+    loads.attempt("Collections", () => listCollections(authToken, Astro.locals), []),
+    loads.attempt("Asset types", () => listAssetTypes(authToken), []),
   ]);
   typesInUse = types;
   rows = page.items;
@@ -69,6 +73,8 @@ try {
   error = e instanceof Error ? e.message : String(e);
   console.error("[Assets] Failed to load:", error);
 }
+// With the Trash count unknown, neither its checkbox nor "No assets yet" may claim there is nothing in it.
+const trashUnknown = loads.failed.includes("Trash count");
 const pastEnd = error ? null : pastEndHref(Astro.url, total);
 if (pastEnd) return Astro.redirect(pastEnd);
 
@@ -114,6 +120,8 @@ const optionsOpen = rowValues.length > 0 || view.versions || Boolean(view.status
         </div>
       </div>
 
+      <LoadFailures failed={loads.failed} />
+
       <FilterSearch
         path="/workspace/assets"
         q={view.q}
@@ -126,8 +134,8 @@ const optionsOpen = rowValues.length > 0 || view.versions || Boolean(view.status
       >
         <Fragment slot="extras">
           <label><input type="checkbox" name="versions" value="show" checked={view.versions} /> Show versions</label>
-          {(trashedCount > 0 || inTrash) && (
-            <label><input type="checkbox" name="status" value="trashed" checked={inTrash} /> The Trash ({trashedCount})</label>
+          {(trashedCount > 0 || inTrash || trashUnknown) && (
+            <label><input type="checkbox" name="status" value="trashed" checked={inTrash} /> The Trash ({trashUnknown ? "?" : trashedCount})</label>
           )}
         </Fragment>
       </FilterSearch>
@@ -137,7 +145,7 @@ const optionsOpen = rowValues.length > 0 || view.versions || Boolean(view.status
           <h3>Nothing matches</h3>
           <p><a href="/workspace/assets">Clear the filters</a></p>
         </div>
-      ) : total === 0 && trashedCount === 0 ? (
+      ) : total === 0 && trashedCount === 0 && !trashUnknown ? (
         <div class="empty-state">
           <div class="empty-icon"><Icon name="image" /></div>
           <h3>No assets yet</h3>

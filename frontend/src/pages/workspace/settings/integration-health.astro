@@ -52,6 +52,8 @@ let retries: IntegrationRetry[] = [];
 let handled: Paged<HandledFailure> = { items: [], page: 1, perPage: PER_PAGE, total: 0 };
 let connections: IntegrationWithHealth[] = [];
 let providers: ProviderInfo[] = [];
+// The providers' catalog failed to load: "Error handling" then cannot say what differs from their defaults.
+let providersError: string | null = null;
 let plugins: IntegrationPluginInfo[] = [];
 let adminOnly = false;
 let notInstalled = false;
@@ -83,7 +85,8 @@ if (!adminOnly && !notInstalled) {
   try {
     providers = await listProviders(authToken);
   } catch (e) {
-    console.error("[integration-health] could not load providers for logos:", e);
+    console.error("[integration-health] could not load providers (logos and error-handling defaults):", e);
+    providersError = e instanceof Error ? e.message : String(e);
   }
 }
 
@@ -421,7 +424,12 @@ const handledPages = pageCount(handled.total, handled.perPage);
             stay as the integration declares them.
           </p>
           <p class="status-line" id="errors-status" role="status"></p>
-          <div class="empty" id="errors-empty" hidden={adjustedCount > 0}>
+          {providersError && (
+            <div class="alert alert-error" role="alert" data-testid="providers-error">
+              <strong>Couldn't load the integrations' error defaults.</strong> {providersError}. Changes to them cannot be told from here; reload to try again.
+            </div>
+          )}
+          <div class="empty" id="errors-empty" hidden={adjustedCount > 0 || Boolean(providersError)}>
             <p>No changes from the integrations' defaults.</p>
           </div>
           {policies.length > 0 && (

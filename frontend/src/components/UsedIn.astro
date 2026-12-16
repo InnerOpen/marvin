@@ -3,13 +3,17 @@
 // the role belongs to the link, so this is where it shows. Fed by GET /assets/{id}/usage or /resources/{id}/usage.
 export interface Props {
   items: { entryId: string; slug: string; title: string; entryTypeName: string; role?: string | null }[];
+  /** The usage read failed: say so, instead of "Not attached to any entry." (the page where this is read decides whether to trash). */
+  failed?: boolean;
 }
-const { items } = Astro.props;
+const { items, failed = false } = Astro.props;
 ---
 
 <div class="sidebar-section">
   <h3>Used in</h3>
-  {items.length === 0 ? (
+  {failed ? (
+    <p class="muted" role="alert">Could not check where this is used. Reload to try again.</p>
+  ) : items.length === 0 ? (
     <p class="muted">Not attached to any entry.</p>
   ) : (
     <ul class="used-in">

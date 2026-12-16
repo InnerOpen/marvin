@@ -3,17 +3,17 @@
 // records (`job`, `job-kind`, and a dispatcher's `worker` heartbeat; see lib/workers.ts), so it shows nothing until a workspace has them.
 import AppLayout from "@/layouts/AppLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
+import { readWorkerRecords } from "@/lib/api/workerRecords";
+import { loadTracker } from "@/lib/loadFailures";
+import LoadFailures from "@/components/LoadFailures.astro";
 import { getBrowserApiBaseUrl } from "@/lib/api/config";
 import { getCurrentWorkspace } from "@/lib/api/workspaces";
 import { runGuide } from "@/lib/workerCommands";
 import { ago, type TypeShape, type RecordRow, STATUSES, summarize, workerSetup } from "@/lib/workers";
 
 const authToken = getAuthToken(Astro.cookies);
-type Found = { entries: RecordRow[] };
-const find = (spec: Record<string, unknown>, limit: number): Promise<RecordRow[]> =>
-  fetchApi<Found>("/api/platform/entries/query", { method: "POST", body: JSON.stringify({ spec, limit }) }, authToken)
-    .then((r) => r.entries ?? [])
-    .catch(() => []);
+// A failed read is named on the page, never shown as an empty queue.
+const loads = loadTracker("[workspace/settings/workers]");
 
 let error: string | null = null;
 let jobs: RecordRow[] = [];
@@ -25,13 +25,9 @@ if (!authToken) {
   error = "Authentication required";
 } else {
   // Without the three record types a worker cannot register or take a job, so say so first. If the list cannot be read, say nothing.
-  const types = await fetchApi<TypeShape[]>("/api/platform/entry-types", {}, authToken).catch(() => null);
+  const types = await loads.attempt("Record types (the setup check)", () => fetchApi<TypeShape[]>("/api/platform/entry-types", {}, authToken), null);
   if (types) ({ missing, misfit } = workerSetup(types));
-  [jobs, kinds, workers] = await Promise.all([
-    find({ entry_type: "job", sort: { by: "created_at", direction: "desc" } }, 40),
-    find({ entry_type: "job-kind" }, 100),
-    find({ entry_type: "worker" }, 20),
-  ]);
+  [jobs, kinds, workers] = await loads.attempt("Jobs, kinds and workers", () => readWorkerRecords(authToken), [[], [], []] as [RecordRow[], RecordRow[], RecordRow[]]);
 }
 let workspaceSlug = "<workspace-slug>";
 try {
@@ -54,6 +50,7 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
   </div>
 
   {error && <div class="alert error">{error}</div>}
+  <LoadFailures failed={loads.failed} />
 
   {misfit.length > 0 && (
     <section class="card setup" data-testid="workers-misfit">

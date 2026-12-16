@@ -7,6 +7,8 @@
 import LocalTime from "@/components/LocalTime.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
+import { loadTracker } from "@/lib/loadFailures";
+import LoadFailures from "@/components/LoadFailures.astro";
 
 type Field = { env: string; label: string; help: string; required: boolean; secret: boolean; fixed: boolean };
 type Provider = { slug: string; name: string; fields: Field[] };
@@ -25,9 +27,11 @@ const authToken = getAuthToken(Astro.cookies);
 let data: Storage | null = null;
 let error: string | null = null;
 let secretSlugs: string[] = [];
+const loads = loadTracker("[workspace/settings/storage]");
 try {
   data = await fetchApi<Storage>("/api/groups/storage-settings", {}, authToken);
-  secretSlugs = await fetchApi<string[]>("/api/groups/secrets/slugs", {}, authToken).catch(() => []);
+  // Without them the key picker offers only "Type a new key…", which would save over an existing secret's name.
+  secretSlugs = await loads.attempt("Secret keys (the key pickers list only \"Type a new key…\")", () => fetchApi<string[]>("/api/groups/secrets/slugs", {}, authToken), []);
 } catch (e) {
   error = e instanceof Error ? e.message : String(e);
 }
@@ -51,6 +55,8 @@ const fieldLabel = (provider: Provider | undefined, env: string) => provider?.fi
       <p>Where this workspace's files are kept: the platform's storage, or a bucket of your own.</p>
     </div>
   </div>
+
+  <LoadFailures failed={loads.failed} />
 
   {error ? (
     <div class="alert alert-error"><strong>Couldn't load storage settings:</strong> {error}</div>

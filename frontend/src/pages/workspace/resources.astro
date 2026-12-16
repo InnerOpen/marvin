@@ -11,6 +11,8 @@ import ListBar from "@/components/ListBar.astro";
 import { pastEndHref, readPage } from "@/lib/pagination";
 import { isFiltered, readResourceView, resourceHref, resourceListParams, SORTS } from "@/lib/resourceView";
 import Icon from "@/components/Icon.astro";
+import LoadFailures from "@/components/LoadFailures.astro";
+import { loadTracker } from "@/lib/loadFailures";
 
 const authToken = getAuthToken(Astro.cookies);
 // Everyone reads; adding, editing and deleting resources is EDITOR+ (Move to Trash is on a resource's page).
@@ -28,6 +30,8 @@ let trashedCount = 0;
 let types: { type: string; count: number }[] = [];
 let tags: any[] = [];
 let error: string | null = null;
+// The side reads are best-effort, but a failure is logged and named on the page: a failed count is not "0", a failed list is not "none".
+const loads = loadTracker("[Resources]");
 
 if (!authToken) {
   error = "Authentication required";
@@ -36,9 +40,9 @@ if (!authToken) {
     let page: { items: ResourceRead[]; total: number };
     [page, trashedCount, types, tags] = await Promise.all([
       listResourcesPage(authToken, { ...resourceListParams(view), limit: per, offset }),
-      listResourcesPage(authToken, { trashed: true, limit: 1 }).then((p) => p.total).catch(() => 0),
-      listResourceTypes(authToken).catch(() => []),
-      listTags(authToken).catch(() => []),
+      loads.attempt("Trash count", () => listResourcesPage(authToken, { trashed: true, limit: 1 }).then((p) => p.total), 0),
+      loads.attempt("Resource types", () => listResourceTypes(authToken), []),
+      loads.attempt("Tags", () => listTags(authToken), []),
     ]);
     rows = page.items;
     total = page.total;
@@ -49,6 +53,9 @@ if (!authToken) {
 }
 const pastEnd = error ? null : pastEndHref(Astro.url, total);
 if (pastEnd) return Astro.redirect(pastEnd);
+// With the Trash count or the types unknown, neither the Trash checkbox nor "No resources yet" may claim there is nothing.
+const trashUnknown = loads.failed.includes("Trash count");
+const typesUnknown = loads.failed.includes("Resource types");
 const resourceCount = types.reduce((n, t) => n + t.count, 0);
 const typeLabel = (t: string) => t.charAt(0).toUpperCase() + t.slice(1).replace(/[-_]/g, " ");
 const hostOf = (url?: string | null) => {
@@ -91,7 +98,7 @@ const optionsOpen = rowValues.length > 0 || inTrash;
       <p><strong>Error loading resources:</strong> {error}</p>
       <button onclick="location.reload()" class="button secondary">Retry</button>
     </div>
-  ) : resourceCount === 0 && trashedCount === 0 ? (
+  ) : resourceCount === 0 && trashedCount === 0 && !trashUnknown && !typesUnknown ? (
     <div class="empty-state">
       <div class="empty-icon"><Icon name="link" /></div>
       <h3>No resources yet</h3>
@@ -100,6 +107,7 @@ const optionsOpen = rowValues.length > 0 || inTrash;
     </div>
   ) : (
     <>
+      <LoadFailures failed={loads.failed} />
       <FilterSearch
         path="/workspace/resources"
         q={view.q}
@@ -112,8 +120,8 @@ const optionsOpen = rowValues.length > 0 || inTrash;
       >
         <Fragment slot="extras">
 
-          {(trashedCount > 0 || inTrash) && (
-            <label><input type="checkbox" name="status" value="trashed" checked={inTrash} /> The Trash ({trashedCount})</label>
+          {(trashedCount > 0 || inTrash || trashUnknown) && (
+            <label><input type="checkbox" name="status" value="trashed" checked={inTrash} /> The Trash ({trashUnknown ? "?" : trashedCount})</label>
           )}
         </Fragment>
       </FilterSearch>

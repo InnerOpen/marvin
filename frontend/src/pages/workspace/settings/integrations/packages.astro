@@ -3,7 +3,8 @@
 // a file and building one from the workspace's own content. A package groups what belongs together under one label (the Workflows page
 // shows it as one collapsed section) and travels as a single JSON file. Owners and admins only: the server refuses everyone else.
 import AppLayout from "@/layouts/AppLayout.astro";
-import { getAuthToken } from "@/lib/api/client";
+import { ApiRequestError, getAuthToken } from "@/lib/api/client";
+import { isForbidden } from "@/lib/workspaceRole";
 import { listCollections } from "@/lib/api/collections";
 import { listEntryTypes } from "@/lib/api/entryTypes";
 import { getIntegrationFootprint, listIntegrations } from "@/lib/api/integrations";
@@ -20,6 +21,7 @@ let entryTypes: { slug: string; name: string }[] = [];
 let collections: { slug: string; name: string }[] = [];
 // What each integration's blueprints installed here: read-only, so everything that brings structure in is on one page.
 let fromIntegrations: { id: string; name: string; sections: FootprintSection[] }[] = [];
+let integrationsError: string | null = null;
 
 if (!authToken) {
   error = "Authentication required";
@@ -38,8 +40,12 @@ if (!authToken) {
         integrations.map(async (i: any) => ({ id: i.id as string, name: (i.name || i.slug) as string, sections: footprintSections(await getIntegrationFootprint(i.id, authToken)) })),
       );
       fromIntegrations = found.filter((f) => f.sections.length > 0).sort(byName);
-    } catch {
-      /* integrations are optional here: the block just does not show */
+    } catch (e) {
+      // Integrations are optional here: not installed (404) or not for this role (403) just leaves the block out. Anything else is a failure.
+      if (!(e instanceof ApiRequestError && e.status === 404) && !isForbidden(e)) {
+        console.error("[settings/integrations/packages] Failed to load what the integrations installed:", e);
+        integrationsError = e instanceof Error ? e.message : String(e);
+      }
     }
   } catch (e) {
     error = /403|forbidden/i.test(String((e as Error)?.message)) ? "Packages are for workspace owners and admins." : `Could not load packages: ${(e as Error)?.message ?? e}`;
@@ -116,6 +122,9 @@ const holds = (p: PackageInfo) =>
         )}
       </section>
 
+      {integrationsError && (
+        <div class="alert error" role="alert" data-testid="integrations-error">Could not load what the integrations installed: {integrationsError}. That block is left out until it loads.</div>
+      )}
       {fromIntegrations.length > 0 && (
         <section class="card" data-testid="from-integrations">
           <h3>Brought by integrations</h3>

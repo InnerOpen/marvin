@@ -27,6 +27,8 @@ import { listTags } from "@/lib/api/tags";
 import Pagination from "@/components/Pagination.astro";
 import { pastEndHref, readPage } from "@/lib/pagination";
 import Icon from "@/components/Icon.astro";
+import LoadFailures from "@/components/LoadFailures.astro";
+import { loadTracker } from "@/lib/loadFailures";
 
 const authToken = getAuthToken(Astro.cookies);
 const { id } = Astro.params;
@@ -54,6 +56,8 @@ let error: string | null = null;
 // The Trash (system collection `trash`): restore / delete forever / empty instead of a plain list.
 let isTrash = false;
 let trashAutoEmpty: TrashAutoEmpty | null = null;
+// The Trash's side reads (its auto-empty setting, trashed assets and resources): a failure is logged and named, not shown as an empty tab.
+const loads = loadTracker("[Collection view]");
 let trashedAssets: AssetRead[] = [];
 let trashedResources: ResourceRead[] = [];
 
@@ -81,9 +85,9 @@ if (!authToken) {
       if (isTrash) {
         // One Trash, three tabs: the collection lists the entries; trashed assets and resources come from /trash.
         [trashAutoEmpty, trashedAssets, trashedResources] = await Promise.all([
-          getTrashCounts(authToken).catch(() => null),
-          listTrashedAssets(authToken).catch(() => []),
-          listTrashedResources(authToken).catch(() => []),
+          loads.attempt("The Trash's auto-empty setting", () => getTrashCounts(authToken), null),
+          loads.attempt("Trashed assets (the Assets tab and the count)", () => listTrashedAssets(authToken), []),
+          loads.attempt("Trashed resources (the Resources tab and the count)", () => listTrashedResources(authToken), []),
         ]);
       }
     } else {
@@ -184,6 +188,7 @@ const headerCount = isTrash ? collectionTotal + trashedAssets.length + trashedRe
         </>
       )}
 
+      {isTrash && <LoadFailures failed={loads.failed} />}
       {isTrash ? (
         <TrashView
           entries={entries}

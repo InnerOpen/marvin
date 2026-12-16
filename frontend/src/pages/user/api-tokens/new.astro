@@ -6,8 +6,16 @@ import { listWorkspaces } from "@/lib/api/workspaces";
 import { getAuthToken } from "@/lib/api/client";
 import Icon from "@/components/Icon.astro";
 
-// The workspaces this person belongs to, for pinning a token. Empty on failure: the token is then simply global.
-const workspaces = await listWorkspaces(getAuthToken(Astro.cookies), Astro.locals).catch(() => [] as WorkspaceWithMembership[]);
+// The workspaces this person belongs to, for pinning a token. When they cannot be read, creating is blocked: a token made
+// from a select with no workspaces in it would be global (every workspace) when the person meant to pin it.
+let workspaces: WorkspaceWithMembership[] = [];
+let workspacesError: string | null = null;
+try {
+  workspaces = await listWorkspaces(getAuthToken(Astro.cookies), Astro.locals);
+} catch (e) {
+  console.error("[user/api-tokens/new] Failed to load the workspaces:", e);
+  workspacesError = e instanceof Error ? e.message : String(e);
+}
 ---
 
 <AppLayout title="New API Token" eyebrow="User Settings">
@@ -46,6 +54,12 @@ const workspaces = await listWorkspaces(getAuthToken(Astro.cookies), Astro.local
           <small class="hint">Optional notes about this token's purpose</small>
         </label>
 
+        {workspacesError && (
+          <div class="alert alert-error" role="alert" data-testid="token-workspaces-error">
+            <strong>Could not load your workspaces:</strong> {workspacesError}. Creating a token is turned off until they load,
+            because it could not be pinned to a workspace. Reload to try again.
+          </div>
+        )}
         <label class="form-field">
           <span class="label">Workspace</span>
           <select name="groupId" class="input" data-testid="token-workspace">
@@ -65,7 +79,7 @@ const workspaces = await listWorkspaces(getAuthToken(Astro.cookies), Astro.local
       </div>
 
       <div class="form-actions">
-        <button type="submit" class="button">Create Token</button>
+        <button type="submit" class="button" disabled={Boolean(workspacesError)}>Create Token</button>
         <a href="/user/api-tokens" class="button secondary">Cancel</a>
       </div>
     </form>
