@@ -14,6 +14,7 @@ import {
 import { type BackupHealth, type BackupRun, getBackupHealth } from "@/lib/api/admin/backupHealth";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
+import { loadTracker } from "@/lib/loadFailures";
 
 await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 const authToken = getAuthToken(Astro.cookies);
@@ -30,9 +31,12 @@ try {
 
 // Workspaces keeping files in their own bucket: the platform's asset mirror doesn't reach those files.
 type OwnBucket = { workspace: string; workspaceSlug: string; label: string | null; files: number; inUse: boolean; inBundles: boolean; status: string };
-const ownBuckets = (await fetchApi<OwnBucket[]>("/api/admin/storage/workspace-buckets", {}, authToken).catch(() => [] as OwnBucket[])).filter(
-  (b) => b.files > 0 || b.inUse,
-);
+// A failed read is named below: it must not read as "every workspace is in the platform's backups".
+const loads = loadTracker("[admin/backup-health]");
+const ownBuckets = (
+  await loads.attempt("own buckets", () => fetchApi<OwnBucket[]>("/api/admin/storage/workspace-buckets", {}, authToken), [] as OwnBucket[])
+).filter((b) => b.files > 0 || b.inUse);
+const ownBucketsFailed = loads.failed.includes("own buckets");
 
 const now = health?.now ?? new Date().toISOString();
 const utc = (iso: string | null | undefined) => (iso ? `${iso.slice(0, 16).replace("T", " ")} UTC` : "—");
@@ -181,6 +185,11 @@ oc logs -f job/marvin-backup-${t.name}-test -c backup; oc delete job marvin-back
         </>
       )}
 
+      {ownBucketsFailed && (
+        <div class="alert error" role="alert" data-testid="own-buckets-error">
+          Could not load which workspaces keep files in their own bucket, so it is not known whether any are missing from the platform's asset backups. Reload to try again.
+        </div>
+      )}
       {ownBuckets.length > 0 && (
         <section class="card" data-testid="own-buckets">
           <h3>Not in the platform's asset backups</h3>

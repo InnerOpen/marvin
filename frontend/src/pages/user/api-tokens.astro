@@ -8,6 +8,8 @@ import { createSdkClient } from "@/lib/sdk";
 import type { WorkspaceWithMembership } from "@inneropen/marvin-sdk/platform";
 import { listWorkspaces } from "@/lib/api/workspaces";
 import Icon from "@/components/Icon.astro";
+import LoadFailures from "@/components/LoadFailures.astro";
+import { loadTracker } from "@/lib/loadFailures";
 
 const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
@@ -16,10 +18,12 @@ let error: string | null = null;
 
 // Apps that signed in to Marvin's remote MCP server as this user (OAuth): one per approval, revocable here.
 type ConnectedApp = { id: string; pinned?: boolean; clientName: string; redirectHost: string; access: string; workspace: string; createdAt: string | null; lastUsedAt: string | null };
-const connectedApps = await fetchApi<ConnectedApp[]>("/api/users/self/connected-apps", {}, authToken).catch(() => [] as ConnectedApp[]);
+// A failed read is named on the page: it must not hide the "Connected apps" section (where an app is disconnected) or relabel a pinned token.
+const loads = loadTracker("[user/api-tokens]");
+const connectedApps = await loads.attempt("Connected apps", () => fetchApi<ConnectedApp[]>("/api/users/self/connected-apps", {}, authToken), [] as ConnectedApp[]);
 // A pinned token carries its workspace's id; this names it. Unknown (workspace no longer visible) falls back to "one workspace".
 const workspaceNames = new Map<string, string>(
-  (await listWorkspaces(authToken, Astro.locals).catch(() => [] as WorkspaceWithMembership[])).map((w) => [w.workspace.id, w.workspace.name]),
+  (await loads.attempt("Workspace names (a token pinned to one shows as \"one workspace\")", () => listWorkspaces(authToken, Astro.locals), [] as WorkspaceWithMembership[])).map((w) => [w.workspace.id, w.workspace.name]),
 );
 const pinnedTo = (token: { groupId?: string | null }) => (token.groupId ? (workspaceNames.get(token.groupId) ?? "one workspace") : null);
 try {
@@ -45,6 +49,7 @@ const relativeDate = (date: string | null | undefined): string | null => (date ?
   </div>
 
   <div class="page-container">
+    <LoadFailures failed={loads.failed} />
     {error ? (
       <div class="alert alert-error"><strong>Error:</strong> {error}</div>
     ) : tokens.length === 0 ? (

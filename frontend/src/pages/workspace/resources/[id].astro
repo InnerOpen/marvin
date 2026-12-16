@@ -33,14 +33,26 @@ if (!id) {
 
 // Where it is used: the entries it is attached to and the role of each attachment.
 let usedIn: { entryId: string; slug: string; title: string; entryType: string; entryTypeName: string; role?: string | null }[] = [];
-if (resource && authToken) usedIn = await fetchApi<typeof usedIn>(`/api/platform/resources/${id}/usage`, {}, authToken).catch(() => []);
+// A failed read is not "not attached to any entry": the panel says it could not check (this is where trashing is decided).
+let usedInFailed = false;
+if (resource && authToken) {
+  try {
+    usedIn = await fetchApi<typeof usedIn>(`/api/platform/resources/${id}/usage`, {}, authToken);
+  } catch (e) {
+    usedInFailed = true;
+    console.error("[Resource] Failed to load where it is used:", e);
+  }
+}
 
 // A resource in the Trash is read-only: whoever may change it can Restore it or delete it forever, nothing else.
 const inTrash = Boolean((resource as any)?.trashedAt);
 const canEdit = access.canEdit && !inTrash;
 const trashCollectionId =
   inTrash && authToken
-    ? ((await listCollections(authToken, Astro.locals).catch(() => [])).find((c: any) => c.isSystem && c.slug === "trash")?.id ?? null)
+    ? ((await listCollections(authToken, Astro.locals).catch((e) => {
+        console.error("[Resource] Failed to load the Trash collection (its link is left out):", e);
+        return [];
+      })).find((c: any) => c.isSystem && c.slug === "trash")?.id ?? null)
     : null;
 
 // resource.tags is a slug list; resolve to {id, name} via the workspace vocabulary for the chips.
@@ -202,7 +214,7 @@ const attachedTags = ((resource?.tags as string[] | undefined) || [])
         </form>
       </section>
       <aside class="side-col">
-        <UsedIn items={usedIn} />
+        <UsedIn items={usedIn} failed={usedInFailed} />
       </aside>
       </div>
     </>

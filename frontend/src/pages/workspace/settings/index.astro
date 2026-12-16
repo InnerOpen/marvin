@@ -13,7 +13,10 @@ import { countBadge, waitingText } from "@/lib/automationAttention";
 import { listApprovals } from "@/lib/api/workflowApprovals";
 import { showResults } from "@/lib/automationResults";
 import { getIntegrationHealth } from "@/lib/api/integrations";
-import { needsLook, summarize, type RecordRow } from "@/lib/workers";
+import { needsLook, summarize } from "@/lib/workers";
+import { readWorkerRecords } from "@/lib/api/workerRecords";
+import { badgeFor, loadTracker } from "@/lib/loadFailures";
+import LoadFailures from "@/components/LoadFailures.astro";
 import Icon from "@/components/Icon.astro";
 import type { IconName } from "@/lib/icons";
 
@@ -21,6 +24,8 @@ const authToken = getAuthToken(Astro.cookies);
 const currentTab = Astro.url.searchParams.get("tab") || "general";
 
 let workspace: any = null;
+// A failed read is named on the page (and a failed count badge reads "?"), never shown as zero or as "—" like a role that may not see it.
+const loads = loadTracker("[workspace/settings]");
 
 try {
   workspace = await getCurrentWorkspace(authToken, Astro.locals);
@@ -57,7 +62,7 @@ if (currentTab === "statistics" && workspace?.id) {
       getAssets(authToken),
       // Admin-only: a member's 403 shows the count as "—" instead of blanking every stat.
       nullIfForbidden(getSiteClients(authToken)),
-      fetchApi<any>("/api/platform/stats", { method: "GET" }, authToken).catch(() => null),
+      loads.attempt("Workspace counts (webhooks and AI usage)", () => fetchApi<any>("/api/platform/stats", { method: "GET" }, authToken), null),
     ]);
 
     stats = {
@@ -74,24 +79,19 @@ if (currentTab === "statistics" && workspace?.id) {
     };
   } catch (e) {
     console.error("[workspace/settings] Error loading statistics:", e);
+    loads.failed.push("Statistics");
   }
 }
 
-// The tabs' counts below are read all at once rather than one after another, each with its own fallback.
-const findRecords = (entryType: string, limit: number, sort = false): Promise<RecordRow[]> =>
-  fetchApi<{ entries: RecordRow[] }>(
-    "/api/platform/entries/query",
-    { method: "POST", body: JSON.stringify({ spec: { entry_type: entryType, ...(sort ? { sort: { by: "created_at", direction: "desc" } } : {}) }, limit }) },
-    authToken,
-  )
-    .then((r) => r.entries ?? [])
-    .catch(() => []);
-const socialRead = getSocialSummary(authToken!, false, Astro.locals).catch(() => null);
-const resultsRead = currentTab === "automation" ? getResultsSummary(authToken!).catch(() => null) : Promise.resolve(null);
-const attentionRead = getAutomationAttention(authToken!).catch(() => null);
-const approvalsRead = listApprovals(authToken!).catch(() => []);
-const healthRead = getIntegrationHealth(authToken!).catch(() => []);
-const workersRead = Promise.all([findRecords("job", 40, true), findRecords("job-kind", 100), findRecords("worker", 20)]);
+// The tabs' counts below are read all at once rather than one after another, each with its own fallback. A 403 means "this
+// role does not see it" (no count, as before); any other failure is logged and shown as a "?" badge, never as "0 open alerts".
+const quiet = { forbiddenOk: true };
+const socialRead = loads.attempt("Social", () => getSocialSummary(authToken!, false, Astro.locals), null, quiet);
+const resultsRead = currentTab === "automation" ? loads.attempt("Results", () => getResultsSummary(authToken!), null, quiet) : Promise.resolve(null);
+const attentionRead = loads.attempt("Automation attention", () => getAutomationAttention(authToken!), null, quiet);
+const approvalsRead = loads.attempt("Approvals waiting", () => listApprovals(authToken!), [], quiet);
+const healthRead = loads.attempt("Integration alerts", () => getIntegrationHealth(authToken!), [], quiet);
+const workersRead = loads.attempt("Workers", () => readWorkerRecords(authToken), [[], [], []] as Awaited<ReturnType<typeof readWorkerRecords>>, quiet);
 
 // Social appears only once a connected network works with it (as in the sidebar).
 const socialSummary = await socialRead;
@@ -112,10 +112,11 @@ const lookText = (n: number | null | undefined) => ((n ?? 0) > 0 ? ` · ${n} nee
 const integrationAlerts = ((await healthRead) as { openAlerts?: number }[]).reduce((n, row) => n + (row.openAlerts ?? 0), 0);
 const [workerJobs, workerKinds, workerBeats] = await workersRead;
 const workersCount = needsLook(summarize(workerJobs, workerKinds, workerBeats));
+const failedReads = new Set(loads.failed);
 const tabCounts: Record<string, { text: string; title: string }> = {
-  automation: { text: automationCount, title: "Automation items that need a look or a decision" },
-  integrations: { text: countBadge(integrationAlerts), title: "Open alerts on your connections" },
-  workers: { text: countBadge(workersCount), title: "Jobs that failed, ran past their time or have no worker to run them" },
+  automation: badgeFor(automationCount, failedReads.has("Automation attention") || failedReads.has("Approvals waiting"), "Automation items that need a look or a decision"),
+  integrations: badgeFor(countBadge(integrationAlerts), failedReads.has("Integration alerts"), "Open alerts on your connections"),
+  workers: badgeFor(countBadge(workersCount), failedReads.has("Workers"), "Jobs that failed, ran past their time or have no worker to run them"),
 };
 
 const tabs = [
@@ -142,6 +143,8 @@ const tabs = [
         <p>{workspace?.name || 'Configure your workspace'}</p>
       </div>
     </div>
+
+    <LoadFailures failed={loads.failed} />
 
     <nav class="tabs">
       {tabs.map(tab => (

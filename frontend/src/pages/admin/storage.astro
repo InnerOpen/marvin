@@ -5,6 +5,7 @@ import AdminLayout from "@/layouts/AdminLayout.astro";
 import { getStorageSettings, type StorageSettings } from "@/lib/api/admin/storage";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { requireAdmin } from "@/lib/auth";
+import { loadTracker } from "@/lib/loadFailures";
 
 await requireAdmin(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 const authToken = getAuthToken(Astro.cookies);
@@ -21,12 +22,14 @@ type DeletedStorage = {
   id: string; workspaceName: string; location: string; label: string | null; objectCount: number; totalBytes: number;
   deletedAt: string; purgeAfter: string; state: string; canPurge: boolean; lastError: string | null;
 };
-let deletedStorage: { items: DeletedStorage[]; graceDays: number } = { items: [], graceDays: 30 };
+// null = could not be read (never "nothing waiting"): the section says so instead of showing a default.
+let deletedStorage: { items: DeletedStorage[]; graceDays: number } | null = null;
+const loads = loadTracker("[admin/storage]");
 try {
   storage = await getStorageSettings(authToken);
-  workspacePolicy = await fetchApi<{ allowed: boolean; endpointPolicy: string }>("/api/admin/storage/workspace-policy", {}, authToken).catch(() => null);
-  workspaceBuckets = await fetchApi<WorkspaceBucket[]>("/api/admin/storage/workspace-buckets", {}, authToken).catch(() => []);
-  deletedStorage = await fetchApi<typeof deletedStorage>("/api/admin/storage/deleted-workspaces", {}, authToken).catch(() => deletedStorage);
+  workspacePolicy = await loads.attempt("workspace storage policy", () => fetchApi<{ allowed: boolean; endpointPolicy: string }>("/api/admin/storage/workspace-policy", {}, authToken), null);
+  workspaceBuckets = await loads.attempt("workspace buckets", () => fetchApi<WorkspaceBucket[]>("/api/admin/storage/workspace-buckets", {}, authToken), []);
+  deletedStorage = await loads.attempt("files of deleted workspaces", () => fetchApi<NonNullable<typeof deletedStorage>>("/api/admin/storage/deleted-workspaces", {}, authToken), null);
 } catch (e) {
   console.error("[admin/storage] Failed to load:", e);
   error = e instanceof Error ? e.message : String(e);
@@ -186,6 +189,9 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
         )}
       </section>
 
+      {loads.failed.includes("workspace storage policy") && (
+        <div class="alert error" role="alert">Could not load the workspaces' own storage policy or its buckets. Reload to try again.</div>
+      )}
       {workspacePolicy && (
         <section class="settings-section" data-testid="workspace-storage-policy">
           <h3>Workspaces' own storage</h3>
@@ -209,6 +215,9 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
             </label>
             <div><button type="submit" class="button">Save</button> <span class="status-text" role="status" data-policy-status></span></div>
           </form>
+          {loads.failed.includes("workspace buckets") && (
+            <div class="alert error" role="alert">Could not load the workspaces' buckets, so none are listed. Reload to try again.</div>
+          )}
           {workspaceBuckets.length > 0 && (
             <div class="table-scroll">
               <table class="table" data-testid="workspace-buckets">
@@ -273,6 +282,9 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
 
       <section class="settings-section" id="deleted-workspaces" data-testid="deleted-workspaces">
         <h3>Files of deleted workspaces</h3>
+        {!deletedStorage ? (
+          <div class="alert error" role="alert" data-testid="deleted-load-error">Could not load the files of deleted workspaces, so it is not known what is waiting to be purged. Reload to try again.</div>
+        ) : (<>
         <p>
           Deleting a workspace keeps its stored files for {deletedStorage.graceDays} days. A daily task then purges them
           from storage for good, unless you keep them. Purge now doesn't wait; keep means never purged.
@@ -308,6 +320,7 @@ const nameOf = (slug: string) => storage?.providers.find((p) => p.slug === slug)
           </ul>
         )}
         <span class="status-text" role="status" data-purge-status></span>
+        </>)}
       </section>
 
       <section class="settings-section">

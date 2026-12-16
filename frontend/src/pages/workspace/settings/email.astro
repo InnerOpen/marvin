@@ -5,10 +5,14 @@ import { getAuthToken } from "@/lib/api/client";
 import { getBrowserApiBaseUrl, getBrowserFetchBaseUrl } from "@/lib/api/config";
 import { listEmailTemplates } from "@/lib/api/emailTemplates";
 import { canManageCurrentWorkspace, getCurrentWorkspace } from "@/lib/api/workspaces";
+import { loadTracker } from "@/lib/loadFailures";
+import LoadFailures from "@/components/LoadFailures.astro";
 
 const authToken = getAuthToken(Astro.cookies);
 // Members may read templates; changing or test-sending them is admin-only (the API answers 403).
-const canManage = await canManageCurrentWorkspace(authToken!, Astro.locals).catch(() => true);
+// When the role cannot be read the admin controls stay hidden (the API refuses non-admins anyway) and the page says so.
+const loads = loadTracker("[workspace/settings/email]");
+const canManage = await loads.attempt("Your role (admin controls are hidden)", () => canManageCurrentWorkspace(authToken!, Astro.locals), false);
 
 let workspace = null;
 let emailTemplates = [];
@@ -21,29 +25,30 @@ let allSubscriptions: any[] = [];
 type BrandValues = { productName: string; footerText: string; accentColor: string };
 let branding: (BrandValues & { effective: BrandValues }) | null = null;
 
+// A best-effort read: a failure is logged and named on the page (the tags and the branding card are then missing, not empty).
+const readJson = <F,>(label: string, url: string, fallback: F) =>
+  loads.attempt(
+    label,
+    async () => {
+      const r = await fetch(url, { headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}, credentials: "include" });
+      if (!r.ok) throw Object.assign(new Error(`${url} answered ${r.status}`), { status: r.status });
+      return await r.json();
+    },
+    fallback,
+    { forbiddenOk: true }, // a role that may not see it gets a 403: that is "none for you", not a failure
+  );
+
 try {
   workspace = await getCurrentWorkspace(authToken, Astro.locals);
   const wsId = workspace?.id;
   const base = getBrowserApiBaseUrl();
-  const hdrs = authToken ? { Authorization: `Bearer ${authToken}` } : {};
   if (wsId) {
     [emailTemplates, eventConnections, allSubscriptions] = await Promise.all([
       listEmailTemplates(wsId, authToken),
-      fetch(`${base}/api/platform/workspaces/${wsId}/email-templates/event-connections`, {
-        headers: hdrs,
-        credentials: "include",
-      })
-        .then((r) => (r.ok ? r.json() : []))
-        .catch(() => []),
-      fetch(`${base}/api/groups/email-event-subscriptions`, { headers: hdrs, credentials: "include" })
-        .then((r) => (r.ok ? r.json() : []))
-        .catch(() => []),
+      readJson("Connected events", `${base}/api/platform/workspaces/${wsId}/email-templates/event-connections`, []),
+      readJson("Connected events (subscriptions)", `${base}/api/groups/email-event-subscriptions`, []),
     ]);
-    if (canManage) {
-      branding = await fetch(`${base}/api/groups/email-branding`, { headers: hdrs, credentials: "include" })
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null);
-    }
+    if (canManage) branding = await readJson("Email branding", `${base}/api/groups/email-branding`, null);
   }
 } catch (e) {
   console.error("[email-settings] Error:", e);
@@ -123,6 +128,8 @@ function isSuperseded(template: any): boolean {
   {!canManage && (
     <div class="alert alert-info" role="status">Only workspace owners and admins can change, connect or test-send email templates.</div>
   )}
+
+  <LoadFailures failed={loads.failed} />
 
   {error ? (
     <div class="alert alert-error"><strong>Error:</strong> {error}</div>
@@ -496,8 +503,9 @@ function isSuperseded(template: any): boolean {
           fetch(`${apiUrl}/api/groups/variables`, { credentials: 'include' }),
           fetch(`${apiUrl}/api/platform/email/template-vars?template_type=${templateType}`, { credentials: 'include' }),
         ]);
-        const wsVars = wsRes.ok ? await wsRes.json() : [];
-        const ctxData = ctxRes.ok ? await ctxRes.json() : { context_vars: [] };
+        if (!wsRes.ok || !ctxRes.ok) throw new Error(`variables ${wsRes.status}/${ctxRes.status}`);
+        const wsVars = await wsRes.json();
+        const ctxData = await ctxRes.json();
         const ctxVars = ctxData.context_vars || [];
 
         varsList.innerHTML = '';
@@ -534,7 +542,8 @@ function isSuperseded(template: any): boolean {
         if (!ctxVars.length && !wsVars.length) {
           varsList.innerHTML = '<span class="vars-empty">No variables available. Add workspace variables in <a href="/workspace/settings/environment">Environment settings</a>.</span>';
         }
-      } catch {
+      } catch (err) {
+        console.error('[email-settings] Could not load the template variables:', err);
         varsList.innerHTML = '<span class="vars-empty">Could not load variables.</span>';
       }
     }
@@ -741,7 +750,8 @@ function isSuperseded(template: any): boolean {
         try {
           // Fetch the actual template content
           const res = await fetch(`${apiUrl}/api/platform/workspaces/${GROUP_ID}/email-templates/${templateId}`, { credentials: 'include' });
-          const tpl = res.ok ? await res.json() : null;
+          if (!res.ok) throw new Error(`template ${res.status}`);
+          const tpl = await res.json();
 
           let slugs = [];
           if (tpl) {
@@ -755,7 +765,8 @@ function isSuperseded(template: any): boolean {
 
           // Also fetch type-level metadata for descriptions
           const metaRes = await fetch(`${apiUrl}/api/platform/email/template-vars?template_type=${templateType}`, { credentials: 'include' });
-          const meta = metaRes.ok ? await metaRes.json() : { context_vars: [], required_vars: [] };
+          if (!metaRes.ok) throw new Error(`template-vars ${metaRes.status}`);
+          const meta = await metaRes.json();
           const contextVars = meta.context_vars || [];
           const requiredVars = meta.required_vars || [];
 
@@ -780,8 +791,11 @@ function isSuperseded(template: any): boolean {
             varsContainer.style.display = 'none';
             varsFields.innerHTML = '';
           }
-        } catch {
-          varsContainer.style.display = 'none';
+        } catch (err) {
+          // Not "no variables needed": the form would open with no required fields and the send fail for a missing one.
+          console.error('[email-settings] Could not load the template variables for the test send:', err);
+          varsFields.textContent = 'Could not load this template\'s variables, so the fields it needs are not listed here. The test send may fail for a missing value; close this and try again.';
+          varsContainer.style.display = 'block';
         }
 
         showModal(testSendModal);

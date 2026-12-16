@@ -14,7 +14,14 @@ const authToken = getAuthToken(Astro.cookies);
 const sdk = createSdkClient(authToken);
 // The product name, footer line and accent colour every email's wrapper shows (services/platform_policy.py).
 type Branding = { productName: string; footerText: string; accentColor: string };
-const branding = await fetchApi<Branding>("/api/admin/platform-policy/email-branding", {}, authToken).catch(() => null);
+let branding: Branding | null = null;
+let brandingError: string | null = null;
+try {
+  branding = await fetchApi<Branding>("/api/admin/platform-policy/email-branding", {}, authToken);
+} catch (e) {
+  console.error("[admin/email-settings] Failed to load the email branding:", e);
+  brandingError = e instanceof Error ? e.message : String(e);
+}
 
 // The platform SMTP server: the environment's SMTP_* with an admin's per-field overrides (services/platform_smtp.py).
 let platformSmtp: PlatformSmtp | null = null;
@@ -29,6 +36,8 @@ let smtpEnabled = false;
 let smtpFeature: any = null;
 let settings: any = null;
 let emailTemplates = [];
+// A failed read must not show as "SMTP disabled" or "No system email templates".
+let settingsError: string | null = null;
 
 // Fetch all settings including SMTP configuration
 try {
@@ -39,7 +48,8 @@ try {
   // Fetch system email templates
   emailTemplates = await listSystemEmailTemplates(authToken);
 } catch (e) {
-  console.error("Could not fetch settings:", e);
+  console.error("[admin/email-settings] Could not fetch settings:", e);
+  settingsError = e instanceof Error ? e.message : String(e);
 }
 ---
 
@@ -51,13 +61,20 @@ try {
       <p>Configure SMTP settings and email templates</p>
     </div>
     <div class="status-badge">
-      <span class={`status-indicator ${smtpEnabled ? 'enabled' : 'disabled'}`}>
-        {smtpEnabled ? '● Enabled' : '○ Disabled'}
+      <span class={`status-indicator ${settingsError ? 'disabled' : smtpEnabled ? 'enabled' : 'disabled'}`}>
+        {settingsError ? '? Unknown' : smtpEnabled ? '● Enabled' : '○ Disabled'}
       </span>
     </div>
   </div>
 
-  {!smtpEnabled && smtpFeature?.description && (
+  {settingsError && (
+    <p class="notice warn" data-status-icon="warn" role="alert" data-testid="settings-error">Could not load the email settings: {settingsError}. Whether SMTP is on and which system templates exist are not known; reload to try again.</p>
+  )}
+  {brandingError && (
+    <p class="notice warn" data-status-icon="warn" role="alert" data-testid="branding-error">Could not load the email branding: {brandingError}. The branding card is hidden until it loads.</p>
+  )}
+
+  {!settingsError && !smtpEnabled && smtpFeature?.description && (
     <div class="alert alert-warning">
       <strong>SMTP Not Configured</strong>
       <p>{smtpFeature.description}</p>
@@ -210,7 +227,11 @@ try {
         </div>
 
         <div class="templates-list">
-          {emailTemplates.length === 0 ? (
+          {settingsError ? (
+            <div class="empty-state">
+              <p>Could not load the system email templates</p>
+            </div>
+          ) : emailTemplates.length === 0 ? (
             <div class="empty-state">
               <p>No system email templates</p>
               <small>Create templates to customize default emails across all workspaces</small>
