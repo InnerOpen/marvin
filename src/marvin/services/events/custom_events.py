@@ -74,16 +74,11 @@ def read(session: Session, group_id) -> list[CustomEventDefinition]:
     """The workspace's registered events, by name. A stored row that no longer validates is skipped."""
     prefs = _prefs(session, group_id)
     out: dict[str, CustomEventDefinition] = {}
-    for raw in (prefs.custom_events_json if prefs is not None else None) or []:
+    for position, raw in enumerate((prefs.custom_events_json if prefs is not None else None) or [], 1):
         try:
             parsed = CustomEventDefinition.model_validate(raw)
         except ValueError as e:
-            logger.warning(
-                "custom event %r of workspace %s no longer validates and is skipped: %s",
-                raw.get("name") if isinstance(raw, dict) else raw,
-                group_id,
-                e,
-            )
+            logger.warning("custom event #%d of a workspace no longer validates and is skipped (%s)", position, type(e).__name__)
             continue
         out.setdefault(parsed.name, parsed)
     return sorted(out.values(), key=lambda e: e.name)

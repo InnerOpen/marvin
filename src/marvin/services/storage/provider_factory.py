@@ -106,7 +106,9 @@ _read_failed: set[str] = set()
 def _read_failed_once(what: str, e: Exception) -> None:
     if what not in _read_failed:
         _read_failed.add(what)
-        logger.warning(f"storage: {what} could not be read ({e}); using the defaults until it can, and trying again on the next request")
+        logger.warning(
+            f"storage: {what} could not be read ({type(e).__name__}); using the defaults until it can, and trying again on the next request"
+        )
 
 
 def _read_ok(what: str) -> None:

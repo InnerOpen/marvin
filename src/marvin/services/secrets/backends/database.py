@@ -70,7 +70,7 @@ class DatabaseSecretBackend(SecretBackend):
             try:
                 return _get_fernet().decrypt(secret.encrypted_value.encode()).decode()
             except Exception:
-                logger.error(f"Failed to decrypt secret '{slug}' for group {group_id}")
+                logger.error("Failed to decrypt a stored workspace secret (wrong or rotated encryption key?)")
                 return None
 
     def set(self, slug: str, value: str, group_id: UUID4 | None = None, session: Session | None = None) -> None:

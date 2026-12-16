@@ -92,7 +92,7 @@ def _schema_fields(schema_json: dict | None) -> tuple[dict[str, dict], Any]:
     try:
         parsed = EntryTypeSchemaDefinition.model_validate(schema_json or {}) if raw else None
     except Exception as e:  # noqa: BLE001 — an unsupported field type is kept (the repo only warns); values then go unchecked
-        logger.warning("entry templates: the type's schema does not parse, so template values are not checked: %s", e)
+        logger.warning("entry templates: the type's schema does not parse, so template values are not checked (%s)", type(e).__name__)
         parsed = None
     return raw, parsed
 

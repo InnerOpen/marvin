@@ -469,7 +469,7 @@ class EmailService(BaseService):
         try:
             subject = render_email_text(db_template.subject, group_id, variables)
         except Exception as exc:
-            self.logger.warning(f"Email subject did not render (sending the template's own subject text): {exc}")
+            self.logger.warning(f"Email subject did not render (sending the template's own subject text) ({type(exc).__name__})")
             subject = db_template.subject or "(no subject)"
 
         # Shared button_link derivation

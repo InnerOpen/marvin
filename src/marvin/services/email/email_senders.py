@@ -300,7 +300,7 @@ class WorkspaceEmailSender(ABCEmailSender, BaseService):
             profile = self._active_profile()
         except Exception as e:
             # Not "no profile": sending through the platform relay would change the From and the server the workspace chose.
-            self.logger.error(f"Could not load the active SMTP profile for group {self.group_id}; '{subject}' to {email_to} was not sent: {e}")
+            self.logger.error(f"Could not load the workspace's active SMTP profile; the email was not sent ({type(e).__name__})", exc_info=True)
             return False
         if not profile:
             # No active profile — behave exactly like the platform's sender.

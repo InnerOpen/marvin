@@ -72,5 +72,5 @@ def effective_branding(group_id=None) -> dict:
         with session_context() as session:
             return workspace_branding_view(session, group_id)["effective"]
     except Exception:  # noqa: BLE001 — no database (a script, a test without one): the platform's brand
-        logger.warning("email branding of workspace %s could not be read; using the platform's brand", group_id, exc_info=True)
+        logger.warning("email branding of a workspace could not be read; using the platform's brand", exc_info=True)
         return email_branding()

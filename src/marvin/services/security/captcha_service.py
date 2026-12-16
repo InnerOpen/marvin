@@ -15,6 +15,7 @@ secret key). A rejected token (``invalid-input-response``, ``timeout-or-duplicat
 
 
 def _report(provider: str, reason: str) -> None:
+    provider = "hcaptcha" if provider == "hcaptcha" else "turnstile"  # the two the service knows, never a configured string
     if (provider, reason) not in _reported:
         _reported.add((provider, reason))
         logger.warning("CAPTCHA verification with %s failed (%s): form submissions are being rejected", provider, reason)
