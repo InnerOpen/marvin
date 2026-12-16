@@ -11,8 +11,11 @@ It includes utilities to:
 """
 
 import inspect
+import logging
 from collections.abc import Callable
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 
 def get_valid_call(func: Callable, args_dict) -> dict:
@@ -56,4 +59,9 @@ def safe_call(func, dict_args: dict | None, **kwargs) -> Any:
     try:
         return func(**get_valid_call(func, dict_args))
     except TypeError:
+        # The filtered arguments did not fit (``getfullargspec`` leaves keyword-only ones out). Say so: if the TypeError
+        # came from inside ``func``, the retry below raises with it as its context instead of hiding it.
+        logger.warning(
+            "safe_call: %s failed with the arguments it declares; retrying with all of them", getattr(func, "__name__", func), exc_info=True
+        )
         return func(**dict_args)

@@ -95,6 +95,7 @@ def _note_refusal(session: Session, webhook: WorkspaceIncomingWebhookModel, reas
         webhook.last_refused_reason = reason[:200]
         session.commit()
     except Exception:  # noqa: BLE001
+        logger.warning("incoming webhook %s: the refusal (%s) could not be recorded", webhook.slug, reason[:200], exc_info=True)
         session.rollback()
 
 

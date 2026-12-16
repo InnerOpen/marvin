@@ -43,14 +43,14 @@ class NaiveDateTime(TypeDecorator):
             if value.tzinfo is not None:
                 value = value.astimezone(UTC)
             return value.replace(tzinfo=None)
-        except Exception:
+        except AttributeError:  # not a datetime (a string, a date): stored as given; any other error is a real one
             return value
 
     def process_result_value(self, value: datetime | None, dialect):
         try:
             if value is not None:
                 value = value.replace(tzinfo=UTC)
-        except Exception:
+        except (AttributeError, TypeError):  # not a datetime: handed back as read
             pass
 
         return value

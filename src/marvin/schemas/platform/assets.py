@@ -1,11 +1,15 @@
 """Asset schemas."""
 
+import logging
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import UUID4, AliasChoices, ConfigDict, Field, PrivateAttr, StringConstraints, field_serializer, field_validator, model_validator
 
 from marvin.schemas._marvin import _MarvinModel
+
+logger = logging.getLogger(__name__)
+_url_warned: set[tuple[str | None, str]] = set()
 
 
 class AssetUsage(_MarvinModel):
@@ -200,12 +204,19 @@ class AssetRead(AssetSummary):
             return model
         group_id = data.get("group_id") if isinstance(data, dict) else getattr(data, "group_id", None)
         model._group_id = group_id
-        try:
-            from marvin.services.storage.provider_factory import public_url_for
+        from marvin_integration_sdk.storage import StorageConfigError
 
+        from marvin.services.storage.provider_factory import public_url_for
+
+        try:
             model.public_url = public_url_for(model.storage_provider, model.storage_key, group_id)
-        except Exception:
-            pass  # retain DB value as degraded fallback if provider config is broken
+        except StorageConfigError as e:
+            # A provider whose connection can't be built (keys removed, plugin uninstalled): the stored URL, said once per
+            # reason. Any other error is a bug and surfaces rather than serving a possibly stale link.
+            reason = (model.storage_provider, str(e))
+            if reason not in _url_warned:
+                _url_warned.add(reason)
+                logger.warning("storage: the public URL of an asset on %r can't be built (%s); serving the URL stored with it", *reason)
         return model
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
