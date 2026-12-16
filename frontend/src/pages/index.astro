@@ -14,6 +14,7 @@ import { FULL_CONTENT_ACCESS, getContentAccess } from "@/lib/api/workspaces";
 import type { APIClientRead, CollectionRead, EntryRead, EntryTypeRead, ResourceRead } from "@/lib/api/types";
 import { requireAuth } from "@/lib/auth";
 import { nullIfForbidden } from "@/lib/workspaceRole";
+import { loadFailureNote, loadTracker } from "@/lib/loadFailures";
 import DashboardPanels from "@/components/DashboardPanels.astro";
 import type { DashboardData } from "@/lib/dashboard";
 import { agoWithin, daysAgo } from "@/lib/format";
@@ -49,39 +50,46 @@ let guided: { slug: string; name: string; description: string; steps: number }[]
 let aiUsage: any = null; // this month and today against the workspace's AI limits
 let metricSummaries: MetricSummary[] = []; // each metric the workspace's workflows have recorded, added up (editors and above; empty otherwise)
 let error: string | null = null;
+// Every optional read goes through `attempt`: a failure is logged, kept as its fallback, and named in `loads.failed`, so
+// the panels say "could not load" instead of showing a zero, an empty list or an "all clear".
+const loads = loadTracker("[Dashboard]");
+const { attempt } = loads;
 
 if (!authToken) {
   error = "Authentication required";
 } else {
-  const query = (spec: Record<string, unknown>, limit: number) =>
-    fetchApi<QueryResult>("/api/platform/entries/query", { method: "POST", body: JSON.stringify({ spec, limit }) }, authToken).catch(
-      (): QueryResult => ({ entries: [], total: 0 }),
+  const query = (label: string, spec: Record<string, unknown>, limit: number) =>
+    attempt(
+      label,
+      () => fetchApi<QueryResult>("/api/platform/entries/query", { method: "POST", body: JSON.stringify({ spec, limit }) }, authToken),
+      { entries: [], total: 0 } as QueryResult,
     );
   const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
   try {
     let clients: APIClientRead[] | null;
     let stale: QueryResult, recent: QueryResult, lastPublished: QueryResult;
     [entryCounts, countsByType, stale, recent, lastPublished, clients, collections, entryTypes, resources, stats, dashboard, aiUsage, guided] = await Promise.all([
-      fetchApi<EntryCounts>("/api/platform/entries/counts", { method: "GET" }, authToken).catch(() => ({})),
-      fetchApi<Record<string, number>>("/api/platform/entries/counts/by-type", { method: "GET" }, authToken).catch(() => ({})),
-      query({ status: "draft", updated_before: weekAgo }, 1),
-      query({ sort: { by: "updated_at", direction: "desc" } }, 5),
+      attempt("Entry counts", () => fetchApi<EntryCounts>("/api/platform/entries/counts", { method: "GET" }, authToken), {} as EntryCounts),
+      attempt("Entry counts by type", () => fetchApi<Record<string, number>>("/api/platform/entries/counts/by-type", { method: "GET" }, authToken), {} as Record<string, number>),
+      query("Stale drafts", { status: "draft", updated_before: weekAgo }, 1),
+      query("Recent work", { sort: { by: "updated_at", direction: "desc" } }, 5),
       // Only published ones: on a descending sort Postgres puts the never-published (NULL) first.
-      query({ published_after: "1970-01-01T00:00:00Z", sort: { by: "published_at", direction: "desc" } }, 1),
+      query("Last published", { published_after: "1970-01-01T00:00:00Z", sort: { by: "published_at", direction: "desc" } }, 1),
       nullIfForbidden(getSiteClients(authToken)),
       listCollections(authToken, Astro.locals),
       listEntryTypes(authToken, Astro.locals),
       listResources(authToken),
-      fetchApi<any>("/api/platform/stats", { method: "GET" }, authToken).catch(() => null),
-      fetchApi<DashboardData>("/api/platform/stats/dashboard", { method: "GET" }, authToken).catch(() => null),
-      fetchApi<any>("/api/groups/ai-settings/usage", { method: "GET" }, authToken).catch(() => null),
-      listWizards(authToken, undefined, Astro.locals).catch(() => []),
+      attempt("At a glance", () => fetchApi<any>("/api/platform/stats", { method: "GET" }, authToken), null),
+      attempt("Live panels and recent activity", () => fetchApi<DashboardData>("/api/platform/stats/dashboard", { method: "GET" }, authToken), null),
+      attempt("AI usage", () => fetchApi<any>("/api/groups/ai-settings/usage", { method: "GET" }, authToken), null),
+      attempt("Guided setups", () => listWizards(authToken, undefined, Astro.locals), [], { forbiddenOk: true }),
     ]);
     staleDraftCount = stale.total;
     recentWork = recent.entries;
     lastPublishedEntry = lastPublished.entries[0];
     siteClients = clients ?? [];
-    metricSummaries = await listMetrics(authToken).catch(() => []);
+    // Metrics are for editors and above: a 403 is "nothing to show", any other failure is named.
+    metricSummaries = await attempt("Metrics", () => listMetrics(authToken), [], { forbiddenOk: true });
     canSeeClients = clients !== null;
     entryTypes = listedTypes(entryTypes); // not the internal ones (the Social auto-reply rules): Quick Create and the empty-type nudges skip them
   } catch (e) {
@@ -90,10 +98,15 @@ if (!authToken) {
   }
 }
 
+// What could not be read: named in the banner, and the panels that depend on it say so instead of showing a zero or an empty state.
+const failedLoads = new Set(loads.failed);
+const loadNote = loadFailureNote(loads.failed);
+const countsFailed = failedLoads.has("Entry counts");
+
 // Publishing Overview Stats
 const publishingStats = {
-  published: entryCounts.published ?? 0,
-  draft: entryCounts.draft ?? 0,
+  published: countsFailed ? "—" : (entryCounts.published ?? 0),
+  draft: countsFailed ? "—" : (entryCounts.draft ?? 0),
   activeClients: siteClients.filter((c) => c.enabled).length,
   totalClients: siteClients.length,
 };
@@ -102,7 +115,8 @@ const publishingStats = {
 const needsAttention = {
   staleDrafts: staleDraftCount, // drafts not updated in 7+ days
   // Counted as the list counts (no Trash): a type with none has no key.
-  emptyEntryTypes: entryTypes.filter((et) => !countsByType[et.id]),
+  // Only when the counts loaded: a failed read has no key for any type, and that is not "empty".
+  emptyEntryTypes: failedLoads.has("Entry counts by type") ? [] : entryTypes.filter((et) => !countsByType[et.id]),
   // A smart collection fills itself. entryCount counts whatever the collection holds (entries, assets or resources).
   // System collections (the Trash, the workflow ones) fill themselves: an empty one needs nothing.
   emptyCollections: collections.filter((c: any) => !c.isSmart && !c.isSystem && (c.entryCount ?? 0) === 0),
@@ -137,6 +151,12 @@ const glance: { label: string; value: number | string; href: string }[] = stats
     </div>
   ) : (
     <div class="dashboard">
+      {loadNote && (
+        <div class="error-banner load-note" role="alert">
+          <p><strong>Some of this page could not be loaded.</strong> {loadNote} What is shown for them is not an answer. Retry, or check the server log.</p>
+          <button onclick="location.reload()" class="button secondary">Retry</button>
+        </div>
+      )}
       <div class="view-switch" role="group" aria-label="Dashboard view">
         <span class="view-switch-label">View</span>
         <button type="button" data-view="detailed" aria-pressed="true">Detailed</button>
@@ -235,6 +255,8 @@ const glance: { label: string; value: number | string; href: string }[] = stats
                   );
                 })}
               </div>
+            ) : failedLoads.has("Recent work") ? (
+              <div class="empty-state-small"><p>Could not load recent work.</p></div>
             ) : (
               <div class="empty-state-small">
                 <p>No entries yet</p>
@@ -280,6 +302,8 @@ const glance: { label: string; value: number | string; href: string }[] = stats
                     <span class="activity-time">{daysAgo(lastPublishedEntry.publishedAt) ?? "Never"}</span>
                   </div>
                 </div>
+              ) : failedLoads.has("Last published") ? (
+                <p class="muted-text">Could not load the last published entry.</p>
               ) : (
                 <p class="muted-text">No published entries yet</p>
               )}
@@ -311,7 +335,9 @@ const glance: { label: string; value: number | string; href: string }[] = stats
               <h3>Recent activity</h3>
               <a href="/automation/events" class="panel-link">Event log</a>
             </div>
-            {recentActivity.length === 0 ? (
+            {failedLoads.has("Live panels and recent activity") ? (
+              <div class="empty-state-small"><p>Could not load recent activity.</p></div>
+            ) : recentActivity.length === 0 ? (
               <div class="empty-state-small"><p>No recent activity yet.</p></div>
             ) : (
               <ul class="activity-list">
@@ -338,6 +364,12 @@ const glance: { label: string; value: number | string; href: string }[] = stats
         </Fragment>
 
         <Fragment slot="right">
+          {failedLoads.has("At a glance") && (
+            <section class="panel">
+              <div class="panel-head"><h3>At a glance</h3></div>
+              <div class="empty-state-small"><p>Could not load the workspace counts.</p></div>
+            </section>
+          )}
           {glance.length > 0 && (
             <section class="panel">
               <div class="panel-head"><h3>At a glance</h3></div>
@@ -349,6 +381,12 @@ const glance: { label: string; value: number | string; href: string }[] = stats
             </section>
           )}
 
+          {failedLoads.has("Metrics") && (
+            <section class="panel">
+              <div class="panel-head"><h3>Metrics</h3><a href="/automation/metrics" class="panel-link">All metrics</a></div>
+              <div class="empty-state-small"><p>Could not load the metrics.</p></div>
+            </section>
+          )}
           {metricSummaries.length > 0 && (
             <section class="panel">
               <div class="panel-head"><h3>Metrics</h3><a href="/automation/metrics" class="panel-link">All metrics</a></div>
@@ -679,6 +717,7 @@ const glance: { label: string; value: number | string; href: string }[] = stats
     color: var(--muted) !important;
   }
 
+  .load-note { margin-bottom: 1rem; padding: 0.75rem 1rem; }
   .muted-text {
     margin: 0;
     font-size: 13px;

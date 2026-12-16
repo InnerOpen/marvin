@@ -1,0 +1,22 @@
+---
+/**
+ * One line naming the optional reads a page could not make (see lib/loadFailures.ts), so what they feed is not mistaken
+ * for "none" or zero. Renders nothing when everything loaded.
+ */
+import { loadFailureNote } from "@/lib/loadFailures";
+
+interface Props {
+  failed: string[];
+}
+const note = loadFailureNote(Astro.props.failed);
+---
+
+{note && (
+  <div class="error-banner load-failures" role="alert" data-testid="load-failures">
+    <p>{note} These are missing because they failed to load, not because they are empty. Reload to try again.</p>
+  </div>
+)}
+
+<style>
+  .load-failures { margin-bottom: 1rem; padding: 0.75rem 1rem; }
+</style>
