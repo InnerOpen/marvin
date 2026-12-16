@@ -85,6 +85,9 @@ def check_spec(spec) -> dict:
     unknown = sorted(set(spec) - set(entry_query.SPEC_KEYS))
     if unknown:
         raise BulkDeleteError(f"unknown query key(s): {', '.join(unknown)} (a bulk delete never ignores a condition)")
+    _, note = entry_query.where_conditions(spec.get("where"))
+    if note:
+        raise BulkDeleteError(note)
     if not any(spec.get(k) not in (None, "", [], {}) for k in NARROWING_KEYS):
         raise BulkDeleteError(
             "the query is too wide: name entry types, fields, entries, a collection, tags, a text match or where conditions"
@@ -110,7 +113,9 @@ def _matching(session, group_id, spec: dict, mode: str) -> list:
     if mode == "trash":
         q = q.filter(Entries.status != TRASHED)
     q = q.order_by(Entries.created_at, Entries.id)
-    where = [w for w in (spec.get("where") or []) if isinstance(w, dict) and w.get("field")]
+    where, note = entry_query.where_conditions(spec.get("where"))
+    if note:
+        raise BulkDeleteError(note)
     if not where:
         return [tuple(r) for r in q.with_entities(Entries.id, Entries.entry_type_id, Entries.status).all()]
     unknown = sorted({str(w.get("op")) for w in where if (w.get("op") or "eq") not in entry_query.WHERE_OPS})

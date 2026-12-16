@@ -1,6 +1,23 @@
 """CAPTCHA verification service."""
 
+import logging
+
 import httpx
+
+logger = logging.getLogger(__name__)
+
+_reported: set[tuple[str, str]] = set()
+"""(provider, reason) pairs already logged, so a provider that is down or a wrong secret warns once, not on every submission."""
+
+_CONFIG_ERRORS = frozenset({"missing-input-secret", "invalid-input-secret", "bad-request", "internal-error"})
+"""Provider error codes that point at the setup (or the provider), not at a visitor's bad token (a wrong or missing
+secret key). A rejected token (``invalid-input-response``, ``timeout-or-duplicate``) is ordinary bot or retry traffic."""
+
+
+def _report(provider: str, reason: str) -> None:
+    if (provider, reason) not in _reported:
+        _reported.add((provider, reason))
+        logger.warning("CAPTCHA verification with %s failed (%s): form submissions are being rejected", provider, reason)
 
 
 class CaptchaService:
@@ -11,6 +28,9 @@ class CaptchaService:
 
     async def verify(self, token: str | None, provider: str = "hcaptcha", secret_key: str | None = None) -> bool:
         """Verify CAPTCHA token with provider.
+
+        Fails closed: anything that stops the provider from saying "yes" (no secret, an error status, a timeout, a
+        wrong secret key) rejects the submission, and says why in the log (once per provider and reason).
 
         Args:
             token: CAPTCHA response token from frontend
@@ -25,7 +45,8 @@ class CaptchaService:
 
         key = secret_key
         if not key:
-            return False  # No secret key configured
+            _report(provider, "no secret key is configured")
+            return False
 
         # Select verification URL
         verify_url = self.HCAPTCHA_VERIFY_URL if provider == "hcaptcha" else self.TURNSTILE_VERIFY_URL
@@ -43,12 +64,18 @@ class CaptchaService:
                 )
 
                 if response.status_code != 200:
+                    _report(provider, f"the provider answered HTTP {response.status_code}")
                     return False
 
                 result = response.json()
-                return result.get("success", False)
+                if result.get("success", False):
+                    return True
+                setup = sorted(_CONFIG_ERRORS & set(result.get("error-codes") or []))
+                if setup:
+                    _report(provider, f"the provider reported {', '.join(setup)}: check the secret key")
+                return False
 
-        except Exception:
-            # Network error or timeout - fail open? Or fail closed?
-            # Fail closed for security: if CAPTCHA verification fails, reject submission
+        except Exception as e:
+            # Network error, timeout or an unreadable answer: fail closed (reject the submission), and say why.
+            _report(provider, f"{type(e).__name__} reaching the provider")
             return False

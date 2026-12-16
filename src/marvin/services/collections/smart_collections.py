@@ -214,13 +214,15 @@ def matches_rules(item, rules: dict | None, target_type: str = "entry") -> bool:
 
 
 def _where_dimensions(entry, where) -> list[bool]:
-    """One bool per well-formed ``where`` condition; an unknown op never holds."""
+    """One bool per ``where`` condition; an unknown op never holds, and neither does a malformed condition (a rule can
+    only be narrowed by it, never widened)."""
     from marvin.services.entries.query import WHERE_OPS, condition_matches
 
-    if not isinstance(where, list):
+    if where in (None, [], {}, ""):
         return []
-    conditions = [c for c in where if isinstance(c, dict) and c.get("field")]
-    return [(c.get("op") or "eq") in WHERE_OPS and condition_matches(entry, c) for c in conditions]
+    if not isinstance(where, list):
+        return [False]
+    return [isinstance(c, dict) and bool(c.get("field")) and (c.get("op") or "eq") in WHERE_OPS and condition_matches(entry, c) for c in where]
 
 
 def _membership(target_type: str):

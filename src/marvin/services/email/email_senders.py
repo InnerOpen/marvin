@@ -264,43 +264,44 @@ class WorkspaceEmailSender(ABCEmailSender, BaseService):
         self.group_id = group_id
 
     def _active_profile(self) -> dict | None:
-        """Return the active profile's fields as a plain dict, or None. Read into a dict so the
-        values remain usable after the session closes (detached-instance safe)."""
+        """Return the active profile's fields as a plain dict, or None when the workspace has none. Read into a dict so the
+        values remain usable after the session closes (detached-instance safe). A failed lookup raises: it is not "no profile"."""
         from sqlalchemy import select
 
         from marvin.db.db_setup import session_context
         from marvin.db.models.groups.smtp_profiles import WorkspaceSMTPProfileModel
 
-        try:
-            with session_context() as session:
-                row = (
-                    session.execute(
-                        select(WorkspaceSMTPProfileModel).where(
-                            WorkspaceSMTPProfileModel.group_id == self.group_id,
-                            WorkspaceSMTPProfileModel.is_active.is_(True),
-                        )
+        with session_context() as session:
+            row = (
+                session.execute(
+                    select(WorkspaceSMTPProfileModel).where(
+                        WorkspaceSMTPProfileModel.group_id == self.group_id,
+                        WorkspaceSMTPProfileModel.is_active.is_(True),
                     )
-                    .scalars()
-                    .first()
                 )
-                if row is None:
-                    return None
-                return {
-                    "name": row.name,
-                    "host": row.host,
-                    "port": row.port,
-                    "username": row.username,
-                    "secret_ref": row.secret_ref,
-                    "from_name": row.from_name,
-                    "from_email": row.from_email,
-                    "auth_strategy": row.auth_strategy,
-                }
-        except Exception as e:
-            self.logger.warning(f"Could not load active SMTP profile for group {self.group_id}: {e}")
-            return None
+                .scalars()
+                .first()
+            )
+            if row is None:
+                return None
+            return {
+                "name": row.name,
+                "host": row.host,
+                "port": row.port,
+                "username": row.username,
+                "secret_ref": row.secret_ref,
+                "from_name": row.from_name,
+                "from_email": row.from_email,
+                "auth_strategy": row.auth_strategy,
+            }
 
     def send(self, email_to: str, subject: str, html_content: str) -> bool:
-        profile = self._active_profile()
+        try:
+            profile = self._active_profile()
+        except Exception as e:
+            # Not "no profile": sending through the platform relay would change the From and the server the workspace chose.
+            self.logger.error(f"Could not load the active SMTP profile for group {self.group_id}; '{subject}' to {email_to} was not sent: {e}")
+            return False
         if not profile:
             # No active profile — behave exactly like the platform's sender.
             return platform_sender().send(email_to, subject, html_content)

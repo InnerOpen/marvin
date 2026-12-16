@@ -1,8 +1,12 @@
 """Build a flat variable dict from an Event for use in email template rendering."""
 
+import logging
+
 from fastapi.encoders import jsonable_encoder
 
 from marvin.services.event_bus_service.event_types import EMPTY_BODY, Event
+
+logger = logging.getLogger(__name__)
 
 # The names the event catalog offers for a field its payload calls something else: (offered, field, the id that says
 # which kind of payload the field is on, for a field name several kinds share).
@@ -29,7 +33,7 @@ def enrich_variables(variables: dict, group_id=None) -> dict:
 
             variables["login_url"] = get_app_settings().BASE_URL
         except Exception:
-            pass
+            logger.warning("BASE_URL could not be read; the login_url variable is left unset", exc_info=True)
 
     # Re-compute button_link to pick up any newly-injected URL fields
     if not variables.get("button_link"):
