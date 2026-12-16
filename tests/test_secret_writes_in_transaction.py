@@ -17,7 +17,6 @@ from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.groups.secrets import WorkspaceSecret
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
-from marvin.services.integrations import INTEGRATIONS_AVAILABLE
 from marvin.services.secrets.backends.database import DatabaseSecretBackend
 from tests._workspaces import throwaway_workspace
 
@@ -108,7 +107,6 @@ def test_backend_without_a_session_commits_on_its_own(workspace):
     assert backend.get("SOLO", workspace.gid) is None
 
 
-@pytest.mark.skipif(not INTEGRATIONS_AVAILABLE, reason="integration routes need marvin_integration_sdk")
 def test_integration_with_a_credential_saves(admin, workspace, monkeypatch):
     from marvin.routes.groups import integrations_controller as ic
 

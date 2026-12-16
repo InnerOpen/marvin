@@ -5,24 +5,21 @@ Fake networks (tests/social_engagement_support.py) shaped like the plugins: `soc
 (`run_engagement`) with a fixed `now`.
 """
 
-import pytest
-
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-
 from datetime import timedelta
 
-from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
-from marvin.db.models.groups.social_inbox import SocialInboxItemModel as Item  # noqa: E402
-from marvin.db.models.platform.entries import Entries  # noqa: E402
-from marvin.db.models.platform.entry_types import EntryTypes  # noqa: E402
-from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel  # noqa: E402
-from marvin.services.integrations import social_engagement as engine  # noqa: E402
-from marvin.services.integrations import social_setup  # noqa: E402
+import pytest
+
+from marvin.db.models.groups.integrations import IntegrationModel
+from marvin.db.models.groups.social_inbox import SocialInboxItemModel as Item
+from marvin.db.models.platform.entries import Entries
+from marvin.db.models.platform.entry_types import EntryTypes
+from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
+from marvin.services.integrations import social_engagement as engine
+from marvin.services.integrations import social_setup
 from marvin.services.integrations.social_engagement import EngineCallError, Settings
-from marvin.services.integrations.social_rules import SocialRule  # noqa: E402
-from tests import _social_engagement  # noqa: E402
-from tests._social_engagement import NOW, _entry, _net, _task, item, logs, make_network, mode, rule, run, state  # noqa: E402
+from marvin.services.integrations.social_rules import SocialRule
+from tests import _social_engagement
+from tests._social_engagement import NOW, _entry, _net, _task, item, logs, make_network, mode, rule, run, state
 
 _types = _social_engagement._types
 nets = _social_engagement.nets

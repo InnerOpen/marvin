@@ -2,8 +2,8 @@
 provider's declared error policy, hands a retry its partial progress and idempotency seed, honours a
 connection's overrides, and the connection-scope callers alert without reviewing or retrying.
 
-Skipped when the installed SDK predates error policies (core then behaves exactly as before — see
-test_integration_error_handling.py for the engine side, which needs no SDK).
+The SDK is a hard dependency (pyproject pins it past 0.5.0), so a missing or too-old SDK fails here rather than skipping
+(see test_integration_error_handling.py for the engine side, which needs no SDK).
 """
 
 import uuid
@@ -11,19 +11,14 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from marvin_integration_sdk import INTEGRATION_REGISTRY, Handle, IntegrationError, IntegrationProvider, ProviderAction, Retry
 from pytest import fixture
 
-sdk = pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-if not hasattr(sdk, "resolve_policy"):
-    pytest.skip("integrations SDK predates error policies (< 0.5.0)", allow_module_level=True)
-
-from marvin_integration_sdk import INTEGRATION_REGISTRY, Handle, IntegrationError, IntegrationProvider, ProviderAction, Retry  # noqa: E402
-
-from marvin.db.models.users.roles import WorkspaceRole  # noqa: E402
-from marvin.services.automation.engine import run_automations_for_event, run_retry  # noqa: E402
-from marvin.services.automation.recorder import ExecutionRecorder  # noqa: E402
-from marvin.services.integrations import errors  # noqa: E402
-from tests.retry_claims import claim_due  # noqa: E402
+from marvin.db.models.users.roles import WorkspaceRole
+from marvin.services.automation.engine import run_automations_for_event, run_retry
+from marvin.services.automation.recorder import ExecutionRecorder
+from marvin.services.integrations import errors
+from tests.retry_claims import claim_due
 
 WORKFLOW = {
     "trigger": {"type": "event", "event": "entry_published"},

@@ -10,19 +10,16 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider
 from pytest import fixture
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider  # noqa: E402
-
-from marvin.db.models.groups.groups import Groups  # noqa: E402
-from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
-from marvin.db.models.platform.entries import Entries  # noqa: E402
-from marvin.db.models.platform.entry_types import EntryTypes  # noqa: E402
-from marvin.db.models.platform.event_log import EventLogModel  # noqa: E402
-from marvin.services.scheduled_tasks.handlers import integrations as handler_mod  # noqa: E402
-from marvin.services.scheduled_tasks.handlers.integrations import RunIntegrationActionHandler  # noqa: E402
+from marvin.db.models.groups.groups import Groups
+from marvin.db.models.groups.integrations import IntegrationModel
+from marvin.db.models.platform.entries import Entries
+from marvin.db.models.platform.entry_types import EntryTypes
+from marvin.db.models.platform.event_log import EventLogModel
+from marvin.services.scheduled_tasks.handlers import integrations as handler_mod
+from marvin.services.scheduled_tasks.handlers.integrations import RunIntegrationActionHandler
 
 RULES_TYPE = "ig-auto-reply"
 LOG_TYPE = "ig-reply-log"

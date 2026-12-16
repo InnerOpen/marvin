@@ -5,9 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from marvin.services.integrations.http_client import MarvinHttpHelper, SsrfError  # noqa: E402
+from marvin.services.integrations.http_client import MarvinHttpHelper, SsrfError
 
 
 class _FakeResponse:

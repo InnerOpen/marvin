@@ -8,15 +8,12 @@ doesn't have, a mode it refuses, a network that fails); the roles; a reply writt
 that comment again; making a rule from an item; and the narrow door itself.
 """
 
-import pytest
-
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
 # ruff: noqa: E402, F811 — fixtures are imported from the engine's tests
 import uuid
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
+import pytest
 import sqlalchemy as sa
 from marvin_integration_sdk import IntegrationError
 
@@ -33,8 +30,8 @@ from marvin.services.integrations.social_engagement import Settings, run_engagem
 from marvin.services.integrations.social_rules import suggest_keywords
 from tests import _content_role_gates as gates
 from tests import _social_engagement as se
-from tests import _social_inbox  # noqa: E402
-from tests._social_inbox import ANNOUNCE_ONLY, API, REHEARSAL, by_id, listed, poll, post, rows, seed  # noqa: E402
+from tests import _social_inbox
+from tests._social_inbox import ANNOUNCE_ONLY, API, REHEARSAL, by_id, listed, poll, post, rows, seed
 
 ADMIN = _social_inbox.ADMIN
 EDITOR = _social_inbox.EDITOR

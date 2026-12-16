@@ -18,7 +18,6 @@ from pytest import fixture
 from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
-from marvin.services.integrations import INTEGRATIONS_AVAILABLE
 from tests._workspaces import throwaway_workspace
 
 NOPE = "00000000-0000-4000-8000-000000000000"
@@ -159,16 +158,12 @@ def _ids(route):
     return f"{route[0]} {route[1]}"
 
 
-# The integrations controller is only mounted when marvin_integration_sdk is installed (CI runs without it).
-_NEEDS_SDK = pytest.mark.skipif(not INTEGRATIONS_AVAILABLE, reason="integration routes need marvin_integration_sdk")
-
-
 def _gated(routes):
-    return [pytest.param(r, id=_ids(r), marks=_NEEDS_SDK if r[1].startswith(INTEGRATIONS) else ()) for r in routes]
+    return [pytest.param(r, id=_ids(r)) for r in routes]
 
 
 def _open(paths):
-    return [pytest.param(p, id=p, marks=_NEEDS_SDK if p.startswith(INTEGRATIONS) else ()) for p in paths]
+    return [pytest.param(p, id=p) for p in paths]
 
 
 @pytest.mark.parametrize("role", BELOW_ADMIN)

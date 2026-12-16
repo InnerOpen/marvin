@@ -2,26 +2,23 @@
 auto-reply switch, a network's rules and its replies — and who may do each.
 """
 
+import uuid
+from types import SimpleNamespace
+
 import pytest
+from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-import uuid  # noqa: E402
-from types import SimpleNamespace  # noqa: E402
-
-from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction  # noqa: E402
-
-from marvin.app import app  # noqa: E402
-from marvin.core.dependencies import get_current_user  # noqa: E402
-from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
-from marvin.db.models.platform.entries import Entries  # noqa: E402
-from marvin.db.models.platform.entry_types import EntryTypes  # noqa: E402
-from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel  # noqa: E402
-from marvin.db.models.users.roles import WorkspaceRole  # noqa: E402
-from marvin.services.integrations import social_setup  # noqa: E402
-from marvin.services.integrations.social_engagement import Settings, load_rules, run_engagement  # noqa: E402
-from tests import _content_role_gates as gates  # noqa: E402
-from tests import _social_engagement as se  # noqa: E402
+from marvin.app import app
+from marvin.core.dependencies import get_current_user
+from marvin.db.models.groups.integrations import IntegrationModel
+from marvin.db.models.platform.entries import Entries
+from marvin.db.models.platform.entry_types import EntryTypes
+from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
+from marvin.db.models.users.roles import WorkspaceRole
+from marvin.services.integrations import social_setup
+from marvin.services.integrations.social_engagement import Settings, load_rules, run_engagement
+from tests import _content_role_gates as gates
+from tests import _social_engagement as se
 
 ws, nets = se.ws, se.nets
 API = "/api/groups/social-inbox"

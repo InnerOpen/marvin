@@ -1,24 +1,21 @@
 """Fixtures and helpers that several test modules share, first written for ``test_social_engagement``."""
 
+import uuid
+from datetime import UTC, datetime, timedelta
+
 import pytest
+from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationError, IntegrationProvider, ProviderAction
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-import uuid  # noqa: E402
-from datetime import UTC, datetime, timedelta  # noqa: E402
-
-from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationError, IntegrationProvider, ProviderAction  # noqa: E402
-
-from marvin.db.models.groups.groups import Groups  # noqa: E402
-from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
-from marvin.db.models.groups.social_inbox import SocialInboxItemModel as Item  # noqa: E402
-from marvin.db.models.platform.entry_types import EntryTypes  # noqa: E402
-from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel  # noqa: E402
-from marvin.db.models.users.users import Users  # noqa: E402
-from marvin.services.entries.entry_service import EntryService  # noqa: E402
-from marvin.services.integrations import social_engagement as engine  # noqa: E402
-from marvin.services.integrations import social_setup  # noqa: E402
-from marvin.services.integrations.social_engagement import (  # noqa: E402
+from marvin.db.models.groups.groups import Groups
+from marvin.db.models.groups.integrations import IntegrationModel
+from marvin.db.models.groups.social_inbox import SocialInboxItemModel as Item
+from marvin.db.models.platform.entry_types import EntryTypes
+from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
+from marvin.db.models.users.users import Users
+from marvin.services.entries.entry_service import EntryService
+from marvin.services.integrations import social_engagement as engine
+from marvin.services.integrations import social_setup
+from marvin.services.integrations.social_engagement import (
     EngineCallError,  # noqa: F401, E402
     Settings,
     run_engagement,

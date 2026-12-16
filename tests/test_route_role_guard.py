@@ -61,7 +61,6 @@ from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
 from marvin.routes._base import checks
 from marvin.services.ai.agents import may_talk
-from marvin.services.integrations import INTEGRATIONS_AVAILABLE
 from tests._routes import api_routes
 from tests._workspaces import throwaway_workspace
 
@@ -307,11 +306,6 @@ def _mounted(key) -> bool:
     return any((m, p) == key for m, p, _ in _endpoints())
 
 
-def _sdk_only(path: str) -> bool:
-    """The integrations controller only mounts when marvin_integration_sdk is installed (CI runs without it)."""
-    return path.startswith(INTEGRATIONS) and not INTEGRATIONS_AVAILABLE
-
-
 @pytest.mark.parametrize(("method", "path", "route"), _guarded_params())
 def test_route_enforces_a_workspace_role(method, path, route):
     assert gates_for(route), f"{method} {path} ({_where(route)}) has no workspace role check, so any member (a VIEWER too) can call it.\n{FIX_HINT}"
@@ -319,8 +313,6 @@ def test_route_enforces_a_workspace_role(method, path, route):
 
 @pytest.mark.parametrize("key", _key_params(OPEN_ROUTES))
 def test_open_route_entries_are_mounted_and_ungated(key):
-    if _sdk_only(key[1]):
-        pytest.skip("integration routes need marvin_integration_sdk")
     method, path = key
     matches = [r for m, p, r in _endpoints() if (m, p) == key]
     assert matches, f"OPEN_ROUTES lists {method} {path}, which is not mounted any more: remove the entry."
@@ -330,15 +322,13 @@ def test_open_route_entries_are_mounted_and_ungated(key):
 
 
 def test_known_gap_entries_are_mounted():
-    stale = [f"{m} {p}" for m, p in KNOWN_GAPS if not _sdk_only(p) and not _mounted((m, p))]
+    stale = [f"{m} {p}" for m, p in KNOWN_GAPS if not _mounted((m, p))]
     assert not stale, f"KNOWN_GAPS lists routes that are not mounted any more: {stale}. Remove those entries."
 
 
 @pytest.mark.parametrize("module", sorted(SETTINGS_MODULES))
 def test_settings_modules_serve_routes(module):
     """A renamed or moved settings controller would otherwise drop its reads out of scope without a sound."""
-    if module.endswith(".integrations_controller") and not INTEGRATIONS_AVAILABLE:
-        pytest.skip("integration routes need marvin_integration_sdk")
     assert any(r.endpoint.__module__ == module for _, _, r in _endpoints()), f"No mounted route comes from {module}: update SETTINGS_MODULES."
 
 
@@ -354,9 +344,8 @@ def test_walk_covers_the_known_surface():
         ("DELETE", "/api/incoming-webhooks/{webhook_id}"),
         ("GET", "/api/ai/providers"),
         ("POST", "/api/ai/agents/{slug}/run"),
+        ("POST", "/api/groups/integrations/{integration_id}/actions/{action_key}"),
     ]
-    if INTEGRATIONS_AVAILABLE:
-        expected.append(("POST", "/api/groups/integrations/{integration_id}/actions/{action_key}"))
     for key in expected:
         assert key in {(m, p) for m, p, r in _endpoints() if _in_scope(m, r)}, f"{key} is missing from the guarded routes"
 

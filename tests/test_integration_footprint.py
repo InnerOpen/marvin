@@ -23,7 +23,7 @@ from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.schemas.platform.blueprints import Blueprint
 from marvin.services.blueprints import footprint
-from tests._integration_health import API, NEEDS_SDK, _sign_in, other, ws  # noqa: F401  (fixtures)
+from tests._integration_health import API, _sign_in, other, ws  # noqa: F401  (fixtures)
 
 KINDS = ("workflows", "incomingWebhooks", "outgoingWebhooks", "scheduledTasks", "collections")
 
@@ -173,7 +173,6 @@ def test_a_settings_only_blueprint_reads_as_form_settings_and_fields_win_per_typ
 # ── the API ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 
-@NEEDS_SDK
 def test_api_returns_each_kind_and_a_total(db_session, ws, cleanup):  # noqa: F811
     mailer = _integration(db_session, ws.gid)
     _install(db_session, ws.gid, mailer)
@@ -192,7 +191,6 @@ def test_api_returns_each_kind_and_a_total(db_session, ws, cleanup):  # noqa: F8
     assert body["workflows"][0]["enabled"] is False and body["collections"][0]["enabled"] is None
 
 
-@NEEDS_SDK
 def test_api_for_an_integration_that_installed_nothing(db_session, ws, cleanup):  # noqa: F811
     mailer = _integration(db_session, ws.gid)
     db_session.commit()
@@ -202,7 +200,6 @@ def test_api_for_an_integration_that_installed_nothing(db_session, ws, cleanup):
     assert body["total"] == 0 and body["fieldChanges"] == [] and all(body[k] == [] for k in KINDS)
 
 
-@NEEDS_SDK
 def test_api_is_workspace_isolated(db_session, ws, other, cleanup):  # noqa: F811
     theirs = _integration(db_session, other.gid, "theirs")
     _install(db_session, other.gid, theirs, "t")
@@ -214,7 +211,6 @@ def test_api_is_workspace_isolated(db_session, ws, other, cleanup):  # noqa: F81
     assert _get(client, mine.id).json()["total"] == 0
 
 
-@NEEDS_SDK
 def test_api_ignores_rows_of_another_workspace_that_point_at_this_integration(db_session, ws, other, cleanup):  # noqa: F811
     mine = _integration(db_session, ws.gid)
     # Not reachable through the app, but the query must not depend on that: scoped by group as well as integration.
@@ -227,7 +223,6 @@ def test_api_ignores_rows_of_another_workspace_that_point_at_this_integration(db
     assert _get(_sign_in(ws, WorkspaceRole.EDITOR), mine.id).json()["total"] == 0
 
 
-@NEEDS_SDK
 @pytest.mark.parametrize("role,status", [(WorkspaceRole.AUTHOR, 403), (WorkspaceRole.EDITOR, 200), (WorkspaceRole.ADMIN, 200)])
 def test_api_needs_editor_or_above(db_session, ws, cleanup, role, status):  # noqa: F811
     mailer = _integration(db_session, ws.gid)

@@ -472,3 +472,15 @@ def test_failed_workspace_domains_read_warns_and_is_read_again_next_time(monkeyp
 
     assert state["calls"] == 2
     assert "public domains" in caplog.text
+
+
+# ── S18-03: the integrations SDK is a hard dependency, so nothing skips for want of it ────────────────────────────────
+
+
+def test_the_integrations_sdk_is_installed_and_new_enough():
+    import marvin_integration_sdk as sdk
+
+    from marvin.services.integrations import INTEGRATIONS_AVAILABLE
+
+    assert INTEGRATIONS_AVAILABLE is True
+    assert hasattr(sdk, "resolve_policy")  # error policies, SDK 0.5.0+

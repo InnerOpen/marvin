@@ -1,15 +1,11 @@
 # ruff: noqa: F811 — `ws` / `nets` are fixtures, not redefinitions
 """Fixtures and helpers that several test modules share, first written for ``test_social_inbox_webhooks``."""
 
-import pytest
+from datetime import UTC, datetime, timedelta
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from datetime import UTC, datetime, timedelta  # noqa: E402
-
-from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
-from marvin.db.models.groups.social_inbox import SocialInboxItemModel as Item  # noqa: E402
-from tests import _social_engagement as se  # noqa: E402
+from marvin.db.models.groups.integrations import IntegrationModel
+from marvin.db.models.groups.social_inbox import SocialInboxItemModel as Item
+from tests import _social_engagement as se
 from tests._social_engagement import ws  # noqa: F401, E402
 
 PAYLOAD = {"object": "instagram", "entry": [{"id": "acct"}]}

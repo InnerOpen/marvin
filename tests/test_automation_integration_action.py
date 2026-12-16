@@ -7,17 +7,14 @@ result feeds a following `set_metadata` step via `$steps.<id>.output`.
 import uuid
 
 import pytest
+from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction
 from pytest import fixture
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction  # noqa: E402
-
-from marvin.db.models.groups.groups import Groups  # noqa: E402
-from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
-from marvin.services.automation.actions.base import AutomationActionError  # noqa: E402
-from marvin.services.automation.actions.integration import run_integration_action  # noqa: E402
-from marvin.services.automation.authz import ROLE_ADMIN, ROLE_EDITOR  # noqa: E402
+from marvin.db.models.groups.groups import Groups
+from marvin.db.models.groups.integrations import IntegrationModel
+from marvin.services.automation.actions.base import AutomationActionError
+from marvin.services.automation.actions.integration import run_integration_action
+from marvin.services.automation.authz import ROLE_ADMIN, ROLE_EDITOR
 
 
 class _FakeShop(IntegrationProvider):

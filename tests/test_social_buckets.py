@@ -3,8 +3,6 @@ else obvious support — a person can sort or clear it, the inbox filters and co
 
 import pytest
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
 # ruff: noqa: E402, F811 — fixtures are imported from the engine's and the inbox's tests
 from marvin.services.integrations import social_inbox
 from marvin.services.integrations.social_buckets import BUCKETS, heuristic_bucket

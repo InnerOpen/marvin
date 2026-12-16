@@ -379,7 +379,7 @@ def test_blueprint_endpoints_require_authentication(client):
 
 def test_provider_declared_content_joins_the_catalog_under_its_own_category(monkeypatch):
     """Consumer 2: a provider may never touch the database, so it declares and the core offers."""
-    sdk = pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
+    import marvin_integration_sdk as sdk
 
     class _P(sdk.IntegrationProvider):
         slug = "fakeprov"
@@ -405,7 +405,7 @@ def test_provider_declared_content_joins_the_catalog_under_its_own_category(monk
 
 
 def test_a_malformed_provider_declaration_does_not_empty_the_catalog(monkeypatch):
-    sdk = pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
+    import marvin_integration_sdk as sdk
 
     class _Bad(sdk.IntegrationProvider):
         slug = "badprov"
@@ -419,7 +419,7 @@ def test_a_malformed_provider_declaration_does_not_empty_the_catalog(monkeypatch
 
 
 def test_applying_a_provider_bundle_orders_and_creates_everything(db_session, workspace, monkeypatch):
-    sdk = pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
+    import marvin_integration_sdk as sdk
 
     class _P(sdk.IntegrationProvider):
         slug = "bundleprov"

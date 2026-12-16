@@ -1,17 +1,15 @@
 """Fixtures and helpers that several test modules share, first written for ``test_internal_entry_types``."""
 
+from types import SimpleNamespace
+
 import pytest
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from types import SimpleNamespace  # noqa: E402
-
-from marvin.db.models.platform.entries import Entries  # noqa: E402
-from marvin.db.models.platform.entry_types import EntryTypes  # noqa: E402
-from marvin.db.models.users.roles import WorkspaceRole  # noqa: E402
-from marvin.services.entries.entry_service import EntryService  # noqa: E402
-from tests import _content_role_gates as gates  # noqa: E402
-from tests import _social_engagement as se  # noqa: E402
+from marvin.db.models.platform.entries import Entries
+from marvin.db.models.platform.entry_types import EntryTypes
+from marvin.db.models.users.roles import WorkspaceRole
+from marvin.services.entries.entry_service import EntryService
+from tests import _content_role_gates as gates
+from tests import _social_engagement as se
 
 ws, nets, _types = se.ws, se.nets, se._types
 API = "/api/platform"

@@ -1,16 +1,13 @@
 """Fixtures and helpers that several test modules share, first written for ``test_workflow_approvals``."""
 
+import uuid
+
 import pytest
+from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-import uuid  # noqa: E402
-
-from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction  # noqa: E402
-
-from marvin.services.automation import approvals  # noqa: E402
-from marvin.services.automation.authoring import draft_issues  # noqa: E402
-from marvin.services.automation.authz import ROLE_EDITOR  # noqa: E402
+from marvin.services.automation import approvals
+from marvin.services.automation.authoring import draft_issues
+from marvin.services.automation.authz import ROLE_EDITOR
 from tests._workflow_library import _entry, ws  # noqa: F401, E402
 
 APPROVED = {"field": "steps.ok.output.decision", "op": "eq", "value": "approved"}

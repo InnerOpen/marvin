@@ -3,32 +3,28 @@ the Social auto-reply rules, an Audience form's submissions — that stays out o
 or indexed, and is still reached by naming its type (or the entry). One test per path the audit touched.
 """
 
-import pytest
+import json
+from datetime import UTC, datetime
+from types import SimpleNamespace
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-import json  # noqa: E402
-from datetime import UTC, datetime  # noqa: E402
-from types import SimpleNamespace  # noqa: E402
-
-from marvin.db.models.groups.ai_embeddings import AIEmbeddingModel  # noqa: E402
-from marvin.db.models.platform.collections import Collections  # noqa: E402
-from marvin.db.models.platform.entry_types import EntryTypes  # noqa: E402
-from marvin.services import dashboard  # noqa: E402
-from marvin.services.ai import embeddings as emb  # noqa: E402
-from marvin.services.ai.embeddings_registry import REGISTRY  # noqa: E402
-from marvin.services.ai.tools import builtins  # noqa: E402
-from marvin.services.ai.tools.base import ToolContext  # noqa: E402
-from marvin.services.collections.smart_collections import matches_rules, sync_collection  # noqa: E402
-from marvin.services.entries import trash as entry_trash  # noqa: E402
-from marvin.services.entries.entry_service import EntryService, count_by_status  # noqa: E402
-from marvin.services.entries.query import run as run_query  # noqa: E402
-from marvin.services.entry_listing import is_listed_type, unlisted_entry_ids, unlisted_type_ids  # noqa: E402
-from marvin.services.publish_visibility import is_publishable_type  # noqa: E402
-from marvin.services.push_actions import inbox_count  # noqa: E402
-from tests import _internal_entry_types  # noqa: E402
-from tests import _social_engagement as se  # noqa: E402
-from tests._internal_entry_types import API, NOTES, _entry  # noqa: E402
+from marvin.db.models.groups.ai_embeddings import AIEmbeddingModel
+from marvin.db.models.platform.collections import Collections
+from marvin.db.models.platform.entry_types import EntryTypes
+from marvin.services import dashboard
+from marvin.services.ai import embeddings as emb
+from marvin.services.ai.embeddings_registry import REGISTRY
+from marvin.services.ai.tools import builtins
+from marvin.services.ai.tools.base import ToolContext
+from marvin.services.collections.smart_collections import matches_rules, sync_collection
+from marvin.services.entries import trash as entry_trash
+from marvin.services.entries.entry_service import EntryService, count_by_status
+from marvin.services.entries.query import run as run_query
+from marvin.services.entry_listing import is_listed_type, unlisted_entry_ids, unlisted_type_ids
+from marvin.services.publish_visibility import is_publishable_type
+from marvin.services.push_actions import inbox_count
+from tests import _internal_entry_types
+from tests import _social_engagement as se
+from tests._internal_entry_types import API, NOTES, _entry
 
 _types = _internal_entry_types._types
 client = _internal_entry_types.client

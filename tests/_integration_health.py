@@ -3,16 +3,13 @@
 import uuid
 from types import SimpleNamespace
 
-import pytest
 from fastapi.testclient import TestClient
 from pytest import fixture
 
 from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
-from marvin.services.integrations import INTEGRATIONS_AVAILABLE
 
-NEEDS_SDK = pytest.mark.skipif(not INTEGRATIONS_AVAILABLE, reason="integration routes need marvin_integration_sdk")
 API = "/api/groups/integrations"
 
 

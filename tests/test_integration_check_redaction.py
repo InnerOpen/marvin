@@ -5,19 +5,16 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
+from marvin_integration_sdk import INTEGRATION_REGISTRY, CredentialField, IntegrationProvider
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from fastapi.testclient import TestClient  # noqa: E402
-from marvin_integration_sdk import INTEGRATION_REGISTRY, CredentialField, IntegrationProvider  # noqa: E402
-
-from marvin.app import app  # noqa: E402
-from marvin.core.dependencies import get_current_user  # noqa: E402
-from marvin.db.models.groups import Groups  # noqa: E402
-from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
-from marvin.db.models.groups.secrets import WorkspaceSecret  # noqa: E402
-from marvin.db.models.users.roles import WorkspaceRole  # noqa: E402
-from tests._users import member_of  # noqa: E402
+from marvin.app import app
+from marvin.core.dependencies import get_current_user
+from marvin.db.models.groups import Groups
+from marvin.db.models.groups.integrations import IntegrationModel
+from marvin.db.models.groups.secrets import WorkspaceSecret
+from marvin.db.models.users.roles import WorkspaceRole
+from tests._users import member_of
 
 BASE = "/api/groups/integrations"
 BAD_URL = "tgram:/token-marker-0123456789/chat"

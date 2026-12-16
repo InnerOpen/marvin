@@ -4,13 +4,10 @@ holding its own copy — and deleting or re-keying the integration must never to
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from fastapi import HTTPException  # noqa: E402
-
-from marvin.db.models.users.roles import PlatformRole, WorkspaceRole  # noqa: E402
-from marvin.routes.groups import integrations_controller as ic  # noqa: E402
+from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
+from marvin.routes.groups import integrations_controller as ic
 
 # Deleting an integration is workspace-admin only; the controller stand-ins act as an ADMIN of "G".
 ADMIN = SimpleNamespace(admin=False, platform_role=PlatformRole.NONE, get_workspace_role=lambda gid: WorkspaceRole.ADMIN if gid == "G" else None)

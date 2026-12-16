@@ -13,20 +13,17 @@ from types import SimpleNamespace
 
 import pytest
 import sqlalchemy as sa
+from fastapi.testclient import TestClient
+from marvin_integration_sdk import INTEGRATION_REGISTRY, CredentialField, IntegrationProvider, ProviderAction
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from fastapi.testclient import TestClient  # noqa: E402
-from marvin_integration_sdk import INTEGRATION_REGISTRY, CredentialField, IntegrationProvider, ProviderAction  # noqa: E402
-
-from marvin.app import app  # noqa: E402
-from marvin.core.dependencies import get_current_user  # noqa: E402
-from marvin.db.models.users.roles import PlatformRole  # noqa: E402
-from marvin.services import platform_alerts as alerts  # noqa: E402
-from marvin.services import platform_connections  # noqa: E402
-from marvin.services.event_bus_service.event_bus_service import EventBusService  # noqa: E402
-from marvin.services.event_bus_service.event_types import EventBackupData, EventOperation, EventTypes  # noqa: E402
-from marvin.services.integrations import alert_routing  # noqa: E402
+from marvin.app import app
+from marvin.core.dependencies import get_current_user
+from marvin.db.models.users.roles import PlatformRole
+from marvin.services import platform_alerts as alerts
+from marvin.services import platform_connections
+from marvin.services.event_bus_service.event_bus_service import EventBusService
+from marvin.services.event_bus_service.event_types import EventBackupData, EventOperation, EventTypes
+from marvin.services.integrations import alert_routing
 
 API = "/api/admin/alerts"
 SOURCE = "test_platform_alerts"

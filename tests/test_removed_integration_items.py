@@ -194,7 +194,7 @@ def acme_webhook(monkeypatch):
 
 def test_the_catalog_says_which_provider_ships_each_webhook_blueprint(monkeypatch):
     """Read from the providers themselves: only incoming-webhook blueprints, and a slug two providers both use says nothing."""
-    sdk = pytest.importorskip("marvin_integration_sdk")
+    import marvin_integration_sdk as sdk
 
     def ship(provider, *blueprints):
         class _P(sdk.IntegrationProvider):

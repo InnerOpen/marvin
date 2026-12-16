@@ -9,6 +9,7 @@ a taken name is refused; state, Update and edit protection; the footprint and th
 
 import uuid
 
+import marvin_integration_sdk as sdk
 import pytest
 
 from marvin.db.models.groups.integrations import IntegrationModel
@@ -20,7 +21,6 @@ from marvin.services.blueprints import apply_many, list_blueprints
 from marvin.services.playbooks.blueprint import PROVENANCE_KEY, payload_problem
 from tests import _content_role_gates as gates
 
-sdk = pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
 workspace = gates.workspace  # fixture: a workspace with a signed-in user
 
 ADMIN, EDITOR = WorkspaceRole.ADMIN, WorkspaceRole.EDITOR

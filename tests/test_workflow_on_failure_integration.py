@@ -7,15 +7,11 @@ steps record it on the entry and send the entry to review. The run history keeps
 
 import uuid
 
-import pytest
+from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction
 from pytest import fixture
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction  # noqa: E402
-
-from marvin.services.automation.engine import run_automations_for_event  # noqa: E402
-from marvin.services.automation.recorder import ExecutionRecorder  # noqa: E402
+from marvin.services.automation.engine import run_automations_for_event
+from marvin.services.automation.recorder import ExecutionRecorder
 
 BLOCKED = "blocked@example.com"
 

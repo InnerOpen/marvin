@@ -1,28 +1,25 @@
 """Fixtures and helpers that several test modules share, first written for ``test_workflow_library``."""
 
+import base64
+import io
+import json
+import uuid
+from types import SimpleNamespace
+
+import httpx
 import pytest
+from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction
+from marvin_integration_sdk.ai.fake import FakeAIProvider, ScriptedTransport
+from PIL import Image
+from pytest import fixture
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
-
-import base64  # noqa: E402
-import io  # noqa: E402
-import json  # noqa: E402
-import uuid  # noqa: E402
-from types import SimpleNamespace  # noqa: E402
-
-import httpx  # noqa: E402
-from marvin_integration_sdk import INTEGRATION_REGISTRY, IntegrationProvider, ProviderAction  # noqa: E402
-from marvin_integration_sdk.ai.fake import FakeAIProvider, ScriptedTransport  # noqa: E402
-from PIL import Image  # noqa: E402
-from pytest import fixture  # noqa: E402
-
-from marvin.db.models.users.roles import WorkspaceRole  # noqa: E402
-from marvin.db.models.users.users import Users  # noqa: E402
-from marvin.db.models.users.workspace_members import WorkspaceMembers  # noqa: E402
-from marvin.services.automation.context import event_context  # noqa: E402
-from marvin.services.automation.engine import run_automations_for_event  # noqa: E402
-from marvin.services.automation.recorder import ExecutionRecorder  # noqa: E402
-from marvin.services.email import email_senders  # noqa: E402
+from marvin.db.models.users.roles import WorkspaceRole
+from marvin.db.models.users.users import Users
+from marvin.db.models.users.workspace_members import WorkspaceMembers
+from marvin.services.automation.context import event_context
+from marvin.services.automation.engine import run_automations_for_event
+from marvin.services.automation.recorder import ExecutionRecorder
+from marvin.services.email import email_senders
 
 
 # ── Fixture workspace ─────────────────────────────────────────────────────────

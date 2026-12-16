@@ -20,25 +20,24 @@ from types import SimpleNamespace
 
 import pytest
 
-pytest.importorskip("marvin_integration_sdk", reason="integrations SDK not installed (optional feature)")
 pytest.importorskip("marvin_integration_cloudflare_pages", reason="the Cloudflare Pages plugin is not installed")
 pytest.importorskip("marvin_integration_buttondown", reason="the Buttondown plugin is not installed")
 
-from marvin_integration_sdk import Response  # noqa: E402
+from marvin_integration_sdk import Response
 
-from marvin.db.models.groups.automation_results import AutomationResultModel as Result  # noqa: E402
-from marvin.db.models.groups.automations import WorkspaceAutomationModel  # noqa: E402
-from marvin.db.models.groups.incoming_webhooks import WorkspaceIncomingWebhookModel  # noqa: E402
-from marvin.db.models.groups.integration_event_subscriptions import IntegrationEventSubscriptionModel  # noqa: E402
-from marvin.db.models.groups.integrations import IntegrationModel  # noqa: E402
-from marvin.db.models.platform import Entries, EntryTypes  # noqa: E402
-from marvin.services.automation.engine import run_automations_for_event  # noqa: E402
-from marvin.services.automation.recorder import ExecutionRecorder  # noqa: E402
-from marvin.services.blueprints.apply import apply_many, outdated  # noqa: E402
-from marvin.services.blueprints.catalog import list_blueprints  # noqa: E402
-from marvin.services.event_bus_service.event_bus_service import EventBusService  # noqa: E402
-from marvin.services.scheduled_tasks.handlers.publishing import dispatch_site_rebuild  # noqa: E402
-from marvin.services.site_rebuild import dispatch_due_rebuilds, request_rebuild  # noqa: E402
+from marvin.db.models.groups.automation_results import AutomationResultModel as Result
+from marvin.db.models.groups.automations import WorkspaceAutomationModel
+from marvin.db.models.groups.incoming_webhooks import WorkspaceIncomingWebhookModel
+from marvin.db.models.groups.integration_event_subscriptions import IntegrationEventSubscriptionModel
+from marvin.db.models.groups.integrations import IntegrationModel
+from marvin.db.models.platform import Entries, EntryTypes
+from marvin.services.automation.engine import run_automations_for_event
+from marvin.services.automation.recorder import ExecutionRecorder
+from marvin.services.blueprints.apply import apply_many, outdated
+from marvin.services.blueprints.catalog import list_blueprints
+from marvin.services.event_bus_service.event_bus_service import EventBusService
+from marvin.services.scheduled_tasks.handlers.publishing import dispatch_site_rebuild
+from marvin.services.site_rebuild import dispatch_due_rebuilds, request_rebuild
 from tests._content_role_gates import workspace  # noqa: E402, F401  (the `workspace` fixture)
 
 ACCOUNT, PROJECT = "acct-fake", "my-site"
