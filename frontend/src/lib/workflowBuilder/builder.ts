@@ -54,8 +54,11 @@ async function runRevalidate() {
       issues.map((i: any) => `<li>${esc(i.message)}</li>`).join("")
     }</ul><span class="warn-note">These are warnings. You can still save.</span>`;
     banner.removeAttribute("hidden");
-  } catch {
-    banner.setAttribute("hidden", "");  // never block the builder on the validator
+  } catch (e) {
+    // Never block the builder on the validator, but a check that did not run is not "no warnings".
+    console.error("Could not check the workflow for warnings:", e);
+    banner.innerHTML = `<span class="warn-note">Could not check for warnings just now. You can still save.</span>`;
+    banner.removeAttribute("hidden");
   }
 }
 

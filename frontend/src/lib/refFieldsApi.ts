@@ -2,6 +2,7 @@
 
 import { fetchApi } from "./api/client";
 import { listEntryTypes } from "./api/entryTypes";
+import { orFallback } from "./loudFailure";
 import { type RefOption, tiered, refFieldsOf, refOptions, refScopeSplit, type RefVia } from "./refFields";
 
 const MAX_OPTIONS = 500;
@@ -14,7 +15,7 @@ type Found = { id?: string; slug?: string; title?: string; dataJson?: Record<str
  */
 async function entriesOf(entryType: string, fields: Record<string, string>, authToken: string, listenRole?: string | null, matchKeys: string[] = [], open: Record<string, string> = {}): Promise<RefOption[]> {
   const ask = async (spec: Record<string, unknown>) =>
-    (await fetchApi<{ entries?: Found[] }>("/api/platform/entries/query", { method: "POST", body: JSON.stringify({ spec, limit: MAX_OPTIONS }) }, authToken).catch(() => ({ entries: [] as Found[] }))).entries ?? [];
+    (await fetchApi<{ entries?: Found[] }>("/api/platform/entries/query", { method: "POST", body: JSON.stringify({ spec, limit: MAX_OPTIONS }) }, authToken).catch(orFallback(`list the ${entryType} entries a field can pick from`, { entries: [] as Found[] }, []))).entries ?? [];
   const base = (extra: Record<string, unknown>) => ({ entry_type: entryType, ...(Object.keys(fields).length ? { fields } : {}), ...extra });
   const keys = Object.keys(open);
   const found = keys.length
@@ -36,12 +37,12 @@ async function viaValues(via: RefVia, data: Record<string, unknown>, authToken: 
     "/api/platform/entries/query",
     { method: "POST", body: JSON.stringify({ spec: { entry_type: via.entry_type, fields }, limit: MAX_OPTIONS }) },
     authToken,
-  ).catch(() => ({ entries: [] }));
+  ).catch(orFallback(`read which ${via.entry_type} entries to offer first`, { entries: [] }, []));
   return [...new Set((found.entries ?? []).map((e) => e.dataJson?.[via.field]).filter((v): v is string => typeof v === "string" && v !== ""))];
 }
 
 /**
- * The options of each ref field of the schema, by field key: one query per referenced type, an empty list when it fails (the field then
+ * The options of each ref field of the schema, by field key: one query per referenced type, an empty list when it fails, logged (the field then
  * offers only its current value). `ctx` (a wizard's entry choices so far) narrows each type by the fields it shares with them; without it
  * the whole workspace's entries are offered.
  */
@@ -54,7 +55,7 @@ export async function refOptionsFor(
 ): Promise<Record<string, RefOption[]>> {
   const fields = refFieldsOf(schema);
   if (!fields.length || !authToken) return {};
-  const types = ctx && Object.keys(ctx).length ? await listEntryTypes(authToken).catch(() => []) : [];
+  const types = ctx && Object.keys(ctx).length ? await listEntryTypes(authToken).catch(orFallback("list the entry types behind the pick lists", [], [])) : [];
   // One query per referenced type with its narrowing (a wizard's choices so far, the field's own filter) and whether to carry a recording.
   const asked = new Map<string, Promise<RefOption[]>>();
   const optionsOf = (f: (typeof fields)[number]) => {

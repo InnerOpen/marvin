@@ -3,6 +3,7 @@
 import { fetchApi } from "../api/client";
 import { listApprovals } from "../api/workflowApprovals";
 import { getRunState } from "../api/workflowRuns";
+import { stoppedWatchingNote, unreachableNote } from "../pollNotes";
 import { runKey, runLine } from "../runState";
 import { approvalsOf, RUN_PARAM, workingChanged } from "../wizard";
 
@@ -12,6 +13,20 @@ const editing = (): boolean => {
   const focused = document.activeElement;
   return !!focused?.closest("form.approval") && focused.matches("textarea, input:not([type=hidden])");
 };
+
+/** Show (or clear, with null) a short note inside `host` about the polling itself, so a poller that cannot work does not look idle. */
+function pollNote(host: HTMLElement, text: string | null) {
+  let note = host.querySelector<HTMLElement>("[data-poll-note]");
+  if (!text) return note?.remove();
+  if (!note) {
+    note = document.createElement("span");
+    note.dataset.pollNote = "";
+    note.setAttribute("role", "status");
+    note.className = "muted";
+    host.append(note);
+  }
+  note.textContent = ` ${text}`;
+}
 
 export function mountStepWatch() {
   // A run step with something going on (just started, or a card waiting): reload when the set of cards for it changes, for ten minutes at most.
@@ -23,8 +38,10 @@ export function mountStepWatch() {
     const shown = Number(run.dataset.pending ?? "0");
     const working: Record<string, string> = JSON.parse(run.dataset.working || "{}");
     const started = Date.now();
+    const WATCH_MS = 10 * 60 * 1000;
+    let failures = 0; // polls that failed in a row
     const tick = async () => {
-      if (Date.now() - started > 10 * 60 * 1000) return;
+      if (Date.now() - started > WATCH_MS) return pollNote(run, stoppedWatchingNote(WATCH_MS / 60000));
       try {
         // Asked for one workflow at a time, so the server narrows the list before its cap: this step's cards are found however many
         // others wait. Counted by the rule the page drew them with, so the two can never disagree (and reload for ever).
@@ -37,8 +54,13 @@ export function mountStepWatch() {
           const found = await fetchApi<{ entries?: { id: string; dataJson?: Record<string, unknown> | null }[] }>("/api/platform/entries/query", { method: "POST", body: JSON.stringify({ spec: { entries: ids }, limit: ids.length }) });
           if (workingChanged(working, found.entries ?? []) && !editing()) return location.reload();
         }
-      } catch {
-        /* a failed poll just tries again */
+        failures = 0;
+        pollNote(run, null);
+      } catch (e) {
+        // A failed poll is tried again, but a streak of them is said out loud.
+        console.error("Could not check this step's cards:", e);
+        failures += 1;
+        pollNote(run, unreachableNote(failures));
       }
       window.setTimeout(tick, 5000);
     };
@@ -55,8 +77,9 @@ export function mountRunFollow() {
     const RUN_WATCH_MS = 30 * 60 * 1000;
     const words = live.querySelector<HTMLElement>("[data-run-text]");
     const began = Date.now();
+    let failures = 0; // polls that failed in a row
     const follow = async () => {
-      if (Date.now() - began > RUN_WATCH_MS) return;
+      if (Date.now() - began > RUN_WATCH_MS) return pollNote(live, stoppedWatchingNote(RUN_WATCH_MS / 60000));
       try {
         const now = await getRunState(live.dataset.run ?? "");
         if ((!now || runKey(now) !== live.dataset.key) && !editing()) {
@@ -66,8 +89,13 @@ export function mountRunFollow() {
           return location.replace(next);
         }
         if (words) words.textContent = runLine(now).text;
-      } catch {
-        /* a failed poll just tries again */
+        failures = 0;
+        pollNote(live, null);
+      } catch (e) {
+        // A failed poll is tried again, but a streak of them is said out loud.
+        console.error("Could not read the state of the run:", e);
+        failures += 1;
+        pollNote(live, unreachableNote(failures));
       }
       window.setTimeout(follow, RUN_POLL_MS);
     };

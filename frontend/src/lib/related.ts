@@ -39,6 +39,13 @@ export interface RelatedGroup {
   entryType: string;
   total: number;
   rows: { id: string; title: string; status: string | null }[];
+  /** The lookup itself failed (logged): the page says so instead of leaving the group out as if there were none. */
+  failed?: boolean;
+}
+
+/** The groups the page shows: those with entries, and those whose lookup failed (a failure is not "there are none"). */
+export function shownGroups(groups: RelatedGroup[]): RelatedGroup[] {
+  return groups.filter((g) => g.total > 0 || g.failed);
 }
 
 /** How many of a lookup's entries the page lists. */

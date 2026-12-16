@@ -4,7 +4,8 @@
  * the browser chrome colour on the chosen theme, shows the inbox count on the app icon, and cleans up on
  * logout (the caches and the icon badge). Pure decisions live in lib/pwa.ts.
  */
-import { waitingUploads } from "@/lib/uploadQueueClient";
+import { logoutWarning } from "@/lib/logoutWarning";
+import { readWaitingUploads } from "@/lib/uploadQueueClient";
 import { removePushEndpoint, savePushSubscription } from "./api/push";
 import { urlBase64ToUint8Array } from "./pwa";
 
@@ -173,9 +174,16 @@ export function guardLogout(): void {
     event.preventDefault();
     void (async () => {
       // Uploads waiting for a connection live in a marvin-* cache too: say so before they go.
-      const waiting = (await waitingUploads()).length;
-      const lose = `${waiting} upload${waiting === 1 ? " hasn't" : "s haven't"} been sent yet and will be discarded.`;
-      if (waiting && !confirm(`${lose} Log out anyway?`)) return;
+      // An unreadable queue is "unknown", not "empty": say so, and keep the queue (stay logged in) unless they confirm.
+      let waiting: number | null;
+      try {
+        waiting = (await readWaitingUploads()).length;
+      } catch (e) {
+        console.error("Could not read the queue of uploads waiting to be sent:", e);
+        waiting = null;
+      }
+      const warning = logoutWarning(waiting);
+      if (warning && !confirm(warning)) return;
       const cleanup = Promise.allSettled([clearCaches(), Promise.resolve(setBadge(0))]);
       const timeout = new Promise((resolve) => setTimeout(resolve, LOGOUT_TIMEOUT_MS));
       Promise.race([cleanup, timeout]).finally(() => {

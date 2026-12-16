@@ -3,6 +3,7 @@
 
 import { fetchApi } from "./api/client";
 import { getRunState, startRun } from "./api/workflowRuns";
+import { stoppedWatchingNote, unreachableNote } from "./pollNotes";
 import { wireLineDrags } from "./timelineDrag";
 import { type JobRow, followed } from "./timelineRun";
 
@@ -49,21 +50,40 @@ export function mountRunControls(root: HTMLElement) {
         return;
       }
       if (!runId) say(`${label}: started. Look under Workers for how it goes.`);
+      let finished = false;
+      let failures = 0; // polls that failed in a row
       while (runId && Date.now() - since < GIVE_UP_MS) {
         await new Promise((r) => setTimeout(r, POLL_MS));
         let now: Awaited<ReturnType<typeof getRunState>>;
         try {
           now = await getRunState(runId);
-        } catch {
-          continue; // a failed poll just tries again
+          failures = 0;
+        } catch (e) {
+          // A failed poll is tried again, but a streak of them is said out loud rather than leaving the last line standing.
+          console.error("Could not read the state of the run:", e);
+          failures += 1;
+          const note = unreachableNote(failures);
+          if (note) say(`${label}: ${note}`);
+          continue;
         }
         // Once the run is over, the job's own record has what the run's state leaves out: the video it made, or its log's last line.
         const over = now && (now.state === "done" || now.state === "failed") && now.job;
-        const job = over ? await fetchApi<JobRow>(`/api/platform/entries/${encodeURIComponent(now!.job!.entryId)}`).catch(() => null) : null;
-        const state = followed(now, label, job);
+        let jobUnread = false;
+        const job = over
+          ? await fetchApi<JobRow>(`/api/platform/entries/${encodeURIComponent(now!.job!.entryId)}`).catch((e) => {
+              console.error("Could not read the job record of the run:", e);
+              jobUnread = true;
+              return null;
+            })
+          : null;
+        const state = followed(now, label, job, jobUnread);
         say(state.text, state.url ? { href: state.url, text: "Open the video" } : state.ask ? { href: "/automation/approvals", text: "Answer it" } : null);
-        if (state.finished) break;
+        if (state.finished) {
+          finished = true;
+          break;
+        }
       }
+      if (runId && !finished) say(`${label}: ${stoppedWatchingNote(GIVE_UP_MS / 60000)}`);
       button.disabled = false;
     }),
   );

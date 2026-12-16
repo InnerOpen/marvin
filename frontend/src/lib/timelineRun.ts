@@ -22,12 +22,19 @@ export interface RunState {
   ask: boolean;
 }
 
-/** What to tell the person from where the run stands. `job` is the worker's job entry, given once the run is over. */
-export function followed(run: WorkflowRunState | null, label: string, job: JobRow | null = null): RunState {
+/** What to tell the person from where the run stands. `job` is the worker's job entry, given once the run is over; `jobUnread` says it
+ *  was asked for and could not be read (so a missing link is not "there is no video"). */
+export function followed(run: WorkflowRunState | null, label: string, job: JobRow | null = null, jobUnread = false): RunState {
   if (!run) return { text: `${label}: started, but its run is not on record. Look under Workers.`, finished: true, url: null, ask: false };
   const line = runLine(run);
-  if (run.state === "done") return { text: `${label}: done.`, finished: true, url: job?.dataJson?.result?.url ?? null, ask: false };
-  if (run.state === "failed") return { text: `${label} failed: ${lastLine(job?.dataJson?.log) || run.error || "see the workflow’s runs"}`, finished: true, url: null, ask: false };
+  if (run.state === "done") {
+    const text = jobUnread ? `${label}: done, but its record could not be read, so there is no link to the result. Look under Workers.` : `${label}: done.`;
+    return { text, finished: true, url: job?.dataJson?.result?.url ?? null, ask: false };
+  }
+  if (run.state === "failed") {
+    const why = lastLine(job?.dataJson?.log) || run.error || "see the workflow’s runs";
+    return { text: `${label} failed: ${why}${jobUnread ? " (its log could not be read)" : ""}`, finished: true, url: null, ask: false };
+  }
   return { text: `${label}: ${line.text.charAt(0).toLowerCase()}${line.text.slice(1)}`, finished: line.over, url: null, ask: run.state === "waiting" };
 }
 

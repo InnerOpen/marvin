@@ -35,7 +35,8 @@ function cacheStore(): QueueStore {
       try {
         const list = hit ? await hit.json() : [];
         return Array.isArray(list) ? list : [];
-      } catch {
+      } catch (e) {
+        console.error("The upload queue's index is not readable JSON; treating it as empty:", e);
         return [];
       }
     },
@@ -82,11 +83,18 @@ export async function queueUpload(file: File, fields: UploadFields, workspace: s
   }
 }
 
-export async function waitingUploads(): Promise<QueuedUpload[]> {
+/** The queued uploads; throws when the queue's index cannot be read (a caller about to discard the queue must not take that for "empty"). */
+export async function readWaitingUploads(): Promise<QueuedUpload[]> {
   if (!available()) return [];
+  return cacheStore().readIndex();
+}
+
+/** The queued uploads for display: an unreadable queue shows as empty here, but the failure is logged. */
+export async function waitingUploads(): Promise<QueuedUpload[]> {
   try {
-    return await cacheStore().readIndex();
-  } catch {
+    return await readWaitingUploads();
+  } catch (e) {
+    console.error("Could not read the queue of uploads waiting to be sent:", e);
     return [];
   }
 }

@@ -5,6 +5,7 @@
 // Anything else shows as text.
 import { assetRefs, metaLink } from "@/lib/assetLineage";
 import { fetchApi } from "@/lib/api/client";
+import { logUnlessExpected } from "@/lib/loudFailure";
 import { createSdkClient } from "@/lib/sdk";
 
 interface Props {
@@ -26,8 +27,8 @@ if (ids.length && authToken) {
     ids.slice(0, MAX_NAMED).map(async (id) => {
       try {
         names.set(id, (await sdk.assets.get(id)).name);
-      } catch {
-        // gone or not readable here: the link keeps its short id
+      } catch (e) {
+        logUnlessExpected("read a related asset's name", e); // gone or not readable here: the link keeps its short id
       }
     }),
   );
@@ -37,7 +38,8 @@ let linkLabel: string | null = null;
 if (link?.kind === "entry" && authToken) {
   try {
     linkLabel = (await fetchApi<{ title?: string }>(`/api/platform/entries/${value}`, {}, authToken)).title ?? null;
-  } catch {
+  } catch (e) {
+    logUnlessExpected("read a related entry's title", e);
     linkLabel = null; // gone, or not readable here: the link keeps its short id
   }
 } else if (link?.kind === "workflow") {

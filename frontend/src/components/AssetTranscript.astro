@@ -8,6 +8,7 @@ import TimedText from "@/components/TimedText.astro";
 import { fetchApi } from "@/lib/api/client";
 import { assetNamed, formatLength, languageName, splitForMore, type TranscriptRef, transcriptOf, transcriptQuery } from "@/lib/assetRecording";
 import { fetchTextPreview } from "@/lib/assetText";
+import { logUnlessExpected } from "@/lib/loudFailure";
 import { hasTimeMarkers } from "@/lib/mediaTime";
 
 interface Props {
@@ -20,7 +21,10 @@ type FileAsset = { id: string; slug?: string | null; name?: string | null; publi
 const { asset, authToken } = Astro.props;
 
 const found = authToken
-  ? await fetchApi<{ entries?: TranscriptRow[] }>("/api/platform/entries/query", { method: "POST", body: JSON.stringify(transcriptQuery(asset)) }, authToken).catch(() => null)
+  ? await fetchApi<{ entries?: TranscriptRow[] }>("/api/platform/entries/query", { method: "POST", body: JSON.stringify(transcriptQuery(asset)) }, authToken).catch((e) => {
+      logUnlessExpected("find the transcript of this asset", e);
+      return null;
+    })
   : null;
 const transcripts: TranscriptRef[] = (found?.entries ?? []).map(transcriptOf).filter((t: TranscriptRef | null): t is TranscriptRef => t !== null);
 const transcript = transcripts[0] ?? null;
@@ -32,7 +36,10 @@ let body: { head: string; rest: string; cut: boolean } | null = null;
 if (transcript && authToken) {
   const refs = [transcript.paragraphs, transcript.timestamped].filter((r): r is string => Boolean(r));
   const query = refs.map((r) => `ids=${encodeURIComponent(r)}`).join("&");
-  const files = await fetchApi<FileAsset[]>(`/api/platform/assets?${query}`, {}, authToken).catch(() => [] as FileAsset[]);
+  const files = await fetchApi<FileAsset[]>(`/api/platform/assets?${query}`, {}, authToken).catch((e) => {
+    logUnlessExpected("read the transcript files", e);
+    return [] as FileAsset[];
+  });
   paragraphs = assetNamed(files, transcript.paragraphs);
   timestamped = assetNamed(files, transcript.timestamped);
   const read = (file: FileAsset | null) => (file?.publicUrl ? fetchTextPreview(new URL(file.publicUrl, Astro.url).toString()) : null);

@@ -17,16 +17,22 @@ const { groups, from } = Astro.props;
 <section class="related" aria-label="Related entries">
   {groups.map((g) => (
     <div class="related-group">
-      <h3>{g.title} <span class="count">{g.total}</span></h3>
-      <ul>
-        {g.rows.map((r) => (
-          <li>
-            <a href={withReturn(`/workspace/entries/${r.id}`, from)}>{r.title}</a>
-            {r.status && <span class="status">{r.status}</span>}
-          </li>
-        ))}
-      </ul>
-      {g.total > g.rows.length && <p class="muted more">and {g.total - g.rows.length} more</p>}
+      <h3>{g.title} {!g.failed && <span class="count">{g.total}</span>}</h3>
+      {g.failed ? (
+        <p class="muted more" role="alert">Could not load the {g.title.toLowerCase()}. Reload the page to try again.</p>
+      ) : (
+        <>
+          <ul>
+            {g.rows.map((r) => (
+              <li>
+                <a href={withReturn(`/workspace/entries/${r.id}`, from)}>{r.title}</a>
+                {r.status && <span class="status">{r.status}</span>}
+              </li>
+            ))}
+          </ul>
+          {g.total > g.rows.length && <p class="muted more">and {g.total - g.rows.length} more</p>}
+        </>
+      )}
     </div>
   ))}
 </section>

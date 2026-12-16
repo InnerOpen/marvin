@@ -203,7 +203,7 @@ export async function loadStepData({ def, step, ctx, slug, entries, lists, authT
       leftOut = all.filter((f) => !shown(f));
       refs = await refsFor(formFields);
       if (formFields.some((f) => f.type === "asset" || f.type === "asset-list")) {
-        pickerAssets = authToken ? await getAssets(authToken, { sort: "newest" }).catch(() => []) : [];
+        pickerAssets = authToken ? await getAssets(authToken, { sort: "newest" }) : []; // a failure is the step's `failed`, not an empty chooser
       }
     }
   } else if (step.kind === "gallery") {
@@ -221,7 +221,7 @@ export async function loadStepData({ def, step, ctx, slug, entries, lists, authT
     refs = await refsFor(addFields);
     addValues = prefillOf(step.add, entries);
     if (step.add?.file?.assets || (step.card_actions ?? []).some((a: any) => a.file?.assets)) {
-      pickerAssets = authToken ? await getAssets(authToken, { sort: "newest" }).catch(() => []) : [];
+      pickerAssets = authToken ? await getAssets(authToken, { sort: "newest" }) : []; // a failure is the step's `failed`, not an empty chooser
     }
     workingCards = cards.filter((c) => workingOf(step, c.dataJson));
     if (step.approve) {

@@ -9,6 +9,7 @@ import { listResources } from "../api/resources";
 import { type TagRead, listTags } from "../api/tags";
 import { type WorkflowApproval, listApprovals } from "../api/workflowApprovals";
 import type { AudioTimeline } from "../audioTimeline";
+import { logUnlessExpected } from "../loudFailure";
 import { askPageAllowed, bubbleAllowed } from "../marvin/gate";
 import { createSdkClient } from "../sdk";
 import { pendingFor } from "../workflowApprovals";
@@ -71,7 +72,8 @@ export async function loadWaitingApprovals(entry: EntryRead | null, inTrash: boo
   if (authToken && entry?.id && !inTrash) {
     try {
       waitingApprovals = pendingFor(await listApprovals(authToken), entry.id);
-    } catch {
+    } catch (e) {
+      logUnlessExpected("list the approvals waiting on this entry", e); // a 403 (not allowed) is quiet; anything else is logged
       /* not allowed to see approvals, or the list is unavailable: no banner */
     }
   }
@@ -94,7 +96,8 @@ export async function loadAiGate(entry: EntryRead | null, authToken: string | un
       aiBubbleOn = bubbleAllowed(gate);
       aiAskOn = askPageAllowed(gate);
       aiAssistantName = (aiSettings?.assistantName ?? aiSettings?.assistant_name ?? "").trim() || "Marvin";
-    } catch {
+    } catch (e) {
+      logUnlessExpected("read the AI settings for the entry editor", e); // fails closed either way
       aiEditorEnabled = false;
     }
   }

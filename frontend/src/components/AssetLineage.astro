@@ -5,6 +5,7 @@
 import LocalTime from "@/components/LocalTime.astro";
 import { decisionOf, entryHref, lineageOf, workflowHref } from "@/lib/assetLineage";
 import { fetchApi } from "@/lib/api/client";
+import { logUnlessExpected } from "@/lib/loudFailure";
 import { createSdkClient } from "@/lib/sdk";
 
 interface Props {
@@ -22,6 +23,8 @@ if (lineage && authToken) {
     lineage.sourceId ? createSdkClient(authToken).assets.get(lineage.sourceId) : Promise.resolve(null),
     lineage.entryId ? fetchApi<{ title?: string }>(`/api/platform/entries/${lineage.entryId}`, {}, authToken) : Promise.resolve(null),
   ]);
+  if (source.status === "rejected") logUnlessExpected("read the asset this one was made from", source.reason);
+  if (entry.status === "rejected") logUnlessExpected("read the entry this asset was made for", entry.reason);
   sourceName = source.status === "fulfilled" ? (source.value?.name ?? null) : null; // gone, or not readable here
   entryTitle = entry.status === "fulfilled" ? (entry.value?.title ?? null) : null;
 }

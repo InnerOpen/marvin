@@ -166,9 +166,10 @@
     }
     if (act === "reload" && !activateWaitingWorker()) location.reload();
     if (act === "later") {
-      fetch("/version.json", { cache: "no-store" }).then((r) => r.json()).then((live) => {
-        try { sessionStorage.setItem(DISMISS_KEY, key(live)); } catch {}
-      }).catch(() => {});
+      // The pair the banner is showing is already in `liveKey`: store it, no second request that can fail and leave nothing remembered.
+      if (liveKey) {
+        try { sessionStorage.setItem(DISMISS_KEY, liveKey); } catch (e) { console.error("Could not remember that the update was dismissed:", e); }
+      }
       try { sessionStorage.setItem(DISMISS_WORKER_KEY, "1"); } catch {}
       banner.hidden = true;
     }

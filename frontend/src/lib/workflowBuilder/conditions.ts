@@ -36,7 +36,7 @@ export function loadEntryTypeChoices() {
       document.querySelectorAll<HTMLElement>(".cond-row").forEach((r) => syncCondValue(r));
       refreshCondSummaries();
     })
-    .catch(() => {});  // the entry type stays a typed value
+    .catch((e) => console.error("Could not load the entry types for the condition picker:", e));  // the entry type stays a typed value
 }
 
 function triggerTypeNow(): string {

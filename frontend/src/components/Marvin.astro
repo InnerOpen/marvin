@@ -61,6 +61,7 @@ try {
 <script>
   import { iconSvg } from '@/lib/icons';
   import { fetchApi } from '@/lib/api/client';
+  import { logUnlessExpected } from '@/lib/loudFailure';
   import { batteryHtml, type MoodLines, type MoodState, moodVoice, restState } from '@/lib/marvin/mood';
   import { getMood } from '@/lib/api/aiBubble';
   import { escapeHtml as esc } from '@/lib/html';
@@ -90,8 +91,10 @@ try {
         setAskPageAllowed(askPageAllowed(settings)); // with the Ask page off, approval cards don't link to it
         applyIdentity(settings);
         root.removeAttribute('hidden');
-      } catch {
-        root.remove(); // no auth / no AI / error → no bubble
+      } catch (e) {
+        // no auth / no AI → no bubble, quietly; any other failure (a 500, or a bug in applyIdentity) is logged
+        logUnlessExpected('load the assistant settings', e, [401, 403, 404, 409]);
+        root.remove();
         return;
       }
       void resumeIfPending();
