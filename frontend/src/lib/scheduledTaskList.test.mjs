@@ -6,7 +6,10 @@ import { describe, test } from "node:test";
 
 import { organize } from "./organizedList.ts";
 import {
+  adminTaskRow,
+  attentionHtml,
   historyHtml,
+  lastRunHtml,
   SCHEDULE_OPTIONS,
   scheduleBucket,
   scheduleText,
@@ -176,5 +179,40 @@ describe("the history", () => {
   test("it says routine runs with nothing to report aren't listed, with or without runs", () => {
     assert.match(historyHtml([], NOW), /nothing to report aren't listed/);
     assert.match(historyHtml([{ id: "1", status: "success", executedAt: "2026-10-21T09:00:00Z" }], NOW), /nothing to report aren't listed/);
+  });
+});
+
+describe("the admin list's rows", () => {
+  const admin = (extra = {}) => ({
+    id: "a",
+    groupId: null,
+    name: "Cleanup",
+    enabled: true,
+    taskType: "cleanup",
+    ...every(3600),
+    lastRunAt: "2026-10-21T11:59:00Z",
+    lastStatus: "failed",
+    failureCount: 2,
+    ...extra,
+  });
+
+  test("an on task whose last run failed or timed out needs a look, system tasks too", () => {
+    for (const lastStatus of ["failed", "timeout"]) {
+      assert.equal(adminTaskRow(admin({ lastStatus })).attention, "last_run_failed");
+      assert.equal(adminTaskRow(admin({ lastStatus, groupId: "g" })).attention, "last_run_failed");
+    }
+  });
+
+  test("a switched-off task, a success or a task never run does not", () => {
+    assert.equal(adminTaskRow(admin({ enabled: false })).attention, null);
+    assert.equal(adminTaskRow(admin({ lastStatus: "success" })).attention, null);
+    assert.equal(adminTaskRow(admin({ lastStatus: null, lastRunAt: null })).attention, null);
+  });
+
+  test("it reads as the cards do: the failure line, the time of the last run, the reason", () => {
+    const row = adminTaskRow(admin());
+    assert.match(attentionHtml(row), /Needs a look.*The last run failed/);
+    assert.match(lastRunHtml(row, NOW), /Last run 1 min ago · failed/);
+    assert.equal(attentionHtml(adminTaskRow(admin({ lastStatus: "success" }))), "");
   });
 });
