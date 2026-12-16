@@ -6,6 +6,7 @@ them. Each keeps its own handling of what comes back: errors, alerts, usage and 
 """
 
 from .alert_routing import MESSAGE_CAPABILITY, needs_approval
+from .notification_urls import check_credential
 
 
 class ApprovalRequiredError(Exception):
@@ -37,9 +38,12 @@ def requires_a_person(provider, key: str) -> bool:
 def run_provider_action(provider, key: str, args: dict, context, *, approved: bool):
     """Run one provider action. `approved` says a person decided this call: they clicked, a run is past an Approval step,
     or a published social rule covers it. Without that an action needing approval is refused (ApprovalRequiredError) and
-    nothing is called. The provider's own exceptions come through as raised."""
+    nothing is called. A provider whose credential is notification URLs (Apprise, which sends through its own HTTP stack and not
+    the guarded client) is refused when a URL would reach a non-public host (UnsafeNotificationUrlError). The provider's own
+    exceptions come through as raised."""
     if not approved and requires_a_person(provider, key):
         raise ApprovalRequiredError(f"'{key}' needs a person's approval")
+    check_credential(getattr(provider, "slug", None), getattr(context, "secret", None))
     return provider.run_action(key, args, context)
 
 

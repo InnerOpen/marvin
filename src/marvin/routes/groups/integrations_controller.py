@@ -65,6 +65,7 @@ from marvin.services.integrations import (
 from marvin.services.integrations.alert_routing import needs_approval
 from marvin.services.integrations.arg_secrets import MissingSecretError, resolve_arg_secrets, resolved_values
 from marvin.services.integrations.invoke import action_context, connection_secret, run_provider_action
+from marvin.services.integrations.notification_urls import UnsafeNotificationUrlError, check_credential
 from marvin.services.secrets import get_secret_backend
 from marvin.services.secrets.resolver import resolve_secret
 
@@ -100,6 +101,14 @@ def _referenced_secret(credential: str, group_id) -> str | None:
             detail=f"No workspace secret '{slug}' — create it first, or paste the value itself.",
         )
     return slug
+
+
+def _refuse_unsafe_urls(provider, credential: str | None) -> None:
+    """422 for a credential of notification URLs (Apprise) that would reach a non-public host."""
+    try:
+        check_credential(provider.slug, credential)
+    except UnsafeNotificationUrlError as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
 
 
 def _owns_secret(row: IntegrationModel) -> bool:
@@ -364,6 +373,7 @@ class IntegrationsController(BaseUserController):
         if data.credential is not None:
             value = data.credential.get_secret_value()
             secret_ref = _referenced_secret(value, self.group_id)
+            _refuse_unsafe_urls(provider, value if secret_ref is None else resolve_secret(secret_ref, self.group_id))
             if secret_ref is None:
                 secret_ref = _secret_ref(slug)
                 get_secret_backend().set(secret_ref, value, self.group_id, session=self.session)
@@ -429,6 +439,8 @@ class IntegrationsController(BaseUserController):
         if data.credential is not None:
             value = data.credential.get_secret_value()
             referenced = _referenced_secret(value, self.group_id)
+            if provider is not None:
+                _refuse_unsafe_urls(provider, value if referenced is None else resolve_secret(referenced, self.group_id))
             if referenced is not None:
                 if _owns_secret(row):  # switching from an own copy to a shared secret: drop the copy
                     _delete_secret_quietly(row.secret_ref, self.group_id, self.session)
@@ -469,6 +481,7 @@ class IntegrationsController(BaseUserController):
             try:
                 context = self._context(row)
                 secret = context.secret
+                check_credential(provider.slug, secret)
                 status_str, err = provider.check(context)
             except Exception as e:  # noqa: BLE001 — a provider bug must not 500 the request
                 status_str, err = "error", str(e)
