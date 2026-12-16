@@ -5,6 +5,10 @@ from datetime import UTC, datetime
 from time import monotonic, sleep
 from uuid import uuid4
 
+from marvin.core.root_logger import get_logger
+
+_logger = get_logger(__name__)
+
 # One workflow running on one entry at a time (db/models/groups/workflow_entry_locks.py).
 TURN_LEASE_SECONDS = 300  # longest a run holds an entry before another may take it over (a crashed worker)
 TURN_WAIT_SECONDS = 120  # longest a run waits for its turn; then it goes ahead and says so in the log
@@ -77,3 +81,10 @@ def _entry_turn(session, automation, entry_id, *, dry_run: bool = False, logger=
                 session.commit()
             except Exception:  # noqa: BLE001 — the lease runs out on its own
                 session.rollback()
+                (logger or _logger).warning(
+                    "workflow '%s': couldn't give back its turn on entry %s; the next run waits up to %ss for the lease to lapse",
+                    getattr(automation, "slug", "?"),
+                    entry_id,
+                    TURN_WAIT_SECONDS,
+                    exc_info=True,
+                )

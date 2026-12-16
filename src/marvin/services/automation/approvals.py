@@ -634,6 +634,9 @@ def post_preview(session, row) -> dict | None:
     try:
         return _post_preview(session, row)
     except Exception:  # noqa: BLE001 — a preview is a convenience
+        import logging
+
+        logging.getLogger(__name__).warning("approval %s: could not build the post preview", getattr(row, "id", "?"), exc_info=True)
         return None
 
 

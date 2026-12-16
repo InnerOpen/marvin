@@ -25,7 +25,10 @@ Never raises: an estimate is a courtesy on a card.
 
 from __future__ import annotations
 
+import logging
 from statistics import median
+
+logger = logging.getLogger(__name__)
 
 LOOKBACK = 20  # the earlier calls an estimate reads
 SCAN = 200  # the newest rows of that operation looked through for this integration's own
@@ -126,6 +129,9 @@ def approval_estimate(session, row) -> dict | None:
     try:
         return _approval_estimate(session, row)
     except Exception:  # noqa: BLE001 — an estimate is a courtesy
+        logger.warning(
+            "approval %s: could not estimate the cost of the steps it guards; the card shows no estimate", getattr(row, "id", "?"), exc_info=True
+        )
         return None
 
 
@@ -200,7 +206,12 @@ def paid_call(session, group_id, step: dict, context: dict) -> tuple | None:
     integration = session.query(IntegrationModel).filter_by(group_id=group_id, slug=slug).first() if slug else None
     if integration is None or not integration.enabled:
         return None
-    provider = get_provider(integration.provider)
+    try:
+        provider = get_provider(integration.provider)
+    except KeyError:
+        # The plugin is not installed: this step cannot run at all, so it makes no paid call. Skip it, not the whole check.
+        logger.warning("integration %s: its provider %s is not installed; its step is not counted as paid", slug, integration.provider)
+        return None
     args = interpolate(step.get("args") or {}, context)
     args = args if isinstance(args, dict) else {}
     key, capability = step.get("action"), step.get("capability")
@@ -240,6 +251,7 @@ def provider_guess(provider, key: str, args: dict, *, provider_name: str) -> dic
     try:
         figure = guess(key, dict(args))
     except Exception:  # noqa: BLE001 — a guess is a courtesy on a courtesy
+        logger.warning("%s: its cost guess for %s failed; the card shows none", provider_name, key, exc_info=True)
         return None
     amount = _number((figure or {}).get("amount")) if isinstance(figure, dict) else None
     if amount is None:
@@ -279,11 +291,12 @@ def guards_paid(session, group_id, actions: list, index: int, context: dict) -> 
     """Whether the approval at `index` guards a paid step (what a workspace's daily limit on paid approvals counts): a paid call
     among the steps it guards, a repeat's or a parallel's included, whatever their `when` (the decision they read is not made
     yet). A batch that only queues entries for other runs to make (*Make the stills*) guards no paid step itself. Never
-    raises: False on doubt."""
+    raises: when the check itself fails, True (and a logged reason): in doubt the approval counts against the daily limit."""
     try:
         return any(paid_call(session, group_id, step, context) for step in _inner_steps(actions, index, context))
-    except Exception:  # noqa: BLE001 — a count is never worth failing a park
-        return False
+    except Exception:  # noqa: BLE001 — a count is never worth failing a park, but doubt must not slip past the limit
+        logger.warning("could not tell whether the approval at step %s guards a paid step; counting it as paid", index, exc_info=True)
+        return True
 
 
 def combine(items: list[dict]) -> dict:

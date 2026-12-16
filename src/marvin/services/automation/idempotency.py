@@ -18,10 +18,13 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
+from marvin.core.root_logger import get_logger
 from marvin.db.locking import begin_write
 
 from .actions.base import AutomationActionError
 from .matcher import interpolate
+
+logger = get_logger(__name__)
 
 DEFAULT_WINDOW_HOURS = 24
 MAX_WINDOW_HOURS = 720
@@ -142,22 +145,33 @@ class Gate:
         if self.row_id is None:
             return
         kept = output if isinstance(output, dict) else None
-        try:
-            if kept is not None and len(json.dumps(kept, default=str)) > MAX_OUTPUT_CHARS:
-                kept = None
-            Model = _model()
-            self.session.execute(
-                update(Model)
-                .where(Model.id == self.row_id)
-                .values(
-                    status="done",
-                    output=json.loads(json.dumps(kept, default=str)) if kept is not None else None,
-                    expires_at=_now() + timedelta(hours=self.hours),
+        for attempt in (1, 2):  # one retry: a transient lock should not drop the "made once" record
+            try:
+                if kept is not None and len(json.dumps(kept, default=str)) > MAX_OUTPUT_CHARS:
+                    kept = None
+                Model = _model()
+                self.session.execute(
+                    update(Model)
+                    .where(Model.id == self.row_id)
+                    .values(
+                        status="done",
+                        output=json.loads(json.dumps(kept, default=str)) if kept is not None else None,
+                        expires_at=_now() + timedelta(hours=self.hours),
+                    )
                 )
-            )
-            self.session.commit()
-        except Exception:  # noqa: BLE001 — a bookkeeping fault must not fail a call that went through
-            self.session.rollback()
+                self.session.commit()
+                return
+            except Exception:  # noqa: BLE001 — a bookkeeping fault must not fail a call that went through
+                self.session.rollback()
+                if attempt == 2:
+                    logger.warning(
+                        "idempotency: the call went through but its record could not be completed (workflow %s, key hash %s); "
+                        "the claim lapses after %ss and a duplicate event after that would make the call again",
+                        self._slug,
+                        self._hash,
+                        CLAIM_LEASE_SECONDS,
+                        exc_info=True,
+                    )
 
     def release(self) -> None:
         """The call failed: give the claim back, so a retry (or the next event) makes it."""
@@ -169,6 +183,13 @@ class Gate:
             self.session.commit()
         except Exception:  # noqa: BLE001 — the claim runs out on its own
             self.session.rollback()
+            logger.warning(
+                "idempotency: could not release the claim after a failed call (workflow %s, key hash %s); a retry waits until it lapses after %ss",
+                self._slug,
+                self._hash,
+                CLAIM_LEASE_SECONDS,
+                exc_info=True,
+            )
 
 
 def open_gate(session, group_id, action: dict, context: dict, *, destination: str, dry_run: bool) -> Gate | None:

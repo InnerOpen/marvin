@@ -17,9 +17,12 @@ from datetime import UTC, datetime
 from pydantic import UUID4
 from sqlalchemy.orm import Session
 
+from marvin.core.root_logger import get_logger
 from marvin.services.assets.image_type import sniff_image_mime
 
 from .operations.base import OperationContext
+
+logger = get_logger(__name__)
 
 
 class ContextBuilder:
@@ -145,7 +148,10 @@ class ContextBuilder:
                 asset["mime_type"] = sniff_image_mime(data) or mime
                 loaded += 1
             except Exception:
-                continue  # skip unreadable assets rather than failing the whole operation
+                # Skip it rather than fail the whole operation, but say so: the prompt still tells the model about an
+                # attached image it will not get.
+                logger.warning("could not read image asset %s; it is left out of the model's context", asset.get("id"), exc_info=True)
+                continue
         return self
 
     def with_resources(self, entry_id: UUID4) -> "ContextBuilder":
@@ -197,7 +203,9 @@ class ContextBuilder:
         try:
             qvec = provider.embed([query], model)[0]
         except Exception:
-            return self  # embedding unavailable — proceed without retrieval
+            # Proceed without retrieval, but say so: the answer is missing the workspace's own content.
+            logger.warning("embedding the query failed; continuing without retrieved workspace context (model %s)", model, exc_info=True)
+            return self
         self._ctx.retrieved = search_embeddings(self._session, self._group_id, qvec, limit, entity_types, model=model)
         return self
 

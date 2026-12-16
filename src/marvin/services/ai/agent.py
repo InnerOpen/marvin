@@ -15,8 +15,11 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
+from marvin.core.root_logger import get_logger
 from marvin.services.ai.base import AIProvider, CompletionOptions, Message, ToolDefinition
 from marvin.services.ai.work_check import WorkCheck, with_unmet
+
+logger = get_logger(__name__)
 
 DEFAULT_MAX_STEPS = 6
 
@@ -261,15 +264,19 @@ def _notify(on_event: EventListener | None, event: dict) -> None:
 
 def _approval_needed(tool: AgentTool | None, arguments: dict) -> tuple[bool, dict | None]:
     """(pend?, preview) for one call: an "ask first" tool always pends; any tool pends a call its
-    `approval_check` flags. A check that raises never pends — the tool reports the bad input itself."""
+    `approval_check` flags. A check that raises fails closed: the call pends with a "could not check" card
+    (and the cause is logged) rather than running unchecked. Bad input never reaches here: `bind` handles it."""
     if tool is None:
         return False, None
     preview = None
     if tool.approval_check is not None:
         try:
             preview = tool.approval_check(arguments)
-        except Exception:  # noqa: BLE001
-            preview = None
+        except Exception:  # noqa: BLE001 — a check that cannot decide asks first
+            from marvin.services.ai.tools.bulk_writes import check_failed_preview
+
+            logger.warning("approval check for %s raised; pending the call for approval", tool.name, exc_info=True)
+            preview = check_failed_preview(tool.name)
     return (tool.requires_approval or preview is not None), preview
 
 

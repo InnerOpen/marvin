@@ -190,7 +190,7 @@ def invoke_unattended(
     """
     from marvin.services.ai.addresses import AddressRefusedError
     from marvin.services.ai.agents import external_agent, unattended_refusal
-    from marvin.services.ai.factory import get_workspace_ai_provider
+    from marvin.services.ai.factory import AIConfigError, AIDisabledError, get_workspace_ai_provider
     from marvin.services.ai.tools import bulk_writes, get_tool
     from marvin.services.ai.tools.categories import category_of
 
@@ -233,8 +233,16 @@ def invoke_unattended(
     except AddressRefusedError as e:
         provider, refused = None, str(e)
         log.warning("AI tool '%s' runs without the workspace's provider: %s", name, e)
+    except (AIDisabledError, AIConfigError) as e:
+        provider = None  # AI is off or not set up: read tools work without one, and search reports it's unavailable
+        log.info("AI tool '%s' runs without a provider: %s", name, e)
     except Exception:
-        provider = None  # read tools work without a provider; search reports it's unavailable
+        # A provider that is configured but cannot be built (a secret that will not resolve, a broken plugin, a database
+        # error): say so, rather than letting it read as "no AI provider configured".
+        log.exception("AI tool '%s': the workspace's AI provider could not be set up", name)
+        provider, refused = None, "The workspace's AI provider could not be set up (see the server log)"
+        if spec.uses_ai:
+            return {"error": refused, "tool": spec.name}
 
     ctx = ToolContext(session=session, group_id=group_id, user=user, provider=provider, logger=log)
     # A handler raising is not fatal (mirrors the agent loop, which surfaces tool errors to the model): roll back

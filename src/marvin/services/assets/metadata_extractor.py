@@ -1,6 +1,7 @@
 """Extract metadata from uploaded files."""
 
 import hashlib
+import logging
 import mimetypes
 from dataclasses import dataclass
 from pathlib import Path
@@ -8,6 +9,8 @@ from typing import Literal, cast
 
 from PIL import Image
 from PIL.ExifTags import TAGS
+
+logger = logging.getLogger(__name__)
 
 AssetType = Literal["image", "document", "video", "audio", "archive", "svg", "other"]
 
@@ -221,5 +224,6 @@ class AssetMetadataExtractor:
                 return width, height, orientation
 
         except Exception:
-            # If we can't extract metadata, return None
+            # Return no dimensions, but say why: the asset is stored with null width/height.
+            logger.warning("could not read the image dimensions of %s", file_path, exc_info=True)
             return None, None, None
