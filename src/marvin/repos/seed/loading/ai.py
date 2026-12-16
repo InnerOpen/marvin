@@ -46,8 +46,9 @@ class AIRestore:
             if row is None:
                 row = WorkspaceAISettingsModel(session=self.repos.session, group_id=self.repos.group_id)
                 self.repos.session.add(row)
+            refused = self._refused_ai_settings(ai_data)
             for json_key, attr in field_map.items():
-                if json_key in ai_data and hasattr(row, attr):
+                if json_key in ai_data and json_key not in refused and hasattr(row, attr):
                     setattr(row, attr, ai_data[json_key])
             if "assistantCharacter" in ai_data:
                 row.assistant_character = self._restore_character(ai_data["assistantCharacter"])
@@ -67,6 +68,27 @@ class AIRestore:
             self.logger.error(f"Failed to import AI settings: {e}")
             self._record("ai_settings", None, e)
             return False
+
+    def _refused_ai_settings(self, ai_data: dict[str, Any]) -> set[str]:
+        """The bundle's settings a save would have refused (the platform bars workspace credentials, an unknown approval
+        mode). Each is left out and recorded; the rest of the settings still come back. The provider is not checked: a
+        backup restored before its provider plugin is installed keeps it, as a save keeps a stored one that has gone."""
+        from marvin.services.ai.settings_policy import SettingRefused, check_approval_mode, check_credential_mode
+
+        checks = {"credentialMode": check_credential_mode, "approvalMode": check_approval_mode}
+        refused: set[str] = set()
+        for key, check in checks.items():
+            if key not in ai_data:
+                continue
+            try:
+                check(ai_data[key])
+            except SettingRefused as e:
+                refused.add(key)
+                self.logger.error(f"AI setting {key} not restored: {e}")
+                self._record("ai_settings", key, e)
+        if "credentialMode" in refused:
+            refused.add("secretRef")  # the reference only means something in workspace mode
+        return refused
 
     def _restore_character(self, character: dict | None) -> dict | None:
         """Point a character of the workspace's own files at the restored assets; a file that did not come back is

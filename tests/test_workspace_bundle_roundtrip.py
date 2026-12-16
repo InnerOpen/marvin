@@ -322,7 +322,7 @@ def _fill(session, gid, uid) -> None:
     )  # fmt: skip
     _insert(
         session, WorkspaceAISettingsModel, **mine, enabled=False, credential_mode="own", provider="openai", model="m-1",
-        secret_ref="AI_KEY", approval_mode="all", invocation_sources=["chat"], operation_overrides={"a": 1},
+        secret_ref="AI_KEY", approval_mode="allow-automatic-update", invocation_sources=["chat"], operation_overrides={"a": 1},
         budget_config={"b": 1}, logging_config={"l": 1}, moderation_config={"m": 1}, media_presets={"p": 1},
         external_mcp_enabled=True, assistant_name="Bo", assistant_icon="i", assistant_character=character,
         persona_prompt="p", bubble_lines={"greetings": ["hi"]}, bubble_lines_source="edited", mood_enabled=True,
