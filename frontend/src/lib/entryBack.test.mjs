@@ -30,6 +30,8 @@ describe("returnPathOf", () => {
       "workspace/entries",
       "/ok\r\nSet-Cookie: x=1",
       "/ok\n",
+      "/\t/evil",
+      "/\tevil.example",
       "",
       null,
       undefined,

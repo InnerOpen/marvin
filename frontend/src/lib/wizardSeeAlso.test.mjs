@@ -46,6 +46,10 @@ test("the way back rides along on every step of the setup it opened, and survive
   assert.equal(nextStep(narrate, ctx, "story")?.id, "details"); // the marker is no choice: it opens no step
 });
 
+test("a way back with a control character or a backslash is refused", () => {
+  for (const raw of ["/\t/evil", "/workspace/setups/a\u0001", "/\\evil", "//evil"]) assert.equal(parseBack(raw), null, JSON.stringify(raw));
+});
+
 test("the way back is rebuilt from a setup, a step and choices: nothing else gets through", () => {
   const ok = parseBack("/workspace/setups/narrate-a-story?step=sounds&world=w1&story=tin-soldier&notice=saved&run=x&back=%2Fworkspace%2Fsetups%2Fa");
   assert.deepEqual(ok, {
