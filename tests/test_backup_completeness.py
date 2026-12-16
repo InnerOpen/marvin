@@ -70,6 +70,9 @@ def test_an_asset_read_error_is_recorded_too(db_session, workspace, tmp_path, mo
     asset = _upload(db_session, workspace, "x.txt", b"x")
 
     class Down:
+        def get_public_url(self, key):  # AssetRead builds the public URL of each row it reads
+            return f"/assets/{key}"
+
         def get(self, key):
             raise PermissionError("storage provider unavailable")
 
