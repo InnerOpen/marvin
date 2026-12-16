@@ -345,6 +345,38 @@ def test_a_real_error_needs_attention_on_the_first_failure(db_session, workspace
     assert len(calls) == 1
 
 
+def test_a_notify_action_that_reports_sent_false_fails_the_run(db_session, workspace, provider, secrets, monkeypatch):
+    """Apprise reports a refused message as data (`{"sent": False}`), not an error. A scheduled task must not record that as a
+    success: the run fails (so the scheduler logs it) and the connection's error policy hears about it, as for an exception."""
+    from marvin.services.integrations import errors
+    from marvin.services.integrations.invoke import DeliveryRefusedError
+
+    failed: list = []
+    succeeded: list = []
+    monkeypatch.setattr(errors, "connection_failed", lambda *a, **k: failed.append(a))
+    monkeypatch.setattr(errors, "connection_succeeded", lambda *a, **k: succeeded.append(a))
+    provider.actions = (SimpleNamespace(key="auto_reply", requires_approval=False, capability="notify"),)
+    provider.result = {"sent": False, "targets": 1}
+
+    with pytest.raises(DeliveryRefusedError, match="did not deliver"):
+        _run(workspace)
+    assert len(failed) == 1 and succeeded == []
+
+    provider.result = {"sent": True, "targets": 1}  # delivered: an ordinary run
+    _run(workspace)
+    assert len(failed) == 1 and len(succeeded) == 1
+
+
+def test_sent_false_on_a_non_notify_action_is_not_a_failed_run(db_session, workspace, provider, secrets, monkeypatch):
+    from marvin.services.integrations import errors
+
+    failed: list = []
+    monkeypatch.setattr(errors, "connection_failed", lambda *a, **k: failed.append(a))
+    provider.result = {"sent": False, "dry_run": True}
+    _run(workspace)
+    assert failed == []
+
+
 def test_an_action_that_needs_approval_is_not_run_by_a_schedule(db_session, workspace, provider, secrets):
     provider.actions = (SimpleNamespace(key="auto_reply", requires_approval=True, capability=None),)
 
