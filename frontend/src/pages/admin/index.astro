@@ -3,6 +3,7 @@ import { agoWithin, daysAgo } from "@/lib/format";
 import LocalTime from "@/components/LocalTime.astro";
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import { BACKUP_STALE_DAYS, summarizeBackups, summarizeTasks } from "@/lib/admin/overview";
+import { updateStatus } from "@/lib/admin/updateStatus";
 import { listAdminEvents } from "@/lib/api/admin/events";
 import { listPlugins } from "@/lib/api/admin/plugins";
 import { listAllTasks } from "@/lib/api/admin/scheduledTasks";
@@ -137,12 +138,9 @@ const backupTargets = backupHealth?.targets ?? [];
 const backupProblems = backupTargets.filter((t) => t.state !== "ok" && t.state !== "unknown");
 const latestEvent = recentEvents?.items[0] ?? null;
 
-// The release check reports failures as text ("error fetching version"), so only a version-looking
-// tag counts as a newer release.
-const VERSION_TAG = /^v?\d/;
-const stripV = (v: string) => v.replace(/^v/, "");
-const updateAvailable =
-  about !== null && VERSION_TAG.test(about.versionLatest) && stripV(about.versionLatest) !== stripV(about.version);
+// "unknown" (the release check could not read a version) is neither current nor an update.
+const update = about ? updateStatus(about.version, about.versionLatest) : null;
+const updateAvailable = update?.kind === "available";
 
 const backupSummary = backups ? summarizeBackups(backups) : null;
 const taskSummary = tasks ? summarizeTasks(tasks) : null;
@@ -167,7 +165,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
         <h3 data-status-icon={updateAvailable || ready === false ? "warn" : undefined}>Version &amp; health</h3>
         <div class="status-value">{about?.version ?? NO_DATA}</div>
         <ul class="status-details">
-          {about && <li>{updateAvailable ? `Update available: ${about.versionLatest}` : "Up to date"}</li>}
+          {update && <li>{update.label}</li>}
           <li>Database{about ? ` (${about.dbType})` : ""}: {readinessLabel}</li>
         </ul>
       </a>
