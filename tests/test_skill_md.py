@@ -199,3 +199,49 @@ def test_other_tools_metadata_survives_next_to_the_marvin_section():
 
     doc = SkillDoc(name="a", description="d", manual_only=True, extra={"metadata": {"author": "me"}})
     assert parse_skill_md(render_skill_md(doc)) == doc
+
+
+# ── Hostile frontmatter (audit S16-03) ───────────────────────────────────────
+
+
+def _alias_bomb(levels: int = 8, fan_out: int = 8) -> str:
+    """About 340 bytes of YAML that the loader builds by reference but json.dumps expands to tens of megabytes."""
+    lines = ["---", "name: bomb", "description: x", "a0: &a0 [x, x, x, x, x, x, x, x]"]
+    for i in range(1, levels):
+        lines.append(f"a{i}: &a{i} [{', '.join([f'*a{i - 1}'] * fan_out)}]")
+    lines += ["---", "", "body"]
+    return "\n".join(lines)
+
+
+def test_yaml_aliases_are_refused_fast_and_without_expanding():
+    import time
+    import tracemalloc
+
+    text = _alias_bomb()
+    assert len(text) < 600
+    tracemalloc.start()
+    started = time.perf_counter()
+    with pytest.raises(SkillFormatError, match="anchors or aliases"):
+        parse_skill_md(text)
+    elapsed = time.perf_counter() - started
+    _, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert elapsed < 1
+    assert peak < 5_000_000
+
+
+def test_a_lone_anchor_is_refused_too():
+    with pytest.raises(SkillFormatError, match="anchors or aliases"):
+        parse_skill_md("---\nname: ok\ndescription: x\nmeta: &m {a: 1}\n---\n")
+
+
+def test_oversized_frontmatter_is_refused():
+    text = "---\nname: ok\ndescription: x\nnotes: " + "a" * 70_000 + "\n---\n"
+    with pytest.raises(SkillFormatError, match="frontmatter is at most"):
+        parse_skill_md(text)
+
+
+def test_deeply_nested_frontmatter_is_a_format_error_not_a_crash():
+    text = "---\nname: ok\ndescription: x\ndeep: " + "[" * 20_000 + "]" * 20_000 + "\n---\n"
+    with pytest.raises(SkillFormatError):
+        parse_skill_md(text)

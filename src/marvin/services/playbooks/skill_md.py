@@ -30,6 +30,7 @@ import yaml
 NAME_MAX = 64
 DESCRIPTION_MAX = 1024
 COMPATIBILITY_MAX = 500
+FRONTMATTER_MAX = 64 * 1024  # real frontmatter is a few hundred bytes; the cap bounds what the YAML parser is handed
 NAME_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"  # also the Playbook type's `name` field pattern
 _NAME_RE = re.compile(NAME_PATTERN)
 _FENCE = re.compile(r"^---[ \t]*$", re.MULTILINE)
@@ -41,6 +42,33 @@ MARVIN_MANUAL_ONLY = "marvin-manual-only"
 
 class SkillFormatError(ValueError):
     """The text is not a usable SKILL.md; the message says why and is safe to show."""
+
+
+class _PlainLoader(yaml.SafeLoader):
+    """``SafeLoader`` that refuses anchors and aliases. The frontmatter comes from uploads and GitHub archives, and an alias
+    is a reference, not a copy: a few hundred bytes of nested aliases parse instantly, then expand to gigabytes when the
+    kept ``extra`` keys are serialised to JSON. SKILL.md has no use for them."""
+
+    def compose_node(self, parent, index):
+        if getattr(self.peek_event(), "anchor", None) is not None:
+            raise SkillFormatError("The frontmatter can't use YAML anchors or aliases (&name, *name).")
+        return super().compose_node(parent, index)
+
+
+def _load_front(head: str):
+    """The parsed frontmatter, ``None`` when it is not valid YAML (callers then read it line by line). Raises SkillFormatError
+    when it is too large, too deeply nested, or uses anchors and aliases."""
+    if len(head) > FRONTMATTER_MAX:
+        raise SkillFormatError(f"The frontmatter is at most {FRONTMATTER_MAX // 1024} KB.")
+    try:
+        return yaml.load(head, Loader=_PlainLoader)  # noqa: S506 -- a SafeLoader subclass
+    except yaml.YAMLError:
+        return _INVALID
+    except RecursionError:
+        raise SkillFormatError("The frontmatter is nested too deeply.") from None
+
+
+_INVALID = object()
 
 
 @dataclass
@@ -162,9 +190,8 @@ def check_name(name: str) -> str:
 def parse_skill_md(text: str) -> SkillDoc:
     """Read a SKILL.md. Raises SkillFormatError when it has no frontmatter or a missing or invalid name or description."""
     head, rest = _split(text)
-    try:
-        front = yaml.safe_load(head)
-    except yaml.YAMLError:
+    front = _load_front(head)
+    if front is _INVALID:
         front = _lenient_pairs(head)
     if front is None:
         front = {}
@@ -203,9 +230,8 @@ def declares_invocation(text: str) -> bool:
         head, _ = _split(text)
     except SkillFormatError:
         return False
-    try:
-        front = yaml.safe_load(head)
-    except yaml.YAMLError:
+    front = _load_front(head)
+    if front is _INVALID:
         front = _lenient_pairs(head)
     if not isinstance(front, dict):
         return False
