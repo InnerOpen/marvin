@@ -77,7 +77,7 @@ class AssetRestore:
                     storage_service.storage.put(new_storage_key, binary_data, mime_type, object_metadata(filename))
                     new_public_url = storage_service.public_url(self.repos.group_id, new_storage_key)
                 except AssetRejected as e:
-                    self.logger.error(f"Asset {slug} not restored, the platform's upload limits refuse it: {e}")
+                    self.logger.error(f"An asset was not restored, the platform's upload limits refuse it (named in the result's failed list): {e}")
                     self._record("assets", slug, e)
                     continue
                 except Exception as e:
