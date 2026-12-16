@@ -41,8 +41,9 @@ def _make_group(db_session, marker: str) -> uuid.UUID:
 
 
 @fixture
-def source(db_session):
-    """A source workspace with one secret, one variable, and an AI settings row."""
+def source(db_session, monkeypatch):
+    """A source workspace with one secret, one variable, and an AI settings row (its provider, openai, is installed here)."""
+    monkeypatch.setattr("marvin.services.ai.registry.provider_class", lambda slug: object)
     marker = uuid.uuid4().hex[:8]
     gid = _make_group(db_session, marker)
 

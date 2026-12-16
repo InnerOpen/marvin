@@ -1,7 +1,7 @@
 """The AI providers this platform can use — core's built-ins and installed ``marvin.ai_providers``
 plugins (services/ai/registry.py). AI Settings builds its provider list and model picker from this."""
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response
 
 from marvin.routes._base import MarvinCrudRoute
 from marvin.routes._base.base_controllers import BaseUserController
@@ -46,13 +46,12 @@ def provider_types() -> list[AIProviderTypeRead]:
 
 def require_installed_provider(slug: str) -> None:
     """422 naming what is installed, when nothing provides ``slug``."""
-    from marvin.services.ai.base import AIConfigError
-    from marvin.services.ai.registry import provider_class
+    from marvin.services.ai.settings_policy import SettingRefused, check_provider
 
     try:
-        provider_class(slug)
-    except AIConfigError as e:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from None
+        check_provider(slug)
+    except SettingRefused as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from None
 
 
 @controller(router)

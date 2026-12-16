@@ -30,8 +30,17 @@ from marvin.schemas.group.ai_settings import (
     WorkspaceAISettingsUpdate,
     WorkspaceAIUsage,
 )
+from marvin.services.ai.settings_policy import SettingRefused, check_approval_mode, check_credential_mode, check_provider
 
 router = APIRouter(prefix="/groups/ai-settings", route_class=MarvinCrudRoute)
+
+
+def _refuse_unless(check, value) -> None:
+    """Run one of the shared settings checks (a restore applies the same ones); a refusal is the request's error."""
+    try:
+        check(value)
+    except SettingRefused as e:
+        raise HTTPException(status_code=e.status_code, detail=str(e)) from None
 
 
 def _bubble_lines_generating(group_id) -> bool:
@@ -78,9 +87,9 @@ class AISettingsController(BaseUserController):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="ADMIN or OWNER role required.")
 
     def _allow_workspace_credentials(self) -> bool:
-        from marvin.core.config import get_app_settings
+        from marvin.services.ai.settings_policy import workspace_credentials_allowed
 
-        return bool(getattr(get_app_settings(), "AI_ALLOW_WORKSPACE_CREDENTIALS", True))
+        return workspace_credentials_allowed()
 
     @router.get("/sources", summary="List invocation sources (for the policy editor)")
     def list_invocation_sources(self) -> list[dict]:
@@ -157,11 +166,7 @@ class AISettingsController(BaseUserController):
         self._require_admin()
 
         # Platform policy: workspaces may be barred from using their own AI credentials.
-        if data.credential_mode == "workspace" and not self._allow_workspace_credentials():
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Workspace-provided AI credentials are disabled by the platform administrator.",
-            )
+        _refuse_unless(check_credential_mode, data.credential_mode)
 
         warnings = []
         if data.credential_mode == "workspace" and data.secret_ref:
@@ -196,13 +201,7 @@ class AISettingsController(BaseUserController):
                     raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=problem)
 
         if "approval_mode" in data.model_fields_set:
-            from marvin.services.ai.approval import APPROVAL_MODES
-
-            if data.approval_mode not in APPROVAL_MODES:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail=f"approval_mode must be one of: {', '.join(APPROVAL_MODES)}.",
-                )
+            _refuse_unless(check_approval_mode, data.approval_mode)
 
         if "default_register" in data.model_fields_set:
             data.default_register = self._usable_default_tone(data.default_register)
@@ -211,9 +210,7 @@ class AISettingsController(BaseUserController):
         if data.provider and data.provider != row.provider:
             # A newly chosen provider must be installed (built in, or an AI provider plugin); a stored one
             # that has since gone stays saveable, so the rest of the form still works.
-            from marvin.routes.ai.provider_types_controller import require_installed_provider
-
-            require_installed_provider(data.provider)
+            _refuse_unless(check_provider, data.provider)
         persona_set = bool({"assistant_name", "persona_prompt"} & data.model_fields_set)
         before_name, before_persona = row.assistant_name, row.persona_prompt
         from marvin.services.ai.embeddings import embedding_model_for_settings

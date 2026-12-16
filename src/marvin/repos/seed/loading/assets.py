@@ -36,7 +36,7 @@ class AssetRestore:
         """
         from datetime import datetime
 
-        from marvin.services.assets.asset_storage_service import AssetStorageService
+        from marvin.services.assets.asset_storage_service import AssetRejected, AssetStorageService, check_allowed
         from marvin.services.storage.keys import object_metadata
 
         storage_service: AssetStorageService | None = None  # built on the first file: the workspace's own bucket or the platform's
@@ -65,6 +65,7 @@ class AssetRestore:
                 assert zip_file is not None  # has_binary is only set when a zip is present
                 try:
                     raw_bytes = zip_file.read(zip_path)
+                    check_allowed(len(raw_bytes), asset.get("mimeType") or "application/octet-stream")  # as an upload is checked
                     binary_data = BytesIO(raw_bytes)
                     checksum_val = checksum_val or hashlib.sha256(raw_bytes).hexdigest()
 
@@ -75,6 +76,10 @@ class AssetRestore:
 
                     storage_service.storage.put(new_storage_key, binary_data, mime_type, object_metadata(filename))
                     new_public_url = storage_service.public_url(self.repos.group_id, new_storage_key)
+                except AssetRejected as e:
+                    self.logger.error(f"Asset {slug} not restored, the platform's upload limits refuse it: {e}")
+                    self._record("assets", slug, e)
+                    continue
                 except Exception as e:
                     self.logger.error(f"Failed to store binary for asset {slug}: {e}")
                     self._record("assets", slug, f"its file could not be stored: {e}")
