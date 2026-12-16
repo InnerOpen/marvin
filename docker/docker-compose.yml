@@ -12,11 +12,29 @@
 #   Build and run locally instead of pulling:
 #     docker compose -f docker/docker-compose.yml up -d --build
 #
+# The app runs as a non-root user (UID 1000). A `marvin-init` step below hands the data volume to it on start; if you
+# bind-mount a host directory at /app/data instead of the named volume, point that step at the same mount.
+#
 # Storage defaults to SQLite in a named volume, so it runs with no external services. To run on Postgres instead,
 # set DB_ENGINE=postgres and start with the postgres profile:
 #     DB_ENGINE=postgres docker compose -f docker/docker-compose.yml --profile postgres up -d
 
 services:
+  # The image runs as UID 1000 (never root), so /app/data must belong to it. A volume that an earlier image filled
+  # as root, or a bind mount of your own, would otherwise be read-only to the app. This one-shot step hands over
+  # whatever is not already UID 1000's (group 0 as well, for OpenShift-style arbitrary UIDs) and exits; on an
+  # already-correct volume it changes nothing. It is the only place anything runs as root.
+  marvin-init:
+    image: ${MARVIN_IMAGE:-ghcr.io/inneropen/marvin:latest}
+    user: "0"
+    restart: "no"
+    entrypoint:
+      - sh
+      - -c
+      - find /app/data ! -user 1000 -exec chown 1000:0 {} + && chmod g=u /app/data
+    volumes:
+      - marvin-data:/app/data
+
   marvin:
     container_name: marvin
     image: ${MARVIN_IMAGE:-ghcr.io/inneropen/marvin:latest}
@@ -56,6 +74,8 @@ services:
     volumes:
       - marvin-data:/app/data
     depends_on:
+      marvin-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
         # Only enforced when the postgres profile is active; ignored for the SQLite default.

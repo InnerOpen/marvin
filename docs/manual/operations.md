@@ -28,6 +28,12 @@ The root probes live outside `/api` so orchestrators can hit them without knowin
 
 The backend-based images carry `CHANGELOG.md` and `UNRELEASED.txt` (the update banner's release notes) and this manual (`docs/manual`, which the agents' `search_docs` / `read_doc` tools read) beside the venv, so both always match the running version.
 
+**The images run as a non-root user.** Both the API (and the Chromium it starts for render steps) and the UI start as UID 1000, never root; OpenShift's restricted SCC overrides that with an arbitrary UID in group 0, which the image's data directory permits (group 0, `g=u`). Chromium runs with `--no-sandbox` because its own sandbox needs user namespaces a default container does not grant, so the non-root user and the render page's Content-Security-Policy are what contain it. The data directory `/app/data` is owned by that user, so a **volume that an older image filled as root has to be handed over once** when you upgrade:
+
+- Compose (`docker/docker-compose.yml`): a one-shot `marvin-init` service does it before the app starts; nothing to do.
+- `docker run`: `docker run --rm --user 0 -v marvin-data:/app/data --entrypoint chown ghcr.io/inneropen/marvin -R 1000:0 /app/data`, once, before starting the new image.
+- Kubernetes: set `podSecurityContext.fsGroup: 1000` so the kubelet hands the PVC over on mount. Do not set it on OpenShift, where the SCC assigns the group itself.
+
 ## Helm chart
 
 `marvin-chart/` is the current deployment unit; read [`marvin-chart/README.md`](https://github.com/InnerOpen/marvin/blob/develop/marvin-chart/README.md) for install commands. `mode: combined` (default) runs the single image; `mode: split` creates backend and frontend Deployments from the `-backend` / `-frontend` images. Overlays: `values-k8s.yaml`, `values-production.yaml`, and iwobble's `values-iwobble.yaml` (prod) / `values-dev.yaml` (marvin-dev). The chart's default database is SQLite on the data volume (one replica, no operator), and every overlay pins `config.dbEngine: postgres` and a CloudNativePG cluster. Probes default to `/healthz` (liveness, initial delay 30 s, period 10 s) and `/readyz` (readiness, initial delay 10 s, period 5 s). Use `extraEnv` for settings the chart does not model and `initContainers` plus `extraVolumes` to install integration plugins before start (worked example in the chart README).

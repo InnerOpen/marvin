@@ -362,6 +362,18 @@ helm upgrade marvin ./marvin-chart \
   --atomic
 ```
 
+### Non-root images
+
+The images run as UID 1000, never root, and the chart's `securityContext` enforces it (`runAsNonRoot`, no privilege
+escalation, all capabilities dropped), so a root-running image tag fails to start instead of running as root. The data
+volume must be writable by that user:
+
+- **OpenShift** needs nothing: the restricted SCC picks an arbitrary UID in group 0 and manages the volume's group,
+  and the image's directories allow group 0. Do not set `fsGroup` or `runAsUser` there.
+- **Plain Kubernetes** upgrading from an image that ran as root: a volume filled by root stays root-owned unless the
+  kubelet hands it over. Set `podSecurityContext.fsGroup: 1000` before the upgrade (on provisioners that honour it);
+  otherwise `chown -R 1000:0` the volume once. Without that the pod crash-loops on a read-only SQLite database.
+
 ### Dry Run (Preview Changes)
 
 ```bash

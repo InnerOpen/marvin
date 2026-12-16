@@ -80,18 +80,24 @@ serviceAccount:
 # Pod annotations
 podAnnotations: {}
 
-# Pod security context
+# Pod security context. The images run as UID 1000 and OpenShift's restricted SCC assigns its own UID and group, so
+# nothing is pinned here. On plain Kubernetes, if the data volume's provisioner does not hand out a volume the app can
+# write (a volume an earlier, root-running image filled is the usual case), set `fsGroup: 1000` so the kubelet
+# hands it over on mount. Do NOT set fsGroup (or runAsUser) on OpenShift: the SCC rejects values outside the
+# namespace's range.
 podSecurityContext: {}
-  # fsGroup: 2000
+  # fsGroup: 1000
 
-# Container security context
-securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
+# Container security context. The image's user is a numeric non-root one, so runAsNonRoot is checkable and refuses a
+# root-running image (an old tag, a custom image) instead of starting it; no UID is pinned, for OpenShift's sake. The
+# root filesystem is left writable: the plugin install step and Python write outside the data volume.
+securityContext:
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
   # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
 
 # Resource limits and requests
 resources:
