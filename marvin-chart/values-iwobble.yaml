@@ -37,8 +37,8 @@ config:
   # API must allow the UI origin for browser calls. Without this, production adds no CORS
   # middleware and the token page / client-side features fail with "Failed to fetch" (CORS).
   # Pattern Studio (a static app on Cloudflare Pages) saves and opens projects in the Pattern Studio workspaces with a pinned token,
-  # calling this API from the browser: its production and develop-branch addresses (exact origins).
-  corsOrigins: "https://admin.iwobble.com,https://marvin-marvin.apps.ocp4.iwobble.com,https://pattern-studio-3np.pages.dev,https://develop.pattern-studio-3np.pages.dev"
+  # calling this API from the browser: its production and develop-branch addresses (exact origins): Pattern Studio (the cutter) and the Pattern Studio site.
+  corsOrigins: "https://admin.iwobble.com,https://marvin-marvin.apps.ocp4.iwobble.com,https://pattern-studio-3np.pages.dev,https://develop.pattern-studio-3np.pages.dev,https://pattern-studio-site.pages.dev,https://develop.pattern-studio-site.pages.dev"
   # Emailed links (password reset, invitations), push and agent answers: the public, Cloudflare-Access-gated host,
   # which works on and off the LAN (the *.apps route only works on it). Was unset until 2026-10-14, so every
   # reset/invite email linked to http://localhost:8080.
