@@ -8,6 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pytest
+from pydantic import AnyHttpUrl, TypeAdapter
 
 from marvin.core.config import get_app_settings
 from marvin.services.automation.actions.webhook import run_webhook
@@ -149,3 +150,12 @@ def test_a_dev_install_still_delivers_to_its_own_machine(net, monkeypatch):
     assert _deliver(net, net.private.url("internal.example.test")) == "success"
     assert _step(net.private.url("internal.example.test"))["status_code"] == 200
     assert len(net.private.seen) == 2
+
+
+def test_a_delivery_to_a_webhooks_stored_url_object_is_sent(net):
+    """The event bus hands the publisher a webhook's pydantic URL, not a string; production delivered none of them
+    (`'HttpUrl' object has no attribute 'split'`) until the publisher took the text of each address."""
+    url = TypeAdapter(AnyHttpUrl).validate_python(net.public.url("public.example.test"))
+
+    assert _deliver(net, url) == "success"
+    assert [r.path for r in net.public.seen] == ["/hook"]

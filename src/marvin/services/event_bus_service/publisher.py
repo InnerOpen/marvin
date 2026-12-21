@@ -303,7 +303,7 @@ class WebhookPublisher:
             event_payload = jsonable_encoder(event, exclude_none=True)
         http_method = method.upper()
 
-        for url in notification_urls:
+        for url in map(str, notification_urls):  # the event bus passes a webhook's pydantic HttpUrl, which the guarded client cannot quote
             # Retry loop for each URL
             for attempt in range(MAX_RETRY_ATTEMPTS):
                 try:
