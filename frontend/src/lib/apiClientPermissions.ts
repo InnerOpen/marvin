@@ -2,7 +2,7 @@
 // canonical strings the publishing routes check (marvin.core.permissions.Permissions);
 // tests/test_api_clients.py fails if this list drifts from what the backend enforces.
 
-export type PermissionGroup = "Content" | "Forms";
+export type PermissionGroup = "Content" | "Forms" | "Accounts";
 
 export type APIClientPermission = {
   key: string;
@@ -49,9 +49,16 @@ export const API_CLIENT_PERMISSIONS: readonly APIClientPermission[] = [
     group: "Forms",
     isDefault: false,
   },
+  {
+    key: "app:signin",
+    label: "Site Sign-in",
+    description: "Let the site's server sign its own people in (accounts and members of this workspace) through /api/app-users",
+    group: "Accounts",
+    isDefault: false,
+  },
 ];
 
-export const PERMISSION_GROUPS: readonly PermissionGroup[] = ["Content", "Forms"];
+export const PERMISSION_GROUPS: readonly PermissionGroup[] = ["Content", "Forms", "Accounts"];
 
 const KNOWN_KEYS = new Set(API_CLIENT_PERMISSIONS.map((p) => p.key));
 

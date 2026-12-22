@@ -20,7 +20,18 @@ from marvin.schemas.platform.blueprints import CORE_SOURCE, Blueprint, Blueprint
 #: A `wizard` is plain data (a guided setup the package ships) and stays in the stored manifest: there is nothing to create, so it is inert.
 #: A `view` is plain data too (a way of looking at an entry, e.g. a story's timeline) and stays in the manifest the same way.
 #: A `playbook` travels as text (the Playbook blueprint's own checks: no scripts, capped) and arrives as a draft, never published.
-PACKAGEABLE_KINDS = ("entry_type", "entry_fields", "collection", "workflow", "scheduled_task", "incoming_webhook", "playbook", "wizard", "view")
+PACKAGEABLE_KINDS = (
+    "entry_type",
+    "entry_fields",
+    "collection",
+    "workflow",
+    "scheduled_task",
+    "incoming_webhook",
+    "playbook",
+    "wizard",
+    "view",
+    "record_type",
+)
 
 MAX_BLUEPRINTS = 200
 MAX_MANIFEST_BYTES = 2_000_000

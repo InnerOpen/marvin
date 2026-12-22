@@ -10,6 +10,7 @@ from .ping import ping
 from .post_webhooks import post_group_webhooks
 from .remind_trash_auto_empty import remind_trash_auto_empty
 from .resume_workflow_waits import resume_workflow_waits
+from .sweep_app_files import sweep_app_files
 from .sweep_integration_retries import sweep_integration_retries
 
 __all__ = [
@@ -19,6 +20,7 @@ __all__ = [
     "check_workers",
     "dispatch_site_rebuilds",
     "empty_expired_trash",
+    "sweep_app_files",
     "expire_parked_runs",
     "expire_workflow_approvals",
     "resume_workflow_waits",

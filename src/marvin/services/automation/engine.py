@@ -18,6 +18,7 @@ from collections.abc import Callable
 from typing import Any
 from uuid import uuid4
 
+from marvin.core.acting import acting_for
 from marvin.core.root_logger import get_logger
 from marvin.services.event_bus_service.correlation import correlation_scope, current_correlation_id
 
@@ -145,7 +146,7 @@ def run_automations_for_event(
     # Open the triggering event's chain (or mint one) so every automation that reacts, and everything
     # they re-emit, threads under one correlation id.
     running = _running.get() | _own_chain_workflows(event_ctx)
-    with correlation_scope(event_ctx.get("correlation_id")):
+    with correlation_scope(event_ctx.get("correlation_id")), acting_for(event_ctx.get("app_account_id")):
         for automation in automations:
             if _run_key(automation) in running:
                 continue  # the event comes from this automation's own run (or a reaction to it)

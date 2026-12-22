@@ -21,6 +21,7 @@ logger = get_logger(__name__)
 SECURITY_KEY = "security_policy"
 EMAIL_BRANDING_KEY = "email_branding"
 REMOTE_MCP_KEY = "remote_mcp"
+SITE_USERS_KEY = "site_users"
 CACHE_SECONDS = 15
 
 
@@ -325,3 +326,117 @@ def save_remote_mcp(session, values: dict) -> dict:
     svc.set(REMOTE_MCP_KEY, stored)
     clear_cache()
     return remote_mcp_view(session)
+
+
+# ── site users (sign-in for a workspace's website) ───────────────────────────
+
+SITE_USERS_FIELDS: tuple[SecurityField, ...] = (
+    SecurityField(
+        "SITE_USERS_SESSION_HOURS", "Sign-in length", "How long one sign-in on a site lasts before the person signs in again.", "hours", 1, 24 * 90
+    ),
+    SecurityField("SITE_USERS_SESSION_MAX_DAYS", "Longest sign-in", "However often it is refreshed, then sign in again.", "days", 1, 365),
+    SecurityField("SITE_USERS_INVITE_HOURS", "Invitation lifetime", "How long the link in an invitation works.", "hours", 1, 24 * 60),
+    SecurityField(
+        "SITE_USERS_HANDOFF_SECONDS",
+        "Hand-over code lifetime",
+        "How long a site's server has to spend the code it is sent after a sign-in.",
+        "seconds",
+        10,
+        600,
+    ),
+    SecurityField("SITE_USERS_MAX_RECORDS_PER_TYPE", "Most records per person", "Of one kind, whatever a package asks for.", "records", 1, 100000),
+    SecurityField("SITE_USERS_MAX_STORAGE_MB", "Most file space per person", "Per kind of record, whatever a package asks for.", "MB", 1, 102400),
+    SecurityField("SITE_USERS_MAX_FILE_MB", "Largest single file", "One upload, whatever a package asks for.", "MB", 1, 1024),
+)
+_SITE_USERS_FIELDS = {f.key: f for f in SITE_USERS_FIELDS}
+
+
+@dataclass(frozen=True)
+class SiteUsersPolicy:
+    enabled: bool
+    """Workspaces may turn on sign-in for their website. Off: it is as if the feature were not there."""
+    hosted_pages: bool
+    """Marvin's own sign-in pages (/site/{workspace}/...) are served. Only meaningful when `enabled`."""
+    session_hours: int
+    session_max_days: int
+    invite_hours: int
+    handoff_seconds: int
+    max_records_per_type: int
+    max_storage_mb: int
+    max_file_mb: int
+
+
+def site_users() -> SiteUsersPolicy:
+    """The site users policy in force: the admin's values, else the environment's. Read on every sign-in call (cached for a few seconds)."""
+    from marvin.core.config import get_app_settings
+
+    return site_users_from(_stored(SITE_USERS_KEY), get_app_settings())
+
+
+def site_users_view(session) -> dict:
+    """What the admin card shows: the two switches with their environment defaults, and each limit with its default."""
+    from marvin.core.config import get_app_settings
+    from marvin.services.platform_settings import PlatformSettingsService
+
+    stored = PlatformSettingsService(session).get(SITE_USERS_KEY) or {}
+    env = get_app_settings()
+    policy = site_users_from(stored, env)
+    return {
+        "enabled": policy.enabled,
+        "enabled_default": bool(env.SITE_USERS_ENABLED),
+        "hosted_pages": policy.hosted_pages,
+        "hosted_pages_default": bool(env.SITE_USERS_HOSTED_PAGES),
+        "fields": _int_rows(SITE_USERS_FIELDS, stored, env),
+    }
+
+
+def site_users_from(stored: dict, env) -> SiteUsersPolicy:
+    """The policy for these stored values (what `site_users()` reads, without the cache)."""
+
+    def flag(key: str, setting: str) -> bool:
+        value = stored.get(key)
+        return bool(getattr(env, setting)) if value is None else bool(value)
+
+    def number(name: str) -> int:
+        value = stored.get(name)
+        return int(value) if value is not None else int(getattr(env, name))
+
+    return SiteUsersPolicy(
+        enabled=flag("enabled", "SITE_USERS_ENABLED"),
+        hosted_pages=flag("hosted_pages", "SITE_USERS_HOSTED_PAGES"),
+        session_hours=number("SITE_USERS_SESSION_HOURS"),
+        session_max_days=number("SITE_USERS_SESSION_MAX_DAYS"),
+        invite_hours=number("SITE_USERS_INVITE_HOURS"),
+        handoff_seconds=number("SITE_USERS_HANDOFF_SECONDS"),
+        max_records_per_type=number("SITE_USERS_MAX_RECORDS_PER_TYPE"),
+        max_storage_mb=number("SITE_USERS_MAX_STORAGE_MB"),
+        max_file_mb=number("SITE_USERS_MAX_FILE_MB"),
+    )
+
+
+def save_site_users(session, values: dict) -> dict:
+    """Save the keys present in `values`: `enabled` and `hosted_pages` (a bool, or None for the environment's) and the limits (a whole number, or
+    None for the environment's)."""
+    from marvin.core.config import get_app_settings
+    from marvin.services.platform_settings import PlatformSettingsService
+
+    svc = PlatformSettingsService(session)
+    stored = dict(svc.get(SITE_USERS_KEY) or {})
+    env = get_app_settings()
+    flags = {"enabled": "SITE_USERS_ENABLED", "hosted_pages": "SITE_USERS_HOSTED_PAGES"}
+    for key, raw in (values or {}).items():
+        if key in flags:
+            if raw is None or bool(raw) == bool(getattr(env, flags[key])):
+                stored.pop(key, None)
+            else:
+                stored[key] = bool(raw)
+        elif key in _SITE_USERS_FIELDS:
+            _save_int(stored, _SITE_USERS_FIELDS[key], raw, env)
+        else:
+            raise PolicyError(f"{key} is not a site users setting")
+    policy = site_users_from(stored, env)
+    if policy.session_hours > policy.session_max_days * 24:
+        raise PolicyError("A sign-in can't be longer than the longest sign-in")
+    svc.set(SITE_USERS_KEY, stored)
+    clear_cache()
+    return site_users_view(session)

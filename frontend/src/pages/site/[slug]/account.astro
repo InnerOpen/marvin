@@ -1,0 +1,201 @@
+---
+import AuthLayout from "@/layouts/AuthLayout.astro";
+import { hostedPath, isHostedSlug, reasonFrom } from "@/lib/hostedSite";
+import { currentPerson, dropSession, hostedCall, readSession, siteInfo } from "@/lib/hostedSiteApi";
+
+export const prerender = false;
+const { slug } = Astro.params;
+if (!isHostedSlug(slug)) return new Response(null, { status: 404 });
+
+const person = await currentPerson(Astro, slug);
+if (!person) return Astro.redirect(hostedPath(slug));
+const info = await siteInfo(Astro, slug);
+const name = info?.name ?? "Your account";
+const siteUrl = info?.siteUrl ?? null;
+const session = readSession(Astro.cookies, slug);
+
+let error: string | null = null;
+let errorIn: "profile" | "password" | "delete" | null = null; // which form the error belongs to
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const intent = String(form.get("intent") ?? "");
+  try {
+    if (intent === "sign-out") {
+      await hostedCall(Astro, slug, "POST", "/sign-out", { session });
+      dropSession(Astro.cookies, slug);
+      return Astro.redirect(hostedPath(slug), 303);
+    }
+    if (intent === "profile" && person.kind === "account") {
+      const response = await hostedCall(Astro, slug, "PATCH", "/me", {
+        session,
+        json: { fullName: String(form.get("fullName") ?? "") },
+      });
+      if (response.ok) return Astro.redirect(`${hostedPath(slug, "account")}?saved=name`, 303);
+      error = reasonFrom(await response.json().catch(() => null), "Could not save your name. Please try again.");
+      errorIn = "profile";
+    }
+    if (intent === "password" && person.kind === "account") {
+      const next = String(form.get("newPassword") ?? "");
+      if (next !== String(form.get("again") ?? "")) {
+        error = "The two new passwords are not the same.";
+        errorIn = "password";
+      } else {
+        const response = await hostedCall(Astro, slug, "POST", "/me/password", {
+          session,
+          json: { currentPassword: String(form.get("currentPassword") ?? ""), newPassword: next },
+        });
+        if (response.ok) return Astro.redirect(`${hostedPath(slug, "account")}?saved=password`, 303);
+        error =
+          response.status === 429
+            ? "Too many attempts. Try again later."
+            : reasonFrom(await response.json().catch(() => null), "Could not change your password. Please try again.");
+        errorIn = "password";
+      }
+    }
+    if (intent === "delete") {
+      if (
+        String(form.get("confirm") ?? "")
+          .trim()
+          .toUpperCase() !== "DELETE"
+      ) {
+        error = "Type DELETE to confirm.";
+        errorIn = "delete";
+      } else {
+        const response = await hostedCall(Astro, slug, "DELETE", "/me", { session });
+        if (!response.ok) {
+          error = "Could not delete. Please try again.";
+          errorIn = "delete";
+        } else {
+          if (person.kind === "account") dropSession(Astro.cookies, slug);
+          return Astro.redirect(
+            person.kind === "account" ? hostedPath(slug) : `${hostedPath(slug, "account")}?deleted=1`,
+            303,
+          );
+        }
+      }
+    }
+  } catch (e) {
+    console.error("[site sign-in] Could not reach the API:", e);
+    error = "Something went wrong. Please try again.";
+  }
+}
+
+let privacy: { type: string; name: string; note: string; count: number }[] = [];
+try {
+  const response = await hostedCall(Astro, slug, "GET", "/my/privacy", { session });
+  if (response.ok) privacy = await response.json();
+} catch {
+  // The page works without it.
+}
+const isAccount = person.kind === "account";
+const deleted = Astro.url.searchParams.get("deleted") === "1";
+const saved = Astro.url.searchParams.get("saved"); // "name" | "password": the form just saved
+const generalError = error && errorIn === null ? error : null;
+---
+
+<AuthLayout title={`Your account | ${name}`} heading="Your account" brand={name} tagline={null} size="wide">
+  <p slot="lead">{person.fullName ? `${person.fullName} · ` : ""}{person.email}</p>
+  {deleted && <div class="success-message" style="margin-bottom:1.5rem;"><strong>Deleted</strong><p>What you saved here has been deleted.</p></div>}
+  {siteUrl && <p class="back-link"><a href={siteUrl}>← Back to {name}</a></p>}
+  {saved === "name" && <div class="success-message" style="margin-bottom:1.5rem;"><strong>Saved</strong><p>Your name has been updated.</p></div>}
+  {saved === "password" && <div class="success-message" style="margin-bottom:1.5rem;"><strong>Password changed</strong><p>Any other place you were signed in has been signed out.</p></div>}
+  {generalError && <div class="error-message" role="alert"><strong>Error</strong><p>{generalError}</p></div>}
+
+  <section class="account-section">
+    <h2>Your details</h2>
+    {person.kind === "account" ? (
+      <>
+        {errorIn === "profile" && <div class="error-message" role="alert"><p>{error}</p></div>}
+        <form method="POST" action={hostedPath(slug, "account")} class="auth-form">
+          <input type="hidden" name="intent" value="profile" />
+          <div class="form-group">
+            <label for="fullName">Name</label>
+            <input type="text" id="fullName" name="fullName" value={person.fullName ?? ""} autocomplete="name" maxlength="255" />
+          </div>
+          <div class="form-group">
+            <label for="email">Email</label>
+            <input type="email" id="email" value={person.email} disabled />
+            <small>This is how you sign in. It cannot be changed here.</small>
+          </div>
+          <div class="form-actions"><button type="submit" class="button primary">Save name</button></div>
+        </form>
+      </>
+    ) : (
+      <p class="help-text">You are signed in with your team login, so your name and password are the ones on your Marvin profile. Change them there.</p>
+    )}
+  </section>
+
+  {person.kind === "account" && (
+    <section class="account-section">
+      <h2>Change your password</h2>
+      {errorIn === "password" && <div class="error-message" role="alert"><p>{error}</p></div>}
+      <form method="POST" action={hostedPath(slug, "account")} class="auth-form">
+        <input type="hidden" name="intent" value="password" />
+        <div class="form-group">
+          <label for="currentPassword">Current password</label>
+          <input type="password" id="currentPassword" name="currentPassword" required autocomplete="current-password" />
+        </div>
+        <div class="form-group">
+          <label for="newPassword">New password</label>
+          <input type="password" id="newPassword" name="newPassword" required minlength="8" autocomplete="new-password" />
+          <small>At least 8 characters. Changing it signs you out everywhere else.</small>
+        </div>
+        <div class="form-group">
+          <label for="again">New password again</label>
+          <input type="password" id="again" name="again" required autocomplete="new-password" />
+        </div>
+        <div class="form-actions"><button type="submit" class="button primary">Change password</button></div>
+      </form>
+    </section>
+  )}
+
+  <section class="account-section">
+    <h2>What this site keeps about you</h2>
+    <p class="help-text">Your account: your name, your email, and when you signed up and last signed in. The site's administrators can see these. They cannot see your password.</p>
+    {privacy.length === 0
+      ? <p class="help-text">Nothing else is saved about you here. If the site later lets you save things, such as projects or measurements, they will be listed here.</p>
+      : (
+        <>
+          <p class="help-text">What you can save here, and what the administrators can see of it:</p>
+          <ul>{privacy.map((p) => <li><strong>{p.name}</strong> ({p.count === 0 ? "none saved yet" : `${p.count} saved`}): {p.note}</li>)}</ul>
+        </>
+      )}
+  </section>
+
+  <section class="account-section">
+    <h2>Your data</h2>
+    <p class="help-text">{privacy.length === 0 ? "A copy of your account details." : "A copy of your account details and everything you saved here."}</p>
+    <p class="help-text"><a href={hostedPath(slug, "export")}>Download my data</a></p>
+  </section>
+
+  <section class="account-section">
+    <h2>{isAccount ? "Delete my account" : "Delete what I saved here"}</h2>
+    <p class="help-text">{isAccount ? "This deletes your account and everything you saved here. It cannot be undone." : "This deletes what you saved on this site. Your team login is not touched."}</p>
+    {errorIn === "delete" && <div class="error-message" role="alert"><p>{error}</p></div>}
+    <form method="POST" action={hostedPath(slug, "account")} class="auth-form">
+      <input type="hidden" name="intent" value="delete" />
+      <div class="form-group">
+        <label for="confirm">Type DELETE to confirm</label>
+        <input type="text" id="confirm" name="confirm" autocomplete="off" />
+      </div>
+      <div class="form-actions"><button type="submit" class="button secondary">Delete</button></div>
+    </form>
+  </section>
+
+  <form method="POST" action={hostedPath(slug, "account")} class="auth-form signout">
+    <input type="hidden" name="intent" value="sign-out" />
+    <div class="form-actions"><button type="submit" class="button primary">Sign out</button></div>
+  </form>
+</AuthLayout>
+
+<style>
+  .account-section { margin: 0 0 1.25rem; padding: 1.25rem 1.5rem; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; }
+  .account-section h2 { margin: 0 0 0.6rem; font-size: 17px; font-weight: 600; color: var(--ink); }
+  .account-section ul { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.6rem; font-size: 15px; line-height: 1.5; color: var(--ink); }
+  .account-section .help-text { text-align: left; margin: 0 0 0.9rem; font-size: 15px; line-height: 1.5; }
+  .account-section .help-text a { font-weight: 600; }
+  .account-section .auth-form { gap: 1rem; }
+  .back-link { margin: 0 0 1.25rem; font-size: 15px; }
+  .back-link a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .signout { margin-top: 2rem; }
+</style>

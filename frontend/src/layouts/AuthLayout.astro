@@ -14,9 +14,22 @@ interface Props {
   environmentLabel?: string | null;
   /** The reset link's token is a credential: its page sends no Referer. */
   noReferrer?: boolean;
+  /** Whose pages these are: Marvin's by default, a workspace's name on the sign-in pages hosted for its visitors. */
+  brand?: string;
+  tagline?: string | null;
+  /** The card's width: Marvin's own pages are "normal"; a workspace's visitors get more room ("roomy" for a form, "wide" for their account). */
+  size?: "normal" | "roomy" | "wide";
 }
 
-const { title, heading, environmentLabel = null, noReferrer = false } = Astro.props;
+const {
+  title,
+  heading,
+  environmentLabel = null,
+  noReferrer = false,
+  brand = "Marvin",
+  tagline = "Content engine",
+  size = "normal",
+} = Astro.props;
 ---
 
 <!doctype html>
@@ -31,11 +44,11 @@ const { title, heading, environmentLabel = null, noReferrer = false } = Astro.pr
     <Pwa environmentLabel={environmentLabel} />
   </head>
   <body class="auth-page">
-    <main class="auth-card">
+    <main class:list={["auth-card", { [size]: size !== "normal" }]}>
       <div class="auth-header">
         <div class="brand-logo">
-          <strong>Marvin</strong>
-          <span>Content engine</span>
+          <strong>{brand}</strong>
+          {tagline && <span>{tagline}</span>}
         </div>
         <EnvironmentBadge label={environmentLabel} />
         <h1>{heading}</h1>
@@ -49,6 +62,11 @@ const { title, heading, environmentLabel = null, noReferrer = false } = Astro.pr
 <style is:global>
   .auth-page { min-height: 100vh; display: grid; place-items: center; background: #1e2725; padding: 2rem; }
   .auth-card { width: 100%; max-width: 24rem; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 2.5rem; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3); }
+  .auth-card.roomy { max-width: 30rem; padding: 3rem; }
+  .auth-card.wide { max-width: 40rem; padding: 3rem; }
+  .auth-card.roomy .auth-form, .auth-card.wide .auth-form { gap: 1.5rem; }
+  .auth-card.roomy .form-group label, .auth-card.wide .form-group label { display: block; margin-bottom: 0.4rem; font-size: 15px; }
+  .auth-card.roomy .auth-header p, .auth-card.wide .auth-header p { font-size: 16px; line-height: 1.5; }
   .auth-header { text-align: center; margin-bottom: 2rem; }
   .auth-page .brand-logo { display: grid; gap: 4px; margin-bottom: 2rem; }
   .auth-page .brand-logo strong { font-size: 32px; font-weight: 700; color: var(--ink); }

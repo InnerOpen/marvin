@@ -262,6 +262,13 @@ def blocked_reason(session, group_id, now: datetime | None = None) -> str | None
         return f"Daily request limit ({limits.per_day}) reached."
     if limits.month_usd and month_spend(session, group_id, now) >= limits.month_usd:
         return f"Monthly cost limit (${limits.month_usd:.2f}) reached."
+    # Work done for a site person (core/acting.py) is also held to that person's own monthly cap.
+    from marvin.core.acting import current_app_account
+
+    if (account_id := current_app_account.get()) is not None:
+        from marvin.services.app_users import usage
+
+        return usage.blocked_reason(session, group_id, account_id, now)
     return None
 
 

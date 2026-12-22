@@ -73,6 +73,7 @@ nav:
       - Trash: whats-new/trash.md
       - Entry templates: whats-new/entry-templates.md
   - Auth & tokens: auth-and-tokens.md
+  - Site users: site-users.md
   - The app & push: app-and-push.md
   - Operations: operations.md
   - Off-site backup: offsite-backup.md

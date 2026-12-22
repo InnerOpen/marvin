@@ -67,12 +67,14 @@ class PackageError(ValueError):
 
 
 def _models() -> dict:
+    from marvin.db.models.app_users import AppRecordTypes
     from marvin.db.models.groups.automations import WorkspaceAutomationModel
     from marvin.db.models.groups.incoming_webhooks import WorkspaceIncomingWebhookModel
     from marvin.db.models.platform.collections import Collections
     from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
 
     return {
+        "record_type": AppRecordTypes,
         "workflow": WorkspaceAutomationModel,
         "collection": Collections,
         "scheduled_task": ScheduledTaskModel,
@@ -274,7 +276,7 @@ def update(
     results = apply_many(session, group_id, rest, actor_id=actor_id, event_bus=event_bus, package=manifest.slug)
     by_slug = {(r.kind, r.slug): r for r in results}
     for blueprint in rest:
-        if blueprint.kind not in ("workflow", "entry_type"):
+        if blueprint.kind not in ("workflow", "entry_type", "record_type"):
             continue
         made = by_slug[(blueprint.kind, blueprint.slug)]
         if made.created or made.left != "exists":
@@ -287,6 +289,10 @@ def update(
                 made.leave("exists", "a workflow with this slug is here and this package did not install it — left as it is")
                 continue
             done = update_blueprint(session, group_id, blueprint, None, replace_edits, actor_id=actor_id, event_bus=event_bus)
+        elif blueprint.kind == "record_type":
+            from marvin.services.app_users.record_types import update as update_record_type
+
+            done = update_record_type(session, group_id, blueprint, row, manifest.slug)
         else:
             done = update_entry_type(session, group_id, blueprint, row)
         results[results.index(made)] = done.model_copy(update={"name": done.name or made.name, "slug": blueprint.slug, "kind": blueprint.kind})

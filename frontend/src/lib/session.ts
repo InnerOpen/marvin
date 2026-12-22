@@ -12,8 +12,8 @@ import { isSitePath } from "./sitePath.ts";
 /** How long a cookie lives when its token's expiry can't be read: the old fixed lifetime. */
 export const FALLBACK_COOKIE_SECONDS = 60 * 60 * 24 * 7;
 
-/** Pages that work signed out: an expired cookie there is just dropped, never sent to the login page. */
-const SIGNED_OUT_PAGES = ["/login", "/forgot", "/reset-password", "/register"];
+/** Pages that work signed out (/site: the sign-in pages Marvin hosts for a workspace's own visitors, who have no Marvin login): an expired cookie there is just dropped, never sent to the login page. */
+const SIGNED_OUT_PAGES = ["/login", "/forgot", "/reset-password", "/register", "/site"];
 /** Not pages: API routes answer for themselves, and these are fetched by the browser, not visited. */
 const NOT_PAGES = ["/api/", "/_astro/", "/healthz", "/version.json", "/manifest.webmanifest", "/share-target"];
 

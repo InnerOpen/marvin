@@ -21,7 +21,7 @@ describe("API_CLIENT_PERMISSIONS", () => {
     const keys = API_CLIENT_PERMISSIONS.map((p) => p.key);
     assert.equal(new Set(keys).size, keys.length);
     for (const p of API_CLIENT_PERMISSIONS) {
-      assert.match(p.key, /^(read|write):[a-z_]+$/);
+      assert.match(p.key, /^(read|write|app):[a-z_]+$/); // app: what a site may do for its own people (sign-in)
       assert.ok(PERMISSION_GROUPS.includes(p.group), p.key);
     }
   });

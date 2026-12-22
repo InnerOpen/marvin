@@ -66,6 +66,8 @@ describe("expiredSessionRedirect", () => {
       "/forgot",
       "/reset-password/?token=abc",
       "/register",
+      "/site/pattern-studio/sign-in",
+      "/site/pattern-studio/account",
       "/api/groups/ai-settings",
       "/healthz",
       "/version.json",

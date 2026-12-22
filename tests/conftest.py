@@ -151,6 +151,15 @@ def _no_remembered_tokens() -> None:
 
 
 @fixture(autouse=True)
+def _site_users_allowed(monkeypatch) -> None:
+    """Site sign-in is off in a fresh Marvin until an admin allows it (SITE_USERS_ENABLED), so the tests of it start with it allowed. A test
+    of the platform switch sets it back."""
+    from marvin.core.config import get_app_settings
+
+    monkeypatch.setattr(get_app_settings(), "SITE_USERS_ENABLED", True)
+
+
+@fixture(autouse=True)
 def _no_plugin_update_check(monkeypatch) -> None:
     """Admin → Overview starts a background GitHub tag check when its cache is stale; no test should reach GitHub."""
     from marvin.services import plugin_updates

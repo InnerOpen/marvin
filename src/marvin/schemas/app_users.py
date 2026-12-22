@@ -1,0 +1,352 @@
+"""Request and response shapes for site sign-in (``/api/app-users``). camelCase on the wire, like the rest of the API."""
+
+from datetime import datetime
+
+from pydantic import UUID4, Field
+
+from marvin.schemas._marvin import _MarvinModel
+
+
+class AcceptInvite(_MarvinModel):
+    token: str
+    password: str
+    full_name: str | None = None
+
+
+class SignInRequest(_MarvinModel):
+    email: str
+    password: str
+
+
+class AppUpdateProfile(_MarvinModel):
+    """What a person may change about their own account. Empty clears the name."""
+
+    full_name: str | None = Field(default=None, max_length=255)
+
+
+class AppChangePassword(_MarvinModel):
+    current_password: str
+    new_password: str
+
+
+class EmailOnly(_MarvinModel):
+    email: str
+
+
+class ResetPasswordRequest(_MarvinModel):
+    token: str
+    password: str
+
+
+class AppAbout(_MarvinModel):
+    """What a sign-in page may say about the site it is for."""
+
+    name: str
+    site_url: str | None = None
+
+
+class HandoffRequest(_MarvinModel):
+    """Ask where to send a signed-in visitor so the site can take their sign-in over. `state` is the site's own, handed back untouched."""
+
+    redirect_uri: str
+    state: str | None = Field(default=None, max_length=500)
+
+
+class HandoffLocation(_MarvinModel):
+    location: str
+
+
+class ExchangeRequest(_MarvinModel):
+    code: str
+    redirect_uri: str
+
+
+class AppMe(_MarvinModel):
+    kind: str
+    """"account" (a frontend-only person of this site) or "user" (a Marvin user who is a member of this workspace)."""
+    id: UUID4
+    email: str
+    full_name: str | None = None
+    role: str | None = None
+    """The workspace role, for kind "user" only."""
+    workspace_id: UUID4
+    expires_at: datetime
+
+
+class SessionOut(_MarvinModel):
+    session_token: str
+    expires_at: datetime
+    me: AppMe
+
+
+class AppSettingsRead(_MarvinModel):
+    signin_enabled: bool
+    platform_enabled: bool = True
+    """Marvin as a whole allows site sign-in (Admin > Site settings). Off: a workspace cannot turn it on and nothing of it runs."""
+    registration_mode: str
+    site_url: str | None = None
+    person_month_usd: float | None = None
+
+
+class AppSettingsUpdate(_MarvinModel):
+    signin_enabled: bool | None = None
+    site_url: str | None = None
+    person_month_usd: float | None = None
+    """The most AI cost one site person may cause in a month; send null to remove the cap."""
+
+
+class InviteCreate(_MarvinModel):
+    email: str
+
+
+class AppAccountRead(_MarvinModel):
+    id: UUID4
+    email: str
+    full_name: str | None = None
+    status: str
+    email_verified_at: datetime | None = None
+    last_sign_in_at: datetime | None = None
+    created_at: datetime | None = None
+
+
+class AppAccountStatus(_MarvinModel):
+    status: str
+
+
+class RecordIn(_MarvinModel):
+    data: dict
+
+
+class RecordCreate(_MarvinModel):
+    type: str
+    data: dict
+
+
+class RecordRead(_MarvinModel):
+    id: UUID4
+    type: str
+    data: dict
+    created_at: datetime | None = None
+    update_at: datetime | None = None
+
+
+class RecordList(_MarvinModel):
+    items: list[RecordRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class InventoryLine(_MarvinModel):
+    record_type: str
+    count: int
+    bytes: int
+    first_saved: datetime | None = None
+    last_changed: datetime | None = None
+
+
+class FileRead(_MarvinModel):
+    id: UUID4
+    name: str
+    content_type: str
+    size_bytes: int
+    sha256: str
+
+
+class PromoteRequest(_MarvinModel):
+    role: str
+
+
+class ClaimRequest(_MarvinModel):
+    password: str
+
+
+class ClaimResult(_MarvinModel):
+    records_moved: int
+
+
+class FileTotals(_MarvinModel):
+    count: int
+    bytes: int
+
+
+class AccountInventory(_MarvinModel):
+    records: list[InventoryLine]
+    files: FileTotals
+
+
+class FormerMember(_MarvinModel):
+    user_id: UUID4
+    email: str | None = None
+    records: int
+    files: FileTotals
+
+
+class FileListItem(_MarvinModel):
+    id: UUID4
+    name: str
+    content_type: str
+    size_bytes: int
+    attached: bool
+    created_at: datetime | None = None
+
+
+class FileList(_MarvinModel):
+    items: list[FileListItem]
+    total: int
+    limit: int
+    offset: int
+
+
+class PeopleNumbers(_MarvinModel):
+    accounts: int
+    active: int
+    disabled: int
+    locked: int
+    signed_up_last_7_days: int
+    last_sign_up_at: datetime | None = None
+    last_sign_in_at: datetime | None = None
+    last_member_sign_in_at: datetime | None = None
+    open_sign_ins: int
+    pending_invites: int
+    members_using_site: int
+
+
+class StorageSummary(_MarvinModel):
+    records: int
+    record_bytes: int
+    files: int
+    file_bytes: int
+    files_location: str
+    in_marvin_backups: dict[str, bool]
+    note: str
+
+
+class RecordTypeLine(_MarvinModel):
+    slug: str
+    name: str
+    route: str
+    source_package: str | None = None
+    records: int
+    record_bytes: int
+    files: int
+    file_bytes: int
+    people: int
+    admin_can_see: list[str]
+    accepts_files: bool
+    limits: dict
+
+
+class AiThisMonth(_MarvinModel):
+    runs: int
+    cost_usd: float
+    cap_usd: float | None = None
+    people_over_cap: int
+
+
+class Overview(_MarvinModel):
+    signin_enabled: bool
+    platform_enabled: bool = True
+    registration_mode: str
+    site_url: str | None = None
+    hosted_sign_in_url: str
+    person_month_usd: float | None = None
+    ai_this_month: AiThisMonth
+    clients_with_signin: list[str]
+    people: PeopleNumbers
+    storage: StorageSummary
+    record_types: list[RecordTypeLine]
+    members_with_role: int
+
+
+class AccountDetail(_MarvinModel):
+    id: UUID4
+    email: str
+    full_name: str | None = None
+    status: str
+    email_verified_at: datetime | None = None
+    created_at: datetime | None = None
+    last_sign_in_at: datetime | None = None
+    locked_until: datetime | None = None
+    open_sign_ins: int
+    records: int
+    files: int
+    bytes: int
+    ai_runs_this_month: int = 0
+    ai_cost_this_month_usd: float = 0.0
+
+
+class AccountPage(_MarvinModel):
+    """One page of the site's accounts; `total` counts every match, not just this page."""
+
+    items: list[AccountDetail]
+    total: int
+
+
+class MemberOnSite(_MarvinModel):
+    user_id: UUID4
+    email: str | None = None
+    role: str | None = None
+    last_used_at: datetime | None = None
+    first_seen_at: datetime | None = None
+    open_sign_ins: int
+
+
+class PendingInvite(_MarvinModel):
+    id: UUID4
+    email: str
+    created_at: datetime | None = None
+    expires_at: datetime
+    invited_by: str | None = None
+
+
+class LockedEmail(_MarvinModel):
+    email: str
+    locked_until: datetime
+    has_account: bool
+
+
+class RecordLabel(_MarvinModel):
+    id: UUID4
+    label: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    bytes: int
+    files: int
+    file_bytes: int
+
+
+class PersonRecordsOfType(_MarvinModel):
+    slug: str
+    name: str
+    count: int
+    bytes: int
+    admin_can_see: list[str]
+    items: list[RecordLabel]
+
+
+class PrivacyLine(_MarvinModel):
+    type: str
+    name: str
+    workspace_admins_can_see: list[str]
+    note: str
+    count: int = 0  # how many of these this person has saved
+
+
+class UsageLine(_MarvinModel):
+    account_id: UUID4
+    email: str | None = None
+    runs: int
+    tokens: int
+    cost_usd: float
+    unpriced_runs: int
+    cap_usd: float | None = None
+    over_cap: bool
+
+
+class UsageReport(_MarvinModel):
+    month: str
+    cap_usd: float | None = None
+    total_cost_usd: float
+    total_runs: int
+    people: list[UsageLine]

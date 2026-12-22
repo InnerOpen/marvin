@@ -19,6 +19,7 @@ ADMIN, ENVIRONMENT, DEFAULT = "admin", "environment", "default"
 
 REMOTE_MCP_PATH = "/admin/site-settings#remote-mcp"
 EMAIL_PATH = "/admin/email-settings"
+SITE_USERS_PATH = "/admin/site-settings#site-users"
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,21 @@ def remote_mcp_status(settings) -> FeatureStatus:
     return FeatureStatus("mcp_remote", "Remote MCP", policy.enabled, source, reason, REMOTE_MCP_PATH)
 
 
+def site_users_status(settings) -> FeatureStatus:
+    from marvin.services import platform_policy as pp
+
+    stored = pp._stored(pp.SITE_USERS_KEY).get("enabled")
+    policy = pp.site_users()
+    if stored is not None:
+        source = ADMIN
+    else:
+        source = _env_source(settings, "SITE_USERS_ENABLED")
+    reason = None
+    if not policy.enabled:
+        reason = "Switched off in Admin." if source == ADMIN else "Not switched on (SITE_USERS_ENABLED is false)."
+    return FeatureStatus("site_users", "Site users (sign-in for websites)", policy.enabled, source, reason, SITE_USERS_PATH)
+
+
 def smtp_status() -> FeatureStatus:
     from marvin.services import platform_smtp
 
@@ -85,6 +101,7 @@ def features_status(settings) -> list[FeatureStatus]:
     return [
         smtp_status(),
         remote_mcp_status(settings),
+        site_users_status(settings),
         FeatureStatus(
             "ldap",
             "LDAP sign-in",
