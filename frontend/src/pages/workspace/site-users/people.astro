@@ -463,7 +463,11 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
 </script>
 
 <style>
-  .muted { color: var(--muted); }
+  .muted { color: var(--muted); font-size: 14px; }
+  /* The same type as the other admin cards (Admin > Site settings): 18px/600 headings, 14px body text, 13px/600 labels, 12px help. */
+  section.card h3 { font-size: 18px; font-weight: 600; }
+  .card-body p { font-size: 14px; line-height: 1.5; }
+  .card-body ul, .card-body li { font-size: 14px; }
   section.card { margin-bottom: 20px; overflow: visible; } /* the shared .card hides overflow, which would cut the More menu off */
   .card-body p { margin: 6px 0; }
   .search-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }

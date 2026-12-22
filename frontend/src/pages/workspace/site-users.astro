@@ -244,13 +244,17 @@ const steps = overview
 </script>
 
 <style>
-  .muted { color: var(--muted); }
+  .muted { color: var(--muted); font-size: 14px; }
+  /* The same type as the other admin cards (Admin > Site settings): 18px/600 headings, 14px body text, 13px/600 labels, 12px help. */
+  section.card h3 { font-size: 18px; font-weight: 600; }
+  .card-body p { font-size: 14px; line-height: 1.5; }
+  .card-body ul, .card-body li { font-size: 14px; }
   section.card { margin-bottom: 20px; }
   .switch-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
   .switch-form { display: grid; gap: 16px; margin: 16px 0; max-width: 560px; }
   .form-grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 0; }
   .form-grid label { display: grid; gap: 6px; font-weight: 400; color: var(--ink); }
-  .form-grid label > span { font-size: 14px; font-weight: 500; color: var(--ink); }
+  .form-grid label > span { font-size: 13px; font-weight: 600; color: var(--ink); }
   .form-grid input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; color: var(--ink); }
   .form-grid input:focus { outline: none; border-color: var(--accent); }
   .form-grid small { font-size: 12px; font-weight: 400; color: var(--muted); }
