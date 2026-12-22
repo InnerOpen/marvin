@@ -55,6 +55,16 @@ A package can carry a `record_type` blueprint: what people own here. A record ty
 
 A package cannot declare a type that is public or publishable, cannot ask for `sharing` or `showcase` yet, and an update only adds fields. Removing a package keeps the record types and everyone's records.
 
+## Signing in from the site's own pages (the hand-over)
+
+A site with pages of its own can still use the sign-in Marvin hosts, and take the person's sign-in over once they are in. Set the **site address** first: it is the only place Marvin will ever send a sign-in back to.
+
+1. Send the visitor to `https://<marvin>/site/<workspace-slug>/sign-in?redirect=<a page of the site>&state=<anything of the site's own>`. The redirect must be on the site address (same scheme, host and port, no credentials or fragment); anything else is ignored and the visitor stays on Marvin's page.
+2. They sign in (or are already signed in) and come back to the redirect with `?code=…&state=…`. The `state` is yours, untouched: check it against what you sent.
+3. The site's **server** spends the code, with its API client: `POST /api/app-users/{slug}/exchange` with `{"code": "…", "redirectUri": "<the same redirect>"}`. The answer is a session like a sign-in's (`sessionToken`, `expiresAt`, `me`). Keep the token in a cookie on the site's own domain.
+
+A code works once, for a minute, for the address it was sent to; a wrong attempt spends it too. It dies with the hosted sign-in it came from. The new session is the site's own: signing out of one does not sign out of the other, but the 30-day limit counts from the original sign-in. A person disabled, or a team member removed, in the meantime gets nothing.
+
 ## For the site's developer (a site with its own pages)
 
 All calls go to `/api/app-users/{workspace_slug}` from the site's **server** (never from a browser), with the API client in `Authorization: Bearer marvin_sk_…`, the person's session in `X-App-Session`, and the visitor's address in `X-App-Visitor-IP` (without it, failures are counted per email only). The browser keeps the session in a cookie on the site's own domain.

@@ -83,7 +83,7 @@ const steps = overview
             <label>
               <span>Site address <small>(optional)</small></span>
               <input type="url" name="siteUrl" value={overview.siteUrl ?? ""} placeholder="https://studio.example.com" autocomplete="off" />
-              <small>Only if the site has sign-in pages of its own. Leave it empty and invitation and password-reset links go to Marvin's sign-in page below.</small>
+              <small>Only if the site has sign-in pages of its own. Leave it empty and invitation and password-reset links go to Marvin's sign-in page below. It is also the only place Marvin will send a signed-in visitor back to.</small>
             </label>
             <label>
               <span>Monthly AI cost cap per person (US dollars)</span>

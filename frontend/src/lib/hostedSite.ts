@@ -42,3 +42,12 @@ export function reasonFrom(body: unknown, fallback: string): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
   return typeof detail === "string" && detail.trim() ? detail : fallback;
 }
+
+/** What a site's own pages send the visitor here with: where to come back to (`redirect`) and the site's own `state`. Only the shape is
+ * checked here; the API says whether the address is the site's own, and nothing is ever sent anywhere it did not approve. */
+export function readHandoff(params: URLSearchParams): { redirect: string; state: string | null } | null {
+  const redirect = params.get("redirect")?.trim() ?? "";
+  if (!redirect || redirect.length > 1000) return null;
+  const state = params.get("state");
+  return { redirect, state: state && state.length <= 500 ? state : null };
+}

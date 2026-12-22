@@ -7,5 +7,5 @@ export const prerender = false;
 const { slug } = Astro.params;
 if (!isHostedSlug(slug)) return new Response(null, { status: 404 });
 const person = await currentPerson(Astro, slug);
-return Astro.redirect(hostedPath(slug, person ? "account" : "sign-in"));
+return Astro.redirect(`${hostedPath(slug, person ? "account" : "sign-in")}${person ? "" : Astro.url.search}`);
 ---

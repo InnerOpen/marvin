@@ -42,6 +42,23 @@ class AppAbout(_MarvinModel):
     """What a sign-in page may say about the site it is for."""
 
     name: str
+    site_url: str | None = None
+
+
+class HandoffRequest(_MarvinModel):
+    """Ask where to send a signed-in visitor so the site can take their sign-in over. `state` is the site's own, handed back untouched."""
+
+    redirect_uri: str
+    state: str | None = Field(default=None, max_length=500)
+
+
+class HandoffLocation(_MarvinModel):
+    location: str
+
+
+class ExchangeRequest(_MarvinModel):
+    code: str
+    redirect_uri: str
 
 
 class AppMe(_MarvinModel):

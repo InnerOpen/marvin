@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from fastapi import HTTPException, status
 from sqlalchemy import func
@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from marvin.core.config import get_app_settings
 from marvin.core.security.security import hash_password, verify_password
-from marvin.db.models.app_users import AppAccounts, AppAccountTokens, AppInvites, AppSessions, AppWorkspaceSettings
+from marvin.db.models.app_users import AppAccounts, AppAccountTokens, AppHandoffCodes, AppInvites, AppSessions, AppWorkspaceSettings
 from marvin.db.models.app_users.app_users import ACCOUNT_STATUS_ACTIVE, ACCOUNT_STATUS_DISABLED
 from marvin.db.models.users.users import AuthMethod, Users
 from marvin.services.platform_policy import security
@@ -299,6 +299,20 @@ def _principal(session: Session, row: AppSessions) -> Principal:
     return Principal("account", row.id, row.workspace_id, account.id, account.email, account.full_name, None, row.expires_at)
 
 
+def _still_holds(session: Session, row: AppSessions) -> bool:
+    """Whether the person behind a sign-in may still be signed in: a member still a member and with the Marvin password they signed in
+    with, an account still active. A member's sign-in that no longer holds is removed."""
+    if row.kind == "user":
+        user = session.get(Users, row.user_id)
+        if user is None or user.get_workspace_role(row.workspace_id) is None or row.credential_stamp != _stamp(user):
+            session.delete(row)  # no longer a member, or the Marvin password has changed since this sign-in
+            session.commit()
+            return False
+        return True
+    account = session.get(AppAccounts, row.account_id)
+    return account is not None and account.status == ACCOUNT_STATUS_ACTIVE
+
+
 def resolve_session(session: Session, workspace_id, token: str | None) -> Principal | None:
     """The person behind a session token on this workspace, or None. Rechecked on every call: a removed membership, a disabled
     account and an expired or foreign session all end it."""
@@ -307,16 +321,8 @@ def resolve_session(session: Session, workspace_id, token: str | None) -> Princi
     row = session.query(AppSessions).filter_by(token_hash=hash_token(token)).one_or_none()
     if row is None or str(row.workspace_id) != str(workspace_id) or row.expires_at < _now() or _too_old(row):
         return None
-    if row.kind == "user":
-        user = session.get(Users, row.user_id)
-        if user is None or user.get_workspace_role(workspace_id) is None or row.credential_stamp != _stamp(user):
-            session.delete(row)  # no longer a member, or the Marvin password has changed since this sign-in
-            session.commit()
-            return None
-    else:
-        account = session.get(AppAccounts, row.account_id)
-        if account is None or account.status != ACCOUNT_STATUS_ACTIVE:
-            return None
+    if not _still_holds(session, row):
+        return None
     if row.last_used_at is None or row.last_used_at < _now() - timedelta(minutes=TOUCH_MINUTES):
         row.last_used_at = _now()  # not on every request: that would be a database write per call
         session.commit()
@@ -338,6 +344,81 @@ def refresh_session(session: Session, principal: Principal) -> tuple[str, Princi
     session.query(AppSessions).filter_by(id=principal.session_id).delete(synchronize_session=False)
     session.commit()
     return token, _principal(session, row)
+
+
+# --- handing a hosted sign-in over to the site's own server ------------------------------------------------------------------
+
+HANDOFF_SECONDS = 60
+_UNSAFE_URL = re.compile(r"[\\\x00-\x20\x7f-\x9f]")
+_BAD_HANDOFF = "This sign-in code is not valid or has expired."
+
+
+def _origin(url: str) -> tuple[str, str, int] | None:
+    parsed = urlparse(url)
+    if parsed.scheme not in ("https", "http") or not parsed.hostname:
+        return None
+    return parsed.scheme, parsed.hostname.lower(), parsed.port or (443 if parsed.scheme == "https" else 80)
+
+
+def check_redirect(settings: AppWorkspaceSettings | None, redirect_uri: str) -> str:
+    """`redirect_uri` if it is a page of the site whose address the workspace has given (same scheme, host and port), else 422. Nothing is
+    ever sent to an address that is not the site's own: no credentials, no fragment, no control characters or backslashes."""
+    if settings is None or not settings.site_url:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This site has no address set, so there is nowhere to send a sign-in.")
+    value = (redirect_uri or "").strip()
+    parsed = urlparse(value) if len(value) <= 1000 and not _UNSAFE_URL.search(value) else None
+    ok = parsed is not None and not parsed.username and not parsed.password and not parsed.fragment and _origin(value) == _origin(settings.site_url)
+    if not ok:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="That address is not a page of this site.")
+    return value
+
+
+def issue_handoff(session: Session, group, principal: Principal, redirect_uri: str, state: str | None) -> str:
+    """Where to send a signed-in visitor so the site's own server can take their sign-in over: `redirect_uri` with a one-time `code` (and the
+    site's own `state`, untouched). The code is good for a minute, for that address, and only once."""
+    settings = require_enabled(session, group.id)
+    target = check_redirect(settings, redirect_uri)
+    now = _now()
+    session.query(AppHandoffCodes).filter(AppHandoffCodes.expires_at < now).delete(synchronize_session=False)
+    code = new_link_token()
+    session.add(
+        AppHandoffCodes(
+            session=session,
+            workspace_id=group.id,
+            session_id=principal.session_id,
+            token_hash=hash_token(code),
+            redirect_uri=target,
+            expires_at=now + timedelta(seconds=HANDOFF_SECONDS),
+        )
+    )
+    session.commit()
+    parsed = urlparse(target)
+    query = parse_qsl(parsed.query, keep_blank_values=True) + [("code", code)] + ([("state", state)] if state else [])
+    return urlunparse(parsed._replace(query=urlencode(query)))
+
+
+def exchange_handoff(session: Session, group, code: str, redirect_uri: str) -> tuple[str, Principal]:
+    """Spend a code for a session of the site's own: the same person, a new token, the same original sign-in date (so the 30-day limit carries
+    over). The code is gone however this ends. Every refusal is the same 400."""
+    require_enabled(session, group.id)
+    row = session.query(AppHandoffCodes).filter_by(workspace_id=group.id, token_hash=hash_token(code or "")).one_or_none()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=_BAD_HANDOFF)
+    expires_at, sent_to, source_id = row.expires_at, row.redirect_uri, row.session_id  # read before the row is gone
+    if session.query(AppHandoffCodes).filter_by(id=row.id).delete(synchronize_session=False) == 0:  # a second use at the same moment
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=_BAD_HANDOFF)
+    session.commit()
+    source = session.get(AppSessions, source_id)
+    if expires_at < _now() or sent_to != (redirect_uri or "").strip() or source is None or source.expires_at < _now() or _too_old(source):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=_BAD_HANDOFF)
+    if not _still_holds(session, source):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=_BAD_HANDOFF)
+    token, fresh = _issue(
+        session, group.id, user_id=source.user_id, account_id=source.account_id, started=source.created_at, stamp=source.credential_stamp
+    )
+    fresh.expires_at = min(fresh.expires_at, source.created_at + timedelta(days=MAX_SESSION_DAYS))
+    session.commit()
+    return token, _principal(session, fresh)
 
 
 # --- password reset ------------------------------------------------------------------------------------------------------

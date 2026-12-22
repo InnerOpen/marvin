@@ -1,13 +1,20 @@
 ---
 import AuthLayout from "@/layouts/AuthLayout.astro";
-import { hostedPath, isHostedSlug, signInProblem } from "@/lib/hostedSite";
-import { currentPerson, hostedCall, siteName, storeSession } from "@/lib/hostedSiteApi";
+import { hostedPath, isHostedSlug, readHandoff, signInProblem } from "@/lib/hostedSite";
+import { currentPerson, handoffLocation, hostedCall, readSession, siteName, storeSession } from "@/lib/hostedSiteApi";
 
 export const prerender = false;
 const { slug } = Astro.params;
 if (!isHostedSlug(slug)) return new Response(null, { status: 404 });
 
-if (await currentPerson(Astro, slug)) return Astro.redirect(hostedPath(slug, "account"));
+// A site's own pages send people here to sign in (?redirect= where to come back to, ?state= theirs): signed in, they go back with a
+// one-time code the site's server swaps for a sign-in of its own. Without approval of the address they stay here, in their account.
+const want = readHandoff(Astro.url.searchParams);
+if (await currentPerson(Astro, slug)) {
+  const session = readSession(Astro.cookies, slug);
+  const back = want && session ? await handoffLocation(Astro, slug, session, want) : null;
+  return Astro.redirect(back ?? hostedPath(slug, "account"));
+}
 const name = await siteName(Astro, slug);
 
 let error: string | null = null;
@@ -24,7 +31,8 @@ if (name && Astro.request.method === "POST") {
       if (response.ok) {
         const body = await response.json();
         storeSession(Astro, slug, body.sessionToken, body.expiresAt);
-        return Astro.redirect(hostedPath(slug, "account"), 303);
+        const back = want ? await handoffLocation(Astro, slug, body.sessionToken, want) : null;
+        return Astro.redirect(back ?? hostedPath(slug, "account"), 303);
       }
       error = signInProblem(response.status, response.headers.get("retry-after"));
     } catch (e) {

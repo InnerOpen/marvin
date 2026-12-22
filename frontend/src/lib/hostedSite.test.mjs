@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hostedCookieName, hostedPath, isHostedSlug, reasonFrom, secondsUntil, signInProblem } from "./hostedSite.ts";
+import {
+  hostedCookieName,
+  hostedPath,
+  isHostedSlug,
+  readHandoff,
+  reasonFrom,
+  secondsUntil,
+  signInProblem,
+} from "./hostedSite.ts";
 
 test("only a plain slug is taken from the address", () => {
   for (const ok of ["pattern-studio", "a", "Site_2"]) assert.equal(isHostedSlug(ok), true, ok);
@@ -37,4 +45,20 @@ test("the API's reason is shown only when it is plain text", () => {
   assert.equal(reasonFrom({ detail: [{ msg: "short" }] }, "fallback"), "fallback");
   assert.equal(reasonFrom({ detail: "  " }, "fallback"), "fallback");
   assert.equal(reasonFrom(null, "fallback"), "fallback");
+});
+
+test("a site's own pages send a visitor here with where to come back to and their own state", () => {
+  const at = (q) => new URL(`http://marvin.test/site/x/sign-in${q}`).searchParams;
+  assert.deepEqual(readHandoff(at("?redirect=https%3A%2F%2Fsite.test%2Fcb&state=abc")), {
+    redirect: "https://site.test/cb",
+    state: "abc",
+  });
+  assert.deepEqual(readHandoff(at("?redirect=https%3A%2F%2Fsite.test%2Fcb")), {
+    redirect: "https://site.test/cb",
+    state: null,
+  });
+  assert.equal(readHandoff(at("")), null);
+  assert.equal(readHandoff(at("?redirect=")), null);
+  assert.equal(readHandoff(at(`?redirect=${"a".repeat(1001)}`)), null);
+  assert.equal(readHandoff(at(`?redirect=https%3A%2F%2Fsite.test&state=${"s".repeat(501)}`))?.state, null);
 });

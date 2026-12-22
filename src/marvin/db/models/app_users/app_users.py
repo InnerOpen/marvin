@@ -123,3 +123,27 @@ class AppSessions(SqlAlchemyBase, BaseMixins):
     @auto_init()
     def __init__(self, session: Session, **kwargs) -> None:
         pass
+
+
+class AppHandoffCodes(SqlAlchemyBase, BaseMixins):
+    """A one-time code that lets a site's own server take over a person's sign-in on Marvin's hosted pages.
+
+    Made from a hosted sign-in, for one redirect address of the site, and spent by the site's server (with its API client) within a minute:
+    the spending makes a new, separate session for the same person. Only the SHA-256 of the code is stored. It goes when the sign-in it
+    came from does."""
+
+    __tablename__ = "app_handoff_codes"
+
+    id: Mapped[GUID] = mapped_column(GUID, primary_key=True, default=GUID.generate)
+    workspace_id: Mapped[GUID] = mapped_column(GUID, sa.ForeignKey("groups.id", ondelete="CASCADE"), nullable=False, index=True)
+    session_id: Mapped[GUID] = mapped_column(GUID, sa.ForeignKey("app_sessions.id", ondelete="CASCADE"), nullable=False, index=True)
+    token_hash: Mapped[str] = mapped_column(sa.String(64), nullable=False)
+    redirect_uri: Mapped[str] = mapped_column(sa.String(1000), nullable=False)
+    """The address the code was sent to. Spending it names the same address."""
+    expires_at: Mapped[datetime] = mapped_column(NaiveDateTime, nullable=False)
+
+    __table_args__ = (sa.UniqueConstraint("token_hash", name="uq_app_handoff_codes_token_hash"),)
+
+    @auto_init()
+    def __init__(self, session: Session, **kwargs) -> None:
+        pass

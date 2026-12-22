@@ -59,11 +59,39 @@ export function dropSession(cookies: AstroCookies, slug: string): void {
   cookies.delete(hostedCookieName(slug), { path: `/site/${encodeURIComponent(slug)}` });
 }
 
-/** The site's name for its pages' heading, or null when there is no sign-in here (off, or no such site: the API says the same for both). */
-export async function siteName(context: HostedContext, slug: string): Promise<string | null> {
+/** The site's name for its pages' heading, and its own address when it has given one, or null when there is no sign-in here (off, or no
+ * such site: the API says the same for both). */
+export async function siteInfo(
+  context: HostedContext,
+  slug: string,
+): Promise<{ name: string; siteUrl: string | null } | null> {
   try {
     const response = await hostedCall(context, slug, "GET", "/about");
-    return response.ok ? ((await response.json()) as { name: string }).name : null;
+    return response.ok ? ((await response.json()) as { name: string; siteUrl: string | null }) : null;
+  } catch (error) {
+    console.error("[site sign-in] Could not reach the API:", error);
+    return null;
+  }
+}
+
+export async function siteName(context: HostedContext, slug: string): Promise<string | null> {
+  return (await siteInfo(context, slug))?.name ?? null;
+}
+
+/** Where to send a signed-in visitor so the site's own server can take their sign-in over (the API approves the address and makes the
+ * one-time code), or null: no approval (not the site's own address, or the site has none), so the visitor stays here. */
+export async function handoffLocation(
+  context: HostedContext,
+  slug: string,
+  session: string,
+  want: { redirect: string; state: string | null },
+): Promise<string | null> {
+  try {
+    const response = await hostedCall(context, slug, "POST", "/handoff", {
+      session,
+      json: { redirectUri: want.redirect, state: want.state },
+    });
+    return response.ok ? ((await response.json()) as { location: string }).location : null;
   } catch (error) {
     console.error("[site sign-in] Could not reach the API:", error);
     return null;

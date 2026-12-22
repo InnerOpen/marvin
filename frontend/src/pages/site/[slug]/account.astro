@@ -1,7 +1,7 @@
 ---
 import AuthLayout from "@/layouts/AuthLayout.astro";
 import { hostedPath, isHostedSlug, reasonFrom } from "@/lib/hostedSite";
-import { currentPerson, dropSession, hostedCall, readSession, siteName } from "@/lib/hostedSiteApi";
+import { currentPerson, dropSession, hostedCall, readSession, siteInfo } from "@/lib/hostedSiteApi";
 
 export const prerender = false;
 const { slug } = Astro.params;
@@ -9,7 +9,9 @@ if (!isHostedSlug(slug)) return new Response(null, { status: 404 });
 
 const person = await currentPerson(Astro, slug);
 if (!person) return Astro.redirect(hostedPath(slug));
-const name = (await siteName(Astro, slug)) ?? "Your account";
+const info = await siteInfo(Astro, slug);
+const name = info?.name ?? "Your account";
+const siteUrl = info?.siteUrl ?? null;
 const session = readSession(Astro.cookies, slug);
 
 let error: string | null = null;
@@ -94,6 +96,7 @@ const generalError = error && errorIn === null ? error : null;
 <AuthLayout title={`Your account | ${name}`} heading="Your account" brand={name} tagline={null} size="wide">
   <p slot="lead">{person.fullName ? `${person.fullName} · ` : ""}{person.email}</p>
   {deleted && <div class="success-message" style="margin-bottom:1.5rem;"><strong>Deleted</strong><p>What you saved here has been deleted.</p></div>}
+  {siteUrl && <p class="back-link"><a href={siteUrl}>← Back to {name}</a></p>}
   {saved === "name" && <div class="success-message" style="margin-bottom:1.5rem;"><strong>Saved</strong><p>Your name has been updated.</p></div>}
   {saved === "password" && <div class="success-message" style="margin-bottom:1.5rem;"><strong>Password changed</strong><p>Any other place you were signed in has been signed out.</p></div>}
   {generalError && <div class="error-message" role="alert"><strong>Error</strong><p>{generalError}</p></div>}
@@ -192,5 +195,7 @@ const generalError = error && errorIn === null ? error : null;
   .account-section .help-text { text-align: left; margin: 0 0 0.9rem; font-size: 15px; line-height: 1.5; }
   .account-section .help-text a { font-weight: 600; }
   .account-section .auth-form { gap: 1rem; }
+  .back-link { margin: 0 0 1.25rem; font-size: 15px; }
+  .back-link a { color: var(--accent); text-decoration: none; font-weight: 600; }
   .signout { margin-top: 2rem; }
 </style>

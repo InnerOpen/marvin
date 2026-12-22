@@ -13,6 +13,9 @@ from marvin.schemas.app_users import (
     AppMe,
     ChangePassword,
     EmailOnly,
+    ExchangeRequest,
+    HandoffLocation,
+    HandoffRequest,
     ResetPasswordRequest,
     SessionOut,
     SignInRequest,
@@ -25,7 +28,7 @@ from marvin.services.app_users.throttle import AppThrottle
 from marvin.services.event_bus_service.event_bus_service import EventBusService
 from marvin.services.security.login_throttle import Throttled
 
-from .deps import app_context, app_principal, visitor_ip
+from .deps import app_context, app_principal, is_hosted, visitor_ip
 
 router = APIRouter(prefix="/{workspace_slug}", tags=["app-users"])
 
@@ -46,7 +49,8 @@ def _too_many(e: Throttled) -> HTTPException:
 def about(context: tuple = Depends(app_context), session: Session = Depends(generate_session)) -> AppAbout:
     _client, group, _perms = context
     service.require_enabled(session, group.id)
-    return AppAbout(name=group.name)
+    settings = service.get_settings(session, group.id)
+    return AppAbout(name=group.name, site_url=settings.site_url if settings else None)
 
 
 @router.post("/accept-invite", status_code=status.HTTP_201_CREATED, summary="Create an account from an emailed invitation")
@@ -125,6 +129,34 @@ def change_my_password(
     except Throttled as e:
         raise _too_many(e) from None
     return SuccessResponse(message="Your password has been changed. Your other sign-ins have ended.")
+
+
+@router.post("/handoff", summary="Where to send me so the site's own server can take over my sign-in (the hosted pages only)")
+def handoff(
+    request: Request,
+    body: HandoffRequest,
+    context: tuple = Depends(app_context),
+    principal: service.Principal = Depends(app_principal),
+    session: Session = Depends(generate_session),
+) -> HandoffLocation:
+    if not is_hosted(request):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
+    _client, group, _perms = context
+    return HandoffLocation(location=service.issue_handoff(session, group, principal, body.redirect_uri, body.state))
+
+
+@router.post("/exchange", summary="Spend the one-time code a visitor came back with for a sign-in of the site's own (the site's server only)")
+def exchange(
+    request: Request,
+    body: ExchangeRequest,
+    context: tuple = Depends(app_context),
+    session: Session = Depends(generate_session),
+) -> SessionOut:
+    if is_hosted(request):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")  # only with the site's API client
+    _client, group, _perms = context
+    token, principal = service.exchange_handoff(session, group, body.code, body.redirect_uri)
+    return SessionOut(session_token=token, expires_at=principal.expires_at, me=_me(principal))
 
 
 @router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED, summary="Email a password reset link")
