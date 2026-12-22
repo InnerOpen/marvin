@@ -189,3 +189,20 @@ def test_a_package_cannot_ask_for_more_than_marvin_allows(db_session, vault):
     _platform(db_session, SITE_USERS_MAX_RECORDS_PER_TYPE=2)
     third = _project(vault, "alice")
     assert third.status_code == 409 and "limit of 2" in third.json()["detail"]
+
+
+def test_lowering_the_file_ceiling_does_not_break_saving_a_record_that_already_has_a_larger_file(db_session, vault):
+    from marvin.db.models.app_users import AppFiles
+    from tests.test_app_files import _file
+
+    fid = _file(vault, "alice")
+    made = _project(vault, "alice", bundle=fid)
+    assert made.status_code == 201, made.text
+    db_session.query(AppFiles).filter_by(id=fid).one().size_bytes = 5 * 1024 * 1024
+    db_session.commit()
+    _platform(db_session, SITE_USERS_MAX_FILE_MB=1)
+    record_id = made.json()["id"]
+    renamed = _call(
+        vault, "PATCH", f"/my/records/{record_id}", session_token=vault.people["alice"], json={"data": {"name": "Renamed", "bundle": fid}}
+    )
+    assert renamed.status_code == 200, renamed.text  # the file was already there: only a file being added has to fit the ceiling now

@@ -21,12 +21,14 @@ VISITOR_IP_HEADER = "X-App-Visitor-IP"
 # The same routes are also served at /api/app-users-hosted/{workspace_slug}/..., for the sign-in pages Marvin hosts itself. There the caller
 # is Marvin's own frontend, not a site's server with an API client, so no client token is asked for; everything else (the person's session,
 # the workspace's switch, the throttles) is the same.
-HOSTED_PREFIX = "/app-users-hosted/"
+HOSTED_PATH = "/api/app-users-hosted/"
 _optional_bearer = HTTPBearer(auto_error=False, scheme_name="PublishingAPIToken")
 
 
 def is_hosted(request: Request) -> bool:
-    return HOSTED_PREFIX in request.url.path
+    """Whether this call came in on the hosted prefix: the address STARTS with it, right after the API's own prefix. Nothing a caller can put in
+    a workspace slug or a record id further along the address changes that (the first segments are what the router matched on)."""
+    return request.url.path.startswith(HOSTED_PATH)
 
 
 async def app_context(

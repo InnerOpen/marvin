@@ -106,3 +106,54 @@ def test_the_data_a_person_downloads_and_the_list_of_what_is_kept_work_with_and_
     out = _hosted(site, "GET", "/my/export", session_token=token).json()
     assert out["account"]["email"] == "alice@t.test" and out["account"]["fullName"] == "Alice" and out["account"]["signedUpAt"]
     assert out["records"] == [] and out["files"] == []
+
+
+def test_only_what_the_pages_need_is_on_the_hosted_prefix(db_session, site, mailbox):
+    _hosted_account(db_session, site, mailbox)
+    token = _hosted(site, "POST", "/sign-in", json={"email": "alice@t.test", "password": PASSWORD}).json()["sessionToken"]
+    # a session alone (curl, or lifted from a cookie) cannot write to a site's records, upload files, refresh itself or claim, or spend a code
+    for method, path, body in (
+        ("POST", "/my/records", {"type": "project", "data": {"name": "x"}}),
+        ("POST", "/my/projects", {"data": {"name": "x"}}),
+        ("GET", "/my/records?type=project", None),
+        ("GET", "/my/files", None),
+        ("POST", "/my/files?type=project", None),
+        ("POST", "/refresh", None),
+        ("POST", "/claim", None),
+        ("POST", "/exchange", {"code": "x", "redirectUri": SITE}),
+    ):
+        res = _hosted(site, method, path, session_token=token, json=body)
+        assert res.status_code in (404, 405), (method, path, res.status_code)
+    for method, path in (("GET", "/me"), ("GET", "/my/privacy"), ("GET", "/my/export")):
+        assert _hosted(site, method, path, session_token=token).status_code == 200, path
+    # the site's own server still has all of them
+    assert _call(site, "GET", "/my/files", session_token=token).status_code == 200
+
+
+def test_a_team_members_password_is_not_checked_on_the_public_hosted_page(db_session, site):
+    from marvin.db.models.users.roles import WorkspaceRole
+    from tests.test_app_users import _user
+
+    _user(db_session, "staff@t.test", member_of=[site.gid], role=WorkspaceRole.EDITOR, ws=site)
+    refused = _hosted(site, "POST", "/sign-in", json={"email": "staff@t.test", "password": PASSWORD})
+    assert (
+        refused.status_code == 401
+        and refused.json() == _hosted(site, "POST", "/sign-in", json={"email": "nobody@t.test", "password": PASSWORD}).json()
+    )
+    assert (
+        _call(site, "POST", "/sign-in", json={"email": "staff@t.test", "password": PASSWORD}).status_code == 200
+    )  # through the site's own server it is
+
+
+def test_hosted_is_decided_by_how_the_address_starts_not_by_what_it_contains():
+    from types import SimpleNamespace
+
+    from marvin.routes.app_users.deps import is_hosted
+
+    def at(path):
+        return is_hosted(SimpleNamespace(url=SimpleNamespace(path=path)))
+
+    assert at("/api/app-users-hosted/pattern/sign-in") is True
+    assert at("/api/app-users/pattern/my/app-users-hosted/x") is False
+    assert at("/api/app-users/app-users-hosted/exchange") is False
+    assert at("/api/app-users/pattern/exchange") is False

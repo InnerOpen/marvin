@@ -24,7 +24,7 @@ A site that wants its own look builds its own sign-in pages (see below). Then se
 
 ### The page Marvin hosts
 
-`/site/{workspace-slug}/sign-in` is the address. Nearby are pages to accept an invitation, to ask for and use a password reset, and **your account**: what the administrators can see, a download of everything the person saved, delete my account, and sign out. It shows the workspace's name. A workspace with sign-in off, or one that does not exist, gets the same "Sign-in is not available" page, so the pages say nothing about which workspaces exist. The session is kept in a cookie for that one site, readable only by Marvin's server.
+`/site/{workspace-slug}/sign-in` is the address. It is for **site accounts**: a team member's Marvin password is not accepted there (a team member signs in on the site itself, through the site's own server). Nearby are pages to accept an invitation, to ask for and use a password reset, and **your account**: what the administrators can see, a download of everything the person saved, delete my account, and sign out. It shows the workspace's name. A workspace with sign-in off, or one that does not exist, gets the same "Sign-in is not available" page, so the pages say nothing about which workspaces exist. The session is kept in a cookie for that one site, readable only by Marvin's server.
 
 ## What an admin sees
 
@@ -69,7 +69,7 @@ A site with pages of its own can still use the sign-in Marvin hosts, and take th
 2. They sign in (or are already signed in) and come back to the redirect with `?code=…&state=…`. The `state` is yours, untouched: check it against what you sent.
 3. The site's **server** spends the code, with its API client: `POST /api/app-users/{slug}/exchange` with `{"code": "…", "redirectUri": "<the same redirect>"}`. The answer is a session like a sign-in's (`sessionToken`, `expiresAt`, `me`). Keep the token in a cookie on the site's own domain.
 
-A code works once, for a minute, for the address it was sent to; a wrong attempt spends it too. It dies with the hosted sign-in it came from. The new session is the site's own: signing out of one does not sign out of the other, but the 30-day limit counts from the original sign-in. A person disabled, or a team member removed, in the meantime gets nothing.
+A code works once, for a minute, for the address it was sent to; a wrong attempt spends it too. It dies with the hosted sign-in it came from, and spending it ends that hosted sign-in too (the site cannot sign someone out of Marvin's page, so it is not left open for the next person at a shared computer: signing in through the site again asks for the password). The redirect may not already carry a `code` or `state` of its own. The new session is the site's own, and the 30-day limit counts from the original sign-in. A person disabled, or a team member removed, in the meantime gets nothing.
 
 ## For the site's developer (a site with its own pages)
 
@@ -87,3 +87,9 @@ All calls go to `/api/app-users/{workspace_slug}` from the site's **server** (ne
 | `GET /my/export`, `GET /my/privacy`, `POST /claim` | everything I saved; what admins can see; a member brings an old site account's records across |
 
 Another person's record or file answers 404, the same as one that does not exist.
+
+## For whoever runs Marvin
+
+- The hosted pages' server (Marvin's frontend) passes the visitor's address on, and the API counts wrong passwords per visitor from it, the way Marvin's own login does. That only works when the hop from the frontend to the API is in `TRUSTED_PROXIES` (the Helm values list the pod network). If it is not, every visitor looks like one address and twenty wrong passwords from anyone lock a workspace's hosted sign-in for a while. Check once after turning it on: a hosted sign-in should be counted against the visitor's own address, not the frontend's.
+- Only the routes the hosted pages need exist on `/api/app-users-hosted/...` (sign in and out, who am I, name and password, hand-over, accept an invitation, reset, what the site keeps, the data download, delete my data). Records, files, refresh and claim are for a site's own server only.
+- The migration that adds `app_account_id` to `event_log`, `ai_executions` and `automation_executions` is built for a big `event_log`: a `lock_timeout` of 15 seconds (it stops rather than queues behind a long query), the foreign keys added `NOT VALID` then validated, and the indexes partial and built `CONCURRENTLY`. It can be run again if it was interrupted. Take a backup first, as for any migration.

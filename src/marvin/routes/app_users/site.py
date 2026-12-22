@@ -86,6 +86,7 @@ def sign_in(
             ip,
             AppThrottle(session, group.id),
             on_locked=lambda account_id: site_events.locked(bus, group, account_id),
+            members=not is_hosted(request),  # a team member signs in on the site itself, with their own login
         )
     except Throttled as e:
         raise _too_many(e) from None

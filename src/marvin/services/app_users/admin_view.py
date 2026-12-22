@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import sqlalchemy as sa
 from fastapi import HTTPException, status
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
@@ -24,12 +25,15 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def locked_until(session: Session, workspace_id) -> dict[str, datetime]:
-    """Emails refused right now on this site, with when it ends. Includes emails nobody has an account for: someone guessing at them."""
+def locked_until(session: Session, workspace_id, emails: list[str] | None = None) -> dict[str, datetime]:
+    """Emails refused right now on this site, with when it ends (only these `emails` when given). Includes emails nobody has an account for:
+    someone guessing at them."""
     prefix = f"{workspace_id}:"
-    rows = session.query(AuthThrottleModel).filter(
-        AuthThrottleModel.scope == ACCOUNT, AuthThrottleModel.key.like(f"{prefix}%"), AuthThrottleModel.locked_until > _now()
-    )
+    rows = session.query(AuthThrottleModel).filter(AuthThrottleModel.scope == ACCOUNT, AuthThrottleModel.locked_until > _now())
+    if emails is None:
+        rows = rows.filter(AuthThrottleModel.key.like(f"{prefix}%"))
+    else:
+        rows = rows.filter(AuthThrottleModel.key.in_([f"{prefix}{e}" for e in emails]))
     return {r.key[len(prefix) :]: r.locked_until for r in rows}
 
 
@@ -61,16 +65,26 @@ def accounts(
     """One page of the site's accounts and how many match in all: status, when each signed up and last signed in, whether it is locked,
     how many sign-ins are open, and what it holds. `q` matches name or email; `status` is active, disabled, locked (right now) or
     never (has not signed in). What each holds is worked out for this page's accounts only, so a long list stays cheap."""
-    locks = locked_until(session, workspace_id)
     now = _now()
     query = session.query(AppAccounts).filter(AppAccounts.workspace_id == workspace_id)
+    # Locked right now: a row of the throttle table for this workspace and this account's email, asked of the database (the table also holds
+    # emails nobody has an account for, which someone guessing can make many of).
+    is_locked = (
+        sa.exists()
+        .where(
+            AuthThrottleModel.scope == ACCOUNT,
+            AuthThrottleModel.locked_until > now,
+            AuthThrottleModel.key == sa.literal(f"{workspace_id}:") + AppAccounts.email,
+        )
+        .correlate(AppAccounts)
+    )
     if q and q.strip():
         pattern = _like(q.strip())
         query = query.filter(or_(AppAccounts.email.ilike(pattern, escape="\\"), AppAccounts.full_name.ilike(pattern, escape="\\")))
     if status == "locked":
-        query = query.filter(AppAccounts.email.in_(list(locks)))
+        query = query.filter(is_locked)
     elif status == "active":
-        query = query.filter(AppAccounts.status == "active", AppAccounts.email.notin_(list(locks)))
+        query = query.filter(AppAccounts.status == "active", ~is_locked)
     elif status == "disabled":
         query = query.filter(AppAccounts.status == "disabled")
     elif status == "never":
@@ -88,6 +102,7 @@ def accounts(
     ids = [a.id for a in page]
     if not ids:
         return [], total
+    locks = locked_until(session, workspace_id, [a.email for a in page])
     open_by_account = dict(
         session.query(AppSessions.account_id, func.count(AppSessions.id))
         .filter(AppSessions.workspace_id == workspace_id, AppSessions.account_id.in_(ids), AppSessions.expires_at > now)

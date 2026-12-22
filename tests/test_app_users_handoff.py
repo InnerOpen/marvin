@@ -34,7 +34,7 @@ def _exchange(site, code, redirect=CALLBACK):
     return _call(site, "POST", "/exchange", json={"code": code, "redirectUri": redirect})
 
 
-def test_a_hosted_sign_in_becomes_a_separate_sign_in_of_the_sites_own(db_session, site, mailbox):
+def test_a_hosted_sign_in_becomes_a_sign_in_of_the_sites_own_and_is_itself_spent(db_session, site, mailbox):
     hosted = _hosted_in(db_session, site, mailbox)
     res = _handoff(site, hosted)
     location = urlparse(res.json()["location"])
@@ -49,12 +49,11 @@ def test_a_hosted_sign_in_becomes_a_separate_sign_in_of_the_sites_own(db_session
     assert _call(site, "GET", "/me", session_token=own).json()["email"] == "alice@t.test"
     assert spent.json()["me"]["kind"] == "account"
 
-    # two sign-ins, not one: ending the hosted one leaves the site's, and the other way round
-    assert _hosted(site, "POST", "/sign-out", session_token=hosted).status_code == 200
-    assert _call(site, "GET", "/me", session_token=own).status_code == 200
-    again = _hosted(site, "POST", "/sign-in", json={"email": "alice@t.test", "password": PASSWORD}).json()["sessionToken"]
+    # the hosted sign-in did its work and is gone: the site cannot end it, so it must not be left to sign the next person in at a shared computer
+    assert _hosted(site, "GET", "/me", session_token=hosted).status_code == 401
+    assert _handoff(site, hosted).status_code == 401
     assert _call(site, "POST", "/sign-out", session_token=own).status_code == 200
-    assert _hosted(site, "GET", "/me", session_token=again).status_code == 200
+    assert _hosted(site, "POST", "/sign-in", json={"email": "alice@t.test", "password": PASSWORD}).status_code == 200  # asks for the password again
 
 
 def test_a_code_works_once_and_only_for_the_address_it_was_sent_to(db_session, site, mailbox):
@@ -63,6 +62,7 @@ def test_a_code_works_once_and_only_for_the_address_it_was_sent_to(db_session, s
     assert _exchange(site, code).status_code == 200
     assert _exchange(site, code).status_code == 400  # spent
 
+    hosted = _hosted(site, "POST", "/sign-in", json={"email": "alice@t.test", "password": PASSWORD}).json()["sessionToken"]
     code = _code(_handoff(site, hosted))
     assert _exchange(site, code, redirect=f"{SITE}/somewhere/else").status_code == 400
     assert _exchange(site, code).status_code == 400  # a wrong try spends it too: nothing to guess at
@@ -95,6 +95,12 @@ def test_nothing_is_sent_to_an_address_that_is_not_the_sites_own(db_session, sit
         "javascript:alert(1)",
         "",
         "https://site.test/" + "a" * 1100,
+        "https://site.test:x/cb",  # a port that is not a number is a refusal, not a server error
+        "https://site.test:99999/cb",
+        "https://site.test:0/cb",
+        "https://[::1/cb",
+        "https://site.test/cb?code=EVIL",  # the code and state are the ones added, never the caller's
+        "https://site.test/cb?next=1&state=EVIL",
     ):
         assert _handoff(site, hosted, redirect=bad).status_code == 422, bad
     assert db_session.query(AppHandoffCodes).filter_by(workspace_id=site.gid).count() == 0
@@ -145,22 +151,27 @@ def test_the_thirty_day_limit_carries_over_to_the_new_sign_in(db_session, site, 
     hosted = _hosted_in(db_session, site, mailbox)
     code = _code(_handoff(site, hosted))
     source = db_session.query(AppSessions).filter_by(workspace_id=site.gid).one()
-    source.created_at = datetime.now(UTC) - timedelta(days=site_users().session_max_days - 1)
+    started = datetime.now(UTC) - timedelta(days=site_users().session_max_days - 1)
+    source.created_at = started
     db_session.commit()
     spent = _exchange(site, code).json()
     ends = datetime.fromisoformat(spent["expiresAt"])
-    assert ends <= source.created_at + timedelta(days=site_users().session_max_days, seconds=5)  # a day left, not a fresh week
+    assert ends <= started + timedelta(days=site_users().session_max_days, seconds=5)  # a day left, not a fresh week
+
+
+def _member_in(site):
+    """A team member's sign-in, made through the site's own server (the hosted pages do not take member passwords)."""
+    return _call(site, "POST", "/sign-in", json={"email": "staff@t.test", "password": PASSWORD}).json()["sessionToken"]
 
 
 def test_a_team_member_hands_over_as_a_member_and_loses_it_with_the_membership(db_session, site):
     _user(db_session, "staff@t.test", member_of=[site.gid], role=WorkspaceRole.EDITOR, ws=site)
-    hosted = _hosted(site, "POST", "/sign-in", json={"email": "staff@t.test", "password": PASSWORD}).json()["sessionToken"]
-    spent = _exchange(site, _code(_handoff(site, hosted)))
+    spent = _exchange(site, _code(_handoff(site, _member_in(site))))
     assert spent.status_code == 200 and spent.json()["me"]["kind"] == "user" and spent.json()["me"]["role"] == "EDITOR"
     own = spent.json()["sessionToken"]
     assert _call(site, "GET", "/me", session_token=own).status_code == 200
 
-    code = _code(_handoff(site, hosted))
+    code = _code(_handoff(site, _member_in(site)))
     db_session.query(WorkspaceMembers).filter_by(group_id=site.gid).delete()
     db_session.commit()
     assert _exchange(site, code).status_code == 400

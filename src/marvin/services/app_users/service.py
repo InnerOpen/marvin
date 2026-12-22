@@ -266,13 +266,16 @@ def _issue(
     return token, row
 
 
-def sign_in(session: Session, group, email: str, password: str, ip: str, throttle, on_locked=None) -> tuple[str, Principal]:
-    """Check the email and password. Throttle first, hash second; every failure is the same 401."""
+def sign_in(session: Session, group, email: str, password: str, ip: str, throttle, on_locked=None, *, members: bool = True) -> tuple[str, Principal]:
+    """Check the email and password. Throttle first, hash second; every failure is the same 401.
+
+    `members` False: only a site account's own password counts (the hosted pages are public, and a member's password is their Marvin one: a
+    guess at it there would be counted apart from Marvin's own sign-in lockout)."""
     require_enabled(session, group.id)
     email = (email or "").strip().lower()[:254]
     throttle.check(email, ip)  # raises Throttled before any password is hashed
 
-    user = _member_user(session, group.id, email)
+    user = _member_user(session, group.id, email) if members else None
     account = _account(session, group.id, email)
     user_hash = user.password if user is not None and user.auth_method == AuthMethod.MARVIN and user.password else None
     account_hash = account.password_hash if account is not None and account.status == ACCOUNT_STATUS_ACTIVE else None
@@ -360,22 +363,35 @@ _BAD_HANDOFF = "This sign-in code is not valid or has expired."
 
 
 def _origin(url: str) -> tuple[str, str, int] | None:
-    parsed = urlparse(url)
-    if parsed.scheme not in ("https", "http") or not parsed.hostname:
+    """(scheme, host, port) of an http(s) address, or None when it is not one (a malformed port or host included, which urllib raises on)."""
+    try:
+        parsed = urlparse(url)
+        port = parsed.port
+    except ValueError:
         return None
-    return parsed.scheme, parsed.hostname.lower(), parsed.port or (443 if parsed.scheme == "https" else 80)
+    if parsed.scheme not in ("https", "http") or not parsed.hostname or port == 0:
+        return None
+    return parsed.scheme, parsed.hostname.lower(), port or (443 if parsed.scheme == "https" else 80)
 
 
 def check_redirect(settings: AppWorkspaceSettings | None, redirect_uri: str) -> str:
     """`redirect_uri` if it is a page of the site whose address the workspace has given (same scheme, host and port), else 422. Nothing is
-    ever sent to an address that is not the site's own: no credentials, no fragment, no control characters or backslashes."""
+    ever sent to an address that is not the site's own: no credentials, no fragment, no control characters or backslashes, and no `code` or
+    `state` of its own (they are the ones added)."""
     if settings is None or not settings.site_url:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This site has no address set, so there is nowhere to send a sign-in.")
     value = (redirect_uri or "").strip()
-    parsed = urlparse(value) if len(value) <= 1000 and not _UNSAFE_URL.search(value) else None
-    ok = parsed is not None and not parsed.username and not parsed.password and not parsed.fragment and _origin(value) == _origin(settings.site_url)
-    if not ok:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="That address is not a page of this site.")
+    refused = HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="That address is not a page of this site.")
+    if len(value) > 1000 or _UNSAFE_URL.search(value):
+        raise refused
+    try:
+        parsed = urlparse(value)
+        queried = {k for k, _ in parse_qsl(parsed.query, keep_blank_values=True)}
+    except ValueError:
+        raise refused from None
+    site = _origin(settings.site_url)
+    if site is None or _origin(value) != site or parsed.username or parsed.password or parsed.fragment or queried & {"code", "state"}:
+        raise refused
     return value
 
 
@@ -423,6 +439,9 @@ def exchange_handoff(session: Session, group, code: str, redirect_uri: str) -> t
         session, group.id, user_id=source.user_id, account_id=source.account_id, started=source.created_at, stamp=source.credential_stamp
     )
     fresh.expires_at = min(fresh.expires_at, source.created_at + timedelta(days=site_users().session_max_days))
+    # The hosted sign-in has done its work: left alive, it would sign the next person at a shared computer straight back in to the site
+    # after the site signed the first one out (the site cannot end it). Signing in through the site again asks for the password.
+    session.query(AppSessions).filter_by(id=source.id).delete(synchronize_session=False)
     session.commit()
     return token, _principal(session, fresh)
 

@@ -169,7 +169,8 @@ def check_usable(session: Session, principal: Principal, ids: set[str], rtype: A
     rows = _owned(session, principal).filter(AppFiles.id.in_(wanted)).all()
     if len(rows) != len(wanted) or any(r.record_id not in (None, record_id) for r in rows):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="A file named in this record is not yours or is already used.")
-    if any(not allowed(rtype, r.content_type) or r.size_bytes > max_bytes(rtype) for r in rows):
+    # A file already on this record stays on it when Marvin's ceiling is lowered later: only a file being added has to fit the size now.
+    if any(not allowed(rtype, r.content_type) or (r.size_bytes > max_bytes(rtype) and not (record_id and r.record_id == record_id)) for r in rows):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="A file named in this record is not a kind this record accepts.")
     return rows
 

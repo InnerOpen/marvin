@@ -31,7 +31,7 @@ class AIExecutionModel(SqlAlchemyBase, BaseMixins):
     status: Mapped[str] = mapped_column(sa.String, nullable=False, default="pending")
 
     triggered_by: Mapped[GUID | None] = mapped_column(GUID, nullable=True)  # user_id
-    app_account_id: Mapped[GUID | None] = mapped_column(GUID, sa.ForeignKey("app_accounts.id", ondelete="SET NULL"), index=True, nullable=True)
+    app_account_id: Mapped[GUID | None] = mapped_column(GUID, sa.ForeignKey("app_accounts.id", ondelete="SET NULL"), nullable=True)
     """The site person this ran for (core/acting.py), when it was not a Marvin user; cleared when that account is deleted."""
     # api | action | scheduler | mcp | renderer
     trigger_type: Mapped[str] = mapped_column(sa.String, nullable=False, default="api")
@@ -58,7 +58,15 @@ class AIExecutionModel(SqlAlchemyBase, BaseMixins):
     completed_at: Mapped[sa.DateTime | None] = mapped_column(sa.DateTime, nullable=True)
 
     # Spend/usage is almost always read as "this workspace, most recent first".
-    __table_args__ = (sa.Index("ix_ai_executions_group_created", "group_id", "created_at"),)
+    __table_args__ = (
+        sa.Index("ix_ai_executions_group_created", "group_id", "created_at"),
+        sa.Index(
+            "ix_ai_executions_app_account_id",
+            "app_account_id",
+            postgresql_where=sa.text("app_account_id IS NOT NULL"),
+            sqlite_where=sa.text("app_account_id IS NOT NULL"),
+        ),  # only the rows made for a site person
+    )
 
     @auto_init()
     def __init__(self, session: Session, **kwargs) -> None:
