@@ -6,9 +6,12 @@ from .admin_view import router as admin_view_router
 from .records import router as records_router
 from .site import router as site_router
 
-# /api/app-users/{workspace_slug}/...: what a site's server calls (API client + session)
+# /api/app-users/{workspace_slug}/...: what a site's server calls (API client + session). Not /handoff: that is for the hosted pages only
+# (a site's server spends the code it is sent at /exchange), so it is not offered, or documented, here.
+_client_site = APIRouter()
+_client_site.routes.extend(route for route in site_router.routes if route.path != "/{workspace_slug}/handoff")
 router = APIRouter(prefix="/app-users")
-router.include_router(site_router)
+router.include_router(_client_site)
 router.include_router(records_router)
 
 # /api/app-users-hosted/{workspace_slug}/...: only what the sign-in pages Marvin hosts need (called by Marvin's own frontend, no API client).
