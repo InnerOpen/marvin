@@ -41,12 +41,12 @@ def test_a_token_is_stored_under_the_apps_secret(monkeypatch):
 def test_a_members_stamp_is_the_salt_of_their_bcrypt_hash_and_carries_none_of_the_digest():
     from types import SimpleNamespace
 
-    from marvin.core.security.security import hash_password
+    import bcrypt
 
     real = "$2b$12$" + "S" * 22 + "D" * 31  # a bcrypt hash: salt, then digest
     assert service._stamp(SimpleNamespace(password=real)) == "S" * 22
     assert service._stamp(None) is None
-    first, second = hash_password("the-same-password"), hash_password("the-same-password")
+    first, second = (bcrypt.hashpw(b"the-same-password", bcrypt.gensalt(4)).decode() for _ in range(2))  # the tests' own hasher is a stand-in
     assert service._stamp(SimpleNamespace(password=first)) != service._stamp(SimpleNamespace(password=second))  # set again: a new stamp
     # any other stored format still notices a change
     assert service._stamp(SimpleNamespace(password="plain-one")) != service._stamp(SimpleNamespace(password="plain-two"))
