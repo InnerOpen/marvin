@@ -18,13 +18,13 @@ class SignInRequest(_MarvinModel):
     password: str
 
 
-class UpdateProfile(_MarvinModel):
+class AppUpdateProfile(_MarvinModel):
     """What a person may change about their own account. Empty clears the name."""
 
     full_name: str | None = Field(default=None, max_length=255)
 
 
-class ChangePassword(_MarvinModel):
+class AppChangePassword(_MarvinModel):
     current_password: str
     new_password: str
 

@@ -10,8 +10,9 @@ from marvin.db.db_setup import generate_session
 from marvin.schemas.app_users import (
     AcceptInvite,
     AppAbout,
+    AppChangePassword,
     AppMe,
-    ChangePassword,
+    AppUpdateProfile,
     EmailOnly,
     ExchangeRequest,
     HandoffLocation,
@@ -19,7 +20,6 @@ from marvin.schemas.app_users import (
     ResetPasswordRequest,
     SessionOut,
     SignInRequest,
-    UpdateProfile,
 )
 from marvin.schemas.response.responses import SuccessResponse
 from marvin.services.app_users import events as site_events
@@ -111,7 +111,7 @@ def me(principal: service.Principal = Depends(app_principal)) -> AppMe:
 
 
 @router.patch("/me", summary="Change my name")
-def update_me(body: UpdateProfile, principal: service.Principal = Depends(app_principal), session: Session = Depends(generate_session)) -> AppMe:
+def update_me(body: AppUpdateProfile, principal: service.Principal = Depends(app_principal), session: Session = Depends(generate_session)) -> AppMe:
     account = service.update_profile(session, principal, body.full_name)
     return _me(replace(principal, full_name=account.full_name))
 
@@ -119,7 +119,7 @@ def update_me(body: UpdateProfile, principal: service.Principal = Depends(app_pr
 @router.post("/me/password", summary="Change my password, given the current one; my other sign-ins end")
 def change_my_password(
     request: Request,
-    body: ChangePassword,
+    body: AppChangePassword,
     context: tuple = Depends(app_context),
     principal: service.Principal = Depends(app_principal),
     session: Session = Depends(generate_session),
