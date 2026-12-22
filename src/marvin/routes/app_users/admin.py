@@ -16,6 +16,7 @@ from marvin.schemas.user import PrivateUser
 from marvin.services.app_users import events as site_events
 from marvin.services.app_users import service
 from marvin.services.event_bus_service.event_bus_service import EventBusService
+from marvin.services.platform_policy import site_users
 from marvin.services.workspace.current import current_workspace_id
 
 router = APIRouter(tags=["app-users admin"])
@@ -31,9 +32,15 @@ def _workspace(user: PrivateUser, session: Session) -> Groups:
 
 def _settings_out(row) -> AppSettingsRead:
     if row is None:
-        return AppSettingsRead(signin_enabled=False, registration_mode="invite", site_url=None, person_month_usd=None)
+        return AppSettingsRead(
+            signin_enabled=False, platform_enabled=site_users().enabled, registration_mode="invite", site_url=None, person_month_usd=None
+        )
     return AppSettingsRead(
-        signin_enabled=row.signin_enabled, registration_mode=row.registration_mode, site_url=row.site_url, person_month_usd=row.person_month_usd
+        signin_enabled=row.signin_enabled,
+        platform_enabled=site_users().enabled,
+        registration_mode=row.registration_mode,
+        site_url=row.site_url,
+        person_month_usd=row.person_month_usd,
     )
 
 

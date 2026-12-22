@@ -19,6 +19,7 @@ from marvin.db.models.users.users import Users
 from marvin.db.models.users.workspace_members import WorkspaceMembers
 from marvin.schemas.platform.entry_type_schema import EntryTypeSchemaDefinition
 from marvin.services.content_validator import ContentValidationError, validate_entry_content
+from marvin.services.platform_policy import site_users
 
 from . import files
 from .record_types import DEFAULT_MAX_RECORDS, HARD_MAX_RECORD_BYTES, MAX_ACCOUNT_RECORD_BYTES
@@ -94,7 +95,8 @@ def list_records(session: Session, principal: Principal, rtype: AppRecordTypes, 
 def create_record(session: Session, principal: Principal, rtype: AppRecordTypes, data: Any) -> AppRecords:
     data = files.canonicalize(rtype, data) if isinstance(data, dict) else data
     size = _check_data(rtype, data)
-    cap = (rtype.ownership_json or {}).get("limits", {}).get("maxRecordsPerAccount", DEFAULT_MAX_RECORDS)
+    asked = (rtype.ownership_json or {}).get("limits", {}).get("maxRecordsPerAccount", DEFAULT_MAX_RECORDS)
+    cap = min(asked, site_users().max_records_per_type)  # what the package asks for, never more than Marvin allows
     if _scoped(session, principal, rtype).count() >= cap:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"You have reached the limit of {cap} for this kind of record.")
     _check_room(session, principal, size)

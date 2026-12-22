@@ -1,6 +1,7 @@
 ---
 import AppLayout from "@/layouts/AppLayout.astro";
 import { ApiRequestError, fetchApi, getAuthToken } from "@/lib/api/client";
+import { getSettings as getSiteUsersSettings } from "@/lib/api/appUsers";
 import { getAssets, getSiteClients } from "@/lib/api/platform";
 import { listWorkspaceMembers } from "@/lib/api/workspaceMembers";
 import { getCurrentWorkspace } from "@/lib/api/workspaces";
@@ -90,6 +91,8 @@ if (currentTab === "statistics" && workspace?.id) {
 // The tabs' counts below are read all at once rather than one after another, each with its own fallback. A 403 means "this
 // role does not see it" (no count, as before); any other failure is logged and shown as a "?" badge, never as "0 open alerts".
 const quiet = { forbiddenOk: true };
+// Site users is offered only where Marvin allows it (Admin > Site settings); a member who may not see it (a 403) is not shown the tab.
+const siteUsersRead = loads.attempt("Site users switch", () => getSiteUsersSettings(authToken!), null, quiet);
 const socialRead = loads.attempt("Social", () => getSocialSummary(authToken!, false, Astro.locals), null, quiet);
 const resultsRead =
   currentTab === "automation"
@@ -107,6 +110,7 @@ const workersRead = loads.attempt(
 
 // Social appears only once a connected network works with it (as in the sidebar).
 const socialSummary = await socialRead;
+const siteUsersAllowed = (await siteUsersRead)?.platformEnabled === true;
 // Results is listed in the Automation tab only once a hand-off has happened (a member below editor gets a 403: no link).
 const resultsSummary = await resultsRead;
 
@@ -149,7 +153,7 @@ const tabCounts: Record<string, { text: string; title: string }> = {
 const tabs = [
   { id: "general", label: "General", icon: "settings" as IconName },
   { id: "members", label: "Members", icon: "users" as IconName },
-  { id: "site-users", label: "Site users", icon: "key-round" as IconName },
+  ...(siteUsersAllowed ? [{ id: "site-users", label: "Site users", icon: "key-round" as IconName }] : []),
   { id: "entry-types", label: "Content Model", icon: "shapes" as IconName },
   { id: "email", label: "Email", icon: "mail" as IconName },
   { id: "publishing", label: "Publishing", icon: "rocket" as IconName },
@@ -238,7 +242,7 @@ const tabs = [
         </div>
       )}
 
-      {currentTab === 'site-users' && (
+      {currentTab === 'site-users' && siteUsersAllowed && (
         <div class="content-section">
           <h2>Site users</h2>
           <p class="section-description">The people who sign in to this workspace's website: turn sign-in on or off, see who has signed up, and what each package lets them keep</p>

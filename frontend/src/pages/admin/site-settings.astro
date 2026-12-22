@@ -29,6 +29,10 @@ type RemoteMcp = {
   fields: SecurityRow[]; extraRedirectUris: string[]; allowDynamicRegistration: boolean;
 };
 const remoteMcp = await fetchApi<RemoteMcp>("/api/admin/platform-policy/remote-mcp", {}, authToken).catch(() => null);
+// Site users (sign-in for the people who use a workspace's website): off until switched on here or by SITE_USERS_ENABLED. While it is off
+// a workspace is not offered the switch at all. The limits follow the security fields' pattern.
+type SiteUsers = { enabled: boolean; enabledDefault: boolean; hostedPages: boolean; hostedPagesDefault: boolean; fields: SecurityRow[] };
+const siteUsers = await fetchApi<SiteUsers>("/api/admin/platform-policy/site-users", {}, authToken).catch(() => null);
 
 // The UI address emailed links point at (BASE_URL / FRONTEND_URL, the chart's config.publicUiUrl). Left at the
 // laptop defaults, every password-reset and invitation email links to localhost — say so at the top of the page.
@@ -202,6 +206,51 @@ function toTitleCase(str: string) {
         </section>
       )}
 
+      {siteUsers && (
+        <section class="card" id="site-users">
+          <h3>Site users</h3>
+          <p class="card-description">
+            Lets a workspace's website have people sign in (separate from Marvin's own users). Off, workspaces are not
+            offered it at all: it disappears from their Settings, nothing on their sites can use it, and people already
+            signed in are signed out until it is back on. What the workspaces have set up is kept.
+          </p>
+          <form id="site-users-form" class="security-form">
+            <label class="security-field remote-mcp-switch">
+              <span class="security-label">
+                <input type="checkbox" name="enabled" checked={siteUsers.enabled} />
+                Site sign-in allowed
+              </span>
+              <span class="security-help">Environment: {siteUsers.enabledDefault ? "on" : "off"}.</span>
+            </label>
+            <label class="security-field remote-mcp-switch">
+              <span class="security-label">
+                <input type="checkbox" name="hostedPages" checked={siteUsers.hostedPages} />
+                Marvin's hosted sign-in pages on
+              </span>
+              <span class="security-help">
+                The pages at <code>/site/&lt;workspace&gt;/sign-in</code>. Off, only a site's own server can sign people in.
+                Environment: {siteUsers.hostedPagesDefault ? "on" : "off"}.
+              </span>
+            </label>
+            {siteUsers.fields.map((r: SecurityRow) => (
+              <label class="security-field">
+                <span class="security-label">{r.label}</span>
+                <span class="security-input">
+                  <input type="number" class="input" name={r.key} min={r.min} max={r.max}
+                    value={r.overridden ? String(r.value) : ""} placeholder={String(r.default)} />
+                  <span class="security-unit">{r.unit}</span>
+                </span>
+                <span class="security-help">{r.help} Environment: {r.default}.</span>
+              </label>
+            ))}
+            <div class="security-actions">
+              <button type="submit" class="button">Save site users</button>
+              <span class="security-status" role="status"></span>
+            </div>
+          </form>
+        </section>
+      )}
+
       <!-- Feature Status -->
       {featureSettings.length > 0 && (
         <section class="card">
@@ -316,6 +365,29 @@ function toTitleCase(str: string) {
       await fetchApi('/api/admin/platform-policy/remote-mcp', {
         method: 'PUT',
         body: JSON.stringify({ enabled: checked('enabled'), values, extraRedirectUris: uris, allowDynamicRegistration: checked('allowDynamicRegistration') }),
+      });
+      status.textContent = 'Saved.';
+    } catch (err) {
+      status.textContent = err instanceof Error ? err.message : String(err);
+      status.classList.add('error');
+    }
+  });
+  // Site users: the two switches and the limits (blank = the environment's).
+  const siteUsersForm = document.getElementById('site-users-form') as HTMLFormElement | null;
+  siteUsersForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const status = siteUsersForm.querySelector('.security-status') as HTMLElement;
+    const values: Record<string, number | null> = {};
+    siteUsersForm.querySelectorAll<HTMLInputElement>('input[type="number"]').forEach((el) => {
+      values[el.name] = el.value.trim() === '' ? null : Number(el.value);
+    });
+    const checked = (name: string) => (siteUsersForm.elements.namedItem(name) as HTMLInputElement).checked;
+    status.textContent = 'Saving…';
+    status.classList.remove('error');
+    try {
+      await fetchApi('/api/admin/platform-policy/site-users', {
+        method: 'PUT',
+        body: JSON.stringify({ enabled: checked('enabled'), hostedPages: checked('hostedPages'), values }),
       });
       status.textContent = 'Saved.';
     } catch (err) {

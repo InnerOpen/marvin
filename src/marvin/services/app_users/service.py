@@ -27,16 +27,13 @@ from marvin.core.security.security import hash_password, verify_password
 from marvin.db.models.app_users import AppAccounts, AppAccountTokens, AppHandoffCodes, AppInvites, AppSessions, AppWorkspaceSettings
 from marvin.db.models.app_users.app_users import ACCOUNT_STATUS_ACTIVE, ACCOUNT_STATUS_DISABLED
 from marvin.db.models.users.users import AuthMethod, Users
-from marvin.services.platform_policy import security
+from marvin.services.platform_policy import security, site_users
 
 from . import mailer
 from .tokens import hash_token, new_link_token, new_session_token
 
-SESSION_HOURS = 168
-MAX_SESSION_DAYS = 30  # refreshing never keeps a sign-in alive past this, however often it is refreshed
 MAX_PASSWORD_BYTES = 72  # all bcrypt reads
 TOUCH_MINUTES = 5
-INVITE_HOURS = 168
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _BAD_SIGN_IN = "Incorrect email or password."
 
@@ -111,6 +108,8 @@ def save_settings(
     person_month_given: bool = False,
 ):
     row = get_settings(session, workspace_id)
+    if signin_enabled and not site_users().enabled and not (row is not None and row.signin_enabled):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=PLATFORM_OFF)
     if row is None:
         row = AppWorkspaceSettings(session=session, workspace_id=workspace_id)
         session.add(row)
@@ -141,9 +140,17 @@ def page_url(settings: AppWorkspaceSettings | None, group, path: str, token: str
     return hosted_url(group, path) + query
 
 
+PLATFORM_OFF = "Site sign-in is turned off for this Marvin. A platform administrator can turn it on in Admin > Site settings."
+
+
+def signin_on(settings: AppWorkspaceSettings | None) -> bool:
+    """Whether sign-in runs for a workspace: Marvin allows it at all, and the workspace has turned it on."""
+    return bool(settings and settings.signin_enabled and site_users().enabled)
+
+
 def require_enabled(session: Session, workspace_id) -> AppWorkspaceSettings:
     row = get_settings(session, workspace_id)
-    if row is None or not row.signin_enabled:
+    if not signin_on(row):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Sign-in is not turned on for this site.")
     return row
 
@@ -185,7 +192,7 @@ def invite(session: Session, group, email: str, invited_by) -> bool:
             workspace_id=group.id,
             email=email,
             token_hash=hash_token(token),
-            expires_at=_now() + timedelta(hours=INVITE_HOURS),
+            expires_at=_now() + timedelta(hours=site_users().invite_hours),
             invited_by=invited_by,
         )
     )
@@ -232,7 +239,7 @@ def _stamp(user) -> str | None:
 
 
 def _too_old(row: AppSessions) -> bool:
-    return row.created_at is not None and row.created_at < _now() - timedelta(days=MAX_SESSION_DAYS)
+    return row.created_at is not None and row.created_at < _now() - timedelta(days=site_users().session_max_days)
 
 
 def _issue(
@@ -247,7 +254,7 @@ def _issue(
         user_id=user_id,
         account_id=account_id,
         token_hash=hash_token(token),
-        expires_at=now + timedelta(hours=SESSION_HOURS),
+        expires_at=now + timedelta(hours=site_users().session_hours),
         last_used_at=now,
         credential_stamp=stamp,
     )
@@ -340,7 +347,7 @@ def refresh_session(session: Session, principal: Principal) -> tuple[str, Princi
     token, row = _issue(
         session, principal.workspace_id, user_id=old.user_id, account_id=old.account_id, started=old.created_at, stamp=old.credential_stamp
     )
-    row.expires_at = min(row.expires_at, old.created_at + timedelta(days=MAX_SESSION_DAYS))  # the answer says when it really ends
+    row.expires_at = min(row.expires_at, old.created_at + timedelta(days=site_users().session_max_days))  # the answer says when it really ends
     session.query(AppSessions).filter_by(id=principal.session_id).delete(synchronize_session=False)
     session.commit()
     return token, _principal(session, row)
@@ -348,7 +355,6 @@ def refresh_session(session: Session, principal: Principal) -> tuple[str, Princi
 
 # --- handing a hosted sign-in over to the site's own server ------------------------------------------------------------------
 
-HANDOFF_SECONDS = 60
 _UNSAFE_URL = re.compile(r"[\\\x00-\x20\x7f-\x9f]")
 _BAD_HANDOFF = "This sign-in code is not valid or has expired."
 
@@ -388,7 +394,7 @@ def issue_handoff(session: Session, group, principal: Principal, redirect_uri: s
             session_id=principal.session_id,
             token_hash=hash_token(code),
             redirect_uri=target,
-            expires_at=now + timedelta(seconds=HANDOFF_SECONDS),
+            expires_at=now + timedelta(seconds=site_users().handoff_seconds),
         )
     )
     session.commit()
@@ -416,7 +422,7 @@ def exchange_handoff(session: Session, group, code: str, redirect_uri: str) -> t
     token, fresh = _issue(
         session, group.id, user_id=source.user_id, account_id=source.account_id, started=source.created_at, stamp=source.credential_stamp
     )
-    fresh.expires_at = min(fresh.expires_at, source.created_at + timedelta(days=MAX_SESSION_DAYS))
+    fresh.expires_at = min(fresh.expires_at, source.created_at + timedelta(days=site_users().session_max_days))
     session.commit()
     return token, _principal(session, fresh)
 

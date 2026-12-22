@@ -13,6 +13,7 @@ from marvin.db.db_setup import generate_session
 from marvin.services.app_users import service
 from marvin.services.app_users.tokens import APP_SESSION_HEADER
 from marvin.services.group.workspace_rename import find_group_by_slug
+from marvin.services.platform_policy import site_users
 from marvin.services.security.client_info import UNKNOWN_IP, get_client_ip
 
 VISITOR_IP_HEADER = "X-App-Visitor-IP"
@@ -41,7 +42,7 @@ async def app_context(
     if is_hosted(request):
         group = find_group_by_slug(session, workspace_slug)
         settings = service.get_settings(session, group.id) if group else None
-        if group is None or settings is None or not settings.signin_enabled:
+        if group is None or not service.signin_on(settings) or not site_users().hosted_pages:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sign-in is not available here.")
         return None, group, None
     if credentials is None:
@@ -60,7 +61,7 @@ async def app_principal(
     """The signed-in person for this workspace's site. The session travels in its own header, never `Authorization`."""
     _client, group, _perms = context
     settings = service.get_settings(session, group.id)
-    if settings is None or not settings.signin_enabled:
+    if not service.signin_on(settings):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not signed in.")  # turning sign-in off ends every sign-in
     principal = service.resolve_session(session, group.id, app_session)
     if principal is None:

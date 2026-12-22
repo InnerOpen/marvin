@@ -56,13 +56,18 @@ const steps = overview
       <h2>Site users</h2>
       <p>The people who sign in to this workspace's website. Accounts, saved records and files are kept apart from your content and your team.</p>
     </div>
-    {overview && <a class="button" href="/workspace/site-users/people">People &amp; invitations</a>}
+    {overview?.platformEnabled && <a class="button" href="/workspace/site-users/people">People &amp; invitations</a>}
   </div>
 
   {error ? (
     <div class="alert alert-error"><strong>Error:</strong> {error}</div>
   ) : adminOnly || !overview || !people || !storage ? (
     <div class="alert alert-info" role="status">Only workspace owners and admins can see or change site sign-in.</div>
+  ) : !overview.platformEnabled ? (
+    <div class="alert alert-info" role="status">
+      <strong>Site sign-in is not turned on for this Marvin.</strong>
+      A platform administrator turns it on in Admin &rsaquo; Site settings. Until then there is nothing to set up here, and nothing on your site can use it.
+    </div>
   ) : (
     <>
       <section class="card switch" data-enabled={overview.signinEnabled ? "true" : "false"}><div class="card-body">

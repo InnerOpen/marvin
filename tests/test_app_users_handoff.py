@@ -9,6 +9,7 @@ from marvin.db.models.app_users import AppAccounts, AppHandoffCodes, AppSessions
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.db.models.users.workspace_members import WorkspaceMembers
 from marvin.services.app_users import service
+from marvin.services.platform_policy import site_users
 from tests.test_app_users import PASSWORD, SITE, _call, _user, mailbox, other, site  # noqa: F401
 from tests.test_app_users_hosted import _hosted, _hosted_account
 
@@ -72,7 +73,7 @@ def test_a_code_expires_and_is_not_stored_as_given(db_session, site, mailbox):
     code = _code(_handoff(site, hosted))
     row = db_session.query(AppHandoffCodes).filter_by(workspace_id=site.gid).one()
     assert code not in (row.token_hash, row.redirect_uri) and len(row.token_hash) == 64
-    assert row.expires_at - datetime.now(UTC) <= timedelta(seconds=service.HANDOFF_SECONDS + 5)
+    assert row.expires_at - datetime.now(UTC) <= timedelta(seconds=site_users().handoff_seconds + 5)
     row.expires_at = datetime.now(UTC) - timedelta(seconds=1)
     db_session.commit()
     assert _exchange(site, code).status_code == 400
@@ -144,11 +145,11 @@ def test_the_thirty_day_limit_carries_over_to_the_new_sign_in(db_session, site, 
     hosted = _hosted_in(db_session, site, mailbox)
     code = _code(_handoff(site, hosted))
     source = db_session.query(AppSessions).filter_by(workspace_id=site.gid).one()
-    source.created_at = datetime.now(UTC) - timedelta(days=service.MAX_SESSION_DAYS - 1)
+    source.created_at = datetime.now(UTC) - timedelta(days=site_users().session_max_days - 1)
     db_session.commit()
     spent = _exchange(site, code).json()
     ends = datetime.fromisoformat(spent["expiresAt"])
-    assert ends <= source.created_at + timedelta(days=service.MAX_SESSION_DAYS, seconds=5)  # a day left, not a fresh week
+    assert ends <= source.created_at + timedelta(days=site_users().session_max_days, seconds=5)  # a day left, not a fresh week
 
 
 def test_a_team_member_hands_over_as_a_member_and_loses_it_with_the_membership(db_session, site):

@@ -457,6 +457,35 @@ class AppSettings(BaseSettings):
     SECURITY_USER_LOCKOUT_TIME: int = 24
     "time in hours; only for a lock set before sign-in throttling (users.locked_at), which nothing sets now"
 
+    # Site users (sign-in for the people who use a workspace's website) — each is a default an admin can override (Admin → Site Settings → Site users)
+    SITE_USERS_ENABLED: bool = False
+    """Let workspaces turn on sign-in for their website. Off: nothing of it runs (the sites' routes and the hosted sign-in pages answer as if it
+    did not exist) and a workspace is not even offered the switch."""
+
+    SITE_USERS_HOSTED_PAGES: bool = True
+    "serve the sign-in pages Marvin hosts at /site/{workspace}/... (a site's own server can still use the API without them)"
+
+    SITE_USERS_SESSION_HOURS: int = 168
+    "how long one site sign-in lasts before the person signs in again"
+
+    SITE_USERS_SESSION_MAX_DAYS: int = 30
+    "the longest a site sign-in can be kept alive by refreshing it"
+
+    SITE_USERS_INVITE_HOURS: int = 168
+    "how long an invitation to a site works"
+
+    SITE_USERS_HANDOFF_SECONDS: int = 60
+    "how long the one-time code that hands a hosted sign-in to a site's own server works"
+
+    SITE_USERS_MAX_RECORDS_PER_TYPE: int = 10000
+    "the most records of one kind one person may keep, whatever a package asks for"
+
+    SITE_USERS_MAX_STORAGE_MB: int = 10240
+    "the most file space one person may use per kind of record, whatever a package asks for"
+
+    SITE_USERS_MAX_FILE_MB: int = 100
+    "the largest single file one person may upload, whatever a package asks for"
+
     # Remote MCP server (OAuth sign-in) — each is a default an admin can override (Admin → Site Settings → Remote MCP)
     MCP_REMOTE_ENABLED: bool = False
     """Serve the remote MCP server with OAuth sign-in (/mcp, /oauth/*, /.well-known/oauth-*). Off: those answer 404."""

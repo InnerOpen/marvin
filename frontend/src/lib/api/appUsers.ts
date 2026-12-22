@@ -26,6 +26,7 @@ export interface AppOverview {
   registrationMode: string;
   siteUrl: string | null;
   hostedSignInUrl: string;
+  platformEnabled: boolean;
   personMonthUsd: number | null;
   aiThisMonth: { runs: number; costUsd: number; capUsd: number | null; peopleOverCap: number };
   clientsWithSignin: string[];
@@ -121,9 +122,9 @@ export interface AppPersonRecords {
   items: AppRecordLabel[];
 }
 
-/** Just the switch: one row, for the sidebar (the overview does real counting). Admin or Owner only; anyone else gets a 403. */
+/** Just the switches: the workspace's and Marvin's own (Admin > Site settings): one row, for the sidebar and the settings tabs (the overview does real counting). Admin or Owner only; anyone else gets a 403. */
 export const getSettings = (token?: string) =>
-  fetchApi<{ signinEnabled: boolean; siteUrl: string | null }>(`${BASE}/settings`, {}, token);
+  fetchApi<{ signinEnabled: boolean; platformEnabled: boolean; siteUrl: string | null }>(`${BASE}/settings`, {}, token);
 export const getOverview = (token?: string) => fetchApi<AppOverview>(`${BASE}/overview`, {}, token);
 /** One page of the site's accounts; `total` counts every match, not just this page. */
 export const getPeople = (query: PeopleQuery, token?: string) =>

@@ -16,6 +16,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from marvin.db.models.app_users import AppFiles, AppRecords, AppRecordTypes
+from marvin.services.platform_policy import site_users
 from marvin.services.storage.keys import content_disposition
 
 from . import private_files
@@ -43,11 +44,14 @@ def allowed(rtype: AppRecordTypes, content_type: str) -> bool:
 
 
 def max_bytes(rtype: AppRecordTypes) -> int:
-    return int(((rtype.ownership_json or {}).get("files") or {}).get("maxSizeMb", DEFAULT_MAX_FILE_MB)) * 1024 * 1024
+    """The largest upload for this kind of record: what the package asks for, never more than Marvin allows (Admin > Site settings)."""
+    asked = int(((rtype.ownership_json or {}).get("files") or {}).get("maxSizeMb", DEFAULT_MAX_FILE_MB))
+    return min(asked, site_users().max_file_mb) * 1024 * 1024
 
 
 def storage_cap(rtype: AppRecordTypes) -> int:
-    return int((rtype.ownership_json or {}).get("limits", {}).get("maxStorageMbPerAccount", DEFAULT_MAX_STORAGE_MB)) * 1024 * 1024
+    asked = int((rtype.ownership_json or {}).get("limits", {}).get("maxStorageMbPerAccount", DEFAULT_MAX_STORAGE_MB))
+    return min(asked, site_users().max_storage_mb) * 1024 * 1024
 
 
 def upload(session: Session, principal: Principal, rtype: AppRecordTypes, file: UploadFile, declared_length: int | None) -> AppFiles:

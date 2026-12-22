@@ -11,7 +11,9 @@ from marvin.services.platform_policy import (
     save_email_branding,
     save_remote_mcp,
     save_security,
+    save_site_users,
     security_view,
+    site_users_view,
 )
 
 router = APIRouter(prefix="/platform-policy")
@@ -68,6 +70,24 @@ class RemoteMcpUpdate(_MarvinModel):
     allow_dynamic_registration: bool | None = None
 
 
+class SiteUsersRead(_MarvinModel):
+    enabled: bool
+    """Workspaces may turn on sign-in for their website (the admin's choice, else SITE_USERS_ENABLED)."""
+    enabled_default: bool
+    hosted_pages: bool
+    """Marvin's own sign-in pages are served."""
+    hosted_pages_default: bool
+    fields: list[SecuritySettingRead]
+    """The lifetimes and the most a person may keep."""
+
+
+class SiteUsersUpdate(_MarvinModel):
+    enabled: bool | None = None
+    hosted_pages: bool | None = None
+    values: dict[str, int | None] = {}
+    """Limit name → a whole number, or null to go back to the environment's."""
+
+
 @controller(router)
 class AdminPlatformPolicyController(BaseAdminController):
     @router.get("/security", response_model=list[SecuritySettingRead], summary="Security policy")
@@ -110,3 +130,20 @@ class AdminPlatformPolicyController(BaseAdminController):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
         self.logger.info("Remote MCP policy updated: %s", ", ".join(sorted(changes)) or "nothing")
         return RemoteMcpRead(**view)
+
+    @router.get("/site-users", response_model=SiteUsersRead, summary="Site users policy")
+    def get_site_users(self) -> SiteUsersRead:
+        return SiteUsersRead(**site_users_view(self.session))
+
+    @router.put("/site-users", response_model=SiteUsersRead, summary="Set the site users policy")
+    def put_site_users(self, data: SiteUsersUpdate) -> SiteUsersRead:
+        changes: dict = dict(data.values)
+        for key in ("enabled", "hosted_pages"):
+            if key in data.model_fields_set:
+                changes[key] = getattr(data, key)
+        try:
+            view = site_users_view(self.session) if not changes else save_site_users(self.session, changes)
+        except PolicyError as e:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
+        self.logger.info("Site users policy updated: %s", ", ".join(sorted(changes)) or "nothing")
+        return SiteUsersRead(**view)

@@ -13,6 +13,7 @@ from marvin.db.models.platform.api_clients import APIClients
 from marvin.db.models.platform.auth_throttles import AuthThrottleModel
 from marvin.db.models.users.users import Users
 from marvin.db.models.users.workspace_members import WorkspaceMembers
+from marvin.services.platform_policy import site_users
 
 from . import private_files, usage
 from .service import get_settings, hosted_url
@@ -320,6 +321,7 @@ def overview(session: Session, group) -> dict:
     ai_rows = usage.by_person(session, workspace_id)
     return {
         "signin_enabled": bool(settings and settings.signin_enabled),
+        "platform_enabled": site_users().enabled,
         "registration_mode": settings.registration_mode if settings else "invite",
         "site_url": settings.site_url if settings else None,
         "hosted_sign_in_url": hosted_url(group, "sign-in"),

@@ -81,6 +81,8 @@ class SessionOut(_MarvinModel):
 
 class AppSettingsRead(_MarvinModel):
     signin_enabled: bool
+    platform_enabled: bool = True
+    """Marvin as a whole allows site sign-in (Admin > Site settings). Off: a workspace cannot turn it on and nothing of it runs."""
     registration_mode: str
     site_url: str | None = None
     person_month_usd: float | None = None
@@ -244,6 +246,7 @@ class AiThisMonth(_MarvinModel):
 
 class Overview(_MarvinModel):
     signin_enabled: bool
+    platform_enabled: bool = True
     registration_mode: str
     site_url: str | None = None
     hosted_sign_in_url: str

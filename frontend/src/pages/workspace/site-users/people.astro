@@ -40,6 +40,7 @@ let invites: AppPendingInvite[] = [];
 let members: AppMemberOnSite[] = [];
 let former: AppFormerMember[] = [];
 let signinEnabled = false;
+let platformEnabled = true;
 let error: string | null = null;
 let adminOnly = false;
 try {
@@ -48,6 +49,7 @@ try {
     adminOnly = overview === null;
     if (overview) {
       signinEnabled = overview.signinEnabled;
+      platformEnabled = overview.platformEnabled;
       let page: Awaited<ReturnType<typeof getPeople>>;
       [page, locked, invites, members, former] = await Promise.all([
         getPeople({ q, sort, status: statusFilter, limit: per, offset }, authToken),
@@ -88,6 +90,11 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
     <div class="alert alert-error"><strong>Error:</strong> {error}</div>
   ) : adminOnly ? (
     <div class="alert alert-info" role="status">Only workspace owners and admins can see or change site sign-in.</div>
+  ) : !platformEnabled ? (
+    <div class="alert alert-info" role="status">
+      <strong>Site sign-in is not turned on for this Marvin.</strong>
+      A platform administrator turns it on in Admin &rsaquo; Site settings.
+    </div>
   ) : (
     <>
       {!signinEnabled && <div class="alert alert-info" role="status">Sign-in is off for this site. <a href="/workspace/site-users">Turn it on</a> before inviting anyone.</div>}

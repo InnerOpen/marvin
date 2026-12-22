@@ -116,7 +116,7 @@ const badgeRead = authToken ? fetchApi<{ inbox: number; count: number }>("/api/s
 // capability (the summary's `show`); a member below EDITOR gets a 403 and no group. Best-effort, and asked alongside the Ask check below.
 // Site users, in the Settings group only while site sign-in is on (otherwise it is reached from the Settings page's Site users tab). The setting
 // is one row; a member below ADMIN gets a 403 and no entry (an expected miss, anything else is logged).
-const siteUsersOn = authToken ? getSiteUsersSettings(authToken).then((s) => s.signinEnabled).catch(orFallback("The Site users switch", false)) : Promise.resolve(false);
+const siteUsersOn = authToken ? getSiteUsersSettings(authToken).then((s) => s.platformEnabled && s.signinEnabled).catch(orFallback("The Site users switch", false)) : Promise.resolve(false);
 const socialInbox = authToken ? getSocialInboxSummary(authToken, false, Astro.locals).catch(() => null) : Promise.resolve(null);
 // Submissions, beside it: one child per form that sends its submissions to the Audience (the default for a form), with how many wait.
 // Drawn only while such a form exists; a member below EDITOR gets a 403 and no fold.

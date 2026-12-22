@@ -19,6 +19,7 @@ from marvin.db.models.users.roles import WorkspaceRole
 from marvin.db.models.users.workspace_members import WorkspaceMembers
 from marvin.services.app_users import private_files, service, throttle
 from marvin.services.blueprints import packages
+from marvin.services.platform_policy import site_users
 from tests.test_app_files import FILES_TYPE, PDF, _bytes_on_disk, _download, _file, _project, _upload, vault  # noqa: F401
 from tests.test_app_records import PROJECT, _install, _manifest, _record_cleanup, studio  # noqa: F401
 from tests.test_app_users import PASSWORD, _admin, _call, _close, _make_account, _sign_in, _site, _user, mailbox, other, site  # noqa: F401
@@ -85,7 +86,7 @@ def test_refreshing_never_outlives_the_longest_a_sign_in_may_last(db_session, si
     row = db_session.query(AppSessions).filter_by(workspace_id=site.gid).one()
     assert row.created_at < datetime.now(UTC) - timedelta(seconds=0)  # carried from the first sign-in
     db_session.query(AppSessions).filter_by(workspace_id=site.gid).update(
-        {"created_at": datetime.now(UTC) - timedelta(days=service.MAX_SESSION_DAYS + 1)}
+        {"created_at": datetime.now(UTC) - timedelta(days=site_users().session_max_days + 1)}
     )
     db_session.commit()
     assert _call(site, "GET", "/me", session_token=token).status_code == 401
@@ -419,9 +420,9 @@ def test_a_made_up_email_cannot_use_up_an_addresses_reset_budget(db_session, sit
 def test_a_refresh_reports_when_the_sign_in_really_ends(db_session, site, mailbox):
     _make_account(db_session, site, mailbox)
     token = _sign_in(site).json()["sessionToken"]
-    started = datetime.now(UTC) - timedelta(days=service.MAX_SESSION_DAYS - 1)
+    started = datetime.now(UTC) - timedelta(days=site_users().session_max_days - 1)
     db_session.query(AppSessions).filter_by(workspace_id=site.gid).update({"created_at": started})
     db_session.commit()
     fresh = _call(site, "POST", "/refresh", session_token=token).json()
     ends = datetime.fromisoformat(fresh["expiresAt"].replace("Z", "+00:00"))
-    assert ends <= started + timedelta(days=service.MAX_SESSION_DAYS, seconds=5)
+    assert ends <= started + timedelta(days=site_users().session_max_days, seconds=5)

@@ -9,6 +9,12 @@ A workspace's website can sign people in through Marvin without making them Marv
 
 Registration is by invitation only. A sign-in is a separate kind of session (`marvin_ap_…`) that the admin API, the platform API and MCP refuse.
 
+## Allowing it, Marvin-wide (Admin > Site settings > Site users)
+
+Site sign-in is **off in a fresh Marvin**. A platform administrator allows it in Admin > Site settings > Site users (or with `SITE_USERS_ENABLED`). Until then a workspace is not offered it at all: the Site users tab leaves the workspace's Settings, the pages say it is not turned on, a workspace cannot switch it on, no site's routes or sign-in pages answer, and anyone already signed in is signed out. Switching it off later keeps everything the workspaces set up and the people they have; allowing it again brings it back (sign-ins that ended are not restored if the workspace itself turned sign-in off, but ones paused by the platform switch work again).
+
+The same card holds a switch for the hosted sign-in pages, the lifetimes (a sign-in, the longest a sign-in can be refreshed, an invitation, the hand-over code), and the most one person may keep (records of one kind, file space, one file): a package can ask for less but never for more than these. Each blank box uses the environment's value (`SITE_USERS_*`).
+
 ## Turning it on (Settings > Site users)
 
 1. Turn **Let people sign in on this site** on. Turning it off signs everyone out at once; turning it on again does not bring those sign-ins back.
