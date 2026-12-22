@@ -17,6 +17,7 @@ from marvin.schemas.app_users import (
     PendingInvite,
     PersonRecordsOfType,
     RecordLabel,
+    Summary,
     UsageLine,
     UsageReport,
 )
@@ -33,6 +34,12 @@ router = APIRouter(tags=["app-users admin"])
 def get_overview(user: PrivateUser = Depends(get_current_user), session: Session = Depends(generate_session)) -> Overview:
     group = _workspace(user, session)
     return Overview(**admin_view.overview(session, group))
+
+
+@router.get("/summary", summary="The few numbers for the workspace Dashboard's Site users panel")
+def get_summary(user: PrivateUser = Depends(get_current_user), session: Session = Depends(generate_session)) -> Summary:
+    group = _workspace(user, session)
+    return Summary(**admin_view.summary(session, group))
 
 
 @router.get("/people", summary="One page of the site's accounts, searched by name or email, in an order")

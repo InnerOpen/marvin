@@ -335,3 +335,22 @@ def test_with_a_package_installed_the_person_sees_what_can_be_kept_and_how_much_
     assert mine["project"]["count"] == 1 and theirs["project"]["count"] == 0  # a count of their own, never someone else's
     exported = _call(vault, "GET", "/my/export", session_token=vault.people["alice"]).json()
     assert exported["account"]["email"] == "alice@t.test" and len(exported["records"]) == 1
+
+
+def test_the_dashboard_summary_is_cheap_and_counts_only_this_workspaces_people(db_session, vault):
+    body = _get(vault, "/summary").json()
+    assert body["platformEnabled"] is True and body["signinEnabled"] is True
+    assert body["accounts"] == 2 and body["active"] == 2 and body["signedUpLast7Days"] == 2
+    assert body["lastSignInAt"] and body["pendingInvites"] == 0 and body["locked"] == 0
+    assert body["aiRunsThisMonth"] == 0 and body["aiCostThisMonthUsd"] == 0.0
+    assert "email" not in str(body)  # numbers only
+
+
+def test_the_dashboard_summary_says_when_marvin_has_site_sign_in_off_and_is_for_admins(db_session, vault, monkeypatch):
+    from marvin.core.config import get_app_settings
+    from marvin.services import platform_policy as pp
+
+    monkeypatch.setattr(get_app_settings(), "SITE_USERS_ENABLED", False)
+    pp.clear_cache()
+    assert _get(vault, "/summary").json()["platformEnabled"] is False
+    assert _get(vault, "/summary", role=WorkspaceRole.AUTHOR).status_code == 403

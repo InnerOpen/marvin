@@ -50,6 +50,8 @@ interface Statistics {
   totalIncomingWebhooks?: number;
   totalFormSubmissions?: number;
   connectedApps?: number;
+  totalSiteAccounts?: number;
+  siteSignInWorkspaces?: number;
 }
 interface Backup {
   created_at: string;
@@ -114,6 +116,7 @@ const totals: { title: string; rows: [string, string | null][] }[] = stats
       { title: "Automation", rows: [["Workflows", stats.totalWorkflows == null ? null : `${n(stats.enabledWorkflows ?? 0)} on of ${n(stats.totalWorkflows)}`], ["Approvals waiting", n(stats.pendingApprovals)], ["Scheduled tasks", n(stats.totalScheduledTasks)], ["Incoming webhooks", n(stats.totalIncomingWebhooks)], ["Outgoing webhooks", n(stats.totalWebhooks)]] },
       { title: "AI", rows: [["Agents", n(stats.totalAgents)], ["Playbooks", n(stats.totalPlaybooks)], ["AI runs", n(stats.totalAiOperations)], ["AI tokens", n(stats.totalAiTokens)], ["AI cost", stats.totalAiCostUsd == null ? null : `$${Number(stats.totalAiCostUsd).toFixed(2)}`]] },
       { title: "Connections", rows: [["Integrations", n(stats.totalIntegrations)], ["Connected MCP apps", n(stats.connectedApps)], ["API tokens", n(stats.totalApiTokens)], ["API clients", n(stats.totalApiClients)]] },
+      { title: "Site users", rows: [["Site accounts", n(stats.totalSiteAccounts)], ["Workspaces with sign-in on", n(stats.siteSignInWorkspaces)]] },
     ].map((g) => ({ ...g, rows: g.rows.filter(([, v]) => v != null) as [string, string | null][] }))
   : [];
 const embeddings = about?.embeddings ?? null;

@@ -94,6 +94,7 @@ class AdminAboutController(BaseAdminController):
         # Platform-wide AI usage — no group filter, so it spans every account.
         from sqlalchemy import func
 
+        from marvin.db.models.app_users import AppAccounts, AppWorkspaceSettings
         from marvin.db.models.groups.agents import WorkspaceAgentModel
         from marvin.db.models.groups.ai_executions import AIExecutionModel
         from marvin.db.models.groups.automations import WorkspaceAutomationModel
@@ -150,6 +151,8 @@ class AdminAboutController(BaseAdminController):
             total_incoming_webhooks=session.query(WorkspaceIncomingWebhookModel).count(),
             total_form_submissions=session.query(FormSubmissions).count(),
             connected_apps=session.query(OAuthGrantModel).filter(OAuthGrantModel.revoked_at.is_(None)).count(),
+            total_site_accounts=session.query(AppAccounts).count(),
+            site_sign_in_workspaces=session.query(AppWorkspaceSettings).filter(AppWorkspaceSettings.signin_enabled.is_(True)).count(),
         )
 
     @router.get("/roles-matrix", summary="Workspace role → capability matrix")

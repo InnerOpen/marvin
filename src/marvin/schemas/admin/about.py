@@ -48,6 +48,8 @@ class AppStatistics(_MarvinModel):
     total_incoming_webhooks: int = 0  # Incoming webhook URLs.
     total_form_submissions: int = 0  # Form submissions received.
     connected_apps: int = 0  # MCP apps connected and not disconnected.
+    total_site_accounts: int = 0  # Accounts of the people who use workspaces' websites (site users), all workspaces.
+    site_sign_in_workspaces: int = 0  # Workspaces that have turned site sign-in on.
 
 
 class AppInfo(_MarvinModel):

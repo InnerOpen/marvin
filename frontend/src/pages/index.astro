@@ -6,6 +6,7 @@ import { listedTypes, newMenuTypes } from "@/lib/entryTypeListing";
 import { listCollections } from "@/lib/api/collections";
 import { listEntryTypes } from "@/lib/api/entryTypes";
 import { listWizards } from "@/lib/api/wizards";
+import { type AppSummary, getSummary as getSiteUsersSummary } from "@/lib/api/appUsers";
 import { getSiteClients } from "@/lib/api/platform";
 import { listResources } from "@/lib/api/resources";
 import { listMetrics, type MetricSummary } from "@/lib/api/metrics";
@@ -17,7 +18,7 @@ import { nullIfForbidden } from "@/lib/workspaceRole";
 import { loadFailureNote, loadTracker } from "@/lib/loadFailures";
 import DashboardPanels from "@/components/DashboardPanels.astro";
 import type { DashboardData } from "@/lib/dashboard";
-import { agoWithin, daysAgo } from "@/lib/format";
+import { agoWithin, daysAgo, timeAgo } from "@/lib/format";
 import LocalTime from "@/components/LocalTime.astro";
 import { fetchApi } from "@/lib/api/client";
 import { entityHref, entityTypeLabel } from "@/lib/eventEntity";
@@ -48,6 +49,7 @@ let stats: any = null;
 let dashboard: DashboardData | null = null;
 let guided: { slug: string; name: string; description: string; steps: number }[] = []; // the guided setups the workspace's packages bring
 let aiUsage: any = null; // this month and today against the workspace's AI limits
+let siteUsers: AppSummary | null = null; // the Site users panel's numbers (Admin or Owner, and only where it is on)
 let metricSummaries: MetricSummary[] = []; // each metric the workspace's workflows have recorded, added up (editors and above; empty otherwise)
 let error: string | null = null;
 // Every optional read goes through `attempt`: a failure is logged, kept as its fallback, and named in `loads.failed`, so
@@ -90,6 +92,8 @@ if (!authToken) {
     siteClients = clients ?? [];
     // Metrics are for editors and above: a 403 is "nothing to show", any other failure is named.
     metricSummaries = await attempt("Metrics", () => listMetrics(authToken), [], { forbiddenOk: true });
+    // Only an Admin or Owner may see site users (anyone else gets a 403 and no panel), and only where Marvin allows it and the workspace turned it on.
+    siteUsers = await attempt("Site users", () => getSiteUsersSummary(authToken), null, { forbiddenOk: true });
     canSeeClients = clients !== null;
     entryTypes = listedTypes(entryTypes); // not the internal ones (the Social auto-reply rules): Quick Create and the empty-type nudges skip them
   } catch (e) {
@@ -377,6 +381,26 @@ const glance: { label: string; value: number | string; href: string }[] = stats
                 {glance.map((g) => (
                   <li><a href={g.href} class="glance-item"><span>{g.label}</span><strong>{g.value}</strong></a></li>
                 ))}
+              </ul>
+            </section>
+          )}
+
+          {failedLoads.has("Site users") && (
+            <section class="panel">
+              <div class="panel-head"><h3>Site users</h3></div>
+              <div class="empty-state-small"><p>Could not load the site users numbers.</p></div>
+            </section>
+          )}
+          {siteUsers?.platformEnabled && siteUsers.signinEnabled && (
+            <section class="panel">
+              <div class="panel-head"><h3>Site users</h3><a href="/workspace/site-users" class="panel-link">Overview</a></div>
+              <ul class="glance-list">
+                <li><a href="/workspace/site-users/people" class="glance-item"><span>Accounts</span><strong>{siteUsers.accounts}</strong></a></li>
+                <li><a href="/workspace/site-users/people?sort=newest" class="glance-item"><span>Signed up this week</span><strong>{siteUsers.signedUpLast7Days}</strong></a></li>
+                <li><a href="/workspace/site-users/people?sort=signin" class="glance-item"><span>Last sign-in</span><strong>{siteUsers.lastSignInAt ? timeAgo(siteUsers.lastSignInAt) : "never"}</strong></a></li>
+                {siteUsers.pendingInvites > 0 && <li><a href="/workspace/site-users/people" class="glance-item"><span>Invitations waiting</span><strong>{siteUsers.pendingInvites}</strong></a></li>}
+                {siteUsers.locked > 0 && <li><a href="/workspace/site-users/people?status=locked" class="glance-item"><span>Locked out</span><strong>{siteUsers.locked}</strong></a></li>}
+                {siteUsers.aiRunsThisMonth > 0 && <li><a href="/workspace/site-users" class="glance-item"><span>AI this month</span><strong>${siteUsers.aiCostThisMonthUsd.toFixed(2)}</strong></a></li>}
               </ul>
             </section>
           )}

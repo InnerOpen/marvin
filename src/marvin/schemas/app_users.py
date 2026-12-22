@@ -259,6 +259,21 @@ class Overview(_MarvinModel):
     members_with_role: int
 
 
+class Summary(_MarvinModel):
+    """The workspace Dashboard's Site users panel."""
+
+    platform_enabled: bool
+    signin_enabled: bool
+    accounts: int
+    active: int
+    signed_up_last_7_days: int
+    last_sign_in_at: datetime | None = None
+    pending_invites: int
+    locked: int
+    ai_runs_this_month: int
+    ai_cost_this_month_usd: float
+
+
 class AccountDetail(_MarvinModel):
     id: UUID4
     email: str

@@ -307,6 +307,28 @@ def records_of(session: Session, workspace_id, *, account_id=None, user_id=None,
     return out
 
 
+def summary(session: Session, group) -> dict:
+    """The few numbers the workspace Dashboard shows, cheaply (the overview's per-person AI table and storage are for its own page)."""
+    workspace_id = group.id
+    settings = get_settings(session, workspace_id)
+    now = _now()
+    base = session.query(AppAccounts).filter_by(workspace_id=workspace_id)
+    runs, cost = usage.month_total(session, workspace_id)
+    last_sign_in = session.query(func.max(AppAccounts.last_sign_in_at)).filter(AppAccounts.workspace_id == workspace_id).scalar()
+    return {
+        "platform_enabled": site_users().enabled,
+        "signin_enabled": bool(settings and settings.signin_enabled),
+        "accounts": base.count(),
+        "active": base.filter_by(status="active").count(),
+        "signed_up_last_7_days": base.filter(AppAccounts.created_at > now - timedelta(days=7)).count(),
+        "last_sign_in_at": last_sign_in,
+        "pending_invites": session.query(AppInvites).filter(AppInvites.workspace_id == workspace_id, AppInvites.expires_at > now).count(),
+        "locked": len(locked_until(session, workspace_id)),
+        "ai_runs_this_month": runs,
+        "ai_cost_this_month_usd": round(cost, 6),
+    }
+
+
 def overview(session: Session, group) -> dict:
     """The page's headline: the switch, whether a site can actually reach it, the people in numbers, and the storage with its backup limit."""
     workspace_id = group.id

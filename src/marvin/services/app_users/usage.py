@@ -49,6 +49,16 @@ def _window(query, workspace_id, start: datetime):
     return query.filter(Run.group_id == workspace_id, Run.created_at >= start, Run.created_at < month_end(start), Run.status == COMPLETED)
 
 
+def month_total(session: Session, workspace_id, now: datetime | None = None) -> tuple[int, float]:
+    """(runs, estimated cost) of everything done for site people this month, as one query (the overview's per-person table is the dear one)."""
+    runs, cost = _window(
+        session.query(func.count(Run.id), func.coalesce(func.sum(Run.estimated_cost_usd), 0.0)).filter(Run.app_account_id.isnot(None)),
+        workspace_id,
+        month_start(now),
+    ).one()
+    return int(runs or 0), float(cost or 0.0)
+
+
 def spent(session: Session, workspace_id, account_id, now: datetime | None = None) -> float:
     q = _window(
         session.query(func.coalesce(func.sum(Run.estimated_cost_usd), 0.0)).filter(Run.app_account_id == account_id), workspace_id, month_start(now)
