@@ -12,6 +12,7 @@ so nothing tells a caller which emails exist, which are staff, or which are disa
 from __future__ import annotations
 
 import re
+import zlib
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -234,8 +235,15 @@ def accept_invite(session: Session, group, token: str, password: str, full_name:
 
 
 def _stamp(user) -> str | None:
-    """A short fingerprint of a member's current Marvin password (never the password)."""
-    return hash_token(user.password or "")[:16] if user is not None else None
+    """What says "this is the password the member signed in with", so that changing it ends the sign-in. The salt of the stored bcrypt hash
+    (`$2b$12$` then 22 characters): new every time a password is set, and not a secret (it sits in the open in the hash), so it names the
+    password without carrying any of its digest."""
+    if user is None:
+        return None
+    stored = user.password or ""
+    if stored.startswith("$2") and len(stored) >= 29:
+        return stored[7:29]
+    return format(zlib.crc32(stored.encode()), "08x")  # any other format (a test's stand-in hasher): a checksum, enough to notice a change
 
 
 def _too_old(row: AppSessions) -> bool:
