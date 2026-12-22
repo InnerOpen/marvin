@@ -67,12 +67,18 @@ def promote_account(
 
 
 @router.post("/members/{user_id}/to-account", summary="Turn a member into a site account, keeping everything they saved")
-def member_to_account(user_id: UUID4, user: PrivateUser = Depends(get_current_user), session: Session = Depends(generate_session)) -> SuccessResponse:
+def member_to_account(
+    user_id: UUID4,
+    user: PrivateUser = Depends(get_current_user),
+    session: Session = Depends(generate_session),
+    bus: EventBusService = Depends(EventBusService.as_dependency),
+) -> SuccessResponse:
     group = _workspace(user, session)
     target = session.query(WorkspaceMembers).filter_by(group_id=group.id, user_id=user_id).one_or_none()
     if target is not None:
         OperationChecks(user).can_manage_members(group.id, granting=target.workspace_role)  # nobody removes a role above their own
-    merge.demote(session, group, user_id, actor_id=user.id)
+    account = merge.demote(session, group, user_id, actor_id=user.id)
+    site_events.demoted(bus, group, account.id, admin_user_id=user.id)
     return SuccessResponse(message="The member is now a site account, with their records.")
 
 

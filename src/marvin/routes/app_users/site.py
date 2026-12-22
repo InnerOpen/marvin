@@ -56,6 +56,7 @@ def about(context: tuple = Depends(app_context), session: Session = Depends(gene
 @router.post("/accept-invite", status_code=status.HTTP_201_CREATED, summary="Create an account from an emailed invitation")
 def accept_invite(
     body: AcceptInvite,
+    background: BackgroundTasks,
     context: tuple = Depends(app_context),
     session: Session = Depends(generate_session),
     bus: EventBusService = Depends(EventBusService.as_dependency),
@@ -63,6 +64,10 @@ def accept_invite(
     _client, group, _perms = context
     account = service.accept_invite(session, group, body.token, body.password, body.full_name)
     site_events.signed_up(bus, group, account.id)
+    # A welcome to the person's own address, after the answer (a slow mail server must not slow it): where to sign in.
+    background.add_task(
+        service.mailer.deliver, "welcome", account.email, service.page_url(service.get_settings(session, group.id), group, "sign-in"), group.name
+    )
     return SuccessResponse(message="Your account is ready. You can sign in.")
 
 

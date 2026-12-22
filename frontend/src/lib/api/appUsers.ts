@@ -152,7 +152,19 @@ export const getPersonRecords = (accountId: string, token?: string) =>
 
 /** A change from the browser (the cookie goes along through the same-origin proxy). Throws an ApiRequestError the page shows with apiErrorText. */
 export const appUsersAction = (method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown) =>
-  fetchApi<{ message?: string; error?: boolean }>(`${BASE}${path}`, {
+  fetchApi<{ message?: string; error?: boolean; link?: string | null }>(`${BASE}${path}`, {
     method,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+
+export interface AppBulkInviteResult {
+  email: string;
+  status: "sent" | "not_sent" | "member" | "exists" | "invalid";
+  link: string | null;
+}
+/** Invite several people (at most 50): one answer for each address. */
+export const inviteMany = (emails: string[]) =>
+  fetchApi<{ results: AppBulkInviteResult[]; sent: number; problems: number }>(`${BASE}/invites/bulk`, {
+    method: "POST",
+    body: JSON.stringify({ emails }),
   });

@@ -1,6 +1,7 @@
 """Request and response shapes for site sign-in (``/api/app-users``). camelCase on the wire, like the rest of the API."""
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import UUID4, Field
 
@@ -97,6 +98,31 @@ class AppSettingsUpdate(_MarvinModel):
 
 class InviteCreate(_MarvinModel):
     email: str
+
+
+class AppInviteOut(_MarvinModel):
+    message: str
+    error: bool = False
+    link: str | None = None
+    """The invitation link, only when the email could not be sent: nothing else would get it to the person."""
+
+
+class AppBulkInviteCreate(_MarvinModel):
+    emails: list[str] = Field(min_length=1, max_length=50)
+
+
+class AppBulkInviteResult(_MarvinModel):
+    email: str
+    status: Literal["sent", "not_sent", "member", "exists", "invalid"]
+    """sent; not_sent (saved, the email could not be sent: the link is given); member (already a team member, signs in with their own login);
+    exists (already has an account); invalid (not an email)."""
+    link: str | None = None
+
+
+class AppBulkInviteOut(_MarvinModel):
+    results: list[AppBulkInviteResult]
+    sent: int
+    problems: int
 
 
 class AppAccountRead(_MarvinModel):

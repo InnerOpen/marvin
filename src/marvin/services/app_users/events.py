@@ -73,6 +73,14 @@ def promoted(bus, group, user_id, role: str, admin_user_id=None) -> None:
     )  # fmt: skip
 
 
+def demoted(bus, group, account_id, admin_user_id=None) -> None:
+    data = EventAppAccountData(operation=EventOperation.update, account_id=account_id, workspace_name=group.name)
+    _send(
+        bus, group, EventTypes.app_account_demoted, data, entity_type="app_account", entity_id=account_id, user_id=admin_user_id,
+        message="A workspace member was made a site account",
+    )  # fmt: skip
+
+
 def record_saved(bus, group, record, type_slug: str, *, created: bool, file_count: int = 0) -> None:
     data = EventAppRecordData(
         operation=EventOperation.create if created else EventOperation.update,
