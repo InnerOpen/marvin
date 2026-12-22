@@ -125,6 +125,20 @@ export interface AppPersonRecords {
 /** Just the switches: the workspace's and Marvin's own (Admin > Site settings): one row, for the sidebar and the settings tabs (the overview does real counting). Admin or Owner only; anyone else gets a 403. */
 export const getSettings = (token?: string) =>
   fetchApi<{ signinEnabled: boolean; platformEnabled: boolean; siteUrl: string | null }>(`${BASE}/settings`, {}, token);
+/** The few numbers for the workspace Dashboard's Site users panel: cheap, unlike the overview. Admin or Owner only. */
+export interface AppSummary {
+  platformEnabled: boolean;
+  signinEnabled: boolean;
+  accounts: number;
+  active: number;
+  signedUpLast7Days: number;
+  lastSignInAt: string | null;
+  pendingInvites: number;
+  locked: number;
+  aiRunsThisMonth: number;
+  aiCostThisMonthUsd: number;
+}
+export const getSummary = (token?: string) => fetchApi<AppSummary>(`${BASE}/summary`, {}, token);
 export const getOverview = (token?: string) => fetchApi<AppOverview>(`${BASE}/overview`, {}, token);
 /** One page of the site's accounts; `total` counts every match, not just this page. */
 export const getPeople = (query: PeopleQuery, token?: string) =>
