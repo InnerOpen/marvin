@@ -34,7 +34,7 @@ from .tokens import hash_token, new_link_token, new_session_token
 
 MAX_PASSWORD_BYTES = 72  # all bcrypt reads
 TOUCH_MINUTES = 5
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$")  # labels cannot hold a dot, so there is one way to match (linear time)
 _BAD_SIGN_IN = "Incorrect email or password."
 
 
