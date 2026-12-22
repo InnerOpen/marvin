@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, status
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from marvin.db.models.app_users import AppAccounts, AppFiles, AppInvites, AppRecords, AppRecordTypes, AppSessions
@@ -38,13 +38,58 @@ def unlock(session: Session, workspace_id, email: str) -> None:
     session.commit()
 
 
-def accounts(session: Session, workspace_id) -> list[dict]:
-    """Every account: status, when it signed up and last signed in, whether it is locked, how many sign-ins are open, and what it holds."""
+PEOPLE_SORTS = ("newest", "oldest", "name", "signin")
+PEOPLE_STATUSES = ("active", "disabled", "locked", "never")
+
+
+def _like(text: str) -> str:
+    """`text` as a contains-pattern, with LIKE's own wildcards taken literally (used with escape="\\")."""
+    return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+
+def accounts(
+    session: Session,
+    workspace_id,
+    *,
+    q: str | None = None,
+    sort: str = "newest",
+    status: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[dict], int]:
+    """One page of the site's accounts and how many match in all: status, when each signed up and last signed in, whether it is locked,
+    how many sign-ins are open, and what it holds. `q` matches name or email; `status` is active, disabled, locked (right now) or
+    never (has not signed in). What each holds is worked out for this page's accounts only, so a long list stays cheap."""
     locks = locked_until(session, workspace_id)
     now = _now()
+    query = session.query(AppAccounts).filter(AppAccounts.workspace_id == workspace_id)
+    if q and q.strip():
+        pattern = _like(q.strip())
+        query = query.filter(or_(AppAccounts.email.ilike(pattern, escape="\\"), AppAccounts.full_name.ilike(pattern, escape="\\")))
+    if status == "locked":
+        query = query.filter(AppAccounts.email.in_(list(locks)))
+    elif status == "active":
+        query = query.filter(AppAccounts.status == "active", AppAccounts.email.notin_(list(locks)))
+    elif status == "disabled":
+        query = query.filter(AppAccounts.status == "disabled")
+    elif status == "never":
+        query = query.filter(AppAccounts.last_sign_in_at.is_(None))
+    total = query.count()
+    if sort == "oldest":
+        order = [AppAccounts.created_at.asc()]
+    elif sort == "name":
+        order = [func.lower(func.coalesce(AppAccounts.full_name, AppAccounts.email)).asc(), AppAccounts.email.asc()]
+    elif sort == "signin":
+        order = [AppAccounts.last_sign_in_at.is_(None), AppAccounts.last_sign_in_at.desc()]
+    else:
+        order = [AppAccounts.created_at.desc()]
+    page = query.order_by(*order, AppAccounts.id).limit(max(1, min(limit, 200))).offset(max(0, offset)).all()
+    ids = [a.id for a in page]
+    if not ids:
+        return [], total
     open_by_account = dict(
         session.query(AppSessions.account_id, func.count(AppSessions.id))
-        .filter(AppSessions.workspace_id == workspace_id, AppSessions.account_id.isnot(None), AppSessions.expires_at > now)
+        .filter(AppSessions.workspace_id == workspace_id, AppSessions.account_id.in_(ids), AppSessions.expires_at > now)
         .group_by(AppSessions.account_id)
         .all()
     )
@@ -53,20 +98,20 @@ def accounts(session: Session, workspace_id) -> list[dict]:
         for owner, count, size in session.query(
             AppRecords.owner_account_id, func.count(AppRecords.id), func.coalesce(func.sum(AppRecords.size_bytes), 0)
         )
-        .filter(AppRecords.workspace_id == workspace_id, AppRecords.owner_account_id.isnot(None))
+        .filter(AppRecords.workspace_id == workspace_id, AppRecords.owner_account_id.in_(ids))
         .group_by(AppRecords.owner_account_id)
         .all()
     }
     files = {
         owner: (count, int(size))
         for owner, count, size in session.query(AppFiles.owner_account_id, func.count(AppFiles.id), func.coalesce(func.sum(AppFiles.size_bytes), 0))
-        .filter(AppFiles.workspace_id == workspace_id, AppFiles.owner_account_id.isnot(None))
+        .filter(AppFiles.workspace_id == workspace_id, AppFiles.owner_account_id.in_(ids))
         .group_by(AppFiles.owner_account_id)
         .all()
     }
     ai = {row["account_id"]: row for row in usage.by_person(session, workspace_id)}
     out = []
-    for a in session.query(AppAccounts).filter_by(workspace_id=workspace_id).order_by(AppAccounts.created_at.desc()):
+    for a in page:
         r, f = records.get(a.id, (0, 0)), files.get(a.id, (0, 0))
         out.append(
             {
@@ -86,7 +131,7 @@ def accounts(session: Session, workspace_id) -> list[dict]:
                 "ai_cost_this_month_usd": ai.get(a.id, {}).get("cost_usd", 0.0),
             }
         )
-    return out
+    return out, total
 
 
 def members_on_site(session: Session, workspace_id) -> list[dict]:

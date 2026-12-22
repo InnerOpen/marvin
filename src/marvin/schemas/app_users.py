@@ -238,6 +238,13 @@ class AccountDetail(_MarvinModel):
     ai_cost_this_month_usd: float = 0.0
 
 
+class AccountPage(_MarvinModel):
+    """One page of the site's accounts; `total` counts every match, not just this page."""
+
+    items: list[AccountDetail]
+    total: int
+
+
 class MemberOnSite(_MarvinModel):
     user_id: UUID4
     email: str | None = None

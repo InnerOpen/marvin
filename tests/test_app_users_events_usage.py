@@ -249,7 +249,7 @@ def test_the_overview_and_people_show_this_months_ai(db_session, vault):
         _run(db_session, vault.gid, 0.40)
     overview = _get(vault, "/overview").json()
     assert overview["aiThisMonth"]["runs"] == 1 and overview["aiThisMonth"]["costUsd"] == pytest.approx(0.40) and overview["personMonthUsd"] is None
-    people = {p["email"]: p for p in _get(vault, "/people").json()}
+    people = {p["email"]: p for p in _get(vault, "/people").json()["items"]}
     assert people["alice@t.test"]["aiRunsThisMonth"] == 1 and people["alice@t.test"]["aiCostThisMonthUsd"] == pytest.approx(0.40)
     assert people["bob@t.test"]["aiRunsThisMonth"] == 0
 

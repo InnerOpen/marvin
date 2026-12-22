@@ -1,6 +1,8 @@
 """The Site users screen's data: overview, people, locks, invitations. Admin or Owner of the workspace; counts, dates and actions, never contents."""
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import UUID4
 from sqlalchemy.orm import Session
 
@@ -8,6 +10,7 @@ from marvin.core.dependencies import get_current_user
 from marvin.db.db_setup import generate_session
 from marvin.schemas.app_users import (
     AccountDetail,
+    AccountPage,
     LockedEmail,
     MemberOnSite,
     Overview,
@@ -32,10 +35,21 @@ def get_overview(user: PrivateUser = Depends(get_current_user), session: Session
     return Overview(**admin_view.overview(session, group))
 
 
-@router.get("/people", summary="Every site account with when it signed up and last signed in")
-def list_people(user: PrivateUser = Depends(get_current_user), session: Session = Depends(generate_session)) -> list[AccountDetail]:
+@router.get("/people", summary="One page of the site's accounts, searched by name or email, in an order")
+def list_people(
+    q: str | None = Query(None, max_length=200, description="Part of a name or email"),
+    sort: Literal["newest", "oldest", "name", "signin"] = "newest",
+    status: Literal["active", "disabled", "locked", "never"] | None = Query(
+        None, description="active, disabled, locked right now, or never signed in"
+    ),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    user: PrivateUser = Depends(get_current_user),
+    session: Session = Depends(generate_session),
+) -> AccountPage:
     group = _workspace(user, session)
-    return [AccountDetail(**row) for row in admin_view.accounts(session, group.id)]
+    rows, total = admin_view.accounts(session, group.id, q=q, sort=sort, status=status, limit=limit, offset=offset)
+    return AccountPage(items=[AccountDetail(**row) for row in rows], total=total)
 
 
 @router.get("/members-on-site", summary="Workspace members who have used the site with their own login")

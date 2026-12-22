@@ -63,7 +63,7 @@ def test_the_overview_of_a_site_that_is_off_and_has_no_capable_client(db_session
 
 def test_the_people_list_has_signed_up_last_sign_in_status_and_what_each_holds(db_session, vault):
     _project(vault, "alice", bundle=_file(vault, "alice"))
-    people = {p["email"]: p for p in _get(vault, "/people").json()}
+    people = {p["email"]: p for p in _get(vault, "/people").json()["items"]}
     alice, bob = people["alice@t.test"], people["bob@t.test"]
     assert alice["status"] == "active" and alice["createdAt"] and alice["lastSignInAt"] and alice["emailVerifiedAt"]
     assert alice["records"] == 1 and alice["files"] == 1 and alice["bytes"] > len(PDF) and alice["openSignIns"] >= 1 and alice["lockedUntil"] is None
@@ -79,7 +79,7 @@ def test_who_is_locked_is_listed_and_can_be_unlocked(db_session, vault):
         _call(vault, "POST", "/sign-in", json={"email": "stranger@t.test", "password": "wrong-wrong-wrong"})
     locked = {row["email"]: row for row in _get(vault, "/locked").json()}
     assert locked["alice@t.test"]["hasAccount"] is True and locked["stranger@t.test"]["hasAccount"] is False
-    people = {p["email"]: p for p in _get(vault, "/people").json()}
+    people = {p["email"]: p for p in _get(vault, "/people").json()["items"]}
     assert people["alice@t.test"]["lockedUntil"] and people["bob@t.test"]["lockedUntil"] is None
     assert _get(vault, "/overview").json()["people"]["locked"] == 2
     assert _call(vault, "POST", "/sign-in", json={"email": "alice@t.test", "password": PASSWORD}).status_code == 429
@@ -156,7 +156,7 @@ def test_one_workspace_never_sees_anothers_people_locks_or_invitations(db_sessio
         _get(site, "/invites").json(),
         _get(site, "/members-on-site").json(),
     ]
-    assert mine == [[], [], [], []]
+    assert mine == [{"items": [], "total": 0}, [], [], []]
     assert _get(site, "/overview").json()["people"]["accounts"] == 0
     assert _get(site, f"/invites/{invite_id}", method="DELETE").status_code == 404
     assert db_session.query(AppInvites).filter_by(workspace_id=other.gid).count() == 1
@@ -255,3 +255,74 @@ def test_a_person_can_see_what_the_administrators_can_see(db_session, named):
     line = _call(named, "GET", "/my/privacy", session_token=named.people["alice"]).json()[0]
     assert line["type"] == "project" and line["workspaceAdminsCanSee"] == ["display name"]
     assert "cannot open what is inside" in line["note"]
+
+
+def _accounts(db, site, mailbox, *emails, names=None):
+    """Make an account per email (named from `names` when given, else Alice) and hand back the rows by email."""
+    from marvin.db.models.app_users import AppAccounts
+
+    for email in emails:
+        _make_account(db, site, mailbox, email=email)
+    rows = {a.email: a for a in db.query(AppAccounts).filter_by(workspace_id=site.gid)}
+    for email, name in (names or {}).items():
+        rows[email].full_name = name
+    db.commit()
+    return rows
+
+
+def _emails(vault, query=""):
+    body = _get(vault, f"/people{query}").json()
+    return [p["email"] for p in body["items"]], body["total"]
+
+
+def test_the_people_list_is_searched_by_name_or_email_and_wildcards_are_plain_text(db_session, site, mailbox):
+    _accounts(
+        db_session,
+        site,
+        mailbox,
+        "anna@t.test",
+        "ben@t.test",
+        "c_d@t.test",
+        "cxd@t.test",
+        names={"anna@t.test": "Anna Lee", "ben@t.test": "Ben Ray", "c_d@t.test": None, "cxd@t.test": None},
+    )
+    assert _emails(site, "?q=ANNA") == (["anna@t.test"], 1)  # case-insensitive, by name
+    assert _emails(site, "?q=ben@") == (["ben@t.test"], 1)  # by email
+    assert _emails(site, "?q=c_d") == (["c_d@t.test"], 1)  # an underscore is not "any one character"
+    assert _emails(site, "?q=%25") == ([], 0)  # nor is a percent sign "anything"
+    assert _emails(site, "?q=nobody") == ([], 0)
+    assert _emails(site, "?q=%20%20")[1] == 4  # blank search is no search
+
+
+def test_the_people_list_sorts_filters_and_pages_with_a_total_of_every_match(db_session, site, mailbox):
+    from datetime import UTC, datetime
+
+    accounts = _accounts(db_session, site, mailbox, "cy@t.test", "al@t.test", "bo@t.test", "di@t.test")
+    for i, email in enumerate(["cy@t.test", "al@t.test", "bo@t.test", "di@t.test"]):
+        accounts[email].created_at = datetime(2026, 1, 1 + i, tzinfo=UTC)
+    accounts["cy@t.test"].last_sign_in_at = datetime(2026, 2, 1, tzinfo=UTC)
+    accounts["al@t.test"].last_sign_in_at = datetime(2026, 3, 1, tzinfo=UTC)
+    accounts["bo@t.test"].last_sign_in_at = None
+    accounts["di@t.test"].last_sign_in_at = None
+    accounts["di@t.test"].status = "disabled"
+    db_session.commit()
+
+    assert _emails(site)[0] == ["di@t.test", "bo@t.test", "al@t.test", "cy@t.test"]  # newest first by default
+    assert _emails(site, "?sort=oldest")[0] == ["cy@t.test", "al@t.test", "bo@t.test", "di@t.test"]
+    assert _emails(site, "?sort=name")[0] == ["al@t.test", "bo@t.test", "cy@t.test", "di@t.test"]
+    assert _emails(site, "?sort=signin")[0][:2] == ["al@t.test", "cy@t.test"]  # latest first; those who never signed in come last
+    assert _emails(site, "?status=disabled") == (["di@t.test"], 1)
+    assert sorted(_emails(site, "?status=active")[0]) == ["al@t.test", "bo@t.test", "cy@t.test"]
+    assert sorted(_emails(site, "?status=never")[0]) == ["bo@t.test", "di@t.test"]
+    # a page is a slice, but total counts every match
+    assert _emails(site, "?sort=name&limit=2") == (["al@t.test", "bo@t.test"], 4)
+    assert _emails(site, "?sort=name&limit=2&offset=2") == (["cy@t.test", "di@t.test"], 4)
+    assert _emails(site, "?sort=name&limit=2&offset=4") == ([], 4)
+    assert _get(site, "/people?sort=bogus").status_code == 422 and _get(site, "/people?limit=0").status_code == 422
+
+
+def test_the_locked_filter_lists_only_those_locked_right_now(db_session, vault):
+    for _ in range(security("SECURITY_MAX_LOGIN_ATTEMPTS")):
+        _call(vault, "POST", "/sign-in", json={"email": "alice@t.test", "password": "wrong-wrong-wrong"})
+    assert _emails(vault, "?status=locked") == (["alice@t.test"], 1)
+    assert _emails(vault, "?status=active") == (["bob@t.test"], 1)  # locked is not "active" while it lasts

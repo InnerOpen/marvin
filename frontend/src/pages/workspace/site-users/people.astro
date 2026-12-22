@@ -1,12 +1,15 @@
 ---
 import LocalTime from "@/components/LocalTime.astro";
+import Pagination from "@/components/Pagination.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import {
   type AppFormerMember,
+  type AppLockedEmail,
   type AppMemberOnSite,
   type AppPendingInvite,
   type AppPerson,
   getFormerMembers,
+  getLockedEmails,
   getMembersOnSite,
   getOverview,
   getPendingInvites,
@@ -16,12 +19,23 @@ import { getAuthToken } from "@/lib/api/client";
 import { canManageCurrentWorkspace } from "@/lib/api/workspaces";
 import { requireAuth } from "@/lib/auth";
 import { formatBytes, timeAgo, timeFromNow } from "@/lib/format";
+import { pastEndHref, readPage } from "@/lib/pagination";
+import { PEOPLE_SORTS, PEOPLE_STATUSES, readPeopleSort, readPeopleStatus } from "@/lib/peopleQuery";
 import { nullIfForbidden, ROLE_LABELS } from "@/lib/workspaceRole";
 
 await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
 const authToken = getAuthToken(Astro.cookies);
 
+// The list's search (?q=), order (?sort=), status filter (?status=) and page (?page=, ?per=): all in the address, so a page can be shared.
+const q = (Astro.url.searchParams.get("q") ?? "").trim();
+const sort = readPeopleSort(Astro.url.searchParams.get("sort"));
+const statusFilter = readPeopleStatus(Astro.url.searchParams.get("status"));
+const { per, offset } = readPage(Astro.url.searchParams);
+const filtered = Boolean(q || statusFilter);
+
 let people: AppPerson[] = [];
+let total = 0;
+let locked: AppLockedEmail[] = [];
 let invites: AppPendingInvite[] = [];
 let members: AppMemberOnSite[] = [];
 let former: AppFormerMember[] = [];
@@ -34,12 +48,16 @@ try {
     adminOnly = overview === null;
     if (overview) {
       signinEnabled = overview.signinEnabled;
-      [people, invites, members, former] = await Promise.all([
-        getPeople(authToken),
+      let page: Awaited<ReturnType<typeof getPeople>>;
+      [page, locked, invites, members, former] = await Promise.all([
+        getPeople({ q, sort, status: statusFilter, limit: per, offset }, authToken),
+        getLockedEmails(authToken),
         getPendingInvites(authToken),
         getMembersOnSite(authToken),
         getFormerMembers(authToken),
       ]);
+      people = page.items;
+      total = page.total;
     }
   } else {
     adminOnly = true;
@@ -49,7 +67,9 @@ try {
   error = e instanceof Error ? e.message : String(e);
 }
 
-const lockedPeople = people.filter((p) => p.lockedUntil);
+// A page past the end (a filter that now matches fewer) goes to the last one.
+const pastEnd = error || adminOnly ? null : pastEndHref(Astro.url, total);
+if (pastEnd) return Astro.redirect(pastEnd);
 const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "disabled" ? "Disabled" : "Active");
 ---
 
@@ -81,14 +101,14 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
         <p class="muted">They get an email with a link that works once for a week. A team member of this workspace signs in with their own login and needs no invitation.</p>
       </div></section>
 
-      {lockedPeople.length > 0 && (
+      {locked.length > 0 && (
         <section class="card locked"><div class="card-body">
           <h3>Locked right now</h3>
           <p class="muted">Too many wrong passwords. They are let back in by themselves, or you can unlock them now.</p>
           <ul>
-            {lockedPeople.map((p) => (
+            {locked.map((p) => (
               <li>
-                <strong>{p.email}</strong> — until <LocalTime iso={p.lockedUntil} format="datetime" /> ({timeFromNow(p.lockedUntil)})
+                <strong>{p.email}</strong>{!p.hasAccount && <span class="muted"> (no account)</span>} — until <LocalTime iso={p.lockedUntil} format="datetime" /> ({timeFromNow(p.lockedUntil)})
                 <button class="button small" data-action="unlock" data-email={p.email}>Unlock</button>
               </li>
             ))}
@@ -97,9 +117,22 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
       )}
 
       <section class="card"><div class="card-body">
-        <h3>Accounts ({people.length})</h3>
+        <h3>Accounts ({total})</h3>
+        <form class="search-bar" method="get" role="search" aria-label="Search accounts">
+          <input type="search" name="q" value={q} placeholder="Search name or email" aria-label="Search name or email" />
+          <select name="status" aria-label="Status">
+            <option value="" selected={!statusFilter}>Any status</option>
+            {Object.entries(PEOPLE_STATUSES).map(([v, l]) => <option value={v} selected={statusFilter === v}>{l}</option>)}
+          </select>
+          <select name="sort" aria-label="Sort">
+            {Object.entries(PEOPLE_SORTS).map(([v, l]) => <option value={v} selected={sort === v}>{l}</option>)}
+          </select>
+          <input type="hidden" name="per" value={String(per)} />
+          <button class="button" type="submit">Search</button>
+          {(filtered || sort !== "newest") && <a class="button secondary" href="/workspace/site-users/people">Clear</a>}
+        </form>
         {people.length === 0 ? (
-          <p class="muted">Nobody has signed up yet. Invite someone above.</p>
+          <p class="muted">{filtered ? "No account matches that search." : "Nobody has signed up yet. Invite someone above."}</p>
         ) : (
           <div class="table-wrap">
             <table class="table">
@@ -154,6 +187,7 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
             </table>
           </div>
         )}
+        <Pagination url={Astro.url} total={total} label="Accounts pages" />
       </div></section>
 
       <section class="card"><div class="card-body">
@@ -334,6 +368,10 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
   .muted { color: var(--muted); }
   section.card { margin-bottom: 20px; overflow: visible; } /* the shared .card hides overflow, which would cut the More menu off */
   .card-body p { margin: 6px 0; }
+  .search-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
+  .search-bar input[type="search"] { flex: 1; min-width: 14rem; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; color: var(--ink); }
+  .search-bar input[type="search"]:focus { outline: none; border-color: var(--accent); }
+  .search-bar select { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; color: var(--ink); }
   .inline-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
   .inline-form input { flex: 1; min-width: 14rem; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; color: var(--ink); }
   .inline-form input:focus { outline: none; border-color: var(--accent); }

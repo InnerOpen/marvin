@@ -1,6 +1,7 @@
 // The Site users screens: what a workspace's website sign-in looks like to its Admins. Counts, dates and display names, never contents.
 // Calls /api/groups/app-users/* (Admin or Owner of the workspace). Written against the API directly: the SDK has no client for it yet.
 
+import { type PeopleQuery, peopleQueryString } from "../peopleQuery";
 import { fetchApi } from "./client";
 
 const BASE = "/api/groups/app-users";
@@ -123,7 +124,9 @@ export interface AppPersonRecords {
 export const getSettings = (token?: string) =>
   fetchApi<{ signinEnabled: boolean; siteUrl: string | null }>(`${BASE}/settings`, {}, token);
 export const getOverview = (token?: string) => fetchApi<AppOverview>(`${BASE}/overview`, {}, token);
-export const getPeople = (token?: string) => fetchApi<AppPerson[]>(`${BASE}/people`, {}, token);
+/** One page of the site's accounts; `total` counts every match, not just this page. */
+export const getPeople = (query: PeopleQuery, token?: string) =>
+  fetchApi<{ items: AppPerson[]; total: number }>(`${BASE}/people${peopleQueryString(query)}`, {}, token);
 export const getMembersOnSite = (token?: string) => fetchApi<AppMemberOnSite[]>(`${BASE}/members-on-site`, {}, token);
 export const getPendingInvites = (token?: string) => fetchApi<AppPendingInvite[]>(`${BASE}/invites`, {}, token);
 export const getLockedEmails = (token?: string) => fetchApi<AppLockedEmail[]>(`${BASE}/locked`, {}, token);
