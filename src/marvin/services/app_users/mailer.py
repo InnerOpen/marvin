@@ -12,6 +12,7 @@ logger = logging.getLogger(__name__)
 
 _KINDS = {
     "invite": ("You are invited", "Create your account", "Create account", "Follow the link to choose a password. It works once."),
+    "welcome": ("Welcome", "Your account is ready", "Sign in", "Sign in with the email and password you chose."),
     "reset": ("Reset your password", "Password reset request", "Choose a new password", "If you didn't ask for this, you can ignore this email."),
 }
 

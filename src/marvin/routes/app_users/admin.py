@@ -10,11 +10,21 @@ from marvin.core.dependencies import get_current_user
 from marvin.db.db_setup import generate_session
 from marvin.db.models.groups import Groups
 from marvin.routes._base.checks import require_workspace_admin
-from marvin.schemas.app_users import AppAccountRead, AppAccountStatus, AppSettingsRead, AppSettingsUpdate, InviteCreate
-from marvin.schemas.response.responses import SuccessResponse
+from marvin.schemas.app_users import (
+    AppAccountRead,
+    AppAccountStatus,
+    AppBulkInviteCreate,
+    AppBulkInviteOut,
+    AppBulkInviteResult,
+    AppInviteOut,
+    AppSettingsRead,
+    AppSettingsUpdate,
+    InviteCreate,
+)
 from marvin.schemas.user import PrivateUser
 from marvin.services.app_users import events as site_events
 from marvin.services.app_users import service
+from marvin.services.app_users.throttle import AppThrottle
 from marvin.services.event_bus_service.event_bus_service import EventBusService
 from marvin.services.platform_policy import site_users
 from marvin.services.workspace.current import current_workspace_id
@@ -68,22 +78,63 @@ def put_settings(
 
 
 @router.post("/invites", status_code=status.HTTP_201_CREATED, summary="Email an invitation to the site")
-def create_invite(body: InviteCreate, user: PrivateUser = Depends(get_current_user), session: Session = Depends(generate_session)) -> SuccessResponse:
+def create_invite(body: InviteCreate, user: PrivateUser = Depends(get_current_user), session: Session = Depends(generate_session)) -> AppInviteOut:
     group = _workspace(user, session)
-    delivered = service.invite(session, group, body.email, user.id)
-    if not delivered:
-        # The invitation is saved, but nobody got the link: say so, because there is no other way to get it to them.
-        return SuccessResponse(
-            message="The invitation was saved but the email could not be sent. Check Marvin's email settings (the platform's), then invite again.",
+    result = service.invite(session, group, body.email, user.id)
+    if not result.delivered:
+        # The invitation is saved, but nobody got the link: say so, and give the link, because there is no other way to get it to them.
+        return AppInviteOut(
+            message="The invitation was saved but the email could not be sent (check Marvin's email settings). Send the link yourself.",
             error=True,
+            link=result.link,
         )
-    return SuccessResponse(message="Invitation sent.")
+    return AppInviteOut(message="Invitation sent.")
+
+
+@router.post("/invites/bulk", status_code=status.HTTP_201_CREATED, summary="Email invitations to several people at once (at most 50)")
+def create_invites(
+    body: AppBulkInviteCreate, user: PrivateUser = Depends(get_current_user), session: Session = Depends(generate_session)
+) -> AppBulkInviteOut:
+    group = _workspace(user, session)
+    results: list[AppBulkInviteResult] = []
+    seen: set[str] = set()
+    for raw in body.emails:
+        email = (raw or "").strip().lower()
+        if not email or email in seen:
+            continue  # a repeated address is one invitation
+        seen.add(email)
+        try:
+            made = service.invite(session, group, email, user.id)
+        except HTTPException as e:
+            if e.status_code == status.HTTP_409_CONFLICT:
+                kind = "member" if "member" in str(e.detail) else "exists"
+                results.append(AppBulkInviteResult(email=email, status=kind))
+            elif e.status_code == status.HTTP_422_UNPROCESSABLE_ENTITY:
+                results.append(AppBulkInviteResult(email=email[:254], status="invalid"))
+            else:
+                raise
+            continue
+        status_name = "sent" if made.delivered else "not_sent"
+        results.append(AppBulkInviteResult(email=email, status=status_name, link=None if made.delivered else made.link))
+    sent = sum(1 for r in results if r.status == "sent")
+    return AppBulkInviteOut(results=results, sent=sent, problems=len(results) - sent)
 
 
 @router.get("/accounts", summary="Accounts on this site (no contents)")
 def list_accounts(user: PrivateUser = Depends(get_current_user), session: Session = Depends(generate_session)) -> list[AppAccountRead]:
     group = _workspace(user, session)
     return [AppAccountRead.model_validate(a, from_attributes=True) for a in service.list_accounts(session, group.id)]
+
+
+@router.post("/accounts/{account_id}/send-reset", summary="Email a password reset link to a site account's own address")
+def send_account_reset(
+    account_id: UUID4, user: PrivateUser = Depends(get_current_user), session: Session = Depends(generate_session)
+) -> AppInviteOut:
+    group = _workspace(user, session)
+    delivered = service.send_reset_for(session, group, account_id, AppThrottle(session, group.id))
+    if not delivered:
+        return AppInviteOut(message="The email could not be sent. Check Marvin's email settings (the platform's), then try again.", error=True)
+    return AppInviteOut(message="A reset email was sent to the person's own address.")
 
 
 @router.patch("/accounts/{account_id}", summary="Disable or re-enable an account")

@@ -612,6 +612,19 @@ CATALOG: list[CatalogEntry] = [
         ],
     ),
     CatalogEntry(
+        event_type="app_account_demoted",
+        name="Member Made a Site Account",
+        description="An admin turned a workspace member into a site account. Everything the person saved went with them.",
+        category="Site users",
+        payload=EventAppAccountData,
+        triggerable=True,
+        sent_by=["Make a site account (Settings > Site users > People)"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("account_id", "The site account's id", "<account-uuid>", type="string"),
+        ],
+    ),
+    CatalogEntry(
         event_type="app_record_saved",
         name="Site Record Saved",
         description="A site person created or changed one of their records. Carries the kind, the id and the size, never the contents.",

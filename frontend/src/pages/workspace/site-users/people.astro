@@ -106,6 +106,14 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
           <button class="button" type="submit">Send invitation</button>
         </form>
         <p class="muted">They get an email with a link that works once for a week. A team member of this workspace signs in with their own login and needs no invitation.</p>
+        <details class="bulk">
+          <summary>Invite several people at once</summary>
+          <form id="bulk-form">
+            <textarea name="emails" rows="5" placeholder="One address per line (commas and spaces work too). Up to 50." aria-label="Email addresses"></textarea>
+            <button class="button" type="submit">Send invitations</button>
+          </form>
+          <div id="bulk-result" hidden></div>
+        </details>
       </div></section>
 
       {locked.length > 0 && (
@@ -172,6 +180,7 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
                         <details class="more">
                           <summary class="button small secondary" aria-label={`More actions for ${p.email}`}>More ▾</summary>
                           <div class="menu">
+                            {p.status === "active" && <button class="menu-item" data-action="send-reset" data-id={p.id} data-email={p.email}>Send password reset email</button>}
                             {p.openSignIns > 0 && <button class="menu-item" data-action="sign-out" data-id={p.id}>Sign out everywhere</button>}
                             <div class="menu-group">
                               <label class="menu-label" for={`role-${p.id}`}>Make a team member</label>
@@ -256,27 +265,63 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
 </AppLayout>
 
 <script>
-  import { appUsersAction, getPersonRecords } from "@/lib/api/appUsers";
+  import { appUsersAction, getPersonRecords, inviteMany } from "@/lib/api/appUsers";
+  import { parseEmails } from "@/lib/emailList";
   import { escapeHtml } from "@/lib/html";
   import { formatBytes, timeAgo } from "@/lib/format";
   import { apiErrorText } from "@/lib/text";
 
   const message = document.getElementById("page-message");
-  const say = (text: string, bad = false) => {
+  const say = (text: string, bad = false, link?: string | null) => {
     if (!message) return;
     message.hidden = false;
     message.className = `alert ${bad ? "alert-error" : "alert-success"}`;
     message.textContent = text;
+    if (link) message.append(linkBox(link));
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  // A link the admin has to pass on (the email could not be sent): in a box, with a Copy button.
+  function linkBox(link: string): HTMLElement {
+    const row = document.createElement("div");
+    row.className = "link-row";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.readOnly = true;
+    input.value = link;
+    input.setAttribute("aria-label", "Invitation link");
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "button small secondary";
+    copy.textContent = "Copy";
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(link);
+        copy.textContent = "Copied";
+      } catch {
+        input.select(); // no clipboard (plain http): selected, ready for Ctrl+C
+        copy.textContent = "Press Ctrl+C";
+      }
+    });
+    row.append(input, copy);
+    return row;
+  }
+
   // Run a change, then show the page as it now is.
-  async function run(task: () => Promise<{ message?: string; error?: boolean } | undefined>, confirmText?: string) {
+  async function run(
+    task: () => Promise<{ message?: string; error?: boolean; link?: string | null } | undefined>,
+    confirmText?: string,
+    options: { reload?: boolean } = {},
+  ) {
     if (confirmText && !window.confirm(confirmText)) return;
     try {
       const answer = await task();
       if (answer?.error) {
-        say(answer.message ?? "Not done.", true);
+        say(answer.message ?? "Not done.", true, answer.link);
+        return;
+      }
+      if (options.reload === false) {
+        say(answer?.message ?? "Done.");
         return;
       }
       window.location.reload();
@@ -309,6 +354,46 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
     run(() => appUsersAction("POST", "/invites", { email }));
   });
 
+  const STATUS_TEXT: Record<string, string> = {
+    sent: "Invitation sent",
+    not_sent: "Saved, but the email could not be sent: send the link yourself",
+    member: "Already a team member: they sign in with their own login",
+    exists: "Already has an account",
+    invalid: "Not an email address",
+  };
+  document.getElementById("bulk-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const result = document.getElementById("bulk-result");
+    const emails = parseEmails(String(new FormData(event.target as HTMLFormElement).get("emails") ?? ""));
+    if (!result || emails.length === 0) return;
+    if (emails.length > 50) {
+      say("At most 50 addresses at a time.", true);
+      return;
+    }
+    try {
+      const done = await inviteMany(emails);
+      result.hidden = false;
+      result.replaceChildren();
+      const summary = document.createElement("p");
+      summary.textContent = `${done.sent} invitation${done.sent === 1 ? "" : "s"} sent${done.problems ? `, ${done.problems} to look at` : ""}.`;
+      const list = document.createElement("ul");
+      for (const r of done.results) {
+        const item = document.createElement("li");
+        item.textContent = `${r.email}: ${STATUS_TEXT[r.status] ?? r.status}`;
+        if (r.link) item.append(linkBox(r.link));
+        list.append(item);
+      }
+      const again = document.createElement("button");
+      again.type = "button";
+      again.className = "button secondary";
+      again.textContent = "Done";
+      again.addEventListener("click", () => window.location.reload());
+      result.append(summary, list, again);
+    } catch (e) {
+      say(apiErrorText(e), true);
+    }
+  });
+
   document.addEventListener("click", async (event) => {
     const button = (event.target as HTMLElement).closest<HTMLElement>("[data-action]");
     if (!button) return;
@@ -319,6 +404,12 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
         return run(() => appUsersAction("POST", `/unlock?email=${encodeURIComponent(email)}`));
       case "status":
         return run(() => appUsersAction("PATCH", `/accounts/${id}`, { status: button.dataset.status }));
+      case "send-reset":
+        return run(
+          () => appUsersAction("POST", `/accounts/${id}/send-reset`),
+          `Email a password reset link to ${email}? It goes to their own address, never to you.`,
+          { reload: false },
+        );
       case "sign-out":
         return run(() => appUsersAction("DELETE", `/accounts/${id}/sessions`));
       case "resend":
@@ -379,6 +470,14 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
   .search-bar input[type="search"] { flex: 1; min-width: 14rem; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; color: var(--ink); }
   .search-bar input[type="search"]:focus { outline: none; border-color: var(--accent); }
   .search-bar select { padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; color: var(--ink); }
+  .bulk { margin-top: 10px; }
+  .bulk summary { cursor: pointer; color: var(--accent); font-size: 14px; }
+  .bulk textarea { width: 100%; box-sizing: border-box; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font: inherit; font-size: 14px; color: var(--ink); }
+  .bulk textarea:focus { outline: none; border-color: var(--accent); }
+  #bulk-result { margin-top: 10px; }
+  #bulk-result ul { padding-left: 1.1rem; display: grid; gap: 6px; }
+  :global(.link-row) { display: flex; gap: 8px; margin-top: 8px; }
+  :global(.link-row input) { flex: 1; min-width: 12rem; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 13px; color: var(--ink); }
   .inline-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
   .inline-form input { flex: 1; min-width: 14rem; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; color: var(--ink); }
   .inline-form input:focus { outline: none; border-color: var(--accent); }

@@ -16,6 +16,7 @@ import zlib
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
+from typing import NamedTuple
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from fastapi import HTTPException, status
@@ -29,6 +30,7 @@ from marvin.db.models.app_users import AppAccounts, AppAccountTokens, AppHandoff
 from marvin.db.models.app_users.app_users import ACCOUNT_STATUS_ACTIVE, ACCOUNT_STATUS_DISABLED
 from marvin.db.models.users.users import AuthMethod, Users
 from marvin.services.platform_policy import security, site_users
+from marvin.services.security.client_info import UNKNOWN_IP
 
 from . import mailer
 from .tokens import hash_token, new_link_token, new_session_token
@@ -174,7 +176,14 @@ def _account(session: Session, workspace_id, email: str) -> AppAccounts | None:
 # --- invitations ---------------------------------------------------------------------------------------------------------
 
 
-def invite(session: Session, group, email: str, invited_by) -> bool:
+class InviteResult(NamedTuple):
+    delivered: bool
+    """Whether the email was handed to the mail server."""
+    link: str
+    """The link in it. Shown to the admin only when it was not delivered (nothing else would get it to the person)."""
+
+
+def invite(session: Session, group, email: str, invited_by) -> InviteResult:
     """Email an invitation. Refused when the email already has a way in: a Marvin member of this workspace signs in with their
     own account, and an existing account does not need one."""
     email = normalize_email(email)
@@ -198,7 +207,8 @@ def invite(session: Session, group, email: str, invited_by) -> bool:
         )
     )
     session.commit()
-    return mailer.deliver("invite", email, page_url(settings, group, "accept-invite", token), group.name)
+    link = page_url(settings, group, "accept-invite", token)
+    return InviteResult(mailer.deliver("invite", email, link, group.name), link)
 
 
 def accept_invite(session: Session, group, token: str, password: str, full_name: str | None) -> AppAccounts:
@@ -457,16 +467,8 @@ def exchange_handoff(session: Session, group, code: str, redirect_uri: str) -> t
 # --- password reset ------------------------------------------------------------------------------------------------------
 
 
-def forgot_password(session: Session, group, email: str, ip: str, throttle) -> tuple | None:
-    """Make a reset link when there is an account to reset. Returns the mail to send (kind, to, link, workspace name), or None. The route sends it
-    after the response, so how long the answer takes says nothing about whether there was an account. Marvin members reset through Marvin."""
-    settings = require_enabled(session, group.id)
-    email = (email or "").strip().lower()[:254]
-    if not _EMAIL.match(email) or not throttle.allow_reset(email, ip):
-        return None
-    account = _account(session, group.id, email)
-    if account is None or account.status != ACCOUNT_STATUS_ACTIVE or account.email_verified_at is None:
-        return None  # a member's own password is reset in Marvin; this link only ever changes the site account's
+def _reset_mail(session: Session, group, settings, account: AppAccounts) -> tuple:
+    """Make a reset link for this account (any earlier one stops working) and return the mail to send: (kind, to, link, workspace name)."""
     token = new_link_token()
     session.query(AppAccountTokens).filter_by(account_id=account.id).delete(synchronize_session=False)
     session.add(
@@ -480,6 +482,34 @@ def forgot_password(session: Session, group, email: str, ip: str, throttle) -> t
     )
     session.commit()
     return ("reset", account.email, page_url(settings, group, "reset-password", token), group.name)
+
+
+def forgot_password(session: Session, group, email: str, ip: str, throttle) -> tuple | None:
+    """Make a reset link when there is an account to reset. Returns the mail to send (kind, to, link, workspace name), or None. The route sends it
+    after the response, so how long the answer takes says nothing about whether there was an account. Marvin members reset through Marvin."""
+    settings = require_enabled(session, group.id)
+    email = (email or "").strip().lower()[:254]
+    if not _EMAIL.match(email) or not throttle.allow_reset(email, ip):
+        return None
+    account = _account(session, group.id, email)
+    if account is None or account.status != ACCOUNT_STATUS_ACTIVE or account.email_verified_at is None:
+        return None  # a member's own password is reset in Marvin; this link only ever changes the site account's
+    return _reset_mail(session, group, settings, account)
+
+
+def send_reset_for(session: Session, group, account_id, throttle) -> bool:
+    """An admin asks for a reset email to be sent to a site account's own address. The link goes only to that address, never back to the
+    admin: with it they could set a password and sign in as the person, and see what the person saved. Counts against the address's hourly
+    cap, the same as the person asking themselves. Returns whether the mail was handed to the mail server."""
+    settings = require_enabled(session, group.id)
+    account = session.query(AppAccounts).filter_by(id=account_id, workspace_id=group.id).one_or_none()
+    if account is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Account not found.")
+    if account.status != ACCOUNT_STATUS_ACTIVE:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This account is disabled. Enable it first.")
+    if not throttle.allow_reset(account.email, UNKNOWN_IP):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many reset emails went to that address this hour. Try later.")
+    return mailer.deliver(*_reset_mail(session, group, settings, account))
 
 
 def reset_password(session: Session, group, token: str, password: str) -> None:

@@ -84,6 +84,8 @@ class EventTypes(EventTypeBase):
     """A site account was deleted, by the person or by an admin, with everything it owned."""
     app_account_promoted = auto()
     """An admin made a site account a workspace member."""
+    app_account_demoted = auto()
+    """An admin turned a workspace member into a site account."""
     app_record_saved = auto()
     """A site person created or changed one of their records."""
     app_record_deleted = auto()
