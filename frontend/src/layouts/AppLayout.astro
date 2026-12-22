@@ -28,6 +28,7 @@ import { listSidebarViews } from "@/lib/api/views";
 import type { SidebarViewLink } from "@/lib/viewLinks";
 import { getSummary as getAudienceSummary } from "@/lib/api/audience";
 import { getSummary as getSocialInboxSummary } from "@/lib/api/socialInbox";
+import { getSettings as getSiteUsersSettings } from "@/lib/api/appUsers";
 import { getTrashCounts } from "@/lib/api/trash";
 import { listEntryTypes } from "@/lib/api/entryTypes";
 import { getContentAccess } from "@/lib/api/workspaces";
@@ -113,6 +114,9 @@ const badgeRead = authToken ? fetchApi<{ inbox: number; count: number }>("/api/s
 
 // The Social group under Audience, with how many comments are new. Drawn only when an enabled integration offers a `social.*`
 // capability (the summary's `show`); a member below EDITOR gets a 403 and no group. Best-effort, and asked alongside the Ask check below.
+// Site users, in the Settings group only while site sign-in is on (otherwise it is reached from the Settings page's Site users tab). The setting
+// is one row; a member below ADMIN gets a 403 and no entry (an expected miss, anything else is logged).
+const siteUsersOn = authToken ? getSiteUsersSettings(authToken).then((s) => s.signinEnabled).catch(orFallback("The Site users switch", false)) : Promise.resolve(false);
 const socialInbox = authToken ? getSocialInboxSummary(authToken, false, Astro.locals).catch(() => null) : Promise.resolve(null);
 // Submissions, beside it: one child per form that sends its submissions to the Audience (the default for a form), with how many wait.
 // Drawn only while such a form exists; a member below EDITOR gets a 403 and no fold.
@@ -207,6 +211,7 @@ const inboxCount = badge ? Number(badge.inbox ?? 0) : 0;
 const appBadge = badge ? Number(badge.count ?? inboxCount) : 0;
 const askLinkShown = await askRead;
 const socialSummary = await socialInbox;
+const siteUsersShown = await siteUsersOn;
 const socialGroup = socialNav(socialSummary);
 const onSocial = isSocialPath(Astro.url.pathname);
 const audienceSummary = await audienceInbox;
@@ -275,6 +280,7 @@ const typeHere = Astro.url.searchParams.get("type");
 const SETTINGS_TABS: { tab: string; label: string; icon: IconName; paths: string[]; badge?: number; href?: string }[] = [
   { tab: "general", label: "General", icon: "settings", paths: ["/workspace/settings/general", "/workspace/settings/environment", "/workspace/settings/backups"] },
   { tab: "members", label: "Members", icon: "users", paths: ["/workspace/members", "/workspace/invites"] },
+  ...(siteUsersShown ? [{ tab: "site-users", label: "Site users", icon: "key-round" as const, paths: ["/workspace/site-users"], href: "/workspace/site-users" }] : []),
   { tab: "entry-types", label: "Content model", icon: "shapes", paths: ["/workspace/entry-types", "/workspace/tags"] },
   { tab: "email", label: "Email", icon: "mail", paths: ["/workspace/settings/email"] },
   { tab: "publishing", label: "Publishing", icon: "rocket", paths: ["/publishing", "/workspace/settings/submission-protection"] },
@@ -292,6 +298,7 @@ const embed = Astro.url.searchParams.get("embed") === "1";
 const onAskPage = Astro.url.pathname === ASK_PATH;
 const askPanelShown = askLinkShown && !!authToken && !embed && !onAskPage;
 const activeTab = SETTINGS_TABS.find((t) => t.paths.some((p) => Astro.url.pathname.startsWith(p)) && Astro.url.pathname !== ASK_PATH)?.tab
+  ?? (Astro.url.pathname.startsWith("/workspace/site-users") ? "site-users" : null) // its pages are Settings pages even while it is not in the sidebar
   ?? (Astro.url.pathname === "/workspace/settings" ? Astro.url.searchParams.get("tab") || "general" : null);
 const onSettings = activeTab !== null;
 ---

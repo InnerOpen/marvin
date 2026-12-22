@@ -72,17 +72,17 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
     <>
       {!signinEnabled && <div class="alert alert-info" role="status">Sign-in is off for this site. <a href="/workspace/site-users">Turn it on</a> before inviting anyone.</div>}
 
-      <section class="card">
+      <section class="card"><div class="card-body">
         <h3>Invite someone</h3>
         <form id="invite-form" class="inline-form">
           <input type="email" name="email" required placeholder="person@example.com" autocomplete="off" />
           <button class="button" type="submit">Send invitation</button>
         </form>
         <p class="muted">They get an email with a link that works once for a week. A team member of this workspace signs in with their own login and needs no invitation.</p>
-      </section>
+      </div></section>
 
       {lockedPeople.length > 0 && (
-        <section class="card locked">
+        <section class="card locked"><div class="card-body">
           <h3>Locked right now</h3>
           <p class="muted">Too many wrong passwords. They are let back in by themselves, or you can unlock them now.</p>
           <ul>
@@ -93,57 +93,70 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
               </li>
             ))}
           </ul>
-        </section>
+        </div></section>
       )}
 
-      <section class="card">
+      <section class="card"><div class="card-body">
         <h3>Accounts ({people.length})</h3>
         {people.length === 0 ? (
           <p class="muted">Nobody has signed up yet. Invite someone above.</p>
         ) : (
           <div class="table-wrap">
-            <table>
+            <table class="table">
               <thead>
-                <tr><th>Person</th><th>Status</th><th>Signed up</th><th>Last sign-in</th><th class="num-col">Signed in now</th><th class="num-col">Saved</th><th class="num-col">AI this month</th><th>Actions</th></tr>
+                <tr><th>Person</th><th>Status</th><th>Last sign-in</th><th class="num-col">Saved</th><th class="num-col">AI this month</th><th></th></tr>
               </thead>
               <tbody>
                 {people.map((p) => (
                   <>
                     <tr data-id={p.id}>
-                      <td><strong>{p.fullName || p.email}</strong>{p.fullName && <><br /><span class="muted">{p.email}</span></>}{!p.emailVerifiedAt && <><br /><span class="muted">email not verified</span></>}</td>
-                      <td><span class:list={["badge", statusOf(p).toLowerCase()]}>{statusOf(p)}</span></td>
-                      <td>{p.createdAt ? <><LocalTime iso={p.createdAt} format="date" /><br /><span class="muted">{timeAgo(p.createdAt)}</span></> : "—"}</td>
-                      <td>{p.lastSignInAt ? <><LocalTime iso={p.lastSignInAt} format="datetime" /><br /><span class="muted">{timeAgo(p.lastSignInAt)}</span></> : <span class="muted">never</span>}</td>
-                      <td class="num-col">{p.openSignIns}</td>
+                      <td>
+                        <strong>{p.fullName || p.email}</strong>
+                        {p.fullName && <><br /><span class="muted">{p.email}</span></>}
+                        <br /><span class="muted small-text">signed up {timeAgo(p.createdAt)}{!p.emailVerifiedAt && ", email not verified"}</span>
+                      </td>
+                      <td>
+                        <span class:list={["pill", { published: statusOf(p) === "Active", review: statusOf(p) === "Locked", draft: statusOf(p) === "Disabled" }]}>{statusOf(p)}</span>
+                        {p.openSignIns > 0 && <><br /><span class="muted small-text">signed in on {p.openSignIns}</span></>}
+                      </td>
+                      <td>{p.lastSignInAt ? <>{timeAgo(p.lastSignInAt)}<br /><span class="muted small-text"><LocalTime iso={p.lastSignInAt} format="datetime" /></span></> : <span class="muted">never</span>}</td>
                       <td class="num-col">
-                        {p.records} · {p.files} file{p.files === 1 ? "" : "s"}<br /><span class="muted">{formatBytes(p.bytes)}</span>
+                        {p.records} · {p.files} file{p.files === 1 ? "" : "s"}<br /><span class="muted small-text">{formatBytes(p.bytes)}</span>
                         {p.records > 0 && <><br /><button class="link" data-action="records" data-id={p.id} data-kind="accounts">What's saved</button></>}
                       </td>
-                      <td class="num-col">{p.aiRunsThisMonth ? <>${p.aiCostThisMonthUsd.toFixed(2)}<br /><span class="muted">{p.aiRunsThisMonth} runs</span></> : <span class="muted">none</span>}</td>
+                      <td class="num-col">{p.aiRunsThisMonth ? <>${p.aiCostThisMonthUsd.toFixed(2)}<br /><span class="muted small-text">{p.aiRunsThisMonth} runs</span></> : <span class="muted">none</span>}</td>
                       <td class="actions">
                         {p.status === "active"
                           ? <button class="button small secondary" data-action="status" data-id={p.id} data-status="disabled">Disable</button>
                           : <button class="button small secondary" data-action="status" data-id={p.id} data-status="active">Enable</button>}
-                        {p.openSignIns > 0 && <button class="button small secondary" data-action="sign-out" data-id={p.id}>Sign out</button>}
-                        <span class="promote">
-                          <select aria-label={`Role for ${p.email}`} data-role-for={p.id}>
-                            {Object.entries(ROLE_LABELS).map(([role, label]) => <option value={role} selected={role === "VIEWER"}>{label}</option>)}
-                          </select>
-                          <button class="button small secondary" data-action="promote" data-id={p.id} data-email={p.email}>Make team member</button>
-                        </span>
-                        <button class="button small danger" data-action="delete-account" data-id={p.id} data-email={p.email}>Delete</button>
+                        <details class="more">
+                          <summary class="button small secondary" aria-label={`More actions for ${p.email}`}>More ▾</summary>
+                          <div class="menu">
+                            {p.openSignIns > 0 && <button class="menu-item" data-action="sign-out" data-id={p.id}>Sign out everywhere</button>}
+                            <div class="menu-group">
+                              <label class="menu-label" for={`role-${p.id}`}>Make a team member</label>
+                              <div class="menu-row">
+                                <select id={`role-${p.id}`} data-role-for={p.id}>
+                                  {Object.entries(ROLE_LABELS).map(([role, label]) => <option value={role} selected={role === "VIEWER"}>{label}</option>)}
+                                </select>
+                                <button class="button small secondary" data-action="promote" data-id={p.id} data-email={p.email}>Make</button>
+                              </div>
+                            </div>
+                            <button class="menu-item danger-text" data-action="delete-account" data-id={p.id} data-email={p.email}>Delete account and data</button>
+                          </div>
+                        </details>
                       </td>
                     </tr>
-                    <tr class="detail" data-detail-for={p.id} hidden><td colspan="8"></td></tr>
+                    <tr class="detail" data-detail-for={p.id} hidden><td colspan="6"></td></tr>
                   </>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </section>
+      </div></section>
 
-      <section class="card">
+      <section class="card"><div class="card-body">
         <h3>Invitations waiting ({invites.length})</h3>
         {invites.length === 0 ? (
           <p class="muted">None.</p>
@@ -160,9 +173,9 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
             ))}
           </ul>
         )}
-      </section>
+      </div></section>
 
-      <section class="card">
+      <section class="card"><div class="card-body">
         <h3>Team members who used the site ({members.length})</h3>
         <p class="muted">They sign in with their own login. Their role is the one they have in this workspace.</p>
         {members.length === 0 ? (
@@ -181,10 +194,10 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
           </ul>
         )}
         <div class="detail-box" id="member-detail" hidden></div>
-      </section>
+      </div></section>
 
       {former.length > 0 && (
-        <section class="card">
+        <section class="card"><div class="card-body">
           <h3>Left the team, still has saved data ({former.length})</h3>
           <p class="muted">They can no longer sign in to delete it. Counts only.</p>
           <ul class="rows">
@@ -195,7 +208,7 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
               </li>
             ))}
           </ul>
-        </section>
+        </div></section>
       )}
     </>
   )}
@@ -259,6 +272,7 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
     const button = (event.target as HTMLElement).closest<HTMLElement>("[data-action]");
     if (!button) return;
     const { action, id = "", email = "" } = button.dataset;
+    button.closest("details")?.removeAttribute("open");
     switch (action) {
       case "unlock":
         return run(() => appUsersAction("POST", `/unlock?email=${encodeURIComponent(email)}`));
@@ -317,23 +331,32 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
 </script>
 
 <style>
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; }
-  .card h3 { margin: 0 0 6px; }
   .muted { color: var(--muted); }
+  section.card { margin-bottom: 20px; overflow: visible; } /* the shared .card hides overflow, which would cut the More menu off */
+  .card-body p { margin: 6px 0; }
   .inline-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
-  .inline-form input { flex: 1; min-width: 14rem; }
+  .inline-form input { flex: 1; min-width: 14rem; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; color: var(--ink); }
+  .inline-form input:focus { outline: none; border-color: var(--accent); }
   .locked ul, .rows { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
   .locked li, .rows li { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
   .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  /* on a wide screen nothing needs to scroll sideways, and a scroll box would cut the More menu off */
+  @media (min-width: 900px) { .table-wrap { overflow: visible; } }
   .num-col { text-align: right; white-space: nowrap; }
-  .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  .promote { display: inline-flex; gap: 4px; }
-  .badge { padding: 2px 10px; border-radius: 999px; font-size: 0.8rem; border: 1px solid var(--line); }
-  .badge.active { color: var(--good); border-color: var(--good); }
-  .badge.locked { color: var(--gold); border-color: var(--gold); }
-  .badge.disabled { color: var(--muted); }
+  table.table { overflow: visible; } /* the shared .table hides overflow, which would cut the More menu off */
+  .small-text { font-size: 12px; }
+  .actions { display: flex; gap: 6px; align-items: center; justify-content: flex-end; white-space: nowrap; }
+  .more { position: relative; }
+  .more > summary { list-style: none; cursor: pointer; }
+  .more > summary::-webkit-details-marker { display: none; }
+  .menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 240px; display: grid; gap: 4px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); white-space: normal; }
+  .menu-item { text-align: left; background: none; border: 0; color: var(--ink); padding: 8px 10px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+  .menu-item:hover { background: var(--panel-2); }
+  .danger-text { color: var(--color-error); }
+  .menu-group { display: grid; gap: 4px; padding: 6px 10px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .menu-label { font-size: 12px; color: var(--muted); }
+  .menu-row { display: flex; gap: 6px; }
+  .menu-row select { flex: 1; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); }
   .link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; text-decoration: underline; }
   .detail td, .detail-box { background: var(--panel-2); padding: 10px 14px; }
   .detail-box { margin-top: 10px; border-radius: var(--radius); }

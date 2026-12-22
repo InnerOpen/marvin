@@ -63,7 +63,7 @@ const steps = overview
     <div class="alert alert-info" role="status">Only workspace owners and admins can see or change site sign-in.</div>
   ) : (
     <>
-      <section class="card switch" data-enabled={overview.signinEnabled ? "true" : "false"}>
+      <section class="card switch" data-enabled={overview.signinEnabled ? "true" : "false"}><div class="card-body">
         <div class="switch-head">
           <div>
             <h3>Sign-in on the site</h3>
@@ -73,20 +73,22 @@ const steps = overview
                 : "Off: nobody can sign in, and nothing on the site reaches this."}
             </p>
           </div>
-          <span class:list={["pill", overview.signinEnabled ? "on" : "off"]}>{overview.signinEnabled ? "On" : "Off"}</span>
+          <span class:list={["pill", { published: overview.signinEnabled }]}>{overview.signinEnabled ? "On" : "Off"}</span>
         </div>
 
         <form id="signin-form" class="switch-form">
-          <label class="field">
-            <span>Site address</span>
-            <input type="url" name="siteUrl" value={overview.siteUrl ?? ""} placeholder="https://studio.example.com" autocomplete="off" />
-            <small>Where the site lives, no path. Invitation and password-reset links go to it.</small>
-          </label>
-          <label class="field">
-            <span>Monthly AI cost cap per person (US dollars)</span>
-            <input type="number" name="personMonthUsd" min="0" step="0.01" value={overview.personMonthUsd ?? ""} placeholder="No cap" />
-            <small>Work done for a person stops once it has cost this much in a calendar month. Leave empty for no cap.</small>
-          </label>
+          <div class="form-grid">
+            <label>
+              <span>Site address</span>
+              <input type="url" name="siteUrl" value={overview.siteUrl ?? ""} placeholder="https://studio.example.com" autocomplete="off" />
+              <small>Where the site lives, no path. Invitation and password-reset links go to it.</small>
+            </label>
+            <label>
+              <span>Monthly AI cost cap per person (US dollars)</span>
+              <input type="number" name="personMonthUsd" min="0" step="0.01" value={overview.personMonthUsd ?? ""} placeholder="No cap" />
+              <small>Work done for a person stops once it has cost this much in a calendar month. Leave empty for no cap.</small>
+            </label>
+          </div>
           <label class="check">
             <input type="checkbox" name="enabled" checked={overview.signinEnabled} />
             <span>Let people sign in on this site</span>
@@ -106,37 +108,37 @@ const steps = overview
             </li>
           ))}
         </ol>
-      </section>
+      </div></section>
 
       <section class="numbers" aria-label="The people in numbers">
         <div class="num"><strong>{people.accounts}</strong><span>accounts</span></div>
         <div class="num"><strong>{people.signedUpLast7Days}</strong><span>signed up this week</span></div>
-        <div class="num" class:list={{ alert: people.locked > 0 }}><strong>{people.locked}</strong><span>locked now</span></div>
+        <div class="num" class:list={{ hot: people.locked > 0 }}><strong>{people.locked}</strong><span>locked now</span></div>
         <div class="num"><strong>{people.disabled}</strong><span>disabled</span></div>
         <div class="num"><strong>{people.pendingInvites}</strong><span>invitations waiting</span></div>
         <div class="num"><strong>{people.openSignIns}</strong><span>signed in right now</span></div>
         <div class="num"><strong>{people.membersUsingSite}</strong><span>team members used the site</span></div>
         <div class="num"><strong>${overview.aiThisMonth.costUsd.toFixed(2)}</strong><span>AI for people this month ({overview.aiThisMonth.runs} runs)</span></div>
-        {overview.aiThisMonth.peopleOverCap > 0 && <div class="num alert"><strong>{overview.aiThisMonth.peopleOverCap}</strong><span>at their AI cap</span></div>}
+        {overview.aiThisMonth.peopleOverCap > 0 && <div class="num hot"><strong>{overview.aiThisMonth.peopleOverCap}</strong><span>at their AI cap</span></div>}
       </section>
 
-      <section class="card last">
+      <section class="card last"><div class="card-body">
         <p><span class="muted">Last sign-up</span> {people.lastSignUpAt ? <><LocalTime iso={people.lastSignUpAt} format="datetime" /> ({timeAgo(people.lastSignUpAt)})</> : "none yet"}</p>
         <p><span class="muted">Last sign-in</span> {people.lastSignInAt ? <><LocalTime iso={people.lastSignInAt} format="datetime" /> ({timeAgo(people.lastSignInAt)})</> : "none yet"}</p>
         {people.lastMemberSignInAt && (
           <p><span class="muted">Last team-member sign-in</span> <LocalTime iso={people.lastMemberSignInAt} format="datetime" /> ({timeAgo(people.lastMemberSignInAt)})</p>
         )}
         <p class="muted">Registration is by invitation only for now. <a href="/api/groups/app-users/usage.csv" download>Download this month's AI use per person</a> (a spreadsheet).</p>
-      </section>
+      </div></section>
 
-      <section class="card">
+      <section class="card"><div class="card-body">
         <h3>What people can keep here</h3>
         <p class="muted">Each package you install says what a person may own. You see how many, how much space and, where the package allows it, a display name. Never what is inside.</p>
         {overview.recordTypes.length === 0 ? (
           <p>No package lets people keep anything yet. Accounts can sign in, but there is nothing to save.</p>
         ) : (
           <div class="table-wrap">
-            <table>
+            <table class="table">
               <thead>
                 <tr><th>Kind</th><th>From</th><th class="num-col">Records</th><th class="num-col">People</th><th class="num-col">Space</th><th class="num-col">Files</th><th>You can see</th></tr>
               </thead>
@@ -156,9 +158,9 @@ const steps = overview
             </table>
           </div>
         )}
-      </section>
+      </div></section>
 
-      <section class="card storage">
+      <section class="card storage"><div class="card-body">
         <h3>Where it is kept, and the backups</h3>
         <dl>
           <dt>Accounts and records</dt>
@@ -167,7 +169,7 @@ const steps = overview
           <dd>{storage.files} file{storage.files === 1 ? "" : "s"}, {formatBytes(storage.fileBytes)}, in <code>{storage.filesLocation}</code> on the server's own disk.</dd>
         </dl>
         <p class="warn">{storage.inMarvinBackups.privateFiles ? "Marvin's backups include these files." : "Marvin's backups do NOT include people's files. Back that folder up yourself before anyone relies on it."} <a href="/workspace/settings/backups">Backups</a></p>
-      </section>
+      </div></section>
     </>
   )}
 </AppLayout>
@@ -208,34 +210,32 @@ const steps = overview
 </script>
 
 <style>
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; }
-  .card h3 { margin: 0 0 4px; }
   .muted { color: var(--muted); }
+  section.card { margin-bottom: 20px; }
   .switch-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
-  .pill { padding: 2px 12px; border-radius: 999px; font-weight: 600; font-size: 0.85rem; border: 1px solid var(--line); }
-  .pill.on { background: var(--good); color: white; border-color: var(--good); }
-  .pill.off { color: var(--muted); }
-  .switch-form { display: grid; gap: 12px; margin: 14px 0; max-width: 520px; }
-  .field { display: grid; gap: 4px; }
-  .field input[type="url"] { width: 100%; }
-  .check { display: flex; gap: 8px; align-items: center; }
-  .form-actions { display: flex; gap: 12px; align-items: center; }
+  .switch-form { display: grid; gap: 16px; margin: 16px 0; max-width: 560px; }
+  .form-grid { display: grid; grid-template-columns: 1fr; gap: 16px; margin-top: 0; }
+  .form-grid label { display: grid; gap: 6px; font-weight: 400; color: var(--ink); }
+  .form-grid label > span { font-size: 14px; font-weight: 500; color: var(--ink); }
+  .form-grid input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); font-size: 14px; color: var(--ink); }
+  .form-grid input:focus { outline: none; border-color: var(--accent); }
+  .form-grid small { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+  .form-actions { display: flex; gap: 12px; align-items: center; justify-content: flex-start; }
   .warn { margin: 8px 0 0; padding: 8px 12px; background: var(--panel-2); border-left: 3px solid var(--gold); border-radius: 4px; }
   .steps { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 6px; }
   .steps li { display: flex; gap: 8px; color: var(--muted); }
   .steps li.done { color: var(--ink); }
   .steps .mark { width: 1.2em; text-align: center; }
   .steps li.done .mark { color: var(--good); }
-  .numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
-  .num { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 2px; }
-  .num strong { font-size: 1.6rem; }
-  .num span { color: var(--muted); font-size: 0.85rem; }
-  .num.alert strong { color: var(--gold); }
-  .last p { margin: 4px 0; }
+  .numbers { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 20px; margin-bottom: 20px; }
+  .num { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 12px; padding: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .num strong { font-size: 32px; font-weight: 600; color: var(--accent); line-height: 1; }
+  .num span { font-size: 14px; color: var(--muted); font-weight: 500; }
+  .num.hot strong { color: var(--gold); }
+  .last p { margin: 4px 0; color: var(--ink); }
   .last .muted { display: inline-block; min-width: 12em; }
   .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   .num-col { text-align: right; white-space: nowrap; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 8px 0; }
   dt { color: var(--muted); }

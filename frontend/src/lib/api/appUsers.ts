@@ -119,6 +119,9 @@ export interface AppPersonRecords {
   items: AppRecordLabel[];
 }
 
+/** Just the switch: one row, for the sidebar (the overview does real counting). Admin or Owner only; anyone else gets a 403. */
+export const getSettings = (token?: string) =>
+  fetchApi<{ signinEnabled: boolean; siteUrl: string | null }>(`${BASE}/settings`, {}, token);
 export const getOverview = (token?: string) => fetchApi<AppOverview>(`${BASE}/overview`, {}, token);
 export const getPeople = (token?: string) => fetchApi<AppPerson[]>(`${BASE}/people`, {}, token);
 export const getMembersOnSite = (token?: string) => fetchApi<AppMemberOnSite[]>(`${BASE}/members-on-site`, {}, token);
