@@ -252,7 +252,16 @@ def apply_many(
 
     `params` is keyed by blueprint slug: {"<slug>": {"entry_type": "..."}}.
     """
-    order = {"entry_type": 0, "entry_fields": 1, "collection": 2, "scheduled_task": 3, "incoming_webhook": 4, "workflow": 5, "playbook": 6}
+    order = {
+        "record_type": 0,
+        "entry_type": 0,
+        "entry_fields": 1,
+        "collection": 2,
+        "scheduled_task": 3,
+        "incoming_webhook": 4,
+        "workflow": 5,
+        "playbook": 6,
+    }
     by_slug = params or {}
     stamp = {"package": package} if package else {}  # only a package install passes it: the other callers' apply is unchanged
     return [
@@ -265,6 +274,7 @@ def apply_many(
 
 
 def _models():
+    from marvin.db.models.app_users import AppRecordTypes
     from marvin.db.models.groups.automations import WorkspaceAutomationModel
     from marvin.db.models.groups.incoming_webhooks import WorkspaceIncomingWebhookModel
     from marvin.db.models.platform.collections import Collections
@@ -272,6 +282,7 @@ def _models():
     from marvin.db.models.platform.scheduled_tasks import ScheduledTaskModel
 
     return {
+        "record_type": AppRecordTypes,
         "entry_type": EntryTypes,
         "collection": Collections,
         "scheduled_task": ScheduledTaskModel,
@@ -447,6 +458,11 @@ def _create(
         )
         session.flush()
         return None
+
+    if blueprint.kind == "record_type":
+        from marvin.services.app_users import record_types
+
+        return record_types.create(session, group_id, blueprint, slug, name, provenance.get("source_package") if provenance else None)
 
     if blueprint.kind == "collection":
         from marvin.db.models.platform.collections import Collections

@@ -1,0 +1,283 @@
+# ruff: noqa: F811
+"""Private files on a site: where the bytes live, who can fetch them, and when they go.
+
+The bytes must never be under the public ``/assets`` root; only their owner can download or delete them; a record can only name its
+owner's own files; and every way of removing a record, a person, an account or a workspace removes the bytes as well.
+"""
+
+import os
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+from pytest import fixture
+
+from marvin.app import app
+from marvin.core.config import get_app_dirs
+from marvin.core.dependencies import get_current_user
+from marvin.db.models.app_users import AppAccounts, AppFiles
+from marvin.db.models.users.roles import WorkspaceRole
+from marvin.services.app_users import private_files
+from marvin.services.blueprints import packages
+from tests.test_app_records import MARKER, _install, _manifest, _record_cleanup, _with  # noqa: F401
+from tests.test_app_users import _admin, _call, _close, _make_account, _sign_in, _site, _user, mailbox, other, site  # noqa: F401
+
+PDF = b"%PDF-1.4 " + MARKER.encode() + b" " + os.urandom(64)
+
+FILES_TYPE = {
+    "kind": "record_type",
+    "slug": "project",
+    "name": "Project",
+    "payload": {
+        "name": "Project",
+        "schema_json": {
+            "fields": [
+                {"key": "name", "label": "Name", "type": "text", "required": True},
+                {"key": "bundle", "label": "Bundle", "type": "asset"},
+                {"key": "parts", "label": "Parts", "type": "asset-list"},
+            ]
+        },
+        "ownership": {
+            "visibility": "private",
+            "route": "projects",
+            "files": {"types": ["application/pdf", "application/octet-stream"], "maxSizeMb": 1},
+            "limits": {"maxStorageMbPerAccount": 2},
+        },
+    },
+}
+
+
+@fixture
+def vault(db_session, site, mailbox):
+    """A site whose record type takes files, with Alice and Bob signed in."""
+    _install(db_session, site, _manifest(FILES_TYPE))
+    people = {}
+    for name in ("alice", "bob"):
+        _make_account(db_session, site, mailbox, email=f"{name}@t.test")
+        people[name] = _sign_in(site, f"{name}@t.test").json()["sessionToken"]
+    site.people = people
+    yield site
+    private_files.remove_workspace_files(db_session, site.gid)
+    _record_cleanup(db_session, site)
+
+
+def _upload(site, who, data=PDF, name="pattern.pdf", ctype="application/pdf", type="project"):
+    h = {"Authorization": f"Bearer {site.token}", "X-App-Session": site.people[who]}
+    return TestClient(app).post(f"/api/app-users/{site.slug}/my/files?type={type}", files={"file": (name, data, ctype)}, headers=h)
+
+
+def _file(site, who, **kw):
+    res = _upload(site, who, **kw)
+    assert res.status_code == 201, res.text
+    return res.json()["id"]
+
+
+def _download(site, who, file_id):
+    return _call(site, "GET", f"/my/files/{file_id}", session_token=site.people[who])
+
+
+def _project(site, who, **data):
+    return _call(site, "POST", "/my/projects", session_token=site.people[who], json={"data": {"name": "P", **data}})
+
+
+def _bytes_on_disk(site, file_id) -> bool:
+    return private_files.path_of(site.gid, file_id) is not None
+
+
+# --- declaring ------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "files, why",
+    [
+        (None, "ownership.files"),
+        ({"types": []}, "ownership.files"),
+        ({"types": ["pdf"]}, "ownership.files"),
+        ({"types": ["application/pdf"], "maxSizeMb": 101}, "ownership.files"),
+        ({"types": ["application/pdf"], "maxSizeMb": 0}, "ownership.files"),
+        ({"types": ["application/pdf"], "surprise": 1}, "ownership.files"),
+    ],
+)
+def test_file_fields_need_a_sound_files_declaration(files, why):
+    import copy
+
+    bad = copy.deepcopy(FILES_TYPE)
+    if files is None:
+        bad["payload"]["ownership"].pop("files")
+    else:
+        bad["payload"]["ownership"]["files"] = files
+    with pytest.raises(Exception) as e:
+        packages.parse_manifest(_manifest(bad))
+    assert why in str(e.value)
+
+
+# --- where the bytes are --------------------------------------------------------------------------------------------------
+
+
+def test_the_bytes_are_never_under_the_public_asset_root_or_served_there(db_session, vault):
+    fid = _file(vault, "alice")
+    path = private_files.path_of(vault.gid, fid)
+    public = os.path.normpath(get_app_dirs().ASSETS_DIR)
+    assert path is not None and not os.path.normpath(path).startswith(public + os.sep)
+    http = TestClient(app)
+    for url in (f"/assets/{vault.gid}/{fid}", f"/assets/app_private/{vault.gid}/{fid}", f"/assets/../app_private/{vault.gid}/{fid}"):
+        assert http.get(url).status_code in (404, 400), url
+
+
+def test_a_private_folder_inside_the_public_root_is_refused(db_session, vault, monkeypatch):
+    from marvin.core.config import get_app_settings
+
+    monkeypatch.setattr(get_app_settings(), "STORAGE_LOCAL_ROOT", get_app_dirs().DATA_DIR)  # the public mount would now cover it
+    res = _upload(vault, "alice")
+    assert res.status_code == 500 and "not set up safely" in res.text
+    assert db_session.query(AppFiles).filter_by(workspace_id=vault.gid).count() == 0
+
+
+# --- upload and download --------------------------------------------------------------------------------------------------
+
+
+def test_upload_attach_and_download_the_same_bytes_as_an_attachment(db_session, vault):
+    fid = _file(vault, "alice", name="C:\\fakepath\\../my pattern.pdf")
+    made = db_session.get(AppFiles, fid)
+    assert made.name == "my pattern.pdf" and made.record_id is None and made.size_bytes == len(PDF)
+    saved = _project(vault, "alice", bundle=fid)
+    assert saved.status_code == 201, saved.text
+    db_session.expire_all()
+    assert str(db_session.get(AppFiles, fid).record_id) == saved.json()["id"]
+
+    got = _download(vault, "alice", fid)
+    assert got.status_code == 200 and got.content == PDF
+    assert got.headers["content-disposition"].startswith("attachment")
+    assert got.headers["x-content-type-options"] == "nosniff" and got.headers["cache-control"] == "private, no-store"
+    assert "sandbox" in got.headers["content-security-policy"]
+
+
+def test_what_is_accepted(db_session, vault):
+    assert _upload(vault, "alice", ctype="text/html").status_code == 415
+    assert _upload(vault, "alice", data=b"x" * (1024 * 1024 + 10)).status_code == 413  # over the type's 1 MB, while it arrives
+    assert _upload(vault, "alice", type="nope").status_code == 404
+    assert db_session.query(AppFiles).filter_by(workspace_id=vault.gid).count() == 0
+    assert not list((private_files.root() / str(vault.gid)).glob("*")) if (private_files.root() / str(vault.gid)).exists() else True  # no part files
+
+
+def test_the_per_person_file_space_holds(db_session, vault):
+    big = b"x" * (1024 * 1024 - 100)
+    _file(vault, "alice", data=big)
+    _file(vault, "alice", data=big)
+    assert _upload(vault, "alice", data=big).status_code in (409, 413)
+    assert _upload(vault, "bob", data=big).status_code == 201  # Bob has his own space
+
+
+# --- nobody else ----------------------------------------------------------------------------------------------------------
+
+
+def test_bob_cannot_download_delete_or_use_alices_file(db_session, vault):
+    fid = _file(vault, "alice")
+    assert _download(vault, "bob", fid).status_code == 404
+    assert _call(vault, "DELETE", f"/my/files/{fid}", session_token=vault.people["bob"]).status_code == 404
+    taking = _project(vault, "bob", bundle=fid)
+    assert taking.status_code == 422
+    assert _download(vault, "alice", fid).content == PDF
+    assert (
+        _call(vault, "GET", f"/my/files/{uuid.uuid4()}", session_token=vault.people["bob"]).json() == _download(vault, "bob", fid).json()
+    )  # same answer
+
+
+def test_a_file_belongs_to_one_record_and_a_made_up_id_is_refused(db_session, vault):
+    fid = _file(vault, "alice")
+    assert _project(vault, "alice", bundle=fid).status_code == 201
+    assert _project(vault, "alice", bundle=fid).status_code == 422  # already in a record
+    assert _project(vault, "alice", bundle=str(uuid.uuid4())).status_code == 422
+    assert _project(vault, "alice", bundle="not-an-id").status_code == 422
+
+
+def test_no_admin_route_returns_file_contents(db_session, vault):
+    _file(vault, "alice")
+    admin = _admin(vault, WorkspaceRole.OWNER)
+    try:
+        for path in (
+            "/api/platform/assets?limit=100",
+            "/api/groups/app-users/accounts",
+            "/api/platform/workspace/export",
+            "/api/platform/events?limit=100",
+        ):
+            assert MARKER not in admin.get(path).text, path
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+
+
+# --- going away -----------------------------------------------------------------------------------------------------------
+
+
+def test_changing_and_deleting_a_record_remove_its_files_bytes_and_all(db_session, vault):
+    first, second = _file(vault, "alice"), _file(vault, "alice")
+    rid = _project(vault, "alice", bundle=first).json()["id"]
+    swapped = _call(vault, "PATCH", f"/my/projects/{rid}", session_token=vault.people["alice"], json={"data": {"bundle": second}})
+    assert swapped.status_code == 200
+    db_session.expire_all()
+    assert db_session.get(AppFiles, first) is None and not _bytes_on_disk(vault, first)
+    assert _bytes_on_disk(vault, second)
+
+    assert _call(vault, "DELETE", f"/my/files/{second}", session_token=vault.people["alice"]).status_code == 409  # in use
+    assert _call(vault, "DELETE", f"/my/projects/{rid}", session_token=vault.people["alice"]).status_code == 200
+    db_session.expire_all()
+    assert db_session.get(AppFiles, second) is None and not _bytes_on_disk(vault, second)
+
+
+def test_an_unused_file_can_be_deleted(db_session, vault):
+    fid = _file(vault, "alice")
+    assert _call(vault, "DELETE", f"/my/files/{fid}", session_token=vault.people["alice"]).status_code == 200
+    assert not _bytes_on_disk(vault, fid)
+
+
+def test_deleting_my_account_and_an_admin_deleting_an_account_remove_the_bytes(db_session, vault):
+    mine, bobs = _file(vault, "alice"), _file(vault, "bob")
+    _project(vault, "alice", bundle=mine)
+    assert _call(vault, "DELETE", "/me", session_token=vault.people["alice"]).status_code == 200
+    assert not _bytes_on_disk(vault, mine) and _bytes_on_disk(vault, bobs)
+
+    admin = _admin(vault, WorkspaceRole.ADMIN)
+    try:
+        bob_id = db_session.query(AppAccounts).filter_by(workspace_id=vault.gid, email="bob@t.test").one().id
+        assert admin.delete(f"/api/groups/app-users/accounts/{bob_id}").status_code == 200
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    assert not _bytes_on_disk(vault, bobs)
+
+
+def test_a_member_deleting_their_data_and_a_user_deletion_remove_their_files(db_session, vault):
+    uid = _user(db_session, "owner@t.test", member_of=[vault.gid], role=WorkspaceRole.OWNER, ws=vault)
+    vault.people["owner"] = _sign_in(vault, "owner@t.test").json()["sessionToken"]
+    kept, deleted = _file(vault, "owner"), _file(vault, "owner")
+    _project(vault, "owner", bundle=kept)
+    private_files.remove_user_files(db_session, uid)  # what the admin's user deletion calls before the rows cascade away
+    db_session.commit()  # the bytes go when the delete commits
+    assert not _bytes_on_disk(vault, kept) and not _bytes_on_disk(vault, deleted)
+
+
+def test_deleting_a_workspace_removes_all_its_files(db_session, vault):
+    fid = _file(vault, "alice")
+    private_files.remove_workspace_files(db_session, vault.gid)
+    db_session.commit()
+    assert not _bytes_on_disk(vault, fid)
+    assert db_session.query(AppFiles).filter_by(workspace_id=vault.gid).count() == 0
+    assert not (private_files.root() / str(vault.gid)).exists()
+
+
+def test_the_sweep_removes_old_unattached_uploads_and_bytes_with_no_row(db_session, vault):
+    old, fresh = _file(vault, "alice"), _file(vault, "alice")
+    attached = _file(vault, "alice")
+    _project(vault, "alice", bundle=attached)
+    db_session.query(AppFiles).filter(AppFiles.id.in_([old, attached])).update(
+        {"created_at": datetime.now(UTC) - timedelta(days=2)}, synchronize_session=False
+    )
+    db_session.commit()
+    stray = private_files.root() / str(vault.gid) / str(uuid.uuid4())
+    stray.write_bytes(b"left behind")
+    young = private_files.root() / str(vault.gid) / str(uuid.uuid4())
+    young.write_bytes(b"maybe an upload still arriving")
+    os.utime(stray, (0, 0))  # long settled
+    assert private_files.sweep(db_session) >= 2
+    assert not _bytes_on_disk(vault, old) and _bytes_on_disk(vault, fresh) and _bytes_on_disk(vault, attached) and not stray.exists()
+    assert young.exists()  # too new to judge

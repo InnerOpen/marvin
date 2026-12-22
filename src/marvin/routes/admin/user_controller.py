@@ -27,6 +27,7 @@ from marvin.schemas.user import (
 )
 from marvin.schemas.user.auth import UnlockResults  # Schema for unlock operation result
 from marvin.schemas.user.password import ForgotPassword, PasswordResetToken  # Schemas for password reset
+from marvin.services.app_users.private_files import remove_user_files
 from marvin.services.security.login_throttle import LoginThrottle
 from marvin.services.user.password_reset_service import PasswordResetService  # Service for password reset logic
 from marvin.services.user.user_service import UserService  # Service for user-related business logic
@@ -197,6 +198,7 @@ class AdminUserManagementRoutes(BaseAdminController):
                 detail=ErrorResponse.respond("Administrators cannot delete themselves."),
             )
 
+        remove_user_files(self.repos.session, item_id)  # private files kept on sites: the rows cascade, the bytes do not
         self.mixins.delete_one(item_id)
         return {"status": "ok", "message": "User deleted successfully"}
 

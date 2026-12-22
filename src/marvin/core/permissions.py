@@ -84,3 +84,6 @@ class Permissions:
 
     # Form permissions
     WRITE_FORM_SUBMISSIONS = "write:form_submissions"
+
+    # Lets a site's server drive sign-in for its own people (/api/app-users). Off unless granted; no existing client has it.
+    APP_SIGNIN = "app:signin"

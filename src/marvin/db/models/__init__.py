@@ -25,6 +25,7 @@ class BaseMixins:
                 setattr(self, k, v)
 
 
+from .app_users import *  # noqa: E402, F401, F403
 from .groups import *  # noqa: E402, F401, F403
 from .platform import APIClients, Collections, Entries, EntryCollections, EntryTypes  # noqa: E402, F401
 from .users import *  # noqa: E402, F401, F403

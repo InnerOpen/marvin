@@ -19,6 +19,7 @@ from marvin.schemas.group.group import GroupAdminUpdate  # Schema for updating g
 from marvin.schemas.mapper import mapper  # Utility for mapping data between objects
 from marvin.schemas.response.pagination import PaginationQuery  # For handling pagination parameters
 from marvin.schemas.response.responses import ErrorResponse  # Standardized error response
+from marvin.services.app_users.private_files import remove_workspace_files
 from marvin.services.group import workspace_deletion
 from marvin.services.group.group_purge import purge_group_dependents  # Clears non-cascading workspace rows
 from marvin.services.group.group_service import create_group
@@ -403,6 +404,7 @@ class AdminGroupManagementRoutes(BaseAdminController):
         # Clear those first. Users are untouched: the ones with this as their home workspace lose it (users.group_id
         # is ON DELETE SET NULL), memberships cascade. Platform events keep their audit rows, with no workspace.
         purge_group_dependents(self.repos.session, item_id)
+        remove_workspace_files(self.repos.session, item_id)  # people's private files: the rows cascade, the bytes do not
 
         # Proceed with deletion
         self.mixins.delete_one(item_id)
