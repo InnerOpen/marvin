@@ -31,6 +31,8 @@ class AIExecutionModel(SqlAlchemyBase, BaseMixins):
     status: Mapped[str] = mapped_column(sa.String, nullable=False, default="pending")
 
     triggered_by: Mapped[GUID | None] = mapped_column(GUID, nullable=True)  # user_id
+    app_account_id: Mapped[GUID | None] = mapped_column(GUID, sa.ForeignKey("app_accounts.id", ondelete="SET NULL"), index=True, nullable=True)
+    """The site person this ran for (core/acting.py), when it was not a Marvin user; cleared when that account is deleted."""
     # api | action | scheduler | mcp | renderer
     trigger_type: Mapped[str] = mapped_column(sa.String, nullable=False, default="api")
 

@@ -41,11 +41,13 @@ class AppThrottle:
         if waits:
             raise Throttled(retry_after=math.ceil(max(waits)))
 
-    def failed(self, email: str, ip: str) -> None:
-        self._fail(ACCOUNT, _key(self.workspace_id, email), security("SECURITY_MAX_LOGIN_ATTEMPTS"))
+    def failed(self, email: str, ip: str) -> bool:
+        """Count a wrong password. True when this one started a lock on the email (the first, and the longer one a while later)."""
+        started = self._fail(ACCOUNT, _key(self.workspace_id, email), security("SECURITY_MAX_LOGIN_ATTEMPTS"))
         if ip != UNKNOWN_IP:
             self._fail(IP, _key(self.workspace_id, ip), security("SECURITY_LOGIN_IP_MAX_FAILURES"))
         self.session.commit()
+        return started
 
     def succeeded(self, email: str) -> None:
         self.session.query(AuthThrottleModel).filter_by(scope=ACCOUNT, key=_key(self.workspace_id, email)).delete()
@@ -58,7 +60,7 @@ class AppThrottle:
         self.session.commit()
         return email_ok and ip_ok
 
-    def _fail(self, scope: str, key: str, limit: int) -> None:
+    def _fail(self, scope: str, key: str, limit: int) -> bool:
         now = datetime.now(UTC)
         row = self._row(scope, key) or self._new(scope, key, now)
         if row.window_start < now - timedelta(hours=security("SECURITY_LOGIN_FAILURE_WINDOW_HOURS")):
@@ -68,6 +70,8 @@ class AppThrottle:
             long = row.count >= 2 * limit
             minutes = security("SECURITY_LOGIN_LONG_LOCKOUT_MINUTES") if long else security("SECURITY_LOGIN_LOCKOUT_MINUTES")
             row.locked_until = now + timedelta(minutes=minutes)
+            return row.count in (limit, 2 * limit)
+        return False
 
     def _within(self, scope: str, key: str, limit: int) -> bool:
         now = datetime.now(UTC)

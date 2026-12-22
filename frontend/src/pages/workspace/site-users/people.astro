@@ -1,0 +1,341 @@
+---
+import LocalTime from "@/components/LocalTime.astro";
+import AppLayout from "@/layouts/AppLayout.astro";
+import {
+  type AppFormerMember,
+  type AppMemberOnSite,
+  type AppPendingInvite,
+  type AppPerson,
+  getFormerMembers,
+  getMembersOnSite,
+  getOverview,
+  getPendingInvites,
+  getPeople,
+} from "@/lib/api/appUsers";
+import { getAuthToken } from "@/lib/api/client";
+import { canManageCurrentWorkspace } from "@/lib/api/workspaces";
+import { requireAuth } from "@/lib/auth";
+import { formatBytes, timeAgo, timeFromNow } from "@/lib/format";
+import { nullIfForbidden, ROLE_LABELS } from "@/lib/workspaceRole";
+
+await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
+const authToken = getAuthToken(Astro.cookies);
+
+let people: AppPerson[] = [];
+let invites: AppPendingInvite[] = [];
+let members: AppMemberOnSite[] = [];
+let former: AppFormerMember[] = [];
+let signinEnabled = false;
+let error: string | null = null;
+let adminOnly = false;
+try {
+  if (await canManageCurrentWorkspace(authToken, Astro.locals)) {
+    const overview = await nullIfForbidden(getOverview(authToken));
+    adminOnly = overview === null;
+    if (overview) {
+      signinEnabled = overview.signinEnabled;
+      [people, invites, members, former] = await Promise.all([
+        getPeople(authToken),
+        getPendingInvites(authToken),
+        getMembersOnSite(authToken),
+        getFormerMembers(authToken),
+      ]);
+    }
+  } else {
+    adminOnly = true;
+  }
+} catch (e) {
+  console.error("[site-users/people] Error loading:", e);
+  error = e instanceof Error ? e.message : String(e);
+}
+
+const lockedPeople = people.filter((p) => p.lockedUntil);
+const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "disabled" ? "Disabled" : "Active");
+---
+
+<AppLayout crumb="settings.site-users.people" adminOnly={adminOnly}>
+  <div class="toolbar">
+    <div>
+      <h2>People on the site</h2>
+      <p>Who has signed up, when they last signed in, and what they have saved. You see counts, space and names a package allows, never what is inside.</p>
+    </div>
+    <a class="button secondary" href="/workspace/site-users">Overview</a>
+  </div>
+
+  <div id="page-message" class="alert" role="status" hidden></div>
+
+  {error ? (
+    <div class="alert alert-error"><strong>Error:</strong> {error}</div>
+  ) : adminOnly ? (
+    <div class="alert alert-info" role="status">Only workspace owners and admins can see or change site sign-in.</div>
+  ) : (
+    <>
+      {!signinEnabled && <div class="alert alert-info" role="status">Sign-in is off for this site. <a href="/workspace/site-users">Turn it on</a> before inviting anyone.</div>}
+
+      <section class="card">
+        <h3>Invite someone</h3>
+        <form id="invite-form" class="inline-form">
+          <input type="email" name="email" required placeholder="person@example.com" autocomplete="off" />
+          <button class="button" type="submit">Send invitation</button>
+        </form>
+        <p class="muted">They get an email with a link that works once for a week. A team member of this workspace signs in with their own login and needs no invitation.</p>
+      </section>
+
+      {lockedPeople.length > 0 && (
+        <section class="card locked">
+          <h3>Locked right now</h3>
+          <p class="muted">Too many wrong passwords. They are let back in by themselves, or you can unlock them now.</p>
+          <ul>
+            {lockedPeople.map((p) => (
+              <li>
+                <strong>{p.email}</strong> — until <LocalTime iso={p.lockedUntil} format="datetime" /> ({timeFromNow(p.lockedUntil)})
+                <button class="button small" data-action="unlock" data-email={p.email}>Unlock</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section class="card">
+        <h3>Accounts ({people.length})</h3>
+        {people.length === 0 ? (
+          <p class="muted">Nobody has signed up yet. Invite someone above.</p>
+        ) : (
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Person</th><th>Status</th><th>Signed up</th><th>Last sign-in</th><th class="num-col">Signed in now</th><th class="num-col">Saved</th><th class="num-col">AI this month</th><th>Actions</th></tr>
+              </thead>
+              <tbody>
+                {people.map((p) => (
+                  <>
+                    <tr data-id={p.id}>
+                      <td><strong>{p.fullName || p.email}</strong>{p.fullName && <><br /><span class="muted">{p.email}</span></>}{!p.emailVerifiedAt && <><br /><span class="muted">email not verified</span></>}</td>
+                      <td><span class:list={["badge", statusOf(p).toLowerCase()]}>{statusOf(p)}</span></td>
+                      <td>{p.createdAt ? <><LocalTime iso={p.createdAt} format="date" /><br /><span class="muted">{timeAgo(p.createdAt)}</span></> : "—"}</td>
+                      <td>{p.lastSignInAt ? <><LocalTime iso={p.lastSignInAt} format="datetime" /><br /><span class="muted">{timeAgo(p.lastSignInAt)}</span></> : <span class="muted">never</span>}</td>
+                      <td class="num-col">{p.openSignIns}</td>
+                      <td class="num-col">
+                        {p.records} · {p.files} file{p.files === 1 ? "" : "s"}<br /><span class="muted">{formatBytes(p.bytes)}</span>
+                        {p.records > 0 && <><br /><button class="link" data-action="records" data-id={p.id} data-kind="accounts">What's saved</button></>}
+                      </td>
+                      <td class="num-col">{p.aiRunsThisMonth ? <>${p.aiCostThisMonthUsd.toFixed(2)}<br /><span class="muted">{p.aiRunsThisMonth} runs</span></> : <span class="muted">none</span>}</td>
+                      <td class="actions">
+                        {p.status === "active"
+                          ? <button class="button small secondary" data-action="status" data-id={p.id} data-status="disabled">Disable</button>
+                          : <button class="button small secondary" data-action="status" data-id={p.id} data-status="active">Enable</button>}
+                        {p.openSignIns > 0 && <button class="button small secondary" data-action="sign-out" data-id={p.id}>Sign out</button>}
+                        <span class="promote">
+                          <select aria-label={`Role for ${p.email}`} data-role-for={p.id}>
+                            {Object.entries(ROLE_LABELS).map(([role, label]) => <option value={role} selected={role === "VIEWER"}>{label}</option>)}
+                          </select>
+                          <button class="button small secondary" data-action="promote" data-id={p.id} data-email={p.email}>Make team member</button>
+                        </span>
+                        <button class="button small danger" data-action="delete-account" data-id={p.id} data-email={p.email}>Delete</button>
+                      </td>
+                    </tr>
+                    <tr class="detail" data-detail-for={p.id} hidden><td colspan="8"></td></tr>
+                  </>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section class="card">
+        <h3>Invitations waiting ({invites.length})</h3>
+        {invites.length === 0 ? (
+          <p class="muted">None.</p>
+        ) : (
+          <ul class="rows">
+            {invites.map((i) => (
+              <li>
+                <span><strong>{i.email}</strong> <span class="muted">sent {timeAgo(i.createdAt)}{i.invitedBy ? ` by ${i.invitedBy}` : ""}, expires <LocalTime iso={i.expiresAt} format="date" /></span></span>
+                <span>
+                  <button class="button small secondary" data-action="resend" data-email={i.email}>Resend</button>
+                  <button class="button small danger" data-action="withdraw" data-id={i.id}>Withdraw</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section class="card">
+        <h3>Team members who used the site ({members.length})</h3>
+        <p class="muted">They sign in with their own login. Their role is the one they have in this workspace.</p>
+        {members.length === 0 ? (
+          <p class="muted">None yet.</p>
+        ) : (
+          <ul class="rows">
+            {members.map((m) => (
+              <li>
+                <span><strong>{m.email ?? m.userId}</strong> <span class="muted">{m.role ?? "no longer a member"}{m.lastUsedAt ? `, last used ${timeAgo(m.lastUsedAt)}` : ""}, signed in now {m.openSignIns}</span></span>
+                <span>
+                  <button class="link" data-action="records" data-id={m.userId} data-kind="members">What's saved</button>
+                  {m.role && m.role !== "OWNER" && <button class="button small secondary" data-action="to-account" data-id={m.userId} data-email={m.email}>Make a site account</button>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div class="detail-box" id="member-detail" hidden></div>
+      </section>
+
+      {former.length > 0 && (
+        <section class="card">
+          <h3>Left the team, still has saved data ({former.length})</h3>
+          <p class="muted">They can no longer sign in to delete it. Counts only.</p>
+          <ul class="rows">
+            {former.map((f) => (
+              <li>
+                <span><strong>{f.email ?? f.userId}</strong> <span class="muted">{f.records} records, {f.files.count} files ({formatBytes(f.files.bytes)})</span></span>
+                <button class="button small danger" data-action="delete-former" data-id={f.userId} data-email={f.email ?? ""}>Delete their data</button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  )}
+</AppLayout>
+
+<script>
+  import { appUsersAction, getPersonRecords } from "@/lib/api/appUsers";
+  import { escapeHtml } from "@/lib/html";
+  import { formatBytes, timeAgo } from "@/lib/format";
+  import { apiErrorText } from "@/lib/text";
+
+  const message = document.getElementById("page-message");
+  const say = (text: string, bad = false) => {
+    if (!message) return;
+    message.hidden = false;
+    message.className = `alert ${bad ? "alert-error" : "alert-success"}`;
+    message.textContent = text;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  // Run a change, then show the page as it now is.
+  async function run(task: () => Promise<{ message?: string; error?: boolean } | undefined>, confirmText?: string) {
+    if (confirmText && !window.confirm(confirmText)) return;
+    try {
+      const answer = await task();
+      if (answer?.error) {
+        say(answer.message ?? "Not done.", true);
+        return;
+      }
+      window.location.reload();
+    } catch (e) {
+      say(apiErrorText(e), true);
+    }
+  }
+
+
+  function renderRecords(kinds: Awaited<ReturnType<typeof getPersonRecords>>): string {
+    if (!kinds.length) return "<p>Nothing saved.</p>";
+    return kinds
+      .map(
+        (k) => `<div class="kind"><strong>${escapeHtml(k.name)}</strong> — ${k.count} saved, ${formatBytes(k.bytes)}
+          <span class="muted">${k.adminCanSee.length ? `(you see: ${escapeHtml(k.adminCanSee.join(", "))})` : "(counts and space only)"}</span>
+          <ul>${k.items
+            .map(
+              (i) =>
+                `<li>${i.label ? escapeHtml(i.label) : "<span class='muted'>(no name shown)</span>"}
+                 <span class="muted">· ${formatBytes(i.bytes + i.fileBytes)}${i.files ? `, ${i.files} file${i.files === 1 ? "" : "s"}` : ""}, changed ${i.updatedAt ? timeAgo(i.updatedAt) : "—"}</span></li>`,
+            )
+            .join("")}</ul>${k.count > k.items.length ? `<p class="muted">Showing ${k.items.length} of ${k.count}.</p>` : ""}</div>`,
+      )
+      .join("");
+  }
+
+  document.getElementById("invite-form")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const email = String(new FormData(event.target as HTMLFormElement).get("email") ?? "").trim();
+    run(() => appUsersAction("POST", "/invites", { email }));
+  });
+
+  document.addEventListener("click", async (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>("[data-action]");
+    if (!button) return;
+    const { action, id = "", email = "" } = button.dataset;
+    switch (action) {
+      case "unlock":
+        return run(() => appUsersAction("POST", `/unlock?email=${encodeURIComponent(email)}`));
+      case "status":
+        return run(() => appUsersAction("PATCH", `/accounts/${id}`, { status: button.dataset.status }));
+      case "sign-out":
+        return run(() => appUsersAction("DELETE", `/accounts/${id}/sessions`));
+      case "resend":
+        return run(() => appUsersAction("POST", "/invites", { email }));
+      case "withdraw":
+        return run(() => appUsersAction("DELETE", `/invites/${id}`));
+      case "promote": {
+        const role = document.querySelector<HTMLSelectElement>(`[data-role-for="${id}"]`)?.value ?? "VIEWER";
+        return run(
+          () => appUsersAction("POST", `/accounts/${id}/promote`, { role }),
+          `Make ${email} a ${role.toLowerCase()} of this workspace? They keep everything they saved and sign in with the same password. They will be able to see what ${role.toLowerCase()}s can see here.`,
+        );
+      }
+      case "to-account":
+        return run(
+          () => appUsersAction("POST", `/members/${id}/to-account`),
+          `Turn ${email} into a site account? They lose their place on the team (not their Marvin login) and keep everything they saved.`,
+        );
+      case "delete-account":
+        return run(
+          () => appUsersAction("DELETE", `/accounts/${id}`),
+          `Delete ${email} and everything they saved, including their files? This cannot be undone.`,
+        );
+      case "delete-former":
+        return run(
+          () => appUsersAction("DELETE", `/former-members/${id}`),
+          `Delete everything ${email || "this person"} saved on the site, including their files? This cannot be undone.`,
+        );
+      case "records": {
+        const accountRow = document.querySelector<HTMLElement>(`[data-detail-for="${id}"]`);
+        const box = accountRow?.querySelector("td") ?? document.getElementById("member-detail");
+        if (!box) return;
+        const container = accountRow ?? (box as HTMLElement);
+        if (!container.hidden && box.dataset.loaded === id) {
+          container.hidden = true;
+          return;
+        }
+        container.hidden = false;
+        box.innerHTML = "Loading…";
+        try {
+          const kind = button.dataset.kind === "members" ? "members" : "accounts";
+          const rows = kind === "accounts" ? await getPersonRecords(id) : await (await import("@/lib/api/client")).fetchApi<Awaited<ReturnType<typeof getPersonRecords>>>(`/api/groups/app-users/members/${id}/records`);
+          box.innerHTML = renderRecords(rows);
+          box.dataset.loaded = id;
+        } catch (e) {
+          box.textContent = apiErrorText(e);
+        }
+      }
+    }
+  });
+</script>
+
+<style>
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; }
+  .card h3 { margin: 0 0 6px; }
+  .muted { color: var(--muted); }
+  .inline-form { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+  .inline-form input { flex: 1; min-width: 14rem; }
+  .locked ul, .rows { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+  .locked li, .rows li { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .num-col { text-align: right; white-space: nowrap; }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .promote { display: inline-flex; gap: 4px; }
+  .badge { padding: 2px 10px; border-radius: 999px; font-size: 0.8rem; border: 1px solid var(--line); }
+  .badge.active { color: var(--good); border-color: var(--good); }
+  .badge.locked { color: var(--gold); border-color: var(--gold); }
+  .badge.disabled { color: var(--muted); }
+  .link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; text-decoration: underline; }
+  .detail td, .detail-box { background: var(--panel-2); padding: 10px 14px; }
+  .detail-box { margin-top: 10px; border-radius: var(--radius); }
+  .detail ul, .detail-box ul { margin: 4px 0 8px 18px; }
+</style>

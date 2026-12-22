@@ -74,6 +74,24 @@ class EventTypes(EventTypeBase):
     """Event dispatched when a user profile is updated."""
     user_deleted = auto()
     """Event dispatched when a user account is deleted."""
+    app_account_signed_up = auto()
+    """A person made an account on the workspace's site (accepted an invitation)."""
+    app_account_locked = auto()
+    """A site account was locked after too many wrong passwords."""
+    app_account_status_changed = auto()
+    """An admin disabled or re-enabled a site account."""
+    app_account_deleted = auto()
+    """A site account was deleted, by the person or by an admin, with everything it owned."""
+    app_account_promoted = auto()
+    """An admin made a site account a workspace member."""
+    app_record_saved = auto()
+    """A site person created or changed one of their records."""
+    app_record_deleted = auto()
+    """A site person deleted one of their records."""
+    app_file_uploaded = auto()
+    """A site person uploaded a private file."""
+    app_usage_cap_reached = auto()
+    """A site person reached their monthly AI cost cap."""
     user_password_reset_requested = auto()
     """Event dispatched when a user requests a password reset."""
     user_password_reset_completed = auto()
@@ -502,6 +520,12 @@ class EventDocumentType(EventDocumentTypeBase):
 
     generic = "generic"
     """A generic document type, for events with non-specific or simple data."""
+    app_account = "app_account"
+    """Indicates the event data pertains to a site account (a person of the workspace's website)."""
+    app_record = "app_record"
+    """Indicates the event data pertains to a record a site person keeps."""
+    app_file = "app_file"
+    """Indicates the event data pertains to a private file a site person keeps."""
     user = "user"
     """Indicates the event data pertains to a user entity."""
     workspace = "workspace"
@@ -650,6 +674,66 @@ class EventUserSignupData(EventDocumentDataBase):
     """The user's name, for a greeting."""
     workspace_name: str | None = None
     """The workspace they joined."""
+
+
+class EventAppAccountData(EventDocumentDataBase):
+    """A site account's event. Ids and a status only: never the email, name, password or anything the person saved. The Event Log is open to
+    every member of the workspace and events reach webhooks and email subscriptions."""
+
+    document_type: EventDocumentTypeBase = EventDocumentType.app_account
+    operation: EventOperationBase = EventOperation.info
+    account_id: UUID4 | None = None
+    """The account. Empty on an event sent after the account was removed (deleted, promoted)."""
+    status: str | None = None
+    """active or disabled, for a status change."""
+    previous_status: str | None = None
+    user_id: UUID4 | None = None
+    """For a promotion: the Marvin user the account became."""
+    role: str | None = None
+    """For a promotion: the workspace role given."""
+    workspace_name: str | None = None
+    records_removed: int | None = None
+    """For a deletion: how many records went with it."""
+
+
+class EventAppRecordData(EventDocumentDataBase):
+    """A record a site person keeps was saved or deleted. Which person, which kind, how big: never what is in it."""
+
+    document_type: EventDocumentTypeBase = EventDocumentType.app_record
+    operation: EventOperationBase = EventOperation.create
+    record_id: UUID4
+    record_type: str
+    """The record type's slug (project, measurement-profile…)."""
+    account_id: UUID4 | None = None
+    """The site account, when the person is one; empty for a workspace member using the site (see `user_id`)."""
+    user_id: UUID4 | None = None
+    size_bytes: int = 0
+    file_count: int = 0
+    workspace_name: str | None = None
+
+
+class EventAppFileData(EventDocumentDataBase):
+    """A site person uploaded a private file. Its id, size and type: never its name or contents."""
+
+    document_type: EventDocumentTypeBase = EventDocumentType.app_file
+    operation: EventOperationBase = EventOperation.create
+    file_id: UUID4
+    account_id: UUID4 | None = None
+    user_id: UUID4 | None = None
+    content_type: str | None = None
+    size_bytes: int = 0
+    workspace_name: str | None = None
+
+
+class EventAppUsageData(EventDocumentDataBase):
+    """A site person reached their monthly AI cost cap."""
+
+    document_type: EventDocumentTypeBase = EventDocumentType.app_account
+    operation: EventOperationBase = EventOperation.info
+    account_id: UUID4
+    cap_usd: float
+    spent_usd: float
+    workspace_name: str | None = None
 
 
 class EventPasswordResetData(EventDocumentDataBase):
@@ -1955,6 +2039,8 @@ class Event(_MarvinModel):
     """The workspace this event pertains to (None for system-wide events, e.g. system scheduled tasks)."""
     user_id: UUID4 | None = None
     """The user who triggered this event (None for system events)."""
+    app_account_id: UUID4 | None = None
+    """The site person it was done for, when that was not a Marvin user (core/acting.py). Read by `dispatch` from the ambient scope."""
     entity_id: UUID4 | None = None
     """The ID of the primary entity this event is about (entry, asset, etc.)."""
     entity_type: str | None = None

@@ -63,6 +63,8 @@ class AutomationExecutionModel(SqlAlchemyBase, BaseMixins):
     definition_snapshot: Mapped[dict | None] = mapped_column(sa.JSON, nullable=True)
     correlation_id: Mapped[str | None] = mapped_column(sa.String, nullable=True, index=True)
     triggered_by: Mapped[GUID | None] = mapped_column(GUID, sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    app_account_id: Mapped[GUID | None] = mapped_column(GUID, sa.ForeignKey("app_accounts.id", ondelete="SET NULL"), index=True, nullable=True)
+    """The site person this ran for (core/acting.py), when it was not a Marvin user; cleared when that account is deleted."""
     # Integration error handling: every failure in the run was taken care of by the provider's error
     # policy (sent to review, retry scheduled, …) — still a failed run, but nobody needs to act on it.
     handled: Mapped[bool] = mapped_column(sa.Boolean, default=False, server_default=sa.false(), nullable=False)

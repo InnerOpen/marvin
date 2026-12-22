@@ -27,6 +27,10 @@ from marvin.services.event_bus_service.event_types import (
     EventAIOperationData,
     EventAPIClientData,
     EventAPITokenData,
+    EventAppAccountData,
+    EventAppFileData,
+    EventAppRecordData,
+    EventAppUsageData,
     EventAssetData,
     EventAssetLinkData,
     EventAutomationData,
@@ -540,6 +544,119 @@ CATALOG: list[CatalogEntry] = [
             EventVariable("login_url", "Link to log in", "https://...", type="url"),
             _EMAIL_ADDRESS,
         ],
+    ),
+    # ── Site users (the people who sign in to a workspace's website) ─────────────────────────────────────────────
+    CatalogEntry(
+        event_type="app_account_signed_up",
+        name="Site Person Signed Up",
+        description="A person made an account on the workspace's site by accepting an invitation.",
+        category="Site users",
+        payload=EventAppAccountData,
+        triggerable=True,
+        sent_by=["Accepting a site invitation"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("account_id", "The site account's id", "<account-uuid>", type="string"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="app_account_locked",
+        name="Site Person Locked",
+        description="A site account was locked after too many wrong passwords. It unlocks by itself, or an admin can unlock it.",
+        category="Site users",
+        payload=EventAppAccountData,
+        triggerable=True,
+        sent_by=["Too many wrong passwords on a site sign-in"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("account_id", "The site account's id", "<account-uuid>", type="string"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="app_account_status_changed",
+        name="Site Account Status Changed",
+        description="An admin disabled or re-enabled a site account.",
+        category="Site users",
+        payload=EventAppAccountData,
+        triggerable=True,
+        sent_by=["Disabling or enabling an account (Settings > Site users > People)"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("account_id", "The site account's id", "<account-uuid>", type="string"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="app_account_deleted",
+        name="Site Account Deleted",
+        description="A site account was deleted, with everything it owned, by the person or by an admin.",
+        category="Site users",
+        payload=EventAppAccountData,
+        triggerable=True,
+        sent_by=["Delete my account on the site", "Deleting an account (Settings > Site users > People)"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("account_id", "The site account's id", "<account-uuid>", type="string"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="app_account_promoted",
+        name="Site Account Made a Member",
+        description="An admin made a site account a workspace member. Everything the person saved went with them.",
+        category="Site users",
+        payload=EventAppAccountData,
+        triggerable=True,
+        sent_by=["Make team member (Settings > Site users > People)"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("account_id", "The site account's id", "<account-uuid>", type="string"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="app_record_saved",
+        name="Site Record Saved",
+        description="A site person created or changed one of their records. Carries the kind, the id and the size, never the contents.",
+        category="Site users",
+        payload=EventAppRecordData,
+        triggerable=True,
+        audited=False,
+        sent_by=["Saving a record on the site"],
+        variables=COMMON_VARS
+        + [
+            EventVariable("record_type", "The kind of record (the record type's slug)", "project", type="string"),
+            EventVariable("account_id", "The site account's id", "<account-uuid>", type="string"),
+        ],
+    ),
+    CatalogEntry(
+        event_type="app_record_deleted",
+        name="Site Record Deleted",
+        description="A site person deleted one of their records.",
+        category="Site users",
+        payload=EventAppRecordData,
+        triggerable=True,
+        audited=False,
+        sent_by=["Deleting a record on the site"],
+        variables=COMMON_VARS + [EventVariable("record_type", "The kind of record (the record type's slug)", "project", type="string")],
+    ),
+    CatalogEntry(
+        event_type="app_file_uploaded",
+        name="Site File Uploaded",
+        description="A site person uploaded a private file. Carries its id, size and type, never its name or contents.",
+        category="Site users",
+        payload=EventAppFileData,
+        triggerable=True,
+        audited=False,
+        sent_by=["Uploading a file on the site"],
+        variables=COMMON_VARS + [EventVariable("account_id", "The site account's id", "<account-uuid>", type="string")],
+    ),
+    CatalogEntry(
+        event_type="app_usage_cap_reached",
+        name="Site Person Reached Their AI Cap",
+        description="A site person reached their monthly AI cost cap, so further AI work for them is refused until next month.",
+        category="Site users",
+        payload=EventAppUsageData,
+        triggerable=True,
+        sent_by=["An AI run refused because the person is over their monthly cap"],
+        variables=COMMON_VARS + [EventVariable("account_id", "The site account's id", "<account-uuid>", type="string")],
     ),
     CatalogEntry(
         event_type="user_updated",
@@ -3416,6 +3533,7 @@ def offered_emittable() -> list[str]:
 # Categories in display order
 CATEGORIES = [
     "Members",
+    "Site users",
     "Authentication",
     "Workspaces",
     "Content",

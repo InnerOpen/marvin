@@ -46,6 +46,9 @@ class EventLogModel(SqlAlchemyBase, BaseMixins):
     """The workspace this event pertains to (None for platform/system-scoped events, e.g. a global scheduled task)."""
 
     user_id: Mapped[GUID | None] = mapped_column(GUID, ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True)
+    app_account_id: Mapped[GUID | None] = mapped_column(GUID, ForeignKey("app_accounts.id", ondelete="SET NULL"), index=True, nullable=True)
+    """The site person this was done for (see core/acting.py), when it was not a Marvin user. Cleared when that account is deleted: the
+    person's attribution goes with their data."""
     """The user who triggered this event (None for system events, and once that user is deleted: the log keeps the row)."""
 
     entity_id: Mapped[GUID | None] = mapped_column(GUID, index=True, nullable=True)

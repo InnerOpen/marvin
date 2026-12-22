@@ -165,6 +165,9 @@ def delete_my_data(session: Session, principal: Principal) -> None:
 
 
 def _remove_account(session: Session, account_id) -> None:
+    from marvin.db.models.app_users import attribution
+
+    attribution.clear(session, account_id)
     session.query(AppRecords).filter(AppRecords.owner_account_id == account_id).delete(synchronize_session=False)
     session.query(AppSessions).filter(AppSessions.account_id == account_id).delete(synchronize_session=False)
     session.query(AppAccountTokens).filter(AppAccountTokens.account_id == account_id).delete(synchronize_session=False)

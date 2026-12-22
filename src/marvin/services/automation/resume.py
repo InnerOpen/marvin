@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from uuid import uuid4
 
+from marvin.core.acting import acting_for
 from marvin.services.event_bus_service.correlation import correlation_scope, current_correlation_id
 
 from .actions import run_action as _registry_run_action
@@ -113,7 +114,7 @@ def _run_retry_turn(session, group_id, row, automation, defn, *, logger, run_act
         "seed": row.idempotency_seed,
     }
     attempt = row.attempt
-    with correlation_scope(event.get("correlation_id")), _running_scope(automation):
+    with correlation_scope(event.get("correlation_id")), acting_for(event.get("app_account_id")), _running_scope(automation):
         exec_id = recorder.start(
             automation,
             trigger_type,
@@ -362,7 +363,7 @@ def _resume_turn(
         context["_approval"] = snap["approval"]
     step_log: list[dict] = []
     context["_step_log"] = step_log
-    with correlation_scope(event.get("correlation_id")), _running_scope(automation):
+    with correlation_scope(event.get("correlation_id")), acting_for(event.get("app_account_id")), _running_scope(automation):
         exec_id = recorder.start(
             automation,
             automation.trigger_type or "event",

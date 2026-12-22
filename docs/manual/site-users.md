@@ -1,0 +1,67 @@
+# Site users
+
+A workspace's website can sign people in through Marvin without making them Marvin users, and keep what they save private to them. It is off until a workspace turns it on. Nothing here changes how a public site reads published content.
+
+## Who can sign in to a site
+
+- **A site account:** a person invited by email who chooses a password. Accounts belong to one workspace: the same email on two workspaces is two unrelated accounts.
+- **A workspace member:** anyone with a role in that workspace (Viewer to Owner) signs in with their own Marvin login. Only a membership of *this* workspace counts: not a membership elsewhere, and not a platform super admin's reach. A super admin who wants to see a site adds themselves as a member.
+
+Registration is by invitation only. A sign-in is a separate kind of session (`marvin_ap_…`) that the admin API, the platform API and MCP refuse.
+
+## Turning it on (Settings > Site users)
+
+1. Set the **site address** (`https://…`, no path). Invitation and password-reset emails link to it.
+2. Give the site's API client the **Site Sign-in** permission (Settings > Publishing > API Clients). No existing client has it.
+3. Turn **Let people sign in on this site** on. Turning it off signs everyone out at once; turning it on again does not bring those sign-ins back.
+
+## What an admin sees
+
+Admins and Owners see accounts, not contents.
+
+- **Overview:** the switch, the numbers (accounts, signed up this week, locked now, disabled, invitations waiting, signed in now), last sign-up and last sign-in, and a table of everything the installed packages let people keep: how many records, how many people, how much space, how many files.
+- **People:** each account with when it signed up, when it last signed in, its status (active, disabled, locked until…), how many sign-ins are open and what it has saved. Actions: disable or enable, sign out everywhere, unlock, make a team member, delete the account and everything it owns. Invitations waiting can be resent or withdrawn.
+- **What's saved:** per kind of record, the count, the space, and, only where the package names a **display name** field (`ownership.adminLabel`), that name for each record. Nothing else inside a record and none of the files can be opened. A person can see exactly what admins can see (`GET /my/privacy`).
+- **Locking:** five wrong passwords lock an email on that site for 15 minutes, ten for an hour (the security settings in Admin). This never counts against the Marvin admin sign-in. Unlock ends it now.
+
+## Events, who acted, and what a person costs
+
+- **Events.** A site's people cause events like any other: `app_account_signed_up`, `app_account_locked`, `app_account_status_changed`, `app_account_deleted`, `app_account_promoted`, `app_record_saved`, `app_record_deleted`, `app_file_uploaded` and `app_usage_cap_reached`. They appear in the event catalog under **Site users** and a workflow can start on any of them. They carry ids, kinds and sizes only: never an email, a name or anything inside a record or file, because the Event Log is open to every member of the workspace and events reach webhooks and email subscriptions. Record and file events are not written to the Event Log unless you turn that on for them in the audit settings.
+- **Who acted.** Events, workflow runs and AI runs done for a site person carry that person (`app_account_id`). It follows the whole chain: an event a person's action sets off, the workflow it starts, and the AI runs that workflow makes all stay theirs. A workflow condition can test it: `event.actor_kind` is `account` (a site person), `member` (a Marvin user) or `system`, and `event.app_account_id` holds the account. "Only for site people" is `event.actor_kind eq account`.
+- **What a person costs.** The People screen shows each person's AI runs and estimated cost this month; **Download** gives the same as a spreadsheet, and `GET /api/groups/app-users/usage?month=2026-12` returns it. The cost counts the AI and the integration calls (an image or speech service) done for that person, completed runs only.
+- **A monthly cap per person.** Set it on the Site users page (empty means no cap). A run for a person who has reached it is refused before it starts, alongside the workspace's own monthly limit, and one `app_usage_cap_reached` event is sent that month.
+- Deleting an account takes the attribution off its runs, so a deleted person's past spend drops out of these numbers.
+
+## Where things are kept, and the backups
+
+Accounts and records are in Marvin's database, so database backups include them. **People's files are not.** They are on the server's own disk in `DATA_DIR/app_private`, never under the public `/assets` root, and Marvin's backups do not include that folder: back it up yourself, or keep it on a volume that is. After a restore without it, every file's download is a 404.
+
+## What a package declares
+
+A package can carry a `record_type` blueprint: what people own here. A record type has entry-style fields and an `ownership` block:
+
+| Key | Meaning |
+|---|---|
+| `visibility` | `private` (only the owner). Nothing else is accepted yet. |
+| `route` | the friendly path: `projects` serves `/my/projects` |
+| `adminLabel` | one text field whose value admins may see as the record's name |
+| `files` | `types` (for example `application/pdf`, `image/*`) and `maxSizeMb`; needed for `asset` / `asset-list` fields |
+| `limits` | `maxRecordsPerAccount`, `maxRecordBytes`, `maxStorageMbPerAccount` |
+
+A package cannot declare a type that is public or publishable, cannot ask for `sharing` or `showcase` yet, and an update only adds fields. Removing a package keeps the record types and everyone's records.
+
+## For the site's developer
+
+All calls go to `/api/app-users/{workspace_slug}` from the site's **server** (never from a browser), with the API client in `Authorization: Bearer marvin_sk_…`, the person's session in `X-App-Session`, and the visitor's address in `X-App-Visitor-IP` (without it, failures are counted per email only). The browser keeps the session in a cookie on the site's own domain.
+
+| Call | What it does |
+|---|---|
+| `POST /accept-invite` | token + password (+ `fullName`) makes the account |
+| `POST /sign-in`, `/sign-out`, `/refresh` | sign-in returns `sessionToken`; a sign-in lasts at most 30 days |
+| `GET /me`, `DELETE /me` | who is signed in; delete my account and everything I saved |
+| `POST /forgot-password`, `/reset-password` | the emailed link |
+| `GET/POST /my/{route}`, `GET/PATCH/DELETE /my/{route}/{id}` | my records of one kind (`/my/records?type=` works for any) |
+| `POST /my/files?type=…`, `GET/DELETE /my/files/{id}`, `GET /my/files` | my private files (send `Content-Length`; not chunked) |
+| `GET /my/export`, `GET /my/privacy`, `POST /claim` | everything I saved; what admins can see; a member brings an old site account's records across |
+
+Another person's record or file answers 404, the same as one that does not exist.

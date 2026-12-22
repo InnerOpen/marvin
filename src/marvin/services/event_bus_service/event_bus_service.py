@@ -199,6 +199,9 @@ class EventBusService(BaseService):
         )
 
         resolved_correlation_id = correlation_id or current_correlation_id.get() or new_correlation_id()
+        from marvin.core.acting import current_app_account
+
+        acting_account = current_app_account.get()  # a site person's action stays theirs through everything it sets off
         # Likewise the workflows running now: whatever they send says so, however late it is delivered.
         causes = sorted(workflows_running.get() | set(caused_by_workflows or ()))
 
@@ -213,6 +216,7 @@ class EventBusService(BaseService):
             document_data=document_data,  # The actual data payload of the event
             workspace_id=group_id,
             user_id=user_id,
+            app_account_id=acting_account,
             entity_id=entity_id,
             entity_type=entity_type,
             reaction_depth=max(reaction_depth, reaction_depth_floor.get()),

@@ -99,7 +99,16 @@ def clean_site_url(value: str | None) -> str | None:
     return f"{parsed.scheme}://{parsed.netloc}"
 
 
-def save_settings(session: Session, workspace_id, *, signin_enabled: bool | None = None, site_url: str | None = None, site_url_given: bool = False):
+def save_settings(
+    session: Session,
+    workspace_id,
+    *,
+    signin_enabled: bool | None = None,
+    site_url: str | None = None,
+    site_url_given: bool = False,
+    person_month_usd: float | None = None,
+    person_month_given: bool = False,
+):
     row = get_settings(session, workspace_id)
     if row is None:
         row = AppWorkspaceSettings(session=session, workspace_id=workspace_id)
@@ -110,6 +119,10 @@ def save_settings(session: Session, workspace_id, *, signin_enabled: bool | None
         row.signin_enabled = signin_enabled
     if site_url_given:
         row.site_url = clean_site_url(site_url)
+    if person_month_given:
+        if person_month_usd is not None and person_month_usd < 0:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The monthly cap cannot be negative.")
+        row.person_month_usd = person_month_usd or None  # zero or none: no cap
     if row.signin_enabled and not row.site_url:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Set the site address before turning sign-in on.")
     session.commit()
@@ -234,7 +247,7 @@ def _issue(
     return token, row
 
 
-def sign_in(session: Session, group, email: str, password: str, ip: str, throttle) -> tuple[str, Principal]:
+def sign_in(session: Session, group, email: str, password: str, ip: str, throttle, on_locked=None) -> tuple[str, Principal]:
     """Check the email and password. Throttle first, hash second; every failure is the same 401."""
     require_enabled(session, group.id)
     email = (email or "").strip().lower()[:254]
@@ -249,7 +262,8 @@ def sign_in(session: Session, group, email: str, password: str, ip: str, throttl
     member_ok = verify_password(password or "", user_hash or _dummy_hash()) and user_hash is not None
     account_ok = verify_password(password or "", account_hash or _dummy_hash()) and account_hash is not None
     if not (member_ok or account_ok):
-        throttle.failed(email, ip)
+        if throttle.failed(email, ip) and account is not None and on_locked is not None:
+            on_locked(account.id)  # a real account has just been locked: the site's people can be told
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=_BAD_SIGN_IN)
     if not member_ok:
         user = None  # the password is the site account's own

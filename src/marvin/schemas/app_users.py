@@ -49,11 +49,14 @@ class AppSettingsRead(_MarvinModel):
     signin_enabled: bool
     registration_mode: str
     site_url: str | None = None
+    person_month_usd: float | None = None
 
 
 class AppSettingsUpdate(_MarvinModel):
     signin_enabled: bool | None = None
     site_url: str | None = None
+    person_month_usd: float | None = None
+    """The most AI cost one site person may cause in a month; send null to remove the cap."""
 
 
 class InviteCreate(_MarvinModel):
@@ -157,3 +160,147 @@ class FileList(_MarvinModel):
     total: int
     limit: int
     offset: int
+
+
+class PeopleNumbers(_MarvinModel):
+    accounts: int
+    active: int
+    disabled: int
+    locked: int
+    signed_up_last_7_days: int
+    last_sign_up_at: datetime | None = None
+    last_sign_in_at: datetime | None = None
+    last_member_sign_in_at: datetime | None = None
+    open_sign_ins: int
+    pending_invites: int
+    members_using_site: int
+
+
+class StorageSummary(_MarvinModel):
+    records: int
+    record_bytes: int
+    files: int
+    file_bytes: int
+    files_location: str
+    in_marvin_backups: dict[str, bool]
+    note: str
+
+
+class RecordTypeLine(_MarvinModel):
+    slug: str
+    name: str
+    route: str
+    source_package: str | None = None
+    records: int
+    record_bytes: int
+    files: int
+    file_bytes: int
+    people: int
+    admin_can_see: list[str]
+    accepts_files: bool
+    limits: dict
+
+
+class AiThisMonth(_MarvinModel):
+    runs: int
+    cost_usd: float
+    cap_usd: float | None = None
+    people_over_cap: int
+
+
+class Overview(_MarvinModel):
+    signin_enabled: bool
+    registration_mode: str
+    site_url: str | None = None
+    person_month_usd: float | None = None
+    ai_this_month: AiThisMonth
+    clients_with_signin: list[str]
+    people: PeopleNumbers
+    storage: StorageSummary
+    record_types: list[RecordTypeLine]
+    members_with_role: int
+
+
+class AccountDetail(_MarvinModel):
+    id: UUID4
+    email: str
+    full_name: str | None = None
+    status: str
+    email_verified_at: datetime | None = None
+    created_at: datetime | None = None
+    last_sign_in_at: datetime | None = None
+    locked_until: datetime | None = None
+    open_sign_ins: int
+    records: int
+    files: int
+    bytes: int
+    ai_runs_this_month: int = 0
+    ai_cost_this_month_usd: float = 0.0
+
+
+class MemberOnSite(_MarvinModel):
+    user_id: UUID4
+    email: str | None = None
+    role: str | None = None
+    last_used_at: datetime | None = None
+    first_seen_at: datetime | None = None
+    open_sign_ins: int
+
+
+class PendingInvite(_MarvinModel):
+    id: UUID4
+    email: str
+    created_at: datetime | None = None
+    expires_at: datetime
+    invited_by: str | None = None
+
+
+class LockedEmail(_MarvinModel):
+    email: str
+    locked_until: datetime
+    has_account: bool
+
+
+class RecordLabel(_MarvinModel):
+    id: UUID4
+    label: str | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    bytes: int
+    files: int
+    file_bytes: int
+
+
+class PersonRecordsOfType(_MarvinModel):
+    slug: str
+    name: str
+    count: int
+    bytes: int
+    admin_can_see: list[str]
+    items: list[RecordLabel]
+
+
+class PrivacyLine(_MarvinModel):
+    type: str
+    name: str
+    workspace_admins_can_see: list[str]
+    note: str
+
+
+class UsageLine(_MarvinModel):
+    account_id: UUID4
+    email: str | None = None
+    runs: int
+    tokens: int
+    cost_usd: float
+    unpriced_runs: int
+    cap_usd: float | None = None
+    over_cap: bool
+
+
+class UsageReport(_MarvinModel):
+    month: str
+    cap_usd: float | None = None
+    total_cost_usd: float
+    total_runs: int
+    people: list[UsageLine]

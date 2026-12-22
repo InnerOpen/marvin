@@ -62,7 +62,11 @@ if (currentTab === "statistics" && workspace?.id) {
       getAssets(authToken),
       // Admin-only: a member's 403 shows the count as "—" instead of blanking every stat.
       nullIfForbidden(getSiteClients(authToken)),
-      loads.attempt("Workspace counts (webhooks and AI usage)", () => fetchApi<any>("/api/platform/stats", { method: "GET" }, authToken), null),
+      loads.attempt(
+        "Workspace counts (webhooks and AI usage)",
+        () => fetchApi<any>("/api/platform/stats", { method: "GET" }, authToken),
+        null,
+      ),
     ]);
 
     stats = {
@@ -87,11 +91,19 @@ if (currentTab === "statistics" && workspace?.id) {
 // role does not see it" (no count, as before); any other failure is logged and shown as a "?" badge, never as "0 open alerts".
 const quiet = { forbiddenOk: true };
 const socialRead = loads.attempt("Social", () => getSocialSummary(authToken!, false, Astro.locals), null, quiet);
-const resultsRead = currentTab === "automation" ? loads.attempt("Results", () => getResultsSummary(authToken!), null, quiet) : Promise.resolve(null);
+const resultsRead =
+  currentTab === "automation"
+    ? loads.attempt("Results", () => getResultsSummary(authToken!), null, quiet)
+    : Promise.resolve(null);
 const attentionRead = loads.attempt("Automation attention", () => getAutomationAttention(authToken!), null, quiet);
 const approvalsRead = loads.attempt("Approvals waiting", () => listApprovals(authToken!), [], quiet);
 const healthRead = loads.attempt("Integration alerts", () => getIntegrationHealth(authToken!), [], quiet);
-const workersRead = loads.attempt("Workers", () => readWorkerRecords(authToken), [[], [], []] as Awaited<ReturnType<typeof readWorkerRecords>>, quiet);
+const workersRead = loads.attempt(
+  "Workers",
+  () => readWorkerRecords(authToken),
+  [[], [], []] as Awaited<ReturnType<typeof readWorkerRecords>>,
+  quiet,
+);
 
 // Social appears only once a connected network works with it (as in the sidebar).
 const socialSummary = await socialRead;
@@ -109,19 +121,35 @@ const kinds = automationAttention?.kinds ?? {};
 const lookText = (n: number | null | undefined) => ((n ?? 0) > 0 ? ` · ${n} need${n === 1 ? "s" : ""} a look` : "");
 
 // Integrations: open alerts on connections (an admin sees them; anyone else gets a 403: none). Workers: failed, stuck or unattended jobs.
-const integrationAlerts = ((await healthRead) as { openAlerts?: number }[]).reduce((n, row) => n + (row.openAlerts ?? 0), 0);
+const integrationAlerts = ((await healthRead) as { openAlerts?: number }[]).reduce(
+  (n, row) => n + (row.openAlerts ?? 0),
+  0,
+);
 const [workerJobs, workerKinds, workerBeats] = await workersRead;
 const workersCount = needsLook(summarize(workerJobs, workerKinds, workerBeats));
 const failedReads = new Set(loads.failed);
 const tabCounts: Record<string, { text: string; title: string }> = {
-  automation: badgeFor(automationCount, failedReads.has("Automation attention") || failedReads.has("Approvals waiting"), "Automation items that need a look or a decision"),
-  integrations: badgeFor(countBadge(integrationAlerts), failedReads.has("Integration alerts"), "Open alerts on your connections"),
-  workers: badgeFor(countBadge(workersCount), failedReads.has("Workers"), "Jobs that failed, ran past their time or have no worker to run them"),
+  automation: badgeFor(
+    automationCount,
+    failedReads.has("Automation attention") || failedReads.has("Approvals waiting"),
+    "Automation items that need a look or a decision",
+  ),
+  integrations: badgeFor(
+    countBadge(integrationAlerts),
+    failedReads.has("Integration alerts"),
+    "Open alerts on your connections",
+  ),
+  workers: badgeFor(
+    countBadge(workersCount),
+    failedReads.has("Workers"),
+    "Jobs that failed, ran past their time or have no worker to run them",
+  ),
 };
 
 const tabs = [
   { id: "general", label: "General", icon: "settings" as IconName },
   { id: "members", label: "Members", icon: "users" as IconName },
+  { id: "site-users", label: "Site users", icon: "key-round" as IconName },
   { id: "entry-types", label: "Content Model", icon: "shapes" as IconName },
   { id: "email", label: "Email", icon: "mail" as IconName },
   { id: "publishing", label: "Publishing", icon: "rocket" as IconName },
@@ -205,6 +233,24 @@ const tabs = [
             <a href={navHref("settings.invites")} class="link-card">
               <strong>{navTitle("settings.invites")}</strong>
               <p>Create and manage invite links</p>
+            </a>
+          </div>
+        </div>
+      )}
+
+      {currentTab === 'site-users' && (
+        <div class="content-section">
+          <h2>Site users</h2>
+          <p class="section-description">The people who sign in to this workspace's website: turn sign-in on or off, see who has signed up, and what each package lets them keep</p>
+
+          <div class="quick-links">
+            <a href={navHref("settings.site-users")} class="link-card">
+              <strong>{navTitle("settings.site-users")}</strong>
+              <p>The on/off switch, the site address, the numbers, and where people's files are kept</p>
+            </a>
+            <a href={navHref("settings.site-users.people")} class="link-card">
+              <strong>{navTitle("settings.site-users.people")}</strong>
+              <p>Who signed up, last sign-in, who is locked, invitations, and what each person has saved</p>
             </a>
           </div>
         </div>

@@ -32,6 +32,8 @@ class AppWorkspaceSettings(SqlAlchemyBase, BaseMixins):
     """"invite" only for now; open sign-up is a later, explicit choice."""
     site_url: Mapped[str | None] = mapped_column(sa.String(500), nullable=True)
     """Where the site lives (https://...): the base of the links in invitation and reset emails."""
+    person_month_usd: Mapped[float | None] = mapped_column(sa.Float, nullable=True)
+    """The most AI cost one site person may cause in a calendar month (None: no cap). Checked before a run starts."""
 
     __table_args__ = (sa.UniqueConstraint("workspace_id", name="uq_app_workspace_settings_workspace"),)
 

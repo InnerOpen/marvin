@@ -19,6 +19,7 @@ def event_context(
     entity_id: Any = None,
     entity_type: str | None = None,
     user_id: Any = None,
+    app_account_id: Any = None,
     reaction_depth: int = 0,
     correlation_id: str | None = None,
     caused_by_workflows: list[str] | None = None,
@@ -56,6 +57,10 @@ def event_context(
         "before": doc.get("before") or {},
         "after": doc.get("after") or {},
         "user_id": user_id,
+        # Who acted when that was a site person (not a Marvin user): `$event.app_account_id`, and `$event.actor_kind` for conditions that only
+        # fit one kind: "account" (a site person), "member" (a Marvin user) or "system".
+        "app_account_id": str(app_account_id) if app_account_id else None,
+        "actor_kind": "account" if app_account_id else "member" if user_id else "system",
         "reaction_depth": reaction_depth,
         # Thread the triggering event's chain id so the whole reaction cascade shares it.
         "correlation_id": correlation_id,
@@ -84,6 +89,7 @@ def event_context_from_event(event) -> dict:
         entity_id=entity_id,
         entity_type=entity_type,
         user_id=event.user_id,
+        app_account_id=getattr(event, "app_account_id", None),
         reaction_depth=getattr(event, "reaction_depth", 0),
         correlation_id=getattr(event, "correlation_id", None),
         caused_by_workflows=getattr(event, "caused_by_workflows", None),
@@ -110,6 +116,7 @@ def event_context_from_log(row) -> dict:
         entity_id=row.entity_id,
         entity_type=row.entity_type,
         user_id=row.user_id,
+        app_account_id=getattr(row, "app_account_id", None),
         reaction_depth=depth if isinstance(depth, int) else 0,
         correlation_id=row.correlation_id,
         caused_by_workflows=data.get("causedByWorkflows", data.get("caused_by_workflows")),

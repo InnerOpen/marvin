@@ -431,6 +431,7 @@ class AuditLogPublisher:
                     occurred_at=event.timestamp,
                     workspace_id=event.workspace_id,
                     user_id=event.user_id,
+                    app_account_id=getattr(event, "app_account_id", None),
                     entity_id=entity_id,
                     entity_type=entity_type,
                     integration_id=event.integration_id,

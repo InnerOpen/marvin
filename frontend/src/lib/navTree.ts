@@ -24,7 +24,13 @@ const NODES: NavNode[] = [
   // Platform admin
   { id: "admin", label: "Admin", href: "/admin", title: "Overview" },
   { id: "admin.users", label: "Users", href: "/admin/users", parent: "admin" },
-  { id: "admin.connected-apps", label: "Connected apps", href: "/admin/connected-apps", parent: "admin", title: "Connected MCP apps" },
+  {
+    id: "admin.connected-apps",
+    label: "Connected apps",
+    href: "/admin/connected-apps",
+    parent: "admin",
+    title: "Connected MCP apps",
+  },
   { id: "admin.users.new", label: "Create User", href: "/admin/users/new", parent: "admin.users" },
   { id: "admin.users.user", label: "User", href: "/admin/users/[id]", parent: "admin.users" },
   { id: "admin.workspaces", label: "Workspaces", href: "/admin/workspaces", parent: "admin" },
@@ -82,14 +88,34 @@ const NODES: NavNode[] = [
   // A view of an entry (a story's timeline) is reached from that entry or a wizard's end button, not from a list, so it has no parent.
   { id: "workspace.views.run", label: "View", href: "/workspace/views/[slug]" },
   { id: "workspace.social", label: "Social", href: "/workspace/social", title: "Social inbox" },
-  { id: "workspace.social.network", label: "Network", href: "/workspace/social/[integration]", parent: "workspace.social" },
+  {
+    id: "workspace.social.network",
+    label: "Network",
+    href: "/workspace/social/[integration]",
+    parent: "workspace.social",
+  },
 
   // Audience › Submissions: a fold under Audience in the sidebar (only while a form sends its submissions to the Audience), so it has
   // no parent. Each such form has its own page under it.
-  { id: "workspace.audience.submissions", label: "Submissions", href: "/workspace/audience/submissions", title: "Audience submissions" },
-  { id: "workspace.audience.submissions.form", label: "Form", href: "/workspace/audience/submissions/[form]", parent: "workspace.audience.submissions" },
+  {
+    id: "workspace.audience.submissions",
+    label: "Submissions",
+    href: "/workspace/audience/submissions",
+    title: "Audience submissions",
+  },
+  {
+    id: "workspace.audience.submissions.form",
+    label: "Form",
+    href: "/workspace/audience/submissions/[form]",
+    parent: "workspace.audience.submissions",
+  },
   // Audience › Subscribers: a plain item under Audience (only while a form is a signup form).
-  { id: "workspace.audience.subscribers", label: "Subscribers", href: "/workspace/audience/subscribers", title: "Subscribers" },
+  {
+    id: "workspace.audience.subscribers",
+    label: "Subscribers",
+    href: "/workspace/audience/subscribers",
+    title: "Subscribers",
+  },
 
   // Workspace settings
   { id: "settings", label: "Settings", href: "/workspace/settings", title: "Workspace Settings" },
@@ -97,7 +123,12 @@ const NODES: NavNode[] = [
   { id: "settings.publishing", label: "Publishing", href: "/workspace/settings?tab=publishing", parent: "settings" },
   { id: "settings.automation", label: "Automation", href: "/workspace/settings?tab=automation", parent: "settings" },
   { id: "settings.ai", label: "AI", href: "/workspace/settings?tab=ai", parent: "settings" },
-  { id: "settings.integrations-tab", label: "Integrations", href: "/workspace/settings?tab=integrations", parent: "settings" },
+  {
+    id: "settings.integrations-tab",
+    label: "Integrations",
+    href: "/workspace/settings?tab=integrations",
+    parent: "settings",
+  },
   {
     id: "settings.general",
     label: "General",
@@ -110,6 +141,20 @@ const NODES: NavNode[] = [
   { id: "settings.storage", label: "Storage", href: "/workspace/settings/storage", parent: "settings" },
   { id: "settings.members", label: "Members", href: "/workspace/members", parent: "settings" },
   { id: "settings.members.new", label: "Add Member", href: "/workspace/members/new", parent: "settings.members" },
+  {
+    id: "settings.site-users",
+    label: "Site users",
+    href: "/workspace/site-users",
+    parent: "settings",
+    title: "Site users",
+  },
+  {
+    id: "settings.site-users.people",
+    label: "People",
+    href: "/workspace/site-users/people",
+    parent: "settings.site-users",
+    title: "People on the site",
+  },
   { id: "settings.invites", label: "Invitations", href: "/workspace/invites", parent: "settings" },
   { id: "settings.invites.new", label: "Create Invite", href: "/workspace/invites/new", parent: "settings.invites" },
   {
@@ -159,11 +204,22 @@ const NODES: NavNode[] = [
     href: "/workspace/settings/submission-protection",
     parent: "settings.publishing",
   },
-  { id: "settings.social", label: "Social", href: "/workspace/settings/social", parent: "settings", title: "Social settings" },
+  {
+    id: "settings.social",
+    label: "Social",
+    href: "/workspace/settings/social",
+    parent: "settings",
+    title: "Social settings",
+  },
   { id: "settings.integrations", label: "Integrations", href: "/workspace/settings/integrations", parent: "settings" },
   { id: "settings.workers", label: "Workers", href: "/workspace/settings/workers", parent: "settings" },
   // Packages is listed with Integrations: what a workspace adds from outside. /automation/packages, where it was, redirects here.
-  { id: "settings.packages", label: "Packages", href: "/workspace/settings/integrations/packages", parent: "settings.integrations-tab" },
+  {
+    id: "settings.packages",
+    label: "Packages",
+    href: "/workspace/settings/integrations/packages",
+    parent: "settings.integrations-tab",
+  },
   {
     id: "settings.integrations.health",
     label: "Alerts & health",
@@ -186,14 +242,25 @@ const NODES: NavNode[] = [
     parent: "settings.ai",
   },
   { id: "settings.ai-playbooks", label: "Playbooks", href: "/workspace/settings/ai-playbooks", parent: "settings.ai" },
-  { id: "settings.ai-playbooks.edit", label: "Playbook", href: "/workspace/settings/ai-playbooks/[id]", parent: "settings.ai-playbooks" },
+  {
+    id: "settings.ai-playbooks.edit",
+    label: "Playbook",
+    href: "/workspace/settings/ai-playbooks/[id]",
+    parent: "settings.ai-playbooks",
+  },
   {
     id: "settings.ai-playbooks.system",
     label: "System Playbook",
     href: "/workspace/settings/ai-playbooks/system/[name]",
     parent: "settings.ai-playbooks",
   },
-  { id: "settings.ai-playbooks.new", label: "New", href: "/workspace/settings/ai-playbooks/new", parent: "settings.ai-playbooks", title: "New Playbook" },
+  {
+    id: "settings.ai-playbooks.new",
+    label: "New",
+    href: "/workspace/settings/ai-playbooks/new",
+    parent: "settings.ai-playbooks",
+    title: "New Playbook",
+  },
 
   // Automation and Publishing pages sit directly under Settings: the hub's tabs aren't pages, so they're not crumbs.
   { id: "automation.workflows", label: "Workflows", href: "/automation/workflows", parent: "settings.automation" },
@@ -201,7 +268,12 @@ const NODES: NavNode[] = [
   { id: "automation.approvals", label: "Approvals", href: "/automation/approvals", parent: "settings.automation" },
   { id: "automation.events", label: "Events", href: "/automation/events", parent: "settings.automation" },
   { id: "automation.events.type", label: "Event", href: "/automation/events/[type]", parent: "automation.events" },
-  { id: "automation.custom-events", label: "Custom Events", href: "/automation/custom-events", parent: "settings.automation" },
+  {
+    id: "automation.custom-events",
+    label: "Custom Events",
+    href: "/automation/custom-events",
+    parent: "settings.automation",
+  },
   { id: "automation.metrics", label: "Metrics", href: "/automation/metrics", parent: "settings.automation" },
   { id: "automation.results", label: "Results", href: "/automation/results", parent: "settings.automation" },
   {
@@ -236,7 +308,12 @@ const NODES: NavNode[] = [
     href: "/automation/incoming-webhooks",
     parent: "settings.automation",
   },
-  { id: "automation.notifications", label: "Notifications", href: "/automation/notifications", parent: "settings.automation" },
+  {
+    id: "automation.notifications",
+    label: "Notifications",
+    href: "/automation/notifications",
+    parent: "settings.automation",
+  },
   {
     id: "automation.scheduled-tasks",
     label: "Scheduled Tasks",
@@ -263,7 +340,13 @@ const NODES: NavNode[] = [
   },
   { id: "automation.event-log", label: "Event Log", href: "/workspace/events", parent: "settings.automation" },
 
-  { id: "publishing.site", label: "Site", href: "/publishing/site", parent: "settings.publishing", title: "Site Configuration" },
+  {
+    id: "publishing.site",
+    label: "Site",
+    href: "/publishing/site",
+    parent: "settings.publishing",
+    title: "Site Configuration",
+  },
   { id: "publishing.clients", label: "API Clients", href: "/publishing/clients", parent: "settings.publishing" },
   {
     id: "publishing.clients.new",
@@ -293,7 +376,11 @@ export function navNode(id: string): NavNode {
 
 /** Whether `id` is `ancestor` or sits under it in the menu (Settings › Publishing › API Clients is under "settings"). */
 export function navUnder(id: string, ancestor: string): boolean {
-  for (let node: NavNode | undefined = NAV_NODES.get(id); node; node = node.parent ? NAV_NODES.get(node.parent) : undefined) {
+  for (
+    let node: NavNode | undefined = NAV_NODES.get(id);
+    node;
+    node = node.parent ? NAV_NODES.get(node.parent) : undefined
+  ) {
     if (node.id === ancestor) return true;
   }
   return false;

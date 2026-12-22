@@ -6,13 +6,16 @@ from sqlalchemy.orm import Session
 
 from marvin.core.dependencies import get_current_user
 from marvin.db.db_setup import generate_session
+from marvin.db.models.app_users import AppRecords
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.db.models.users.workspace_members import WorkspaceMembers
 from marvin.routes._base.checks import OperationChecks
 from marvin.schemas.app_users import AccountInventory, FileTotals, FormerMember, InventoryLine, PromoteRequest
 from marvin.schemas.response.responses import SuccessResponse
 from marvin.schemas.user import PrivateUser
+from marvin.services.app_users import events as site_events
 from marvin.services.app_users import merge, records
+from marvin.services.event_bus_service.event_bus_service import EventBusService
 
 from .admin import _workspace
 
@@ -29,15 +32,26 @@ def account_inventory(
 
 
 @router.delete("/accounts/{account_id}", summary="Delete an account and everything it owns, without opening any of it")
-def delete_account(account_id: UUID4, user: PrivateUser = Depends(get_current_user), session: Session = Depends(generate_session)) -> SuccessResponse:
+def delete_account(
+    account_id: UUID4,
+    user: PrivateUser = Depends(get_current_user),
+    session: Session = Depends(generate_session),
+    bus: EventBusService = Depends(EventBusService.as_dependency),
+) -> SuccessResponse:
     group = _workspace(user, session)
+    removed = session.query(AppRecords).filter(AppRecords.workspace_id == group.id, AppRecords.owner_account_id == account_id).count()
     records.delete_account_data(session, group.id, account_id)
+    site_events.deleted(bus, group, account_id, records_removed=removed, admin_user_id=user.id)
     return SuccessResponse(message="Account and its data deleted.")
 
 
 @router.post("/accounts/{account_id}/promote", summary="Give a site account a role in the workspace, keeping everything it saved")
 def promote_account(
-    account_id: UUID4, body: PromoteRequest, user: PrivateUser = Depends(get_current_user), session: Session = Depends(generate_session)
+    account_id: UUID4,
+    body: PromoteRequest,
+    user: PrivateUser = Depends(get_current_user),
+    session: Session = Depends(generate_session),
+    bus: EventBusService = Depends(EventBusService.as_dependency),
 ) -> SuccessResponse:
     group = _workspace(user, session)
     try:
@@ -47,7 +61,8 @@ def promote_account(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Role must be one of OWNER, ADMIN, EDITOR, AUTHOR, VIEWER."
         ) from None
     OperationChecks(user).can_manage_members(group.id, granting=role)  # nobody grants above their own role
-    merge.promote(session, group, account_id, role)
+    member = merge.promote(session, group, account_id, role)
+    site_events.promoted(bus, group, member.id, role.value, admin_user_id=user.id)
     return SuccessResponse(message="The account is now a workspace member, with its records.")
 
 

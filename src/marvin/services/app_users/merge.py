@@ -49,6 +49,9 @@ def _move_to_account(session: Session, workspace_id, user_id, account_id) -> Non
 
 
 def _drop_account(session: Session, account_id) -> None:
+    from marvin.db.models.app_users import attribution
+
+    attribution.clear(session, account_id)
     session.query(AppSessions).filter(AppSessions.account_id == account_id).delete(synchronize_session=False)
     session.query(AppAccountTokens).filter(AppAccountTokens.account_id == account_id).delete(synchronize_session=False)
     session.query(AppAccounts).filter(AppAccounts.id == account_id).delete(synchronize_session=False)

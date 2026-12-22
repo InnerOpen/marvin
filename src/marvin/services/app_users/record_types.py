@@ -2,8 +2,10 @@
 
 A record type is entry-shaped (``schema_json.fields``, checked by the entry validator) plus an ``ownership`` block. What a package
 may say is deliberately narrow, and an update to an installed package never widens it:
-- ``visibility`` is ``private`` (only the owner) or ``workspace``; a type that is public or publishable is refused, so a package cannot
-  make private data public;
+- ``visibility`` is ``private`` (only the owner; ``workspace`` is refused until something implements it); a type that is public or publishable
+  is refused, so a package cannot make private data public;
+- ``adminLabel`` may name one text field as the record's display name, which workspace Admins then see in lists (a project's name). Nothing else
+  inside a record is shown to them, and the person can see exactly what is shown (``GET /my/privacy``);
 - ``inExport`` and ``inDeleteMyData`` can only be true (a person can always take their data and delete it);
 - scalar fields, and file fields (``asset``, ``asset-list``) that hold the person's own private files, only when ``ownership.files`` says
   which types and sizes. Resource and embed fields are refused.
@@ -19,7 +21,7 @@ from marvin.schemas.platform.blueprints import BlueprintApplyResult
 RESERVED_ROUTES = frozenset({"records", "files", "export", "me", "sign-in", "sign-out", "refresh", "claim"})
 ALLOWED_FIELD_TYPES = frozenset({"text", "textarea", "markdown", "number", "boolean", "select", "date", "datetime", "json"})
 FILE_FIELD_TYPES = frozenset({"asset", "asset-list"})  # a person's own files (see files.py); only with ownership.files
-_OWNERSHIP_KEYS = frozenset({"visibility", "route", "limits", "sharing", "showcase", "files", "inExport", "inDeleteMyData"})
+_OWNERSHIP_KEYS = frozenset({"visibility", "route", "limits", "sharing", "showcase", "files", "inExport", "inDeleteMyData", "adminLabel"})
 _LIMIT_KEYS = frozenset({"maxRecordsPerAccount", "maxRecordBytes", "maxStorageMbPerAccount"})
 _FILE_KEYS = frozenset({"types", "maxSizeMb"})
 _LIMIT_MAX = {"maxRecordsPerAccount": 10_000, "maxRecordBytes": 256 * 1024, "maxStorageMbPerAccount": 10_240}
@@ -69,6 +71,11 @@ def payload_problem(payload: dict, slug: str) -> str | None:
     if not isinstance(route, str) or not _ROUTE.match(route) or route in RESERVED_ROUTES:
         reserved = ", ".join(sorted(RESERVED_ROUTES))
         return f"record type '{slug}': route {route!r} must be lower-case letters, digits and dashes, and not one of {reserved}"
+    label = ownership.get("adminLabel")
+    if label is not None:
+        named = next((f for f in fields if isinstance(f, dict) and f.get("key") == label), None)
+        if named is None or named.get("type") != "text":
+            return f"record type '{slug}': ownership.adminLabel must name one of its text fields, the display name admins may see"
     limits = ownership.get("limits", {})
     if (
         not isinstance(limits, dict)

@@ -7,8 +7,10 @@ from sqlalchemy.orm import Session
 from marvin.db.db_setup import generate_session
 from marvin.schemas.app_users import AcceptInvite, AppMe, EmailOnly, ResetPasswordRequest, SessionOut, SignInRequest
 from marvin.schemas.response.responses import SuccessResponse
+from marvin.services.app_users import events as site_events
 from marvin.services.app_users import service
 from marvin.services.app_users.throttle import AppThrottle
+from marvin.services.event_bus_service.event_bus_service import EventBusService
 from marvin.services.security.login_throttle import Throttled
 
 from .deps import app_context, app_principal, visitor_ip
@@ -21,18 +23,39 @@ def _me(p: service.Principal) -> AppMe:
 
 
 @router.post("/accept-invite", status_code=status.HTTP_201_CREATED, summary="Create an account from an emailed invitation")
-def accept_invite(body: AcceptInvite, context: tuple = Depends(app_context), session: Session = Depends(generate_session)) -> SuccessResponse:
+def accept_invite(
+    body: AcceptInvite,
+    context: tuple = Depends(app_context),
+    session: Session = Depends(generate_session),
+    bus: EventBusService = Depends(EventBusService.as_dependency),
+) -> SuccessResponse:
     _client, group, _perms = context
-    service.accept_invite(session, group, body.token, body.password, body.full_name)
+    account = service.accept_invite(session, group, body.token, body.password, body.full_name)
+    site_events.signed_up(bus, group, account.id)
     return SuccessResponse(message="Your account is ready. You can sign in.")
 
 
 @router.post("/sign-in", summary="Sign in to the site")
-def sign_in(request: Request, body: SignInRequest, context: tuple = Depends(app_context), session: Session = Depends(generate_session)) -> SessionOut:
+def sign_in(
+    request: Request,
+    body: SignInRequest,
+    context: tuple = Depends(app_context),
+    session: Session = Depends(generate_session),
+) -> SessionOut:
     _client, group, _perms = context
+    # Sent at once, not as a background task: the answer to a lock is an error response, which carries no background work.
+    bus = EventBusService(bg_tasks=None, session=session)
     ip = visitor_ip(request)
     try:
-        token, principal = service.sign_in(session, group, body.email, body.password, ip, AppThrottle(session, group.id))
+        token, principal = service.sign_in(
+            session,
+            group,
+            body.email,
+            body.password,
+            ip,
+            AppThrottle(session, group.id),
+            on_locked=lambda account_id: site_events.locked(bus, group, account_id),
+        )
     except Throttled as e:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

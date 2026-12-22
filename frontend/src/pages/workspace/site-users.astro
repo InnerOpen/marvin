@@ -1,0 +1,244 @@
+---
+import LocalTime from "@/components/LocalTime.astro";
+import AppLayout from "@/layouts/AppLayout.astro";
+import { type AppOverview, getOverview } from "@/lib/api/appUsers";
+import { getAuthToken } from "@/lib/api/client";
+import { canManageCurrentWorkspace } from "@/lib/api/workspaces";
+import { requireAuth } from "@/lib/auth";
+import { formatBytes, timeAgo } from "@/lib/format";
+import { nullIfForbidden } from "@/lib/workspaceRole";
+
+await requireAuth(Astro.cookies, Astro.redirect, Astro.url.pathname, Astro.locals);
+const authToken = getAuthToken(Astro.cookies);
+
+let overview: AppOverview | null = null;
+let error: string | null = null;
+// The numbers are for Admins and Owners; the API answers anyone else with a 403.
+let adminOnly = false;
+try {
+  if (await canManageCurrentWorkspace(authToken, Astro.locals)) {
+    overview = await nullIfForbidden(getOverview(authToken));
+    adminOnly = overview === null;
+  } else {
+    adminOnly = true;
+  }
+} catch (e) {
+  console.error("[site-users] Error loading:", e);
+  error = e instanceof Error ? e.message : String(e);
+}
+
+const people = overview?.people;
+const storage = overview?.storage;
+// The three things that must be true before a person can sign in on the site.
+const steps = overview
+  ? [
+      {
+        done: Boolean(overview.siteUrl),
+        text: "The site's address is set (the links in invitation and reset emails point at it)",
+      },
+      {
+        done: overview.clientsWithSignin.length > 0,
+        text: overview.clientsWithSignin.length
+          ? `A site token may run sign-in: ${overview.clientsWithSignin.join(", ")}`
+          : "A site token (API client) has the Site Sign-in permission",
+        link: { href: "/publishing/clients", label: "API clients" },
+      },
+      { done: overview.signinEnabled, text: "Sign-in is turned on" },
+    ]
+  : [];
+---
+
+<AppLayout crumb="settings.site-users" adminOnly={adminOnly}>
+  <div class="toolbar">
+    <div>
+      <h2>Site users</h2>
+      <p>The people who sign in to this workspace's website. Accounts, saved records and files are kept apart from your content and your team.</p>
+    </div>
+    {overview && <a class="button" href="/workspace/site-users/people">People &amp; invitations</a>}
+  </div>
+
+  {error ? (
+    <div class="alert alert-error"><strong>Error:</strong> {error}</div>
+  ) : adminOnly || !overview || !people || !storage ? (
+    <div class="alert alert-info" role="status">Only workspace owners and admins can see or change site sign-in.</div>
+  ) : (
+    <>
+      <section class="card switch" data-enabled={overview.signinEnabled ? "true" : "false"}>
+        <div class="switch-head">
+          <div>
+            <h3>Sign-in on the site</h3>
+            <p class="muted">
+              {overview.signinEnabled
+                ? "On: invited people can sign in to this workspace's website."
+                : "Off: nobody can sign in, and nothing on the site reaches this."}
+            </p>
+          </div>
+          <span class:list={["pill", overview.signinEnabled ? "on" : "off"]}>{overview.signinEnabled ? "On" : "Off"}</span>
+        </div>
+
+        <form id="signin-form" class="switch-form">
+          <label class="field">
+            <span>Site address</span>
+            <input type="url" name="siteUrl" value={overview.siteUrl ?? ""} placeholder="https://studio.example.com" autocomplete="off" />
+            <small>Where the site lives, no path. Invitation and password-reset links go to it.</small>
+          </label>
+          <label class="field">
+            <span>Monthly AI cost cap per person (US dollars)</span>
+            <input type="number" name="personMonthUsd" min="0" step="0.01" value={overview.personMonthUsd ?? ""} placeholder="No cap" />
+            <small>Work done for a person stops once it has cost this much in a calendar month. Leave empty for no cap.</small>
+          </label>
+          <label class="check">
+            <input type="checkbox" name="enabled" checked={overview.signinEnabled} />
+            <span>Let people sign in on this site</span>
+          </label>
+          <div class="form-actions">
+            <button type="submit" class="button">Save</button>
+            <span id="signin-status" class="muted" role="status"></span>
+          </div>
+        </form>
+        <p class="warn" id="off-warning" hidden>Turning sign-in off signs everyone out of the site at once, and turning it on again does not bring those sign-ins back.</p>
+
+        <ol class="steps">
+          {steps.map((step) => (
+            <li class:list={{ done: step.done }}>
+              <span class="mark" aria-hidden="true">{step.done ? "✓" : "○"}</span>
+              <span>{step.text}{!step.done && step.link && <> · <a href={step.link.href}>{step.link.label}</a></>}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section class="numbers" aria-label="The people in numbers">
+        <div class="num"><strong>{people.accounts}</strong><span>accounts</span></div>
+        <div class="num"><strong>{people.signedUpLast7Days}</strong><span>signed up this week</span></div>
+        <div class="num" class:list={{ alert: people.locked > 0 }}><strong>{people.locked}</strong><span>locked now</span></div>
+        <div class="num"><strong>{people.disabled}</strong><span>disabled</span></div>
+        <div class="num"><strong>{people.pendingInvites}</strong><span>invitations waiting</span></div>
+        <div class="num"><strong>{people.openSignIns}</strong><span>signed in right now</span></div>
+        <div class="num"><strong>{people.membersUsingSite}</strong><span>team members used the site</span></div>
+        <div class="num"><strong>${overview.aiThisMonth.costUsd.toFixed(2)}</strong><span>AI for people this month ({overview.aiThisMonth.runs} runs)</span></div>
+        {overview.aiThisMonth.peopleOverCap > 0 && <div class="num alert"><strong>{overview.aiThisMonth.peopleOverCap}</strong><span>at their AI cap</span></div>}
+      </section>
+
+      <section class="card last">
+        <p><span class="muted">Last sign-up</span> {people.lastSignUpAt ? <><LocalTime iso={people.lastSignUpAt} format="datetime" /> ({timeAgo(people.lastSignUpAt)})</> : "none yet"}</p>
+        <p><span class="muted">Last sign-in</span> {people.lastSignInAt ? <><LocalTime iso={people.lastSignInAt} format="datetime" /> ({timeAgo(people.lastSignInAt)})</> : "none yet"}</p>
+        {people.lastMemberSignInAt && (
+          <p><span class="muted">Last team-member sign-in</span> <LocalTime iso={people.lastMemberSignInAt} format="datetime" /> ({timeAgo(people.lastMemberSignInAt)})</p>
+        )}
+        <p class="muted">Registration is by invitation only for now. <a href="/api/groups/app-users/usage.csv" download>Download this month's AI use per person</a> (a spreadsheet).</p>
+      </section>
+
+      <section class="card">
+        <h3>What people can keep here</h3>
+        <p class="muted">Each package you install says what a person may own. You see how many, how much space and, where the package allows it, a display name. Never what is inside.</p>
+        {overview.recordTypes.length === 0 ? (
+          <p>No package lets people keep anything yet. Accounts can sign in, but there is nothing to save.</p>
+        ) : (
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Kind</th><th>From</th><th class="num-col">Records</th><th class="num-col">People</th><th class="num-col">Space</th><th class="num-col">Files</th><th>You can see</th></tr>
+              </thead>
+              <tbody>
+                {overview.recordTypes.map((kind) => (
+                  <tr>
+                    <td><strong>{kind.name}</strong><br /><code>/my/{kind.route}</code></td>
+                    <td>{kind.sourcePackage ?? "—"}</td>
+                    <td class="num-col">{kind.records}</td>
+                    <td class="num-col">{kind.people}</td>
+                    <td class="num-col" title={`records ${formatBytes(kind.recordBytes)}, files ${formatBytes(kind.fileBytes)}`}>{formatBytes(kind.recordBytes + kind.fileBytes)}</td>
+                    <td class="num-col">{kind.acceptsFiles ? `${kind.files} (${formatBytes(kind.fileBytes)})` : "no files"}</td>
+                    <td>{kind.adminCanSee.length ? `Counts, space, ${kind.adminCanSee.join(", ")}` : "Counts and space only"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section class="card storage">
+        <h3>Where it is kept, and the backups</h3>
+        <dl>
+          <dt>Accounts and records</dt>
+          <dd>In Marvin's database ({formatBytes(storage.recordBytes)} in {storage.records} records). {storage.inMarvinBackups.accountsAndRecords ? "Marvin's database backups include them." : "Not in Marvin's backups."}</dd>
+          <dt>People's files</dt>
+          <dd>{storage.files} file{storage.files === 1 ? "" : "s"}, {formatBytes(storage.fileBytes)}, in <code>{storage.filesLocation}</code> on the server's own disk.</dd>
+        </dl>
+        <p class="warn">{storage.inMarvinBackups.privateFiles ? "Marvin's backups include these files." : "Marvin's backups do NOT include people's files. Back that folder up yourself before anyone relies on it."} <a href="/workspace/settings/backups">Backups</a></p>
+      </section>
+    </>
+  )}
+</AppLayout>
+
+<script>
+  import { appUsersAction } from "@/lib/api/appUsers";
+  import { apiErrorText } from "@/lib/text";
+
+  const form = document.getElementById("signin-form") as HTMLFormElement | null;
+  const status = document.getElementById("signin-status");
+  const warning = document.getElementById("off-warning");
+  const wasOn = document.querySelector<HTMLElement>(".switch")?.dataset.enabled === "true";
+  const enabledBox = form?.querySelector<HTMLInputElement>('input[name="enabled"]');
+
+  const showWarning = () => {
+    if (warning && enabledBox) warning.hidden = !(wasOn && !enabledBox.checked);
+  };
+  enabledBox?.addEventListener("change", showWarning);
+
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const data = new FormData(form);
+    const enabled = data.get("enabled") === "on";
+    const siteUrl = String(data.get("siteUrl") ?? "").trim();
+    const cap = String(data.get("personMonthUsd") ?? "").trim();
+    if (wasOn && !enabled && !window.confirm("Turn sign-in off? Everyone is signed out of the site right away.")) return;
+    const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (button) button.disabled = true;
+    if (status) status.textContent = "Saving…";
+    try {
+      await appUsersAction("PUT", "/settings", { signinEnabled: enabled, siteUrl: siteUrl || null, personMonthUsd: cap === "" ? null : Number(cap) });
+      window.location.reload();
+    } catch (e) {
+      if (status) status.textContent = apiErrorText(e);
+      if (button) button.disabled = false;
+    }
+  });
+</script>
+
+<style>
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin-bottom: 16px; }
+  .card h3 { margin: 0 0 4px; }
+  .muted { color: var(--muted); }
+  .switch-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+  .pill { padding: 2px 12px; border-radius: 999px; font-weight: 600; font-size: 0.85rem; border: 1px solid var(--line); }
+  .pill.on { background: var(--good); color: white; border-color: var(--good); }
+  .pill.off { color: var(--muted); }
+  .switch-form { display: grid; gap: 12px; margin: 14px 0; max-width: 520px; }
+  .field { display: grid; gap: 4px; }
+  .field input[type="url"] { width: 100%; }
+  .check { display: flex; gap: 8px; align-items: center; }
+  .form-actions { display: flex; gap: 12px; align-items: center; }
+  .warn { margin: 8px 0 0; padding: 8px 12px; background: var(--panel-2); border-left: 3px solid var(--gold); border-radius: 4px; }
+  .steps { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 6px; }
+  .steps li { display: flex; gap: 8px; color: var(--muted); }
+  .steps li.done { color: var(--ink); }
+  .steps .mark { width: 1.2em; text-align: center; }
+  .steps li.done .mark { color: var(--good); }
+  .numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .num { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 2px; }
+  .num strong { font-size: 1.6rem; }
+  .num span { color: var(--muted); font-size: 0.85rem; }
+  .num.alert strong { color: var(--gold); }
+  .last p { margin: 4px 0; }
+  .last .muted { display: inline-block; min-width: 12em; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .num-col { text-align: right; white-space: nowrap; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 8px 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  code { word-break: break-all; }
+</style>

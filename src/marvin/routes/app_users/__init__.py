@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from .admin import router as admin_router
 from .admin_records import router as admin_records_router
+from .admin_view import router as admin_view_router
 from .records import router as records_router
 from .site import router as site_router
 
@@ -14,5 +15,6 @@ router.include_router(records_router)
 admin_prefix_router = APIRouter(prefix="/groups/app-users")
 admin_prefix_router.include_router(admin_router)
 admin_prefix_router.include_router(admin_records_router)
+admin_prefix_router.include_router(admin_view_router)
 
 __all__ = ["admin_prefix_router", "router"]

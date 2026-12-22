@@ -5,6 +5,7 @@ import ipaddress
 from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from marvin.core.acting import current_app_account
 from marvin.core.dependencies.dependencies import get_publishing_context
 from marvin.core.permissions import Permissions
 from marvin.db.db_setup import generate_session
@@ -35,6 +36,10 @@ async def app_principal(
     principal = service.resolve_session(session, group.id, app_session)
     if principal is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not signed in.")
+    if principal.kind == "account":
+        # Everything this request sets off (events, workflow runs, AI runs) is for this person. An async dependency runs in the request's own
+        # context, and the route handler (run in a thread) is handed a copy of it. A member on the site already has a Marvin user id.
+        current_app_account.set(principal.id)
     return principal
 
 
