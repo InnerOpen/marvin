@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from pydantic import UUID4
+from pydantic import UUID4, Field
 
 from marvin.schemas._marvin import _MarvinModel
 
@@ -18,6 +18,17 @@ class SignInRequest(_MarvinModel):
     password: str
 
 
+class UpdateProfile(_MarvinModel):
+    """What a person may change about their own account. Empty clears the name."""
+
+    full_name: str | None = Field(default=None, max_length=255)
+
+
+class ChangePassword(_MarvinModel):
+    current_password: str
+    new_password: str
+
+
 class EmailOnly(_MarvinModel):
     email: str
 
@@ -25,6 +36,12 @@ class EmailOnly(_MarvinModel):
 class ResetPasswordRequest(_MarvinModel):
     token: str
     password: str
+
+
+class AppAbout(_MarvinModel):
+    """What a sign-in page may say about the site it is for."""
+
+    name: str
 
 
 class AppMe(_MarvinModel):
@@ -212,6 +229,7 @@ class Overview(_MarvinModel):
     signin_enabled: bool
     registration_mode: str
     site_url: str | None = None
+    hosted_sign_in_url: str
     person_month_usd: float | None = None
     ai_this_month: AiThisMonth
     clients_with_signin: list[str]
@@ -292,6 +310,7 @@ class PrivacyLine(_MarvinModel):
     name: str
     workspace_admins_can_see: list[str]
     note: str
+    count: int = 0  # how many of these this person has saved
 
 
 class UsageLine(_MarvinModel):

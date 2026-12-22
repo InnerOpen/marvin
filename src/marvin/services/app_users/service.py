@@ -22,6 +22,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from marvin.core.config import get_app_settings
 from marvin.core.security.security import hash_password, verify_password
 from marvin.db.models.app_users import AppAccounts, AppAccountTokens, AppInvites, AppSessions, AppWorkspaceSettings
 from marvin.db.models.app_users.app_users import ACCOUNT_STATUS_ACTIVE, ACCOUNT_STATUS_DISABLED
@@ -123,10 +124,21 @@ def save_settings(
         if person_month_usd is not None and person_month_usd < 0:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The monthly cap cannot be negative.")
         row.person_month_usd = person_month_usd or None  # zero or none: no cap
-    if row.signin_enabled and not row.site_url:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Set the site address before turning sign-in on.")
     session.commit()
     return row
+
+
+def hosted_url(group, path: str = "sign-in") -> str:
+    """A page of the sign-in Marvin hosts for this workspace (works for any site, with no code of its own)."""
+    return f"{get_app_settings().BASE_URL.rstrip('/')}/site/{group.slug}/{path}"
+
+
+def page_url(settings: AppWorkspaceSettings | None, group, path: str, token: str | None = None) -> str:
+    """Where an emailed link goes: the site's own page when the site has said it built one (its address is set), else Marvin's hosted page."""
+    query = f"?token={token}" if token else ""
+    if settings is not None and settings.site_url:
+        return f"{settings.site_url}/{path}{query}"
+    return hosted_url(group, path) + query
 
 
 def require_enabled(session: Session, workspace_id) -> AppWorkspaceSettings:
@@ -178,7 +190,7 @@ def invite(session: Session, group, email: str, invited_by) -> bool:
         )
     )
     session.commit()
-    return mailer.deliver("invite", email, f"{settings.site_url}/accept-invite?token={token}", group.name)
+    return mailer.deliver("invite", email, page_url(settings, group, "accept-invite", token), group.name)
 
 
 def accept_invite(session: Session, group, token: str, password: str, full_name: str | None) -> AppAccounts:
@@ -353,7 +365,7 @@ def forgot_password(session: Session, group, email: str, ip: str, throttle) -> t
         )
     )
     session.commit()
-    return ("reset", account.email, f"{settings.site_url}/reset-password?token={token}", group.name)
+    return ("reset", account.email, page_url(settings, group, "reset-password", token), group.name)
 
 
 def reset_password(session: Session, group, token: str, password: str) -> None:
@@ -367,6 +379,42 @@ def reset_password(session: Session, group, token: str, password: str) -> None:
     session.delete(row)
     session.query(AppSessions).filter_by(account_id=account.id).delete(synchronize_session=False)  # every sign-in ends
     session.commit()
+
+
+# --- my own details ------------------------------------------------------------------------------------------------------
+
+
+def _own_account(session: Session, principal: Principal) -> AppAccounts:
+    """The signed-in person's site account. A team member signed in with their own login has none: their name and password are their Marvin
+    profile's, changed in Marvin."""
+    account = session.get(AppAccounts, principal.id) if principal.kind == "account" else None
+    if account is None or str(account.workspace_id) != str(principal.workspace_id):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A team member changes these in Marvin, not on the site.")
+    return account
+
+
+def update_profile(session: Session, principal: Principal, full_name: str | None) -> AppAccounts:
+    """Change the name shown for this account. Blank clears it. The email is the sign-in and is not changed here."""
+    account = _own_account(session, principal)
+    account.full_name = (full_name or "").strip() or None
+    session.commit()
+    return account
+
+
+def change_password(session: Session, principal: Principal, current: str, new: str, ip: str, throttle) -> None:
+    """Choose a new password, given the current one. A wrong current password counts like a wrong sign-in (a stolen session must not be a
+    way to guess it). Every other sign-in of this account ends; this one stays."""
+    account = _own_account(session, principal)
+    throttle.check(account.email, ip)
+    if not verify_password(current or "", account.password_hash):
+        throttle.failed(account.email, ip)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Your current password is not right.")
+    check_password_rules(new)
+    account.password_hash = hash_password(new)
+    session.query(AppAccountTokens).filter_by(account_id=account.id).delete(synchronize_session=False)  # a reset link sent earlier is void
+    session.query(AppSessions).filter(AppSessions.account_id == account.id, AppSessions.id != principal.session_id).delete(synchronize_session=False)
+    session.commit()
+    throttle.succeeded(account.email)
 
 
 # --- admin ---------------------------------------------------------------------------------------------------------------

@@ -12,7 +12,12 @@ export interface SignInContext {
 
 /** Sign in against the backend and set the session cookie. Returns where to redirect: `returnPath` (already made safe)
  * on success, else the sign-in page with why. */
-export async function signIn(context: SignInContext, username: string, password: string, returnPath: string): Promise<string> {
+export async function signIn(
+  context: SignInContext,
+  username: string,
+  password: string,
+  returnPath: string,
+): Promise<string> {
   const back = returnPath !== "/" ? `&return=${encodeURIComponent(returnPath)}` : "";
   try {
     // Call backend /api/auth/token endpoint
@@ -61,7 +66,7 @@ export async function signIn(context: SignInContext, username: string, password:
 }
 
 /** The signing-in client's address for the backend: Cloudflare's header passed on as is, and X-Forwarded-For. */
-function clientIpHeaders(context: SignInContext): Record<string, string> {
+export function clientIpHeaders(context: SignInContext): Record<string, string> {
   const headers: Record<string, string> = {};
   const cf = context.request.headers.get("cf-connecting-ip");
   if (cf) headers["CF-Connecting-IP"] = cf;

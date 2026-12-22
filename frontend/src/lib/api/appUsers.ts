@@ -25,6 +25,7 @@ export interface AppOverview {
   signinEnabled: boolean;
   registrationMode: string;
   siteUrl: string | null;
+  hostedSignInUrl: string;
   personMonthUsd: number | null;
   aiThisMonth: { runs: number; costUsd: number; capUsd: number | null; peopleOverCap: number };
   clientsWithSignin: string[];

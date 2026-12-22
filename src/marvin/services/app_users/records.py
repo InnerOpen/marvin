@@ -254,8 +254,15 @@ def export_mine(session: Session, principal: Principal) -> dict:
     rows = _scoped(session, principal).order_by(AppRecords.created_at, AppRecords.id).all()
     names = {t.id: t.slug for t in session.query(AppRecordTypes).filter_by(group_id=principal.workspace_id)}
     mine = files._owned(session, principal).order_by(AppFiles.created_at, AppFiles.id).all()
+    account = session.get(AppAccounts, principal.id) if principal.kind == "account" else None
     return {
         "email": principal.email,
+        "account": {
+            "email": principal.email,
+            "fullName": principal.full_name,
+            "signedUpAt": account.created_at if account else None,
+            "lastSignInAt": account.last_sign_in_at if account else None,
+        },
         "records": [
             {"id": str(r.id), "type": names.get(r.record_type_id), "data": r.data_json, "createdAt": r.created_at, "updatedAt": r.update_at}
             for r in rows

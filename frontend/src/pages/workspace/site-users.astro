@@ -29,21 +29,23 @@ try {
 
 const people = overview?.people;
 const storage = overview?.storage;
-// The three things that must be true before a person can sign in on the site.
+// What a person needs to sign in: the switch. A site with pages of its own also gives its address and a site token; both are optional.
 const steps = overview
   ? [
+      { done: overview.signinEnabled, text: "Sign-in is turned on", optional: false },
       {
         done: Boolean(overview.siteUrl),
-        text: "The site's address is set (the links in invitation and reset emails point at it)",
+        text: "The site's own sign-in pages are set up: its address is set, and invitation and reset emails link to it instead of Marvin's page",
+        optional: true,
       },
       {
         done: overview.clientsWithSignin.length > 0,
         text: overview.clientsWithSignin.length
-          ? `A site token may run sign-in: ${overview.clientsWithSignin.join(", ")}`
-          : "A site token (API client) has the Site Sign-in permission",
+          ? `A site token may run sign-in for the site's own pages: ${overview.clientsWithSignin.join(", ")}`
+          : "A site token (API client) has the Site Sign-in permission, for the site's own pages",
         link: { href: "/publishing/clients", label: "API clients" },
+        optional: true,
       },
-      { done: overview.signinEnabled, text: "Sign-in is turned on" },
     ]
   : [];
 ---
@@ -79,9 +81,9 @@ const steps = overview
         <form id="signin-form" class="switch-form">
           <div class="form-grid">
             <label>
-              <span>Site address</span>
+              <span>Site address <small>(optional)</small></span>
               <input type="url" name="siteUrl" value={overview.siteUrl ?? ""} placeholder="https://studio.example.com" autocomplete="off" />
-              <small>Where the site lives, no path. Invitation and password-reset links go to it.</small>
+              <small>Only if the site has sign-in pages of its own. Leave it empty and invitation and password-reset links go to Marvin's sign-in page below.</small>
             </label>
             <label>
               <span>Monthly AI cost cap per person (US dollars)</span>
@@ -100,11 +102,25 @@ const steps = overview
         </form>
         <p class="warn" id="off-warning" hidden>Turning sign-in off signs everyone out of the site at once, and turning it on again does not bring those sign-ins back.</p>
 
+        <div class="hosted">
+          <h4>Sign-in page</h4>
+          <p class="muted">
+            {overview.signinEnabled
+              ? "Marvin hosts a sign-in page for this site. Link to it from the site, or send it to people. Until the site has pages of its own, this is where they sign in. Nothing shows on the site itself."
+              : "This is the address of Marvin's sign-in page for this site. It starts working when sign-in is turned on."}
+          </p>
+          <div class="copy-row">
+            <input type="text" readonly value={overview.hostedSignInUrl} aria-label="Sign-in page address" id="hosted-url" />
+            <button type="button" class="button secondary" id="copy-hosted">Copy</button>
+            {overview.signinEnabled && <a class="button secondary" href={overview.hostedSignInUrl} target="_blank" rel="noopener">Open</a>}
+          </div>
+        </div>
+
         <ol class="steps">
           {steps.map((step) => (
             <li class:list={{ done: step.done }}>
               <span class="mark" aria-hidden="true">{step.done ? "✓" : "○"}</span>
-              <span>{step.text}{!step.done && step.link && <> · <a href={step.link.href}>{step.link.label}</a></>}</span>
+              <span>{step.text}{step.optional && <span class="muted"> (optional)</span>}{!step.done && step.link && <> · <a href={step.link.href}>{step.link.label}</a></>}</span>
             </li>
           ))}
         </ol>
@@ -175,6 +191,19 @@ const steps = overview
 </AppLayout>
 
 <script>
+  document.getElementById("copy-hosted")?.addEventListener("click", async (event) => {
+    const input = document.getElementById("hosted-url") as HTMLInputElement | null;
+    const button = event.currentTarget as HTMLButtonElement;
+    if (!input) return;
+    try {
+      await navigator.clipboard.writeText(input.value);
+      button.textContent = "Copied";
+    } catch {
+      input.select(); // no clipboard (plain http): selected, ready for Ctrl+C
+      button.textContent = "Press Ctrl+C";
+    }
+  });
+
   import { appUsersAction } from "@/lib/api/appUsers";
   import { apiErrorText } from "@/lib/text";
 
@@ -223,6 +252,11 @@ const steps = overview
   .check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
   .form-actions { display: flex; gap: 12px; align-items: center; justify-content: flex-start; }
   .warn { margin: 8px 0 0; padding: 8px 12px; background: var(--panel-2); border-left: 3px solid var(--gold); border-radius: 4px; }
+  .hosted { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
+  .hosted h4 { margin: 0 0 4px; font-size: 14px; }
+  .hosted p { margin: 0 0 8px; }
+  .copy-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .copy-row input { flex: 1; min-width: 16rem; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); font-size: 14px; color: var(--ink); }
   .steps { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 6px; }
   .steps li { display: flex; gap: 8px; color: var(--muted); }
   .steps li.done { color: var(--ink); }

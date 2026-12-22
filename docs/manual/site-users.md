@@ -11,9 +11,14 @@ Registration is by invitation only. A sign-in is a separate kind of session (`ma
 
 ## Turning it on (Settings > Site users)
 
-1. Set the **site address** (`https://…`, no path). Invitation and password-reset emails link to it.
-2. Give the site's API client the **Site Sign-in** permission (Settings > Publishing > API Clients). No existing client has it.
-3. Turn **Let people sign in on this site** on. Turning it off signs everyone out at once; turning it on again does not bring those sign-ins back.
+1. Turn **Let people sign in on this site** on. Turning it off signs everyone out at once; turning it on again does not bring those sign-ins back.
+2. That is all a site needs to start with. Marvin hosts a **sign-in page** for the workspace (the address is on the Site users page, with a Copy button). Invitation and password-reset emails link to it. Link to it from the site, or send it to people; nothing shows on the site itself until the site has pages of its own.
+
+A site that wants its own look builds its own sign-in pages (see below). Then set the **site address** (`https://…`, no path) so the emails link to the site's pages instead of Marvin's, and give the site's API client the **Site Sign-in** permission (Settings > Publishing > API Clients). Both are optional.
+
+### The page Marvin hosts
+
+`/site/{workspace-slug}/sign-in` is the address. Nearby are pages to accept an invitation, to ask for and use a password reset, and **your account**: what the administrators can see, a download of everything the person saved, delete my account, and sign out. It shows the workspace's name. A workspace with sign-in off, or one that does not exist, gets the same "Sign-in is not available" page, so the pages say nothing about which workspaces exist. The session is kept in a cookie for that one site, readable only by Marvin's server.
 
 ## What an admin sees
 
@@ -50,7 +55,7 @@ A package can carry a `record_type` blueprint: what people own here. A record ty
 
 A package cannot declare a type that is public or publishable, cannot ask for `sharing` or `showcase` yet, and an update only adds fields. Removing a package keeps the record types and everyone's records.
 
-## For the site's developer
+## For the site's developer (a site with its own pages)
 
 All calls go to `/api/app-users/{workspace_slug}` from the site's **server** (never from a browser), with the API client in `Authorization: Bearer marvin_sk_…`, the person's session in `X-App-Session`, and the visitor's address in `X-App-Visitor-IP` (without it, failures are counted per email only). The browser keeps the session in a cookie on the site's own domain.
 
@@ -59,6 +64,7 @@ All calls go to `/api/app-users/{workspace_slug}` from the site's **server** (ne
 | `POST /accept-invite` | token + password (+ `fullName`) makes the account |
 | `POST /sign-in`, `/sign-out`, `/refresh` | sign-in returns `sessionToken`; a sign-in lasts at most 30 days |
 | `GET /me`, `DELETE /me` | who is signed in; delete my account and everything I saved |
+| `PATCH /me`, `POST /me/password` | change my name (blank clears it); change my password with the current one (my other sign-ins end; a wrong current password counts toward a lock). A team member signed in with their own login gets a 409: their name and password are their Marvin profile's. The email is not changed here |
 | `POST /forgot-password`, `/reset-password` | the emailed link |
 | `GET/POST /my/{route}`, `GET/PATCH/DELETE /my/{route}/{id}` | my records of one kind (`/my/records?type=` works for any) |
 | `POST /my/files?type=…`, `GET/DELETE /my/files/{id}`, `GET /my/files` | my private files (send `Content-Length`; not chunked) |

@@ -1,11 +1,23 @@
 """Site sign-in routes. Every call carries the site's API client (``Authorization: Bearer marvin_sk_...``, with the
 ``app:signin`` permission); calls that need a person also carry their session in ``X-App-Session``."""
 
+from dataclasses import replace
+
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from marvin.db.db_setup import generate_session
-from marvin.schemas.app_users import AcceptInvite, AppMe, EmailOnly, ResetPasswordRequest, SessionOut, SignInRequest
+from marvin.schemas.app_users import (
+    AcceptInvite,
+    AppAbout,
+    AppMe,
+    ChangePassword,
+    EmailOnly,
+    ResetPasswordRequest,
+    SessionOut,
+    SignInRequest,
+    UpdateProfile,
+)
 from marvin.schemas.response.responses import SuccessResponse
 from marvin.services.app_users import events as site_events
 from marvin.services.app_users import service
@@ -20,6 +32,21 @@ router = APIRouter(prefix="/{workspace_slug}", tags=["app-users"])
 
 def _me(p: service.Principal) -> AppMe:
     return AppMe(kind=p.kind, id=p.id, email=p.email, full_name=p.full_name, role=p.role, workspace_id=p.workspace_id, expires_at=p.expires_at)
+
+
+def _too_many(e: Throttled) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=f"Too many sign-in attempts. Try again in {e.minutes} minute{'s' if e.minutes != 1 else ''}.",
+        headers={"Retry-After": str(e.retry_after)},
+    )
+
+
+@router.get("/about", summary="The site's name, for a sign-in page (404 when this site has sign-in off)")
+def about(context: tuple = Depends(app_context), session: Session = Depends(generate_session)) -> AppAbout:
+    _client, group, _perms = context
+    service.require_enabled(session, group.id)
+    return AppAbout(name=group.name)
 
 
 @router.post("/accept-invite", status_code=status.HTTP_201_CREATED, summary="Create an account from an emailed invitation")
@@ -57,11 +84,7 @@ def sign_in(
             on_locked=lambda account_id: site_events.locked(bus, group, account_id),
         )
     except Throttled as e:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Too many sign-in attempts. Try again in {e.minutes} minute{'s' if e.minutes != 1 else ''}.",
-            headers={"Retry-After": str(e.retry_after)},
-        ) from None
+        raise _too_many(e) from None
     return SessionOut(session_token=token, expires_at=principal.expires_at, me=_me(principal))
 
 
@@ -80,6 +103,28 @@ def refresh(principal: service.Principal = Depends(app_principal), session: Sess
 @router.get("/me", summary="Who is signed in")
 def me(principal: service.Principal = Depends(app_principal)) -> AppMe:
     return _me(principal)
+
+
+@router.patch("/me", summary="Change my name")
+def update_me(body: UpdateProfile, principal: service.Principal = Depends(app_principal), session: Session = Depends(generate_session)) -> AppMe:
+    account = service.update_profile(session, principal, body.full_name)
+    return _me(replace(principal, full_name=account.full_name))
+
+
+@router.post("/me/password", summary="Change my password, given the current one; my other sign-ins end")
+def change_my_password(
+    request: Request,
+    body: ChangePassword,
+    context: tuple = Depends(app_context),
+    principal: service.Principal = Depends(app_principal),
+    session: Session = Depends(generate_session),
+) -> SuccessResponse:
+    _client, group, _perms = context
+    try:
+        service.change_password(session, principal, body.current_password, body.new_password, visitor_ip(request), AppThrottle(session, group.id))
+    except Throttled as e:
+        raise _too_many(e) from None
+    return SuccessResponse(message="Your password has been changed. Your other sign-ins have ended.")
 
 
 @router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED, summary="Email a password reset link")

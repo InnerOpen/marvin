@@ -167,12 +167,11 @@ def test_a_clients_token_does_not_work_on_another_workspaces_slug(site, other):
     assert res.status_code == 403
 
 
-def test_turning_sign_in_on_needs_the_site_address(db_session, site):
+def test_the_site_address_is_optional_and_must_look_like_one(db_session, site):
     from fastapi import HTTPException
 
-    with pytest.raises(HTTPException) as e:
-        service.save_settings(db_session, site.gid, signin_enabled=True, site_url=None, site_url_given=True)
-    assert e.value.status_code == 409
+    row = service.save_settings(db_session, site.gid, signin_enabled=True, site_url=None, site_url_given=True)
+    assert row.signin_enabled is True and row.site_url is None  # Marvin's own sign-in pages work without one
     for bad in ("http://example.com", "https://user:pw@example.com", "https://example.com/path", "ftp://example.com"):
         with pytest.raises(HTTPException):
             service.clean_site_url(bad)
@@ -460,7 +459,8 @@ def test_an_admin_manages_sign_in_and_cannot_read_anything_but_the_account_list(
         admin = _admin(ws, WorkspaceRole.ADMIN)
         base = "/api/groups/app-users"
         assert admin.get(f"{base}/settings").json()["signinEnabled"] is False
-        assert admin.put(f"{base}/settings", json={"signinEnabled": True}).status_code == 409  # no site address yet
+        on = admin.put(f"{base}/settings", json={"signinEnabled": True})
+        assert on.status_code == 200 and on.json()["siteUrl"] is None  # no site address needed: Marvin's own pages work
         saved = admin.put(f"{base}/settings", json={"signinEnabled": True, "siteUrl": SITE})
         assert saved.status_code == 200 and saved.json()["siteUrl"] == SITE
 

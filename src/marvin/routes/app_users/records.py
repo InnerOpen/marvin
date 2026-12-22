@@ -140,6 +140,7 @@ def list_my_files(
 def my_privacy(principal: service.Principal = Depends(app_principal), session: Session = Depends(generate_session)) -> list[PrivacyLine]:
     lines = []
     for t in session.query(records.AppRecordTypes).filter_by(group_id=principal.workspace_id).order_by(records.AppRecordTypes.slug):
+        mine = records._scoped(session, principal, t).count()
         shows = ["display name"] if (t.ownership_json or {}).get("adminLabel") else []
         lines.append(
             PrivacyLine(
@@ -149,6 +150,7 @@ def my_privacy(principal: service.Principal = Depends(app_principal), session: S
                 note="Administrators see how many you have, how much space they use and when they changed"
                 + (", and each one's display name." if shows else ".")
                 + " They cannot open what is inside them or your files.",
+                count=mine,
             )
         )
     return lines

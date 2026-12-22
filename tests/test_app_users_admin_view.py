@@ -326,3 +326,12 @@ def test_the_locked_filter_lists_only_those_locked_right_now(db_session, vault):
         _call(vault, "POST", "/sign-in", json={"email": "alice@t.test", "password": "wrong-wrong-wrong"})
     assert _emails(vault, "?status=locked") == (["alice@t.test"], 1)
     assert _emails(vault, "?status=active") == (["bob@t.test"], 1)  # locked is not "active" while it lasts
+
+
+def test_with_a_package_installed_the_person_sees_what_can_be_kept_and_how_much_of_it_is_theirs(db_session, vault):
+    _project(vault, "alice", bundle=_file(vault, "alice"))
+    mine = {line["type"]: line for line in _call(vault, "GET", "/my/privacy", session_token=vault.people["alice"]).json()}
+    theirs = {line["type"]: line for line in _call(vault, "GET", "/my/privacy", session_token=vault.people["bob"]).json()}
+    assert mine["project"]["count"] == 1 and theirs["project"]["count"] == 0  # a count of their own, never someone else's
+    exported = _call(vault, "GET", "/my/export", session_token=vault.people["alice"]).json()
+    assert exported["account"]["email"] == "alice@t.test" and len(exported["records"]) == 1

@@ -15,7 +15,7 @@ from marvin.db.models.users.users import Users
 from marvin.db.models.users.workspace_members import WorkspaceMembers
 
 from . import private_files, usage
-from .service import get_settings
+from .service import get_settings, hosted_url
 from .throttle import ACCOUNT, _key
 
 
@@ -322,6 +322,7 @@ def overview(session: Session, group) -> dict:
         "signin_enabled": bool(settings and settings.signin_enabled),
         "registration_mode": settings.registration_mode if settings else "invite",
         "site_url": settings.site_url if settings else None,
+        "hosted_sign_in_url": hosted_url(group, "sign-in"),
         "person_month_usd": settings.person_month_usd if settings else None,
         "ai_this_month": {
             "runs": sum(r["runs"] for r in ai_rows),
