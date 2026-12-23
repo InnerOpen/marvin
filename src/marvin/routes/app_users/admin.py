@@ -88,7 +88,9 @@ def create_invite(body: InviteCreate, user: PrivateUser = Depends(get_current_us
             error=True,
             link=result.link,
         )
-    return AppInviteOut(message="Invitation sent.")
+    # Delivered: the link is given too, so the admin can also pass it on (for example to a person whose mail is slow). It is the same
+    # one-time link as in the email.
+    return AppInviteOut(message="Invitation sent.", link=result.link)
 
 
 @router.post("/invites/bulk", status_code=status.HTTP_201_CREATED, summary="Email invitations to several people at once (at most 50)")
