@@ -180,7 +180,7 @@ class InviteResult(NamedTuple):
     delivered: bool
     """Whether the email was handed to the mail server."""
     link: str
-    """The link in it. Shown to the admin only when it was not delivered (nothing else would get it to the person)."""
+    """The link in it. Given to the admin for a single invitation (to copy), and always when it was not delivered."""
 
 
 def invite(session: Session, group, email: str, invited_by) -> InviteResult:

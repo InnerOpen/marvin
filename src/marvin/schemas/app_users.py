@@ -104,7 +104,7 @@ class AppInviteOut(_MarvinModel):
     message: str
     error: bool = False
     link: str | None = None
-    """The invitation link, only when the email could not be sent: nothing else would get it to the person."""
+    """The invitation link: always given, so the admin can copy it. When the email could not be sent it is the only way to get it to the person."""
 
 
 class AppBulkInviteCreate(_MarvinModel):

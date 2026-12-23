@@ -34,13 +34,17 @@ def mail_down(monkeypatch):
 # --- the link, when the email could not go ----------------------------------------------------------------------------------
 
 
-def test_an_invitation_gives_no_link_when_the_email_went(db_session, site, mailbox):
+def test_an_invitation_that_went_by_email_also_gives_the_admin_the_same_link(db_session, site, mailbox):
     res = _post(site, "/invites", {"email": "new@t.test"})
-    assert res.status_code == 201 and res.json() == {"message": "Invitation sent.", "error": False, "link": None}
-    assert mailbox[-1].to == "new@t.test"
+    body = res.json()
+    assert res.status_code == 201 and body["message"] == "Invitation sent." and body["error"] is False
+    assert mailbox[-1].to == "new@t.test" and body["link"] == mailbox[-1].link  # the one in the email, not a second one
+    # and it is the real link: it makes the account
+    accepted = _call(site, "POST", "/accept-invite", json={"token": _token_in(body["link"]), "password": PASSWORD})
+    assert accepted.status_code == 201
 
 
-def test_an_invitation_gives_the_admin_its_link_only_when_the_email_could_not_be_sent(db_session, site, mail_down):
+def test_an_invitation_that_could_not_be_emailed_says_so_and_gives_the_link(db_session, site, mail_down):
     res = _post(site, "/invites", {"email": "new@t.test"}).json()
     assert res["error"] is True and "could not be sent" in res["message"]
     assert res["link"].startswith("https://site.test/accept-invite?token=")

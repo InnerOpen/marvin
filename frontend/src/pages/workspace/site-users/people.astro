@@ -105,7 +105,8 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
           <input type="email" name="email" required placeholder="person@example.com" autocomplete="off" />
           <button class="button" type="submit">Send invitation</button>
         </form>
-        <p class="muted">They get an email with a link that works once for a week. A team member of this workspace signs in with their own login and needs no invitation.</p>
+        <div id="invite-result" hidden></div>
+        <p class="muted">They get an email with a link that works once for a week. You get the same link here to copy. A team member of this workspace signs in with their own login and needs no invitation.</p>
         <details class="bulk">
           <summary>Invite several people at once</summary>
           <form id="bulk-form">
@@ -348,10 +349,49 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
       .join("");
   }
 
-  document.getElementById("invite-form")?.addEventListener("submit", (event) => {
+  // The answer to an invitation, right under the box: what happened, and the link to copy.
+  const INVITE_RESULT = "site-users-invite-result";
+  function showInviteResult(text: string, bad: boolean, link?: string | null) {
+    const box = document.getElementById("invite-result");
+    if (!box) return;
+    box.hidden = false;
+    box.className = `alert ${bad ? "alert-error" : "alert-success"}`;
+    box.setAttribute("role", bad ? "alert" : "status");
+    box.textContent = text;
+    if (link) {
+      const hint = document.createElement("p");
+      hint.className = "muted";
+      hint.textContent = bad ? "Send them this link yourself:" : "Or send them the link yourself:";
+      box.append(hint, linkBox(link));
+    }
+  }
+  // After an invitation the page reloads so the waiting list shows it; the answer waits for that in this tab only, and is read once.
+  const waiting = sessionStorage.getItem(INVITE_RESULT);
+  if (waiting) {
+    sessionStorage.removeItem(INVITE_RESULT);
+    try {
+      const kept = JSON.parse(waiting) as { text: string; bad: boolean; link: string | null };
+      showInviteResult(kept.text, kept.bad, kept.link);
+    } catch {
+      /* nothing to show */
+    }
+  }
+  document.getElementById("invite-form")?.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const email = String(new FormData(event.target as HTMLFormElement).get("email") ?? "").trim();
-    run(() => appUsersAction("POST", "/invites", { email }));
+    const form = event.target as HTMLFormElement;
+    const email = String(new FormData(form).get("email") ?? "").trim();
+    const button = form.querySelector("button");
+    if (button) button.disabled = true;
+    try {
+      const answer = await appUsersAction("POST", "/invites", { email });
+      const bad = Boolean(answer?.error);
+      const text = bad ? (answer?.message ?? "Not done.") : `Invitation sent to ${email}.`;
+      sessionStorage.setItem(INVITE_RESULT, JSON.stringify({ text, bad, link: answer?.link ?? null }));
+      window.location.reload();
+    } catch (e) {
+      showInviteResult(apiErrorText(e), true);
+      if (button) button.disabled = false;
+    }
   });
 
   const STATUS_TEXT: Record<string, string> = {
