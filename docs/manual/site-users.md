@@ -59,6 +59,8 @@ A package can carry a `record_type` blueprint: what people own here. A record ty
 | `files` | `types` (for example `application/pdf`, `image/*`) and `maxSizeMb`; needed for `asset` / `asset-list` fields |
 | `limits` | `maxRecordsPerAccount`, `maxRecordBytes`, `maxStorageMbPerAccount` |
 
+A record type can also carry a `display` block (beside `ownership`, in the blueprint payload), which is how a site shows it: `title` (the tab or page heading, for example "Fabric shelf"), `intro`, `emptyText`, `icon` and `order` (a whole number, lowest first). It is presentation only, so an update may change it. A site reads it, with the route and the fields, from `GET /my/types` after a person signs in, and builds its pages from the answer instead of assuming what the workspace offers.
+
 A package cannot declare a type that is public or publishable, cannot ask for `sharing` or `showcase` yet, and an update only adds fields. Removing a package keeps the record types and everyone's records.
 
 ## Signing in from the site's own pages (the hand-over)
@@ -84,6 +86,7 @@ All calls go to `/api/app-users/{workspace_slug}` from the site's **server** (ne
 | `POST /forgot-password`, `/reset-password` | the emailed link |
 | `GET/POST /my/{route}`, `GET/PATCH/DELETE /my/{route}/{id}` | my records of one kind (`/my/records?type=` works for any) |
 | `POST /my/files?type=…`, `GET/DELETE /my/files/{id}`, `GET /my/files` | my private files (send `Content-Length`; not chunked) |
+| `GET /my/types` | what this site lets me keep: each kind's title, route, order and fields |
 | `GET /my/export`, `GET /my/privacy`, `POST /claim` | everything I saved; what admins can see; a member brings an old site account's records across |
 
 Another person's record or file answers 404, the same as one that does not exist.

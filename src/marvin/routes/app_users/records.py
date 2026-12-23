@@ -26,6 +26,8 @@ from marvin.schemas.app_users import (
     RecordIn,
     RecordList,
     RecordRead,
+    SiteTypeField,
+    SiteTypeInfo,
 )
 from marvin.schemas.response.responses import SuccessResponse
 from marvin.services.app_users import events as site_events
@@ -134,6 +136,38 @@ def list_my_files(
         for r in rows
     ]
     return FileList(items=items, total=total, limit=limit, offset=offset)
+
+
+@router.get("/my/types", summary="What this site lets me keep: each kind, where it lives and what it holds")
+def my_types(principal: service.Principal = Depends(app_principal), session: Session = Depends(generate_session)) -> list[SiteTypeInfo]:
+    out = []
+    for t in session.query(records.AppRecordTypes).filter_by(group_id=principal.workspace_id):
+        shown = (t.ownership_json or {}).get("display") or {}
+        out.append(
+            SiteTypeInfo(
+                slug=t.slug,
+                name=t.name,
+                route=t.route,
+                title=shown.get("title"),
+                intro=shown.get("intro"),
+                empty_text=shown.get("emptyText"),
+                icon=shown.get("icon"),
+                order=shown.get("order", 100),
+                takes_files=bool((t.ownership_json or {}).get("files")),
+                fields=[
+                    SiteTypeField(
+                        key=f["key"],
+                        label=f.get("label"),
+                        type=f["type"],
+                        required=bool(f.get("required")),
+                        options=f.get("options"),
+                        help_text=f.get("helpText"),
+                    )
+                    for f in (t.schema_json or {}).get("fields", [])
+                ],
+            )
+        )
+    return sorted(out, key=lambda x: (x.order, x.name))
 
 
 @router.get("/my/privacy", summary="What this site's administrators can see of what I save")

@@ -18,7 +18,7 @@ import re
 from marvin.db.models.app_users import AppRecordTypes
 from marvin.schemas.platform.blueprints import BlueprintApplyResult
 
-RESERVED_ROUTES = frozenset({"records", "files", "export", "me", "sign-in", "sign-out", "refresh", "claim"})
+RESERVED_ROUTES = frozenset({"records", "files", "export", "me", "sign-in", "sign-out", "refresh", "claim", "privacy", "types"})
 ALLOWED_FIELD_TYPES = frozenset({"text", "textarea", "markdown", "number", "boolean", "select", "date", "datetime", "json"})
 FILE_FIELD_TYPES = frozenset({"asset", "asset-list"})  # a person's own files (see files.py); only with ownership.files
 _OWNERSHIP_KEYS = frozenset({"visibility", "route", "limits", "sharing", "showcase", "files", "inExport", "inDeleteMyData", "adminLabel"})
@@ -56,6 +56,9 @@ def payload_problem(payload: dict, slug: str) -> str | None:
         EntryTypeSchemaDefinition.model_validate({"fields": fields})
     except Exception as e:  # noqa: BLE001 - the validator's own message is what the author needs
         return f"record type '{slug}': the fields are not valid: {e}"
+
+    if (problem := _display_problem(payload.get("display"), slug)) is not None:
+        return problem
 
     ownership = payload.get("ownership")
     if not isinstance(ownership, dict):
@@ -108,6 +111,25 @@ def payload_problem(payload: dict, slug: str) -> str | None:
     return None
 
 
+_DISPLAY_TEXT = {"title": 80, "intro": 600, "emptyText": 300, "icon": 16}
+
+
+def _display_problem(display: object, slug: str) -> str | None:
+    """How a site shows this type to the person (tab title, intro, empty text, icon, order): presentation only, all optional."""
+    if display is None:
+        return None
+    if not isinstance(display, dict) or set(display) - set(_DISPLAY_TEXT) - {"order"}:
+        return f"record type '{slug}': display takes title, intro, emptyText, icon and order"
+    for key, longest in _DISPLAY_TEXT.items():
+        value = display.get(key)
+        if value is not None and (not isinstance(value, str) or not value.strip() or len(value) > longest):
+            return f"record type '{slug}': display.{key} must be text of at most {longest} characters"
+    order = display.get("order")
+    if order is not None and (not isinstance(order, int) or isinstance(order, bool) or not 0 <= order <= 1000):
+        return f"record type '{slug}': display.order must be a whole number from 0 to 1000"
+    return None
+
+
 def route_of(payload: dict, slug: str) -> str:
     return (payload.get("ownership") or {}).get("route", slug)
 
@@ -121,6 +143,8 @@ def create(session, group_id, blueprint, slug: str, name: str, package: str | No
 
         raise BlueprintParameterError(f"another record type in this workspace already uses the route '{route}'")
     ownership = {k: v for k, v in payload["ownership"].items() if k != "route"}
+    if payload.get("display"):
+        ownership["display"] = payload["display"]  # how a site shows it; kept beside the rest of what the package declared
     session.add(
         AppRecordTypes(
             session=session,
@@ -152,7 +176,16 @@ def update(session, group_id, blueprint, row: AppRecordTypes, package: str | Non
     if wanted == "workspace" and stored == "private":
         result.leave("exists", "this package asks for visibility 'workspace', which would expose records people already saved; kept private")
         return result
+    display = blueprint.payload.get("display")
+    shown = display is not None and display != (row.ownership_json or {}).get("display")
+    if shown:  # presentation only, so a newer package may change it; nothing a person saved is touched
+        row.ownership_json = {**(row.ownership_json or {}), "display": display}
     if not new_fields:
+        if shown:
+            session.flush()
+            result.updated = True
+            result.detail = "updated how it is shown"
+            return result
         result.leave("current", "already up to date")
         return result
     if any(f.get("type") in FILE_FIELD_TYPES for f in new_fields) and not (row.ownership_json or {}).get("files"):
@@ -161,5 +194,5 @@ def update(session, group_id, blueprint, row: AppRecordTypes, package: str | Non
     row.schema_json = {"fields": [*(row.schema_json or {}).get("fields", []), *new_fields]}
     session.flush()
     result.updated = True
-    result.detail = f"added {', '.join(f['key'] for f in new_fields)}"
+    result.detail = f"added {', '.join(f['key'] for f in new_fields)}" + (" and updated how it is shown" if shown else "")
     return result
