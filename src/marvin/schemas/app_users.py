@@ -374,6 +374,31 @@ class PrivacyLine(_MarvinModel):
     count: int = 0  # how many of these this person has saved
 
 
+class SiteTypeField(_MarvinModel):
+    key: str
+    label: str | None = None
+    type: str
+    required: bool = False
+    options: list[str] | None = None
+    help_text: str | None = None
+
+
+class SiteTypeInfo(_MarvinModel):
+    """One kind of thing this site lets a person keep: what to call it, where it lives and what it holds, so a site can build its pages
+    from what the workspace's packages provide instead of assuming it."""
+
+    slug: str
+    name: str
+    route: str
+    title: str | None = None
+    intro: str | None = None
+    empty_text: str | None = None
+    icon: str | None = None
+    order: int = 100
+    takes_files: bool = False
+    fields: list[SiteTypeField]
+
+
 class UsageLine(_MarvinModel):
     account_id: UUID4
     email: str | None = None

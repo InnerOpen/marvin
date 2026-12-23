@@ -123,6 +123,11 @@ def _with(**changes):
         ({"ownership__visibility": "public"}, "visibility"),
         ({"ownership__visibility": ...}, "visibility"),
         ({"ownership__publishable": True}, "unknown ownership keys"),
+        ({"display": {"title": 3}}, "display.title"),
+        ({"display": {"nope": "x"}}, "display takes"),
+        ({"display": {"order": -1}}, "display.order"),
+        ({"ownership__route": "types"}, "route"),
+        ({"ownership__route": "privacy"}, "route"),
         ({"ownership__inExport": False}, "can only be true"),
         ({"ownership__inDeleteMyData": False}, "can only be true"),
         ({"ownership__route": "records"}, "route"),
@@ -387,3 +392,59 @@ def test_a_member_deleting_their_data_loses_records_but_keeps_their_marvin_accou
     db_session.expire_all()
     assert db_session.query(AppRecords).filter_by(owner_user_id=uid).count() == 0
     assert db_session.get(Users, uid) is not None
+
+
+# --- what a site can discover -------------------------------------------------------------------------------------------
+
+
+def _with_display(**shown):
+    bp = copy.deepcopy(PROJECT)
+    bp["payload"]["display"] = shown
+    return bp
+
+
+def test_a_person_can_ask_what_the_site_lets_them_keep(db_session, site, mailbox):
+    second = copy.deepcopy(PROJECT)
+    second.update(slug="fabric-item", name="Fabric")
+    second["payload"]["display"] = {
+        "title": "Fabric shelf",
+        "intro": "What you have.",
+        "emptyText": "Nothing on the shelf.",
+        "order": 30,
+        "icon": "x",
+    }
+    second["payload"]["ownership"]["route"] = "fabric"
+    first = _with_display(title="Projects", order=20)
+    _install(db_session, site, _manifest(first, second))
+    _make_account(db_session, site, mailbox, email="alice@t.test")
+    token = _sign_in(site, "alice@t.test").json()["sessionToken"]
+    res = _call(site, "GET", "/my/types", session_token=token)
+    assert res.status_code == 200, res.text
+    kinds = res.json()
+    assert [k["route"] for k in kinds] == ["projects", "fabric"]  # by the order the package gave, not by name
+    fabric = kinds[1]
+    assert fabric["title"] == "Fabric shelf" and fabric["emptyText"] == "Nothing on the shelf." and fabric["intro"] == "What you have."
+    assert [f["key"] for f in fabric["fields"]] == ["name", "notes", "pieces"] and fabric["fields"][0]["required"] is True
+    assert kinds[0]["title"] == "Projects" and kinds[0]["takesFiles"] is False
+    _record_cleanup(db_session, site)
+
+
+def test_the_types_belong_to_one_site_and_need_a_sign_in(db_session, site, other, mailbox):
+    _install(db_session, site)
+    assert _call(site, "GET", "/my/types").status_code == 401
+    _make_account(db_session, other, mailbox, email="zed@t.test")
+    token = _sign_in(other, "zed@t.test").json()["sessionToken"]
+    assert _call(other, "GET", "/my/types", session_token=token).json() == []  # this site has installed nothing
+    _record_cleanup(db_session, site)
+
+
+def test_an_update_changes_how_a_type_is_shown_and_nothing_a_person_saved(db_session, studio):
+    id_ = _save(studio, "alice")
+    changed = _with_display(title="Projects", intro="Each make.", order=5)
+    packages.update(db_session, studio.gid, packages.parse_manifest(_manifest(changed, version="2")))
+    db_session.commit()
+    db_session.expire_all()
+    row = db_session.query(AppRecordTypes).filter_by(group_id=studio.gid, slug="project").one()
+    assert row.ownership_json["display"] == {"title": "Projects", "intro": "Each make.", "order": 5}
+    assert row.ownership_json["limits"]["maxRecordsPerAccount"] == 3 and row.ownership_json["visibility"] == "private"
+    assert _call(studio, "GET", f"/my/projects/{id_}", session_token=studio.people["alice"]).status_code == 200
