@@ -73,6 +73,16 @@ A site with pages of its own can still use the sign-in Marvin hosts, and take th
 
 A code works once, for a minute, for the address it was sent to; a wrong attempt spends it too. It dies with the hosted sign-in it came from, and spending it ends that hosted sign-in too (the site cannot sign someone out of Marvin's page, so it is not left open for the next person at a shared computer: signing in through the site again asks for the password). The redirect may not already carry a `code` or `state` of its own. The new session is the site's own, and the 30-day limit counts from the original sign-in. A person disabled, or a team member removed, in the meantime gets nothing.
 
+### Passing a signed-in person on to another app of the workspace
+
+A workspace can have a second tool with its own server and its own address (Pattern Studio's cutter next to its site). Give that tool its **own API client** with `app:signin` and `app:origin` (its address, e.g. `https://cutter.example`) in its permissions. The person signs in once, to the site, and the tool takes them from there:
+
+1. The tool sends the visitor to the site with a `state` of its own (kept in a cookie on the tool's domain) and the page of the tool to come back to.
+2. The site's **server**, which holds the person's session, calls `POST /api/app-users/{slug}/pass-on` with `{"redirectUri": "<a page at the tool's address>", "state": "…"}`. The redirect must be at the `app:origin` of an enabled client that can sign people in (same scheme, host and port, no credentials, fragment, `code` or `state`); the site's own address is not one. The answer is `{"location": …}`: the redirect with `?code=…&state=…`.
+3. The visitor comes back to the tool, which checks the `state` and spends the code with **its own client**: `POST /exchange`, as above. The tool gets a separate session for the same person, with the same original sign-in date.
+
+The person's sign-in to the site stays as it is (nothing ends), and the code dies with it. A code is for the kind of caller it was made for: an app's client cannot spend a hosted-page code, and the site's client cannot spend a code made for an app.
+
 ## For the site's developer (a site with its own pages)
 
 All calls go to `/api/app-users/{workspace_slug}` from the site's **server** (never from a browser), with the API client in `Authorization: Bearer marvin_sk_…`, the person's session in `X-App-Session`, and the visitor's address in `X-App-Visitor-IP` (without it, failures are counted per email only). The browser keeps the session in a cookie on the site's own domain.
@@ -80,6 +90,7 @@ All calls go to `/api/app-users/{workspace_slug}` from the site's **server** (ne
 | Call | What it does |
 |---|---|
 | `POST /accept-invite` | token + password (+ `fullName`) makes the account |
+| `POST /pass-on` | with the person's session: a one-time code for another app of the workspace (see above) |
 | `POST /sign-in`, `/sign-out`, `/refresh` | sign-in returns `sessionToken`; a sign-in lasts at most 30 days |
 | `GET /me`, `DELETE /me` | who is signed in; delete my account and everything I saved |
 | `PATCH /me`, `POST /me/password` | change my name (blank clears it); change my password with the current one (my other sign-ins end; a wrong current password counts toward a lock). A team member signed in with their own login gets a 409: their name and password are their Marvin profile's. The email is not changed here |
