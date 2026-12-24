@@ -151,6 +151,20 @@ def handoff(
     return HandoffLocation(location=service.issue_handoff(session, group, principal, body.redirect_uri, body.state))
 
 
+@router.post("/pass-on", summary="Where to send me so another app of this site can sign me in too (the site's server only)")
+def pass_on(
+    request: Request,
+    body: HandoffRequest,
+    context: tuple = Depends(app_context),
+    principal: service.Principal = Depends(app_principal),
+    session: Session = Depends(generate_session),
+) -> HandoffLocation:
+    if is_hosted(request):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
+    _client, group, _perms = context
+    return HandoffLocation(location=service.pass_on(session, group, principal, body.redirect_uri, body.state))
+
+
 @router.post("/exchange", summary="Spend the one-time code a visitor came back with for a sign-in of the site's own (the site's server only)")
 def exchange(
     request: Request,
@@ -160,8 +174,8 @@ def exchange(
 ) -> SessionOut:
     if is_hosted(request):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")  # only with the site's API client
-    _client, group, _perms = context
-    token, principal = service.exchange_handoff(session, group, body.code, body.redirect_uri)
+    client, group, _perms = context
+    token, principal = service.exchange_handoff(session, group, body.code, body.redirect_uri, client)
     return SessionOut(session_token=token, expires_at=principal.expires_at, me=_me(principal))
 
 

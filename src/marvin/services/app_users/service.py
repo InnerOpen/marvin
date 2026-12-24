@@ -25,9 +25,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from marvin.core.config import get_app_settings
+from marvin.core.permissions import Permissions
 from marvin.core.security.security import hash_password, verify_password
 from marvin.db.models.app_users import AppAccounts, AppAccountTokens, AppHandoffCodes, AppInvites, AppSessions, AppWorkspaceSettings
 from marvin.db.models.app_users.app_users import ACCOUNT_STATUS_ACTIVE, ACCOUNT_STATUS_DISABLED
+from marvin.db.models.platform.api_clients import APIClients
 from marvin.db.models.users.users import AuthMethod, Users
 from marvin.services.platform_policy import security, site_users
 from marvin.services.security.client_info import UNKNOWN_IP
@@ -392,12 +394,10 @@ def _origin(url: str) -> tuple[str, str, int] | None:
     return parsed.scheme, parsed.hostname.lower(), port or (443 if parsed.scheme == "https" else 80)
 
 
-def check_redirect(settings: AppWorkspaceSettings | None, redirect_uri: str) -> str:
-    """`redirect_uri` if it is a page of the site whose address the workspace has given (same scheme, host and port), else 422. Nothing is
-    ever sent to an address that is not the site's own: no credentials, no fragment, no control characters or backslashes, and no `code` or
-    `state` of its own (they are the ones added)."""
-    if settings is None or not settings.site_url:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This site has no address set, so there is nowhere to send a sign-in.")
+def _check_address(origin_of: str, redirect_uri: str) -> str:
+    """`redirect_uri` if it is a page of the site at `origin_of` (same scheme, host and port), else 422. Nothing is ever sent to an address
+    that is not that site's own: no credentials, no fragment, no control characters or backslashes, and no `code` or `state` of its own
+    (they are the ones added)."""
     value = (redirect_uri or "").strip()
     refused = HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="That address is not a page of this site.")
     if len(value) > 1000 or _UNSAFE_URL.search(value):
@@ -407,17 +407,31 @@ def check_redirect(settings: AppWorkspaceSettings | None, redirect_uri: str) -> 
         queried = {k for k, _ in parse_qsl(parsed.query, keep_blank_values=True)}
     except ValueError:
         raise refused from None
-    site = _origin(settings.site_url)
+    site = _origin(origin_of)
     if site is None or _origin(value) != site or parsed.username or parsed.password or parsed.fragment or queried & {"code", "state"}:
         raise refused
     return value
 
 
-def issue_handoff(session: Session, group, principal: Principal, redirect_uri: str, state: str | None) -> str:
-    """Where to send a signed-in visitor so the site's own server can take their sign-in over: `redirect_uri` with a one-time `code` (and the
-    site's own `state`, untouched). The code is good for a minute, for that address, and only once."""
-    settings = require_enabled(session, group.id)
-    target = check_redirect(settings, redirect_uri)
+def check_redirect(settings: AppWorkspaceSettings | None, redirect_uri: str) -> str:
+    """`redirect_uri` if it is a page of the site whose address the workspace has given, else 422."""
+    if settings is None or not settings.site_url:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This site has no address set, so there is nowhere to send a sign-in.")
+    return _check_address(settings.site_url, redirect_uri)
+
+
+APP_ORIGIN = "app:origin"
+
+
+def app_origin_of(client) -> str | None:
+    """Where this API client says its own pages are (`app:origin`, an http(s) address), when it is a usable one: that makes it an app of its
+    own next to the site (a tool that has its own server and signs the same people in), not the site itself."""
+    value = (getattr(client, "permissions", None) or {}).get(APP_ORIGIN)
+    return value if isinstance(value, str) and _origin(value) is not None else None
+
+
+def _make_code(session: Session, group, session_id, target: str, state: str | None) -> str:
+    """A one-time code for `target`, from the sign-in `session_id`, and `target` with it (and the caller's own `state`, untouched) added."""
     now = _now()
     session.query(AppHandoffCodes).filter(AppHandoffCodes.expires_at < now).delete(synchronize_session=False)
     code = new_link_token()
@@ -425,7 +439,7 @@ def issue_handoff(session: Session, group, principal: Principal, redirect_uri: s
         AppHandoffCodes(
             session=session,
             workspace_id=group.id,
-            session_id=principal.session_id,
+            session_id=session_id,
             token_hash=hash_token(code),
             redirect_uri=target,
             expires_at=now + timedelta(seconds=site_users().handoff_seconds),
@@ -437,10 +451,35 @@ def issue_handoff(session: Session, group, principal: Principal, redirect_uri: s
     return urlunparse(parsed._replace(query=urlencode(query)))
 
 
-def exchange_handoff(session: Session, group, code: str, redirect_uri: str) -> tuple[str, Principal]:
-    """Spend a code for a session of the site's own: the same person, a new token, the same original sign-in date (so the 30-day limit carries
-    over). The code is gone however this ends. Every refusal is the same 400."""
+def issue_handoff(session: Session, group, principal: Principal, redirect_uri: str, state: str | None) -> str:
+    """Where to send a signed-in visitor so the site's own server can take their sign-in over: `redirect_uri` with a one-time `code` (and the
+    site's own `state`, untouched). The code is good for a minute, for that address, and only once."""
+    settings = require_enabled(session, group.id)
+    return _make_code(session, group, principal.session_id, check_redirect(settings, redirect_uri), state)
+
+
+def pass_on(session: Session, group, principal: Principal, redirect_uri: str, state: str | None) -> str:
+    """Where to send a person who is signed in to the site so another app of the workspace (an API client with its own `app:origin`) can
+    sign them in too: `redirect_uri`, which must be a page at one of those addresses, with a one-time code. The person's own sign-in stays."""
     require_enabled(session, group.id)
+    for client in session.query(APIClients).filter(APIClients.group_id == group.id, APIClients.enabled.is_(True), APIClients.revoked_at.is_(None)):
+        origin = app_origin_of(client)
+        if origin and (client.permissions or {}).get(Permissions.APP_SIGNIN) is True:
+            try:
+                return _make_code(session, group, principal.session_id, _check_address(origin, redirect_uri), state)
+            except HTTPException:
+                continue
+    raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="That address is not a page of an app of this site.")
+
+
+def exchange_handoff(session: Session, group, code: str, redirect_uri: str, client=None) -> tuple[str, Principal]:
+    """Spend a code for a session of the caller's own: the same person, a new token, the same original sign-in date (so the 30-day limit carries
+    over). The code is gone however this ends. Every refusal is the same 400.
+
+    A code is for the kind of caller it was made for. The site's own client (no `app:origin`) spends only a code for a page of the site, made
+    from a hosted sign-in, which ends that hosted sign-in. An app's client spends only a code for a page at its own address, made from a person's
+    sign-in to the site, which stays."""
+    settings = require_enabled(session, group.id)
     row = session.query(AppHandoffCodes).filter_by(workspace_id=group.id, token_hash=hash_token(code or "")).one_or_none()
     if row is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=_BAD_HANDOFF)
@@ -448,6 +487,11 @@ def exchange_handoff(session: Session, group, code: str, redirect_uri: str) -> t
     if session.query(AppHandoffCodes).filter_by(id=row.id).delete(synchronize_session=False) == 0:  # a second use at the same moment
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=_BAD_HANDOFF)
     session.commit()
+    own = app_origin_of(client)
+    try:
+        _check_address(own, sent_to) if own else check_redirect(settings, sent_to)
+    except HTTPException:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=_BAD_HANDOFF) from None
     source = session.get(AppSessions, source_id)
     if expires_at < _now() or sent_to != (redirect_uri or "").strip() or source is None or source.expires_at < _now() or _too_old(source):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=_BAD_HANDOFF)
@@ -457,9 +501,10 @@ def exchange_handoff(session: Session, group, code: str, redirect_uri: str) -> t
         session, group.id, user_id=source.user_id, account_id=source.account_id, started=source.created_at, stamp=source.credential_stamp
     )
     fresh.expires_at = min(fresh.expires_at, source.created_at + timedelta(days=site_users().session_max_days))
-    # The hosted sign-in has done its work: left alive, it would sign the next person at a shared computer straight back in to the site
-    # after the site signed the first one out (the site cannot end it). Signing in through the site again asks for the password.
-    session.query(AppSessions).filter_by(id=source.id).delete(synchronize_session=False)
+    if own is None:
+        # The hosted sign-in has done its work: left alive, it would sign the next person at a shared computer straight back in to the site
+        # after the site signed the first one out (the site cannot end it). Signing in through the site again asks for the password.
+        session.query(AppSessions).filter_by(id=source.id).delete(synchronize_session=False)
     session.commit()
     return token, _principal(session, fresh)
 

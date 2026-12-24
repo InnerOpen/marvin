@@ -2,15 +2,20 @@
 """Handing a hosted sign-in over to a site's own server: a one-time code, for the site's own address, spent with the site's API client for a
 separate session of the site's own."""
 
+import uuid
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
+from marvin.core.permissions import Permissions
 from marvin.db.models.app_users import AppAccounts, AppHandoffCodes, AppSessions
+from marvin.db.models.platform.api_clients import APIClients
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.db.models.users.workspace_members import WorkspaceMembers
+from marvin.repos.all_repositories import get_repositories
+from marvin.schemas.platform.api_clients import APIClientCreate
 from marvin.services.app_users import service
 from marvin.services.platform_policy import site_users
-from tests.test_app_users import PASSWORD, SITE, _call, _user, mailbox, other, site  # noqa: F401
+from tests.test_app_users import PASSWORD, SITE, _call, _make_account, _sign_in, _user, mailbox, other, site  # noqa: F401
 from tests.test_app_users_hosted import _hosted, _hosted_account
 
 CALLBACK = f"{SITE}/auth/callback"
@@ -180,3 +185,135 @@ def test_a_team_member_hands_over_as_a_member_and_loses_it_with_the_membership(d
 
 def test_the_hosted_about_tells_the_sites_address_for_a_link_back(db_session, site):
     assert _hosted(site, "GET", "/about").json()["siteUrl"] == SITE
+
+
+# --- passing a person on to another app of the workspace ----------------------------------------------------------------------
+
+APP = "https://cutter.test"
+ARRIVE = f"{APP}/auth/arrive"
+
+
+def _app_client(db, site, origin=APP, *, signin=True, **extra):
+    """A second API client of the workspace for an app of its own at `origin`. Returns its token."""
+    perms = {**({Permissions.APP_SIGNIN: True} if signin else {}), **({"app:origin": origin} if origin is not None else {}), **extra}
+    return get_repositories(db, group_id=site.gid).api_clients.create(APIClientCreate(name=f"app {uuid.uuid4().hex[:8]}", permissions=perms)).token
+
+
+def _site_in(db, site, mailbox):
+    _make_account(db, site, mailbox)
+    return _sign_in(site).json()["sessionToken"]
+
+
+def _pass_on(site, token, redirect=ARRIVE, state="s-9"):
+    return _call(site, "POST", "/pass-on", session_token=token, json={"redirectUri": redirect, "state": state})
+
+
+def _spend(site, app_token, code, redirect=ARRIVE):
+    return _call(site, "POST", "/exchange", token=app_token, json={"code": code, "redirectUri": redirect})
+
+
+def test_a_person_signed_in_to_the_site_is_passed_on_to_the_app_and_stays_signed_in_to_the_site(db_session, site, mailbox):
+    app_token = _app_client(db_session, site)
+    mine = _site_in(db_session, site, mailbox)
+    res = _pass_on(site, mine)
+    location = urlparse(res.json()["location"])
+    assert f"{location.scheme}://{location.netloc}{location.path}" == ARRIVE
+    query = parse_qs(location.query)
+    assert query["state"] == ["s-9"]  # the app's own, untouched
+
+    spent = _spend(site, app_token, query["code"][0])
+    assert spent.status_code == 200, spent.text
+    theirs = spent.json()["sessionToken"]
+    assert theirs.startswith("marvin_ap_") and theirs != mine
+    assert _call(site, "GET", "/me", session_token=theirs, token=app_token).json()["email"] == "alice@t.test"
+    assert _call(site, "GET", "/me", session_token=mine).json()["email"] == "alice@t.test"  # the site's own sign-in is left alone
+    assert _spend(site, app_token, query["code"][0]).status_code == 400  # once
+
+
+def test_the_new_sign_in_carries_the_original_date_and_ends_with_the_site_sign_in_that_made_it_never(db_session, site, mailbox):
+    app_token = _app_client(db_session, site)
+    mine = _site_in(db_session, site, mailbox)
+    source = db_session.query(AppSessions).filter_by(workspace_id=site.gid).one()
+    started = datetime.now(UTC) - timedelta(days=site_users().session_max_days - 1)
+    source.created_at = started
+    db_session.commit()
+    spent = _spend(site, app_token, _code(_pass_on(site, mine))).json()
+    assert datetime.fromisoformat(spent["expiresAt"]) <= started + timedelta(days=site_users().session_max_days, seconds=5)
+
+
+def test_a_person_is_only_passed_on_to_a_page_at_an_address_an_app_of_the_workspace_has_given(db_session, site, mailbox):
+    _app_client(db_session, site)
+    mine = _site_in(db_session, site, mailbox)
+    for bad in (
+        f"{SITE}/auth/arrive",  # the site's own address is not an app's
+        "https://evil.test/auth/arrive",
+        "https://cutter.test.evil.test/auth/arrive",
+        "http://cutter.test/auth/arrive",
+        "https://cutter.test:8443/auth/arrive",
+        "https://user:pw@cutter.test/auth/arrive",
+        "https://cutter.test/auth/arrive#x",
+        "https://cutter.test/auth/arrive?code=mine",
+        "https://cutter.test/auth\\arrive",
+    ):
+        assert _pass_on(site, mine, bad).status_code == 422, bad
+    assert db_session.query(AppHandoffCodes).filter_by(workspace_id=site.gid).count() == 0
+    assert _pass_on(site, mine, f"{APP}/anything?x=1").status_code == 200
+
+
+def test_a_client_that_cannot_sign_people_in_or_is_switched_off_is_no_destination(db_session, site, mailbox):
+    mine = _site_in(db_session, site, mailbox)
+    _app_client(db_session, site, "https://nosignin.test", signin=False)
+    _app_client(db_session, site, "not an address")
+    _app_client(db_session, site, 42)
+    off = _app_client(db_session, site, "https://off.test")
+    db_session.query(APIClients).filter(
+        APIClients.group_id == site.gid, APIClients.permissions["app:origin"].as_string() == "https://off.test"
+    ).update({"enabled": False}, synchronize_session=False)
+    db_session.commit()
+    assert off
+    for bad in ("https://nosignin.test/a", "https://off.test/a", "not an address", "https://other.test/a"):
+        assert _pass_on(site, mine, bad).status_code == 422, bad
+
+
+def test_a_code_is_for_the_kind_of_caller_it_was_made_for(db_session, site, mailbox):
+    app_token = _app_client(db_session, site)
+    mine = _site_in(db_session, site, mailbox)
+    code = _code(_pass_on(site, mine))
+    assert _exchange(site, code, ARRIVE).status_code == 400  # the site's own client cannot spend the app's code
+    code = _code(_pass_on(site, mine))
+    assert _spend(site, app_token, code, redirect=f"{APP}/elsewhere").status_code == 400  # nor the app one for another page
+    assert _spend(site, app_token, code).status_code == 400  # a wrong try spends it
+
+    other_app = _app_client(db_session, site, "https://second.test")
+    code = _code(_pass_on(site, mine))
+    assert _spend(site, other_app, code).status_code == 400  # nor can another app's client
+
+    hosted = _hosted_account(db_session, site, mailbox, email="bob@t.test") or None
+    hosted_token = _hosted(site, "POST", "/sign-in", json={"email": "bob@t.test", "password": PASSWORD}).json()["sessionToken"]
+    assert hosted is None or hosted
+    hosted_code = _code(_handoff(site, hosted_token))
+    assert _spend(site, app_token, hosted_code, redirect=CALLBACK).status_code == 400  # an app cannot spend a hosted code for the site
+    assert _hosted(site, "GET", "/me", session_token=hosted_token).status_code == 200  # (and that did not end the hosted sign-in)
+
+
+def test_passing_on_needs_the_site_client_and_a_sign_in_and_is_not_on_the_hosted_pages(db_session, site, mailbox):
+    app_token = _app_client(db_session, site)
+    mine = _site_in(db_session, site, mailbox)
+    assert _call(site, "POST", "/pass-on", json={"redirectUri": ARRIVE}).status_code == 401  # no sign-in
+    assert _call(site, "POST", "/pass-on", token="marvin_sk_nope", session_token=mine, json={"redirectUri": ARRIVE}).status_code in (401, 403)
+    assert _hosted(site, "POST", "/pass-on", session_token=mine, json={"redirectUri": ARRIVE}).status_code == 404
+    assert _call(site, "POST", "/exchange", token=app_token, json={"code": "x" * 40, "redirectUri": ARRIVE}).status_code == 400
+
+
+def test_a_code_for_an_app_dies_with_the_site_sign_in_it_came_from_and_with_a_disabled_account(db_session, site, mailbox):
+    app_token = _app_client(db_session, site)
+    mine = _site_in(db_session, site, mailbox)
+    code = _code(_pass_on(site, mine))
+    _call(site, "POST", "/sign-out", session_token=mine)
+    assert _spend(site, app_token, code).status_code == 400
+
+    mine = _sign_in(site).json()["sessionToken"]
+    code = _code(_pass_on(site, mine))
+    db_session.query(AppAccounts).filter_by(workspace_id=site.gid).one().status = "disabled"
+    db_session.commit()
+    assert _spend(site, app_token, code).status_code == 400
