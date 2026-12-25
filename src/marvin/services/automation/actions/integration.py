@@ -53,7 +53,8 @@ without a `source`.
 An action with a `speech.*` / `audio.*` capability (ElevenLabs' `synthesize`, `dialogue`, `sound_effect`, `music`) returns
 audio the same way: kept as an asset, replaced by `asset: {id, slug, url, duration_seconds, …}` — see
 media.keep_generated_audio. `speech.transcribe` goes the other way: its `source` is an audio or video asset, handed to
-the provider as `audio_b64` / `audio_mime`, and it answers text.
+the provider as `audio_b64` / `audio_mime`, and it answers text. `voice.clone` (ElevenLabs' `clone_voice`) is handed its `source`
+the same way and answers a `voice_id`; nothing is kept as an asset.
 
 An action with a `video.*` capability (ElevenLabs' `make_video`, video.from_image) returns a video the same way: kept as an
 asset, replaced by `asset: {id, slug, url, duration_seconds, …}` — see media.keep_generated_video. Its `source` is the picture
@@ -492,7 +493,7 @@ def _source_picture(session, group_id, action: dict, context: dict, takes_pictur
     src = resolve_source(session, group_id, action["source"], context)
     if takes_audio:
         if not str(src.mime_type or "").startswith(("audio/", "video/")):
-            raise AutomationActionError(f"“{src.name}” ({src.mime_type or 'unknown type'}) is not audio or video: it can't be transcribed")
+            raise AutomationActionError(f"“{src.name}” ({src.mime_type or 'unknown type'}) is not audio or video: this action works on a recording")
         return src
     if not transforms.can_transform(src.mime_type):
         raise AutomationActionError(f"“{src.name}” ({src.mime_type or 'unknown type'}) is not an image Marvin can process (jpeg, png or webp)")

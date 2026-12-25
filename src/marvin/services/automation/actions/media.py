@@ -1072,8 +1072,8 @@ def speech_facts(result: dict) -> dict:
     return facts
 
 
-AUDIO_IN_CAPABILITIES = frozenset({"speech.transcribe"})
-"""Capabilities that take an audio or video asset as their `source` (and answer text, not audio)."""
+AUDIO_IN_CAPABILITIES = frozenset({"speech.transcribe", "voice.clone"})
+"""Capabilities that take an audio or video asset as their `source` (and answer text or a voice id, not audio)."""
 
 
 def returns_audio(declared) -> bool:
@@ -1084,7 +1084,7 @@ def returns_audio(declared) -> bool:
 
 
 def takes_audio(declared) -> bool:
-    """Whether a provider action works on an audio or video asset (its `source`): speech.transcribe."""
+    """Whether a provider action works on an audio or video asset (its `source`): speech.transcribe, voice.clone."""
     return str(getattr(declared, "capability", None) or "") in AUDIO_IN_CAPABILITIES
 
 

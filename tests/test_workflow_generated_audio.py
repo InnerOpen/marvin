@@ -32,6 +32,7 @@ class _Narrator(IntegrationProvider):
         ProviderAction(key="sfx", label="Sound effect", capability="audio.sound_effect", input_schema={"properties": {"text": {"type": "string"}}}),
         ProviderAction(key="score", label="Music", capability="audio.music", input_schema={"properties": {"prompt": {"type": "string"}}}),
         ProviderAction(key="listen", label="Transcribe", capability="speech.transcribe"),
+        ProviderAction(key="clone", label="Clone a voice", capability="voice.clone"),
         ProviderAction(key="listen_paid", label="Transcribe (paid)", capability="speech.transcribe", requires_approval=True),
     )
 
@@ -54,6 +55,8 @@ class _Narrator(IntegrationProvider):
             }
         if key in ("sfx", "score"):
             return {"audio_b64": AUDIO_B64, "mime": "audio/mpeg", "duration_seconds": 3.0}
+        if key == "clone":
+            return {"voice_id": "newVoice123", "name": args.get("name"), "requires_verification": False}
         if key in ("listen", "listen_paid"):
             return {"text": "Hello there", "words": [{"text": "Hello", "start": 0.0, "end": 0.4}]}
         if key == "say_wav":
@@ -276,6 +279,29 @@ def test_a_transcribe_step_is_handed_the_audio_asset_and_answers_text_with_nothi
     assert key == "listen" and base64.b64decode(args["audio_b64"]) == AUDIO and args["audio_mime"] == "audio/mpeg" and "image_b64" not in args
     out = _last_run(narrator).actions[0].output_snapshot
     assert out["text"] == "Hello there" and "asset" not in out and _kept(narrator) == []
+
+
+def test_a_clone_step_is_handed_the_recording_and_answers_a_voice_id_with_nothing_kept(narrator):
+    from tests._workflow_media import _stored
+
+    line = _stored(narrator, "line", AUDIO, mime="audio/webm")
+    entry = _entry(narrator)
+    _workflow(
+        narrator,
+        {
+            "trigger": ON_PUBLISH,
+            "actions": [
+                {"kind": "integration", "id": "cl", "integration": "narrator", "action": "clone", "source": line.slug, "args": {"name": "Caprice"}}
+            ],
+        },
+    )
+
+    _publish(narrator, entry)
+
+    (key, args) = narrator.narrator.calls[0]
+    assert key == "clone" and base64.b64decode(args["audio_b64"]) == AUDIO and args["audio_mime"] == "audio/webm" and args["name"] == "Caprice"
+    out = _last_run(narrator).actions[0].output_snapshot
+    assert out["voice_id"] == "newVoice123" and "asset" not in out and _kept(narrator) == []
 
 
 def test_a_transcribe_source_that_is_not_audio_or_video_is_refused(narrator):

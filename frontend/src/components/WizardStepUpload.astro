@@ -15,6 +15,9 @@ interface Props {
 }
 
 const { step, slug, ctx, entry, chooser, currentPicture, uploadHeld } = Astro.props;
+// The words the recorder shows large to read from (`script`: keys of the chosen entry's fields): a voice's story. They ride in the form
+// as hidden fields, which is where the Record button reads what to show.
+const readFrom = ((step.script ?? []) as string[]).filter((key) => typeof entry?.dataJson?.[key] === "string" && String(entry?.dataJson?.[key]).trim()).map((key) => ({ label: "Text to read", field: key }));
 ---
 
 {
@@ -36,7 +39,8 @@ const { step, slug, ctx, entry, chooser, currentPicture, uploadHeld } = Astro.pr
           <label class="choice"><input type="checkbox" name="replace" value="1" required /> Replace it</label>
         </div>
       )}
-      <FileDrop accept={(step.accept ?? []).join(",") || undefined} />
+      {readFrom.map((r) => <input type="hidden" name={`dataJson.${r.field}`} value={String(entry?.dataJson?.[r.field])} />)}
+      <FileDrop accept={(step.accept ?? []).join(",") || undefined} script={readFrom} />
       <div class="actions">
         <button class="button" type="submit">Upload</button>
       </div>

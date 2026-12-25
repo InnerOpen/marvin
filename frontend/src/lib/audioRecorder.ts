@@ -169,3 +169,25 @@ export function storedCueScale(value: string | null | undefined): number {
   return found ?? 1;
 }
 
+
+
+/** Reading speeds (words a minute) the teleprompter scroll offers: a slow careful read to a brisk one. */
+export const READING_WPM = [80, 100, 120, 140, 160, 180, 200] as const;
+
+/** The speed after a step faster (1) or slower (-1), kept within `READING_WPM`. */
+export function stepReadingWpm(current: number, direction: 1 | -1): number {
+  const at = READING_WPM.reduce((best, wpm, i) => (Math.abs(wpm - current) < Math.abs(READING_WPM[best] - current) ? i : best), 0);
+  return READING_WPM[Math.min(READING_WPM.length - 1, Math.max(0, at + direction))];
+}
+
+/** A remembered speed (text from storage), or 140 when there is none or it is not one of the speeds. */
+export function storedReadingWpm(value: string | null | undefined): number {
+  return READING_WPM.find((wpm) => String(wpm) === String(value)) ?? 140;
+}
+
+/** How fast the reading text scrolls, in pixels a second: the whole distance (`maxScroll`) over the time `words` take at `wpm`.
+ *  Zero when there is nothing to scroll or nothing to read. */
+export function readingScrollRate(maxScroll: number, words: number, wpm: number): number {
+  if (!(maxScroll > 0) || !(words > 0) || !(wpm > 0)) return 0;
+  return maxScroll / ((words / wpm) * 60);
+}

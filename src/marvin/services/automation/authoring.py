@@ -30,6 +30,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from .actions.integration import MAX_REFERENCES
+from .actions.media import AUDIO_IN_CAPABILITIES
 
 # What the guide offers (`section=`, one or several); without one it gives the index.
 SECTIONS = (
@@ -1140,14 +1141,14 @@ def _step_issues(
 
 def _picture_fields_issue(step: dict, actions: list[dict], slug, key, bad) -> None:
     """`source`, `references`, `attach_as` and `tags` on an integration action: they go with one that makes pictures, audio or
-    video (`source` also on speech.transcribe, which reads audio, and on a video.* action, the picture it starts from), and
+    video (`source` also on speech.transcribe and voice.clone, which read a recording, and on a video.* action, the picture it starts from), and
     `references` is a list of up to 16 pictures for an image.* action."""
     declared = next((a for a in actions if a["action"] == key), None)
     capability = str((declared or {}).get("capability") or "")
-    makes_audio = capability.startswith(("speech.", "audio.")) and capability != "speech.transcribe"
+    makes_audio = capability.startswith(("speech.", "audio.")) and capability not in AUDIO_IN_CAPABILITIES
     makes_video = capability.startswith("video.")
     refs = step.get("references")
-    if declared is not None and not capability.startswith("image.") and not makes_audio and not makes_video and capability != "speech.transcribe":
+    if declared is not None and not capability.startswith("image.") and not makes_audio and not makes_video and capability not in AUDIO_IN_CAPABILITIES:
         field_name = next(f for f in ("source", "references", "attach_as", "tags") if step.get(f))
         bad(field_name, f"{field_name} goes with an action that makes images, audio or video; “{slug}.{key}” doesn't.")
     elif makes_audio and (step.get("source") or refs):
@@ -1159,7 +1160,7 @@ def _picture_fields_issue(step: dict, actions: list[dict], slug, key, bad) -> No
         bad("references", "references is a list of asset ids or slugs (templates allowed).")
     elif isinstance(refs, list) and len(refs) > MAX_REFERENCES:
         bad("references", f"references takes up to {MAX_REFERENCES} pictures; this lists {len(refs)}.")
-    elif capability == "speech.transcribe" and (step.get("attach_as") or step.get("tags")):
+    elif capability in AUDIO_IN_CAPABILITIES and (step.get("attach_as") or step.get("tags")):
         bad("attach_as" if step.get("attach_as") else "tags", f"“{slug}.{key}” answers text: nothing to attach or tag.")
 
 

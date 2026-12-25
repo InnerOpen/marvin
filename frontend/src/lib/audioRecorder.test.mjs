@@ -10,6 +10,10 @@ import {
   MIME_CANDIDATES,
   cueCards,
   stepCueScale,
+  READING_WPM,
+  readingScrollRate,
+  stepReadingWpm,
+  storedReadingWpm,
   storedCueScale,
   canPauseReliably,
   fileFor,
@@ -244,5 +248,25 @@ describe("stampedName", () => {
   test("makes a file name that survives fileFor unchanged", () => {
     const blob = new Blob(["x"]);
     assert.equal(fileFor(blob, "audio/webm", stampedName(new Date(2026, 10, 16, 19, 32))).name, "recording-2026-11-16-1932.webm");
+  });
+});
+
+
+describe("reading scroll", () => {
+  it("steps the speed within the offered speeds", () => {
+    assert.equal(stepReadingWpm(140, 1), 160);
+    assert.equal(stepReadingWpm(140, -1), 120);
+    assert.equal(stepReadingWpm(READING_WPM[0], -1), READING_WPM[0]);
+    assert.equal(stepReadingWpm(READING_WPM.at(-1), 1), READING_WPM.at(-1));
+  });
+  it("remembers a speed only when it is one of the offered ones", () => {
+    assert.equal(storedReadingWpm("160"), 160);
+    assert.equal(storedReadingWpm("155"), 140);
+    assert.equal(storedReadingWpm(null), 140);
+  });
+  it("scrolls the whole distance in the time the words take", () => {
+    assert.equal(readingScrollRate(600, 280, 140), 600 / 120); // 280 words at 140 a minute is two minutes
+    assert.equal(readingScrollRate(0, 280, 140), 0);
+    assert.equal(readingScrollRate(600, 0, 140), 0);
   });
 });
