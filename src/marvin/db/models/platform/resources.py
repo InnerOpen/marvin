@@ -50,8 +50,8 @@ class Resources(SqlAlchemyBase, BaseMixins):
     entries: Mapped[list["Entries"]] = orm.relationship(
         "Entries",
         secondary="entry_resources",
-        back_populates="resources",
-        doc="Entries that reference this resource",
+        viewonly=True,  # written through EntryResources (`entry_resources` below), whose cascade is the one thing that deletes the rows
+        doc="Entries that reference this resource (read-only view)",
     )
     entry_resources: Mapped[list["EntryResources"]] = orm.relationship(
         "EntryResources",

@@ -606,10 +606,39 @@ def _in_collections(http, eid, count: int = 2) -> None:
 
 
 def _links(http, eids) -> int:
+    """How many collection, asset and resource links the entries still have."""
+    from marvin.db.models.platform.entry_assets import EntryAssets
     from marvin.db.models.platform.entry_collections import EntryCollections
+    from marvin.db.models.platform.entry_resources import EntryResources
 
     http.session.expire_all()
-    return http.session.query(EntryCollections).filter(EntryCollections.entry_id.in_(list(eids))).count()
+    return sum(
+        http.session.query(junction).filter(junction.entry_id.in_(list(eids))).count() for junction in (EntryCollections, EntryAssets, EntryResources)
+    )
+
+
+def _with_an_asset_and_a_resource(http, eid) -> None:
+    """The entry shows a picture and cites a resource: more junction rows, which the same delete has to take."""
+    from marvin.db.models.platform.assets import Assets
+    from marvin.db.models.platform.entry_assets import EntryAssets
+    from marvin.db.models.platform.entry_resources import EntryResources
+    from marvin.db.models.platform.resources import Resources
+
+    owner = http.session.get(Entries, eid).created_by
+    tag = uuid.uuid4().hex[:6]
+    asset = Assets(
+        session=http.session, group_id=http.gid, slug=f"picture-{tag}", name="Picture", original_filename="p.png", filename="p.png", extension="png",
+        file_size=1, mime_type="image/png", asset_type="image", checksum="c", storage_provider="local", storage_key=f"trash/{tag}.png",
+        uploaded_by=owner,
+    )  # fmt: skip
+    asset.id = uuid.uuid4()
+    resource = Resources(session=http.session, group_id=http.gid, name="Guide", slug=f"guide-{tag}", resource_type="link")
+    resource.created_by = owner
+    http.session.add_all([asset, resource])
+    http.session.flush()
+    http.session.add(EntryAssets(id=uuid.uuid4(), entry_id=eid, asset_id=asset.id, position=0))
+    http.session.add(EntryResources(id=uuid.uuid4(), entry_id=eid, resource_id=resource.id, position=0))
+    http.session.commit()
 
 
 @pytest.mark.parametrize("door", ["one", "bulk", "empty", "empty-everything"])
@@ -621,8 +650,9 @@ def test_a_trashed_entry_in_collections_is_deleted_forever_by_every_door(http, p
     eids = [http.entry(f"shelved-{n}") for n in range(2)]
     for eid in eids:
         _in_collections(http, eid, 2)
+        _with_an_asset_and_a_resource(http, eid)
         assert admin.delete(f"{E}/{eid}").status_code == 200  # into the Trash, which is a collection of its own
-    assert _links(http, eids) >= 4
+    assert _links(http, eids) >= 8
     slugs = [http.session.get(Entries, eid).slug for eid in eids]
 
     if door == "one":

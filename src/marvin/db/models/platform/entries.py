@@ -68,11 +68,12 @@ class Entries(SqlAlchemyBase, BaseMixins):
 
     entry_type: Mapped["EntryTypes"] = orm.relationship("EntryTypes", back_populates="entries")
     author: Mapped["Users"] = orm.relationship("Users", foreign_keys=[created_by])
-    # A read-only view: membership rows are written and deleted through EntryCollections (``entry_collections`` below, and
-    # the services that add them), never by mutating this list. Were it writable, deleting an entry would delete each
-    # junction row twice, once by this relationship's secondary table and once by the cascade below. The second finds the
-    # rows gone (an SAWarning at best; a StaleDataError "expected to delete N row(s); Only 0 were matched" when it is the
-    # first that finds nothing), and EntryService.delete's callers took the error for "no such entry".
+    # `collections`, `assets` and `resources` are read-only views: the links are written and deleted through EntryCollections,
+    # EntryAssets and EntryResources (the `entry_*` relationships below, and the services that add them), never by mutating these
+    # lists. Were they writable, deleting an entry would delete each junction row twice, once through the secondary table and once
+    # by the cascade of the `entry_*` relationship. The second finds the rows gone ("DELETE statement on table 'entry_collections'
+    # expected to delete N row(s); 0 were matched"), an error where SQLAlchemy checks row counts, and trash.delete_forever's
+    # callers took the failure for "no such entry".
     collections: Mapped[list["Collections"]] = orm.relationship(
         "Collections",
         secondary="entry_collections",
@@ -89,8 +90,8 @@ class Entries(SqlAlchemyBase, BaseMixins):
     resources: Mapped[list["Resources"]] = orm.relationship(
         "Resources",
         secondary="entry_resources",
-        back_populates="entries",
-        doc="Resources referenced by this entry",
+        viewonly=True,  # as `collections` above: written through EntryResources (`entry_resources` below)
+        doc="Resources referenced by this entry (read-only view)",
     )
 
     entry_resources: Mapped[list["EntryResources"]] = orm.relationship(
@@ -106,9 +107,8 @@ class Entries(SqlAlchemyBase, BaseMixins):
     assets: Mapped[list["Assets"]] = orm.relationship(
         "Assets",
         secondary="entry_assets",
-        back_populates="entries",
-        overlaps="entry_assets",
-        doc="Assets included in this entry",
+        viewonly=True,  # as `collections` above: written through EntryAssets (`entry_assets` below)
+        doc="Assets included in this entry (read-only view)",
     )
 
     entry_assets: Mapped[list["EntryAssets"]] = orm.relationship(
