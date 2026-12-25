@@ -596,6 +596,89 @@ def test_an_update_replaces_the_steps_keeps_the_switch_creates_what_is_new_disab
     assert db_session.query(WorkspacePackageModel).filter_by(group_id=workspace.id).one().version == "3"
 
 
+def _renamed(name="Kit: mark it as sold", **changes):
+    data = _manifest(version="3", **changes)
+    for blueprint in data["blueprints"]:
+        if blueprint["slug"] == "kit-mark-sold":
+            blueprint["name"] = blueprint["payload"]["name"] = name
+    return data
+
+
+def test_an_update_that_only_renames_a_workflow_is_an_update_not_current(db_session, workspace):
+    """The steps are the same, the file's name is not: "up to date" would be untrue, and the new name has to reach the workspace."""
+    _installed(db_session, workspace)
+    row = next(r for r in _workflows(db_session, workspace.id) if r.slug == "kit-mark-sold")
+    row.enabled = True
+    db_session.commit()
+
+    preview = service.update(db_session, workspace.id, service.parse_manifest(_renamed()), preview_only=True, actor_id=workspace.user_id)
+    status = {i.slug: i.status for i in preview.items if i.kind == "workflow"}
+    assert status == {"kit-mark-sold": "update", "kit-other": "current"}
+    db_session.rollback()
+    assert next(r for r in _workflows(db_session, workspace.id) if r.slug == "kit-mark-sold").name == "Kit: mark sold"  # a preview renames nothing
+
+    done = service.update(db_session, workspace.id, service.parse_manifest(_renamed()), actor_id=workspace.user_id)
+    db_session.commit()
+    item = next(i for i in done.items if i.slug == "kit-mark-sold")
+    assert item.status == "updated" and item.name == "Kit: mark it as sold" and "Kit: mark sold" in item.detail
+    row = next(r for r in _workflows(db_session, workspace.id) if r.slug == "kit-mark-sold")
+    assert row.name == "Kit: mark it as sold" and row.definition == WORKFLOW_DEFINITION and row.enabled is True
+
+    again = service.update(db_session, workspace.id, service.parse_manifest(_renamed()), actor_id=workspace.user_id)
+    assert {i.slug: i.status for i in again.items if i.kind == "workflow"} == {"kit-mark-sold": "current", "kit-other": "current"}
+
+
+def test_an_update_that_renames_and_changes_the_steps_brings_both(db_session, workspace):
+    _installed(db_session, workspace)
+    newer = _renamed()
+    newer["blueprints"][1]["payload"]["definition"] = NEW_DEFINITION
+
+    done = service.update(db_session, workspace.id, service.parse_manifest(newer), actor_id=workspace.user_id)
+    db_session.commit()
+
+    row = next(r for r in _workflows(db_session, workspace.id) if r.slug == "kit-mark-sold")
+    assert (row.name, row.definition) == ("Kit: mark it as sold", NEW_DEFINITION)
+    assert next(i for i in done.items if i.slug == "kit-mark-sold").status == "updated"
+
+
+def test_a_workflow_edited_in_the_workspace_keeps_its_name_too_until_the_update_says_to_replace_changes(db_session, workspace):
+    _installed(db_session, workspace)
+    row = next(r for r in _workflows(db_session, workspace.id) if r.slug == "kit-mark-sold")
+    row.definition = {**WORKFLOW_DEFINITION, "actions": []}  # a person's edit
+    db_session.commit()
+    newer = _renamed()
+    newer["blueprints"][1]["payload"]["definition"] = NEW_DEFINITION
+
+    held = service.update(db_session, workspace.id, service.parse_manifest(newer), actor_id=workspace.user_id)
+    db_session.commit()
+    assert next(i for i in held.items if i.slug == "kit-mark-sold").status == "edited"
+    assert next(r for r in _workflows(db_session, workspace.id) if r.slug == "kit-mark-sold").name == "Kit: mark sold"
+
+    service.update(db_session, workspace.id, service.parse_manifest(newer), replace_edits=True, actor_id=workspace.user_id)
+    db_session.commit()
+    assert next(r for r in _workflows(db_session, workspace.id) if r.slug == "kit-mark-sold").name == "Kit: mark it as sold"
+
+
+def test_a_name_a_person_gave_a_workflow_is_held_not_overwritten_by_an_update(db_session, workspace):
+    """The stored file says what name the package installed; a name that is neither that nor the file's new one was typed here."""
+    _installed(db_session, workspace)
+    row = next(r for r in _workflows(db_session, workspace.id) if r.slug == "kit-mark-sold")
+    row.name = "Our sold marker"
+    db_session.commit()
+
+    for newer in (_renamed(), _manifest(version="3")):  # a file that renames it, and one that does not
+        held = service.update(db_session, workspace.id, service.parse_manifest(newer), actor_id=workspace.user_id)
+        db_session.commit()
+        item = next(i for i in held.items if i.slug == "kit-mark-sold")
+        assert item.status == "edited" and "name was changed in this workspace" in item.detail
+        assert next(r for r in _workflows(db_session, workspace.id) if r.slug == "kit-mark-sold").name == "Our sold marker"
+
+    done = service.update(db_session, workspace.id, service.parse_manifest(_renamed()), replace_edits=True, actor_id=workspace.user_id)
+    db_session.commit()
+    assert next(i for i in done.items if i.slug == "kit-mark-sold").status == "updated"
+    assert next(r for r in _workflows(db_session, workspace.id) if r.slug == "kit-mark-sold").name == "Kit: mark it as sold"
+
+
 def test_an_update_is_a_preview_first_and_the_preview_leaves_no_trace(db_session, workspace):
     _installed(db_session, workspace)
 

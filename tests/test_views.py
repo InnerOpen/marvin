@@ -922,3 +922,46 @@ def test_per_in_seconds_keeps_out_of_the_way_of_sound_and_dragging():
     plan["lanes"][1]["per"] = "kind"
     assert payload_problem(plan, "agenda") is None, "in another unit a placed lane is not dragged"
     assert "in seconds a placed lane's pieces are dragged on its own rows" in (payload_problem({**plan, "unit": "seconds"}, "agenda") or "")
+
+
+def _kept(result):
+    return {i.kind: i for i in result.items if i.kind in ("wizard", "view")}
+
+
+def test_an_update_with_the_same_file_says_its_setup_and_view_are_current_not_created(db_session, workspace):  # noqa: F811
+    service.install(db_session, workspace.id, service.parse_manifest(_with_view()), actor_id=workspace.user_id)
+    db_session.commit()
+
+    for preview in (True, False):
+        result = service.update(db_session, workspace.id, service.parse_manifest(_with_view()), preview_only=preview, actor_id=workspace.user_id)
+        kept = _kept(result)
+        assert {k: i.status for k, i in kept.items()} == {"wizard": "current", "view": "current"}
+        assert all("replaces" not in i.detail for i in kept.values())
+        assert result.created == 0 and result.updated == 0 and result.current >= 2
+    db_session.commit()
+    assert service.get_wizard(db_session, workspace.id, "narrate") is not None  # still there
+
+
+def test_an_update_with_a_changed_setup_or_view_says_it_replaces_the_earlier_one(db_session, workspace):  # noqa: F811
+    service.install(db_session, workspace.id, service.parse_manifest(_with_view()), actor_id=workspace.user_id)
+    db_session.commit()
+    changed = _with_view()
+    changed["blueprints"][-1]["payload"]["title"] = "A new title"  # the view; the setup is as it was
+
+    previewed = service.update(db_session, workspace.id, service.parse_manifest(changed), preview_only=True, actor_id=workspace.user_id)
+    assert {k: i.status for k, i in _kept(previewed).items()} == {"wizard": "current", "view": "update"}
+    assert "replaces this package's earlier version" in _kept(previewed)["view"].detail
+
+    done = service.update(db_session, workspace.id, service.parse_manifest(changed), actor_id=workspace.user_id)
+    db_session.commit()
+    assert {k: i.status for k, i in _kept(done).items()} == {"wizard": "current", "view": "updated"}
+    assert done.created == 0 and done.updated >= 1
+    assert service.get_view(db_session, workspace.id, "story-timeline").definition["title"] == "A new title"
+
+
+def test_a_view_taken_by_another_package_is_still_refused_on_update(db_session, workspace):  # noqa: F811
+    service.install(db_session, workspace.id, service.parse_manifest(_with_view()), actor_id=workspace.user_id)
+    db_session.commit()
+
+    with pytest.raises(PackageError, match="already brought by"):
+        service.update(db_session, workspace.id, service.parse_manifest(_with_view(slug="other-kit")), actor_id=workspace.user_id)
