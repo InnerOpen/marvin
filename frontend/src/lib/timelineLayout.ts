@@ -2,6 +2,7 @@
 
 import { type StoredCue, cuesByHolder } from "./cueHomes.ts";
 import { bandsOf, bedsOf, cardOf } from "./timelineBeds.ts";
+import { type CutInAsk, cutInSpec, cutInsEnd, fadeOf, flagged, foldCutIns, laidCutIns } from "./timelineCutIn.ts";
 import {
   type DateKind,
   type DateUnit,
@@ -26,6 +27,7 @@ import {
   wordCuesOf,
 } from "./timelineParts.ts";
 import {
+  DEFAULT_SECONDS,
   PLAIN_DEFAULTS,
   type PictureCut,
   assetUrl,
@@ -41,6 +43,7 @@ import {
   recordingOf,
   rings,
   secondsOf,
+  speechSeconds,
   str,
   unitOf,
 } from "./timelineRead.ts";
@@ -107,7 +110,9 @@ export const level = (v: unknown): number | null => {
  * whose group is unknown come last, under no title). Each `in` lane's rows are the pieces of the item their `in` field names, timed one after
  * another from the item's lead; each `placed` lane's pieces sit where the item's JSON list puts them. Unknown references are ignored. In a unit
  * other than seconds the defaults are PLAIN_DEFAULTS and an `in` piece with no length of its own spans its item (a post on its day). A view placed
- * by date (`spine.start`) puts each item at its own date instead of after the one before (`datedPlan`); its `start` lanes' pieces at theirs.
+ * by date (`spine.start`) puts each item at its own date instead of after the one before (`datedPlan`); its `start` lanes' pieces at theirs. An item
+ * flagged as a cut-in (`spine.cut_in`, in seconds only) lasts only as long as its words and sounds; its picture is laid over the film for its own
+ * seconds (`Item.cutIn`) and the picture before it takes in its words (`foldCutIns`).
  */
 export function layout(declared: TimelineSpec, rows: Rows): Layout {
   const realTime = unitOf(declared) === "seconds";
@@ -134,6 +139,8 @@ export function layout(declared: TimelineSpec, rows: Rows): Layout {
   const out: Group[] = [];
   const said = new Map<string, Piece>(); // every timed piece laid so far, by slug: an overlay comes in at a word of one of them
   const cuts: PictureCut[] = []; // each item's sound and what moves its picture, to cut the pictures from once everything is laid
+  const cutSpec = realTime ? cutInSpec(spec.spine) : null; // a cut-in is a picture over the film, which a view in another unit has none of
+  const asks: CutInAsk[] = []; // what each cut-in asks for, to place once the pictures are cut
   // A title or end card is an item of its own, so everything laid out after it starts when the render starts it.
   // `atLeast`: the end card is held that long when a sound still rings (the film's last shot waits for it).
   const addCard = (kind: "intro" | "outro", atLeast = 0): boolean => {
@@ -213,14 +220,17 @@ export function layout(declared: TimelineSpec, rows: Rows): Layout {
       }
       const overlay = overlayOf(row, spec.spine, said);
       const ownHold = num(field(row, spec.spine.seconds?.hold));
+      // With nothing before it in its group (the first of the film, of a chapter, after the title card) there is nothing to cut over: an ordinary item.
+      const cutting = !!cutSpec && made.length > 0 && flagged(row, cutSpec);
       // An overlay adds no time of its own; its hold keeps it up that long from its word, so only what runs past the item before counts.
       const spoken = timed.length ? itemSeconds(row, timed, spec.spine.seconds, rows.entry, placedLines.spoken ?? undefined) : 0;
       // A clip plays to its end, counted from where the item's sound starts; an item with one has no default hold, only its own (the render's pull).
       const clip = clipOf(row, spec.spine.clip, recordingOf(row, spec.spine.clip?.recording, spec.spine.clip?.field, recordings));
       const held = clip && !timed.length ? (ownHold !== null && ownHold > 0 ? ownHold : 0) : null;
-      item.seconds = overlay ? Math.max(ownHold !== null && ownHold > 0 ? Math.max(0, overlay.at + ownHold - clock) : 0, spoken) : (held ?? itemSeconds(row, timed, spec.spine.seconds, rows.entry, placedLines.spoken ?? undefined));
+      // A cut-in lasts as long as its words (its hold and its clip are how long its picture is up, which adds no time).
+      item.seconds = cutting ? (timed.length ? speechSeconds(timed, s, placedLines.spoken ?? undefined) : 0) : overlay ? Math.max(ownHold !== null && ownHold > 0 ? Math.max(0, overlay.at + ownHold - clock) : 0, spoken) : (held ?? itemSeconds(row, timed, spec.spine.seconds, rows.entry, placedLines.spoken ?? undefined));
       if (clip) {
-        item.seconds = Math.max(item.seconds, clip.seconds);
+        if (!cutting) item.seconds = Math.max(item.seconds, clip.seconds);
         item.clip = clip;
       }
       if (overlay) item.overlay = overlay;
@@ -264,6 +274,7 @@ export function layout(declared: TimelineSpec, rows: Rows): Layout {
       }
       if (plan && when?.zoned) item.seconds = placeOf(wallEnd(when, item.seconds, plan.unit, plan.timeZone), plan.origin, plan.unit) - clock; // real hours, ending where the clock says
       if (!realTime) spanItem(item, inLanes);
+      if (cutting) asks.push({ index: items.length, seconds: positive(ownHold) ?? positive(clip?.seconds) ?? null, soundEnd: item.seconds > item.pause ? clock + item.seconds - item.pause : null, fallback: positive(s.hold) ?? DEFAULT_SECONDS.hold, fade: fadeOf(row, cutSpec!) });
       cuts.push({ start: clock, seconds: item.seconds, firstWord: timed[0] ? timed[0].natural : null, lead: pictureLeadOf(row, spec.spine.seconds, rows.entry), anchor: overlay?.at ?? null });
       clock += item.seconds;
       made.push(item);
@@ -271,6 +282,8 @@ export function layout(declared: TimelineSpec, rows: Rows): Layout {
     }
     out.push({ id: g.id, slug: g.slug, title: g.title, start: 0, seconds: 0, items: made });
   }
+  // A cut-in picture still up when the last word is done holds the film as a sound that rings does: where it goes is found from the pictures as cut so far.
+  if (asks.length) ringEnd = Math.max(ringEnd, cutInsEnd(laidCutIns(asks, picturesOf(cuts, clock))));
   // The render holds the film's last shot until every sound still ringing has ended (Studio v225): the end card when there is one, else the last
   // beat, whichever beat the sound came from. Its own ring mark then has nothing left to cross.
   if (!addCard("outro", ringEnd - clock) && ringEnd > clock && items.length && !items[items.length - 1].card) {
@@ -282,14 +295,20 @@ export function layout(declared: TimelineSpec, rows: Rows): Layout {
   }
   // The pictures are cut from the sound (a picture lead brings one in before its words); the chapters, beds, overlays, marks and bands follow them.
   // Placed by date, each is up for its own stretch: there is no cut to make between items that may be days apart or on top of each other.
-  (plan ? cuts.map(({ start, seconds }) => ({ start, seconds })) : picturesOf(cuts, clock)).forEach((cut, k) => {
+  // A cut-in has no turn of its own: the picture before it takes in its words and runs on underneath, and the cut-in is laid over it (`foldCutIns`).
+  const pictures = plan ? cuts.map(({ start, seconds }) => ({ start, seconds })) : picturesOf(cuts, clock);
+  const cutIns = laidCutIns(asks, pictures);
+  foldCutIns(pictures, cutIns).forEach((cut, k) => {
     items[k].onScreen = cut;
+    const cutIn = cutIns.get(k);
+    if (cutIn) items[k].cutIn = cutIn;
     const clip = items[k].clip;
     if (clip) {
       // It plays from where its picture comes in (the render's `planned.start`), cut with its picture; its sound runs to its end.
-      clip.start = cut.start;
-      clip.shown = Math.min(clip.seconds, cut.seconds);
-      if (clip.sound) clip.sound.start = clip.sound.natural = cut.start;
+      const up = cutIn ?? cut;
+      clip.start = up.start;
+      clip.shown = Math.min(clip.seconds, up.seconds);
+      if (clip.sound) clip.sound.start = clip.sound.natural = up.start;
     }
   });
   for (const g of out) {
@@ -297,7 +316,9 @@ export function layout(declared: TimelineSpec, rows: Rows): Layout {
     g.start = first?.onScreen.start ?? 0;
     g.seconds = last ? last.onScreen.start + last.onScreen.seconds - g.start : 0;
   }
-  const shown = items.map((i) => ({ ...i, start: i.onScreen.start, seconds: i.onScreen.seconds }));
+  const placed = items.map((i) => ({ ...i, start: i.onScreen.start, seconds: i.onScreen.seconds }));
+  // What lies over the film changes nothing under it: a cut-in's own ambience, camera and looks are the render's to ignore (the bands only keep its key).
+  const shown = cutIns.size ? placed.filter((i) => !i.cutIn) : placed;
   const beds: Record<string, Bed[]> = {};
   for (const lane of bedLanes) beds[lane.id] = bedsOf(lane, shown, rows, clock, bySlug(lane));
   const covers: Record<string, Cover[]> = {};
@@ -305,7 +326,7 @@ export function layout(declared: TimelineSpec, rows: Rows): Layout {
   const marks: Record<string, Mark[]> = {};
   for (const lane of lanes.filter((l) => l.marks)) marks[lane.id] = marksOf(lane.marks!, spec, shown, rows, lane.id);
   const bands: Record<string, Band[]> = {};
-  for (const band of spec.spine.bands ?? []) bands[band.id ?? band.field] = bandsOf(band, shown, rows, band.id ?? band.field);
+  for (const band of spec.spine.bands ?? []) bands[band.id ?? band.field] = bandsOf(band, placed, rows, band.id ?? band.field);
   const laid: Layout = { total: clock, groups: out, items, bands, beds, covers, marks };
   if (plan) placeByDate(laid, plan, lanes, laneRows);
   const perLanes = lanes.filter((l) => l.per);

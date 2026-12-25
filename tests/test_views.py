@@ -662,6 +662,32 @@ def test_a_wrong_timing_key_says_what_is_wrong(mutate, words):
     assert words in (_bad(mutate) or "")
 
 
+def test_a_timeline_may_name_the_flag_that_makes_an_items_picture_a_cut_in():
+    # the bare field key, or the object that also names the transition fields: both are good, and a view that names neither is checked as before
+    assert _bad(lambda p: p["spine"].update(cut_in="cut_in")) is None
+    assert _bad(lambda p: p["spine"].update(cut_in={"field": "cut_in"})) is None
+    named = {"field": "cut_in", "transition": "transition", "transition_seconds": "transition_seconds"}
+    assert _bad(lambda p: p["spine"].update(cut_in=named)) is None
+    assert _bad(lambda p: p["spine"].update(cut_in=None)) is None
+
+
+@pytest.mark.parametrize(
+    ("mutate", "words"),
+    [
+        (lambda p: p["spine"].update(cut_in="Bad Key"), "cut_in must be a field key"),
+        (lambda p: p["spine"].update(cut_in=True), "cut_in is a field key, or {field, transition?, transition_seconds?}"),
+        (lambda p: p["spine"].update(cut_in=["cut_in"]), "cut_in is a field key, or"),
+        (lambda p: p["spine"].update(cut_in={"transition": "transition"}), "cut_in needs field, a field key"),
+        (lambda p: p["spine"].update(cut_in={"field": "Bad Key"}), "cut_in: field must be a field key"),
+        (lambda p: p["spine"].update(cut_in={"field": "cut_in", "transition": "Bad Key"}), "cut_in: transition must be a field key"),
+        (lambda p: p["spine"].update(cut_in={"field": "cut_in", "transition_seconds": 0.4}), "cut_in: transition_seconds must be a field key"),
+        (lambda p: p["spine"].update(cut_in={"field": "cut_in", "seconds": "x"}), "cut_in is a field key, or"),
+    ],
+)
+def test_a_wrong_cut_in_key_says_what_is_wrong(mutate, words):
+    assert words in (_bad(mutate) or "")
+
+
 def test_a_timeline_may_name_a_list_of_cues_on_words():
     assert _bad(lambda p: p["spine"].update(word_cues={"field": "cues", "lane": "lines", "sounds": "sounds"})) is None
     assert _bad(lambda p: p["spine"].update(word_cues={"field": "cues", "lane": "lines"})) is None
@@ -781,6 +807,8 @@ def test_an_unknown_unit_is_refused(unit):
         (lambda p: p["spine"].update(clip={"field": "clip"}), "spine.clip"),
         (lambda p: p["spine"].update(word_cues={"field": "cues", "lane": "people"}), "spine.word_cues"),
         (lambda p: p["spine"].update(starts_during="starts_during"), "spine.starts_during"),
+        (lambda p: p["spine"].update(cut_in="cut_in"), "spine.cut_in"),
+        (lambda p: p["spine"].update(cut_in={"field": "cut_in", "transition": "transition"}), "spine.cut_in"),
         (lambda p: p["spine"]["seconds"].update(picture_lead="picture_lead"), "spine.seconds.picture_lead"),
         (lambda p: p["spine"]["seconds"].update(entry={"picture_lead": "picture_lead"}), "spine.seconds.entry.picture_lead"),
         (lambda p: p["picker"].update(play="video"), "picker.play"),

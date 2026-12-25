@@ -12,6 +12,7 @@
 export * from "./timelineTypes.ts";
 export * from "./timelineRead.ts";
 export * from "./timelineLayout.ts";
+export * from "./timelineCutIn.ts";
 export * from "./timelineBeds.ts";
 export * from "./timelineParts.ts";
 export * from "./timelineStrip.ts";

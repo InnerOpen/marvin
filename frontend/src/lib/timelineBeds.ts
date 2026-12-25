@@ -200,6 +200,15 @@ export function bandsOf(spec: NonNullable<SpineSpec["bands"]>[number], items: It
     }
     const value = str(field(spine.get(item.id) ?? ({} as Row), spec.field)).trim();
     const last = out[out.length - 1];
+    if (item.cutIn) {
+      // Laid over the picture before it, which a stretch goes on under: it is in the stretch when it shares its value (a draft of the scene shows it),
+      // and otherwise leaves it as it was.
+      if (value && last && last.slug === value && last.items[last.items.length - 1] === before) {
+        last.items.push(item.id);
+        before = item.id;
+      }
+      continue;
+    }
     if (value && last && last.slug === value && last.items[last.items.length - 1] === before) {
       last.seconds = item.start + item.seconds - last.start;
       last.items.push(item.id);

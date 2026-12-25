@@ -37,7 +37,7 @@ A timeline definition::
   view that names no unit reads exactly as before; in a view in ``minutes`` a ``hold`` of 45 is three quarters of an hour. The page writes
   every time in the unit (the ruler in round steps of it, "1 h 30 min", "Day 3", "2 weeks"). Sound runs in seconds, so a view in another unit
   has none: it may not name a lane's ``audio``, ``bed``, ``cover``, ``estimate_from``, ``words``, ``nudge``, ``recording``, ``volume``,
-  ``loop``, ``waveform`` or ``placed.volume``, nor ``spine.clip``, ``spine.word_cues``, ``spine.starts_during``,
+  ``loop``, ``waveform`` or ``placed.volume``, nor ``spine.clip``, ``spine.word_cues``, ``spine.starts_during``, ``spine.cut_in``,
   ``seconds.picture_lead`` (on the item or ``seconds.entry``) or ``picker.play``, and its page has no Play, mute or waveform. Its defaults are
   a ``hold`` of 1 and no ``lead``, ``gap`` or ``tail`` (the render's pauses around speech), and an ``in`` piece with no length of its own
   spans its item (a post on its day). An older Marvin ignores ``unit`` and draws such a view in seconds.
@@ -68,6 +68,16 @@ A timeline definition::
 - ``spine.starts_during`` is a field on each item holding ``{line, word}``: the item is an overlay whose picture comes in at that word of an
   ``in`` lane's piece laid before it (at the start of the word after ``word`` words: from the take's word timings, else from the text). It adds
   no time of its own; its own ``hold`` keeps it up that long from the word. An item whose piece is not laid before it is an ordinary item.
+- ``spine.cut_in`` is a boolean field on each item (or ``{field, transition?, transition_seconds?}``): the item's picture is a cut-in, laid over
+  the film for the item's own ``hold`` seconds (else until its words and sounds end; a silent item with no hold, the default hold) instead of taking
+  a turn of its own. The item lasts only as long as its words and sounds (and the scene's pause), the picture before it runs on underneath and shows
+  again when the cut-in goes, and the film waits for one that is still up when its last word is done, as for a sound that rings. An item with
+  nothing before it in its group (the first of the film or of a chapter, or after the title card) has nothing to cut over and is an ordinary item.
+  A cut-in that comes in within 0.6 s after another has gone hands over to it (the first stays until the second is fully in). ``transition`` names
+  a field holding ``cut``, ``fade`` or ``dissolve`` (the last two cross-fade in and out; empty or any other is a cut, and the entry's own
+  transition is not used) and ``transition_seconds`` one holding how long each way (0.4 s when empty, never more than half the time it is up);
+  with the bare field key every cut-in is drawn as a cut. The Timeline draws it as its own card on a row under the pictures. The package's render
+  must lay the same cut-ins; a Marvin that does not know the key draws the item as an ordinary one.
 - ``spine.word_cues`` ({field, lane, sounds?}) names a JSON list on each item of cues on words, ``[{line, word, sound?, volume?, camera?,
   pic?}]``: ``line`` a piece of the ``in`` lane ``lane`` (its slug), ``word`` how many of its words come before the cue, ``sound`` an entry of
   the ``placed`` lane ``sounds`` that plays at the end of the word before (at ``volume``, 0 to 1, else its own), ``camera`` a move there
@@ -192,7 +202,7 @@ MAX_STRIP = 24
 UNITS = ("seconds", "minutes", "hours", "days")
 # Sound runs in seconds: in a view in another unit nothing plays, mixes or is timed by speech, so these keys have no place in it.
 SOUND_LANE_KEYS = ("audio", "bed", "cover", "estimate_from", "words", "nudge", "recording", "volume", "loop", "waveform")
-SOUND_SPINE_KEYS = ("clip", "word_cues", "starts_during")
+SOUND_SPINE_KEYS = ("clip", "word_cues", "starts_during", "cut_in")
 SECONDS_KEYS = ("hold", "lead", "gap", "tail")
 ENTRY_SECONDS_KEYS = (*SECONDS_KEYS, "picture_lead")
 IN_LANE_KEYS = ("nudge", "simultaneous", "words")
@@ -242,6 +252,7 @@ def payload_problem(payload: dict, slug: str) -> str | None:
         or _check_bands(spine, f"{label} spine")
         or _check_cards(spine.get("cards"), f"{label} spine")
         or _check_scene_break(spine.get("scene_break"), f"{label} spine")
+        or _check_cut_in(spine.get("cut_in"), f"{label} spine")
     ):
         return problem
     lanes = payload.get("lanes", [])
@@ -429,6 +440,20 @@ def _check_clip(spec: Any, lanes: list[dict], label: str) -> str | None:
     if spec.get("lane") is not None and not any(lane.get("id") == spec["lane"] and lane.get("in") is not None for lane in lanes):
         return f"{label}: clip.lane must be the id of a lane with `in` (where its sound is drawn)"
     return None
+
+
+CUT_IN_KEYS = ("field", "transition", "transition_seconds")
+
+
+def _check_cut_in(spec: Any, label: str) -> str | None:
+    """`spine.cut_in`: the boolean field that makes an item's picture a cut-in over the film, or {field, transition?, transition_seconds?}."""
+    if spec is None:
+        return None
+    if isinstance(spec, str):
+        return None if VIEW_FIELD.match(spec) else f"{label}: cut_in must be a field key (or {{field, transition?, transition_seconds?}})"
+    if not isinstance(spec, dict) or set(spec) - set(CUT_IN_KEYS):
+        return f"{label}: cut_in is a field key, or {{field, transition?, transition_seconds?}}"
+    return _field(spec, "field", f"{label} cut_in", required=True) or _fields(spec, CUT_IN_KEYS[1:], f"{label} cut_in")
 
 
 MAX_BANDS = 2

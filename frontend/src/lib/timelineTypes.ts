@@ -50,6 +50,15 @@ export interface SpineSpec {
    * the beat before), at the start of the word after `word` words, and adds no time of its own; its own hold keeps it up that long from the word.
    * Must match the render (ScreenplayStudio render: manifest `starts_during`). */
   starts_during?: string;
+  /**
+   * A boolean field on each item (or `{field, transition?, transition_seconds?}`, below): the item's picture is a cut-in, laid over the film for the
+   * item's own `hold` seconds (else until its sound ends; a silent one, the default hold) instead of taking a turn of its own. The item lasts only
+   * as long as its words and sounds (and the scene's pause), the picture before it runs on underneath and shows again when the cut-in goes, and
+   * the film waits for one that outlasts its last word, as for a sound that rings. With nothing before it in its group (the first item of the
+   * film, of a chapter, or after the title card) there is nothing to cut over and it is an ordinary item. Only in seconds. Must match the render
+   * (ScreenplayStudio render: manifest `plan`, cut-ins).
+   */
+  cut_in?: string | CutInSpec;
   /** A JSON list on each item of cues on words (`[{line, word, sound?, volume?, ring?, camera?, look?, mix?, emphasis?, pic?, nudge?}]`, lib/wordCues.ts): each sits at a word of a piece
    * of the `in` lane `lane`; a cue's sound (an entry of the placed lane `sounds`) plays in that lane at the end of the word before it, as the render
    * plays it (marvin_pull `_cue_sounds`), and lengthens the item as a placed sound does (unless it rings over the next beats: RING). The entry page edits the field as rows. */
@@ -97,6 +106,24 @@ export interface ClipSpec {
   /** A field on each item naming its Recording (an entry with the file's facts: RECORDING): when that Recording is of the very file `field`
    * holds, its length, sound, poster and text are read from it first, each falling back to the item's own field when it lacks one. */
   recording?: string;
+}
+
+/** `spine.cut_in` as an object: the item's flag, and the fields that say how its picture comes in and goes. `transition` holds `cut`, `fade` or
+ * `dissolve` (the last two cross-fade, as the render does it; empty or any other is a cut) and `transition_seconds` how long each way (else
+ * CUT_IN_FADE, never more than half the cut-in). The view's entry's own transition is not used. A bare field key is `{field}`: every cut-in cuts. */
+export interface CutInSpec {
+  field: string;
+  transition?: string;
+  transition_seconds?: string;
+}
+
+/** A cut-in as laid (`Item.cutIn`): where on the film its picture comes in, how long it is up (less than it asked when it hands over to the next
+ * cut-in: `joined`, it goes where that one is fully in, with no fade out), and the seconds it cross-fades each way (0 for a cut). */
+export interface CutIn {
+  start: number;
+  seconds: number;
+  fade: number;
+  joined: boolean;
 }
 
 export interface CardSpec {
@@ -456,6 +483,9 @@ export interface Item {
   overlay?: { piece: string; title: string; word: number; text: string; at: number; estimated: boolean };
   /** Its clip (`spine.clip`): a video of the author in a corner of its picture, with its own sound. */
   clip?: ItemClip;
+  /** Set on an item whose picture is a cut-in (`spine.cut_in`): laid over the film, over the picture that runs on underneath (the item before's, whose
+   * `onScreen` took in this item's words). It has no turn of its own in the run of pictures: its `onScreen` is empty, where its words end. */
+  cutIn?: CutIn;
 }
 
 /** An item's clip, as the render plays it (ScreenplayStudio clip.py): from where its picture comes in, for `seconds`. */

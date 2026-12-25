@@ -164,10 +164,14 @@ export function pictureLeadOf(row: Row, spec: SecondsSpec | undefined, entry?: R
 export function itemSeconds(row: Row, timed: { seconds: number }[], spec: SecondsSpec | undefined, entry?: Row, spoken?: number): number {
   const s = secondsOf(row, spec, entry);
   if (timed.length === 0) return s.hold;
-  const laid = spoken ?? s.lead + timed.reduce((sum, p) => sum + p.seconds, 0) + s.gap * (timed.length - 1) + s.tail;
+  const laid = speechSeconds(timed, s, spoken);
   const own = num(field(row, spec?.hold));
   return own !== null && own > laid ? own : laid;
 }
+
+/** How long timed pieces take with the silences around them (`spoken` when `placeLines` has laid them), whatever the item's hold: what a cut-in lasts. */
+export const speechSeconds = (timed: { seconds: number }[], s: { lead: number; gap: number; tail: number }, spoken?: number): number =>
+  spoken ?? s.lead + timed.reduce((sum, p) => sum + p.seconds, 0) + s.gap * (timed.length - 1) + s.tail;
 
 /** A timed piece as `placeLines` lays it: its length, its nudge and whether it starts with the piece before. */
 export interface LineTiming {
