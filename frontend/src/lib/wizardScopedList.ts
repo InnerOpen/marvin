@@ -6,7 +6,7 @@
  * once per flag, and filters, searches and pages those answers.
  */
 
-import { type Ctx, type Step, FACET_PARAM, FILTER_PARAM, naturalByTitle, referenceFilter, SEARCH_PARAM, substitute } from "./wizard.ts";
+import { type Ctx, type Step, FACET_PARAM, FILTER_PARAM, naturalByTitle, referenceFilter, SEARCH_PARAM, searchOf, substitute } from "./wizard.ts";
 import { sentenceWords } from "./text.ts";
 
 export interface Cond {
@@ -76,7 +76,7 @@ export function readListState(params: URLSearchParams, step: Step): ListState {
   return {
     filter: filtersOf(step).includes(asked) ? asked : "all",
     facet: step.facet ? (params.get(FACET_PARAM) ?? "").trim().slice(0, 80) : "",
-    q: (params.get(SEARCH_PARAM) ?? "").replace(/\s+/g, " ").trim().slice(0, 100),
+    q: searchOf(params),
   };
 }
 

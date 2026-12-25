@@ -84,6 +84,18 @@ def test_paging_counts_everything_and_a_condition_that_cannot_match_says_why(sho
     assert odd["entries"] == [] and odd["unknownOps"] == ["sounds_like"] and "Valid:" in odd["note"]
 
 
+def test_a_typed_search_finds_an_entry_the_first_page_leaves_out(shop):
+    """What a guided step's choose box sends (`entry_type` and `query`): the step lists a few hundred entries, the search reaches every one."""
+    editor, _made = shop
+    cut = _query(editor, {"entry_type": "bench-note"}, limit=1).json()
+    assert cut["total"] == 3 and len(cut["entries"]) == 1
+    left_out = next(title for title in ("Wear", "Seams", "Draft") if title != cut["entries"][0]["title"])
+    found = _query(editor, {"entry_type": "bench-note", "query": left_out.upper()}, limit=1).json()  # any case: the title or the address holds it
+    assert [e["title"] for e in found["entries"]] == [left_out] and found["total"] == 1
+    assert _query(editor, {"entry_type": "bench-note", "query": "no such voice"}).json()["total"] == 0
+    assert _query(editor, {"entry_type": "bench-note", "query": "%"}).json()["total"] == 0  # typed text is literal, never a pattern
+
+
 def test_a_non_member_gets_nothing(shop, ws):
     _editor, _made = shop
     outsider = ws("Other")

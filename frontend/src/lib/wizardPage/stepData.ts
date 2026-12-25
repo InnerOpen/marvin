@@ -9,7 +9,7 @@ import type { RefOption } from "../refFields";
 import { refOptionsFor } from "../refFieldsApi";
 import { leftOutLine, previewCards, previewLine, previewProblem } from "../runList";
 import { shownRun } from "../runState";
-import { type ApprovalCard, SIMPLE_FIELD_TYPES, addFormFields, approvalsOf, assetSpec, cardPicture, checkSpec, choicesOnly, chooseSpec, entryTypeOf, fieldRole, generateAsRun, hasValue, inputKeys, listOf, listSpec, naturalByTitle, ownSort, passes, picksAssets, pictureFieldOf, prefillOf, referenceMarks, referencingSpec, runInputs, shownLines, suppliedData, workingOf } from "../wizard";
+import { type ApprovalCard, SIMPLE_FIELD_TYPES, addFormFields, approvalsOf, assetSpec, cardPicture, checkSpec, choicesOnly, chooseSpec, entryTypeOf, fieldRole, generateAsRun, hasValue, inputKeys, listOf, listSpec, naturalByTitle, ownSort, passes, picksAssets, pictureFieldOf, prefillOf, referenceMarks, referencingSpec, runInputs, searchOf, shownLines, suppliedData, workingOf } from "../wizard";
 import { MAX_DECIDED_SHOWN, type Row, type ScopedListPage, type WorkflowState, approvalCards, askedKeys, findAssets, findEntries, optionsOf, runSelection, scopedListPage, typeBySlug, workflowState } from "../wizardApi";
 import { lackingOf } from "../wizardEmpty";
 import { type Paid, type Sent, paidOf, paidSent } from "../wizardPaid";
@@ -40,6 +40,8 @@ export async function loadStepData({ def, step, ctx, slug, entries, lists, authT
     (((type?.schemaJson as { fields?: any[] } | null)?.fields ?? []) as any[]).filter((f) => keys.includes(f.key));
   const simple = (fields: any[]) => fields.filter((f) => SIMPLE_FIELD_TYPES.includes(f.type));
   let choices: Row[] = [];
+  let choiceTotal = 0; // how many entries the choose step has in all (the list is cut at a few hundred)
+  const search = searchOf(url.searchParams); // what was typed in the choose step's search box: the server looks it up in every entry
   let listRows: Row[] = [];
   let entry: Row | null = null;
   let typeName = "";
@@ -170,14 +172,16 @@ export async function loadStepData({ def, step, ctx, slug, entries, lists, authT
     missingType = !type;
     typeName = type?.name ?? step.entry_type;
     if (step.kind === "choose") {
-      choices = (await findEntries(chooseSpec(step, ctx), authToken)).entries;
+      const found = await findEntries(chooseSpec(step, ctx, search), authToken);
+      choices = found.entries;
+      choiceTotal = found.total;
       if (step.sort === "natural") choices = naturalByTitle(choices);
       // A pick is cards with pictures when the step names its picture field, or when the type has a picture field and the entries have
       // pictures in it (a character with its master): never radio buttons for things that have a face.
       const picture = step.picture ?? pictureFieldOf(type);
       pictureRole = fieldRole(type, picture);
       pictureCards = !!step.picture || step.cards === true || (!!picture && choices.some((c) => !!cardPicture(c.assets, pictureRole)));
-      createFirst = !!step.create && (!!step.create.upload || choices.length > LONG_LIST);
+      createFirst = !!step.create && (!!step.create.upload || choices.length > LONG_LIST || !!search); // a search narrows a long list: the form stays where it was
       formFields = simple(fieldsOf(type, askedKeys(type, step.create?.fields, Object.keys(suppliedData(step, ctx)))));
       refs = await refsFor(formFields);
     } else {
@@ -313,5 +317,5 @@ export async function loadStepData({ def, step, ctx, slug, entries, lists, authT
     failed = { error: e };
   }
 
-  return { pickerAssets, galleryFields, choices, listRows, entry, typeName, missingType, formFields, leftOut, checks, columns, flow, runNow, pendingCards, decidedCards, watchIds, lacking, picked, leftSays, previewed, runPaid, runSent, options, jobSays, report, cards, scoped, checkField, pageRows, pageTotal, pageAt, picked0, offPage, selectionRole, pictureCards, pictureRole, currentPicture, createFirst, uploadHeld, addFields, refMarks, genStep, addValues, approveNames, workingCards, showTitle, showHref, showLines, refs, failed };
+  return { pickerAssets, galleryFields, choices, listRows, entry, typeName, missingType, formFields, leftOut, checks, columns, flow, runNow, pendingCards, decidedCards, watchIds, lacking, picked, leftSays, previewed, runPaid, runSent, options, jobSays, report, cards, scoped, checkField, pageRows, pageTotal, pageAt, picked0, offPage, selectionRole, pictureCards, pictureRole, currentPicture, createFirst, uploadHeld, addFields, refMarks, genStep, addValues, approveNames, workingCards, showTitle, showHref, showLines, refs, search, choiceTotal, failed };
 }
