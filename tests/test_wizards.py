@@ -1371,7 +1371,16 @@ def test_a_view_takes_the_camel_case_field_keys_a_wizard_takes():
 
 @pytest.mark.parametrize(
     ("script", "ok"),
-    [(["words"], True), (["words", "direction"], True), ([], False), (["words", "words"], False), (["Bad Key"], False), ([{"a": 1}], False), ("words", False), (["a", "b", "c", "d"], False)],
+    [
+        (["words"], True),
+        (["words", "direction"], True),
+        ([], False),
+        (["words", "words"], False),
+        (["Bad Key"], False),
+        ([{"a": 1}], False),
+        ("words", False),
+        (["a", "b", "c", "d"], False),
+    ],
 )
 def test_an_upload_step_may_name_the_entry_fields_whose_text_the_recorder_shows(script, ok):
     payload = copy.deepcopy(WIZARD)

@@ -1148,7 +1148,13 @@ def _picture_fields_issue(step: dict, actions: list[dict], slug, key, bad) -> No
     makes_audio = capability.startswith(("speech.", "audio.")) and capability not in AUDIO_IN_CAPABILITIES
     makes_video = capability.startswith("video.")
     refs = step.get("references")
-    if declared is not None and not capability.startswith("image.") and not makes_audio and not makes_video and capability not in AUDIO_IN_CAPABILITIES:
+    if (
+        declared is not None
+        and not capability.startswith("image.")
+        and not makes_audio
+        and not makes_video
+        and capability not in AUDIO_IN_CAPABILITIES
+    ):
         field_name = next(f for f in ("source", "references", "attach_as", "tags") if step.get(f))
         bad(field_name, f"{field_name} goes with an action that makes images, audio or video; “{slug}.{key}” doesn't.")
     elif makes_audio and (step.get("source") or refs):

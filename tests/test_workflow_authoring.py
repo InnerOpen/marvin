@@ -543,13 +543,17 @@ def test_a_voice_clone_or_transcribe_step_may_name_a_source_recording():
         {"action": "transcribe", "capability": "speech.transcribe"},
         {"action": "listen_to_text", "capability": "speech.synthesize"},
     ]
+    problems: list[tuple] = []
+
+    def report(field, message):
+        problems.append((field, message))
+
     for key in ("clone_voice", "transcribe"):
-        problems: list[tuple] = []
-        _picture_fields_issue({"source": "a-recording"}, actions, "elevenlabs", key, lambda f, m: problems.append((f, m)))
+        problems.clear()
+        _picture_fields_issue({"source": "a-recording"}, actions, "elevenlabs", key, report)
         assert problems == [], key
-        problems = []
-        _picture_fields_issue({"source": "a-recording", "attach_as": "audio"}, actions, "elevenlabs", key, lambda f, m: problems.append((f, m)))
+        _picture_fields_issue({"source": "a-recording", "attach_as": "audio"}, actions, "elevenlabs", key, report)
         assert problems and problems[0][0] == "attach_as", key  # they answer text or an id: nothing to attach
-    problems = []
-    _picture_fields_issue({"source": "a-picture"}, actions, "elevenlabs", "listen_to_text", lambda f, m: problems.append((f, m)))
+    problems.clear()
+    _picture_fields_issue({"source": "a-picture"}, actions, "elevenlabs", "listen_to_text", report)
     assert problems and problems[0][0] == "source"  # a step that makes audio still takes no source
