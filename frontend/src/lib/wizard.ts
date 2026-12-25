@@ -472,9 +472,16 @@ export function referenceFilter(step: Step, ctx: Ctx): Record<string, unknown> {
   return out;
 }
 
-/** The entries query behind a `choose` step: entries of its type, narrowed by the earlier choices in `scope` (and `only_with`). */
-export function chooseSpec(step: Step, ctx: Ctx): Record<string, unknown> {
-  return { entry_type: step.entry_type, fields: withoutEmpty(substitute(step.scope, ctx)), ...referenceFilter(step, ctx), ...ownSort(step) };
+/** What was typed in a pick list's search box (the address's `q`): spaces folded, at most 100 characters. */
+export function searchOf(params: URLSearchParams): string {
+  return (params.get(SEARCH_PARAM) ?? "").replace(/\s+/g, " ").trim().slice(0, 100);
+}
+
+/** The entries query behind a `choose` step: entries of its type, narrowed by the earlier choices in `scope` (and `only_with`) and, once
+ *  something is typed in its search box, by the entries whose title or address holds it: the server looks through every entry, not only the
+ *  few hundred a page lists. */
+export function chooseSpec(step: Step, ctx: Ctx, search = ""): Record<string, unknown> {
+  return { entry_type: step.entry_type, fields: withoutEmpty(substitute(step.scope, ctx)), ...referenceFilter(step, ctx), ...ownSort(step), ...(search ? { query: search } : {}) };
 }
 
 /** A step's own order (`sort: {by, direction?, then?}`: `created_at`, the order they were made, or a field, numbers as numbers: a

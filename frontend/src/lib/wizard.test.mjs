@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { referenceFilter, ownSort, approvalsOf, buttonHref, cardActionShown, fileButtonNote, fileButtonOff, fileWays, naturalByTitle, highlightOf, referenceMarks, referencingSpec, measuredSeconds, prefillOf, numberedTitle, shownLines, blocker, cardAudio, cardPicture, cardVideo, fieldRole, galleryAccept, titleFor, generateAsRun, inputKeys, isDone, keysAfter, missingForNewRow, runInputs, sameValue, withoutLater, chooseSpec, currentStep, hasValue, holds, listSpec, nextStep, opensMore, passes, previousStep, readCtx, shownSteps, stepHref, substitute, suppliedData, withoutEmpty, subtitleOf, LIST_SEP, MAX_PICKS, assetSpec, entryTypeOf, joinList, listKeys, listOf, listStepOf, mergePicks, pickedLine, picksAssets, picksProblem, pictureFieldOf, skipTo, templateOptions, withoutFrom, addFormFields, workingOf, workingChanged, WORKING_LINE } from "./wizard.ts";
+import { referenceFilter, ownSort, approvalsOf, buttonHref, cardActionShown, fileButtonNote, fileButtonOff, fileWays, naturalByTitle, highlightOf, referenceMarks, referencingSpec, measuredSeconds, prefillOf, numberedTitle, shownLines, blocker, cardAudio, cardPicture, cardVideo, fieldRole, galleryAccept, titleFor, generateAsRun, inputKeys, isDone, keysAfter, missingForNewRow, runInputs, sameValue, withoutLater, chooseSpec, searchOf, currentStep, hasValue, holds, listSpec, nextStep, opensMore, passes, previousStep, readCtx, shownSteps, stepHref, substitute, suppliedData, withoutEmpty, subtitleOf, LIST_SEP, MAX_PICKS, assetSpec, entryTypeOf, joinList, listKeys, listOf, listStepOf, mergePicks, pickedLine, picksAssets, picksProblem, pictureFieldOf, skipTo, templateOptions, withoutFrom, addFormFields, workingOf, workingChanged, WORKING_LINE } from "./wizard.ts";
 
 const def = {
   title: "Narrate",
@@ -53,6 +53,18 @@ test("a choose narrows by what was chosen before and a skipped choice narrows no
   const story = def.steps[2];
   assert.deepEqual(chooseSpec(story, { world: "w", series: "se" }), { entry_type: "story", fields: { world: "w", series: "se" } });
   assert.deepEqual(chooseSpec(story, { world: "w" }), { entry_type: "story", fields: { world: "w" } });
+});
+
+test("a choose's search goes to the entries query, which looks through every entry and not only the few hundred listed", () => {
+  const story = def.steps[2];
+  assert.deepEqual(chooseSpec(story, { world: "w" }, "old voice"), { entry_type: "story", fields: { world: "w" }, query: "old voice" });
+  assert.deepEqual(chooseSpec(story, { world: "w" }, ""), { entry_type: "story", fields: { world: "w" } }); // nothing typed: the whole list
+});
+
+test("the search typed on a pick list is read from the address, spaces folded and cut at 100 characters", () => {
+  assert.equal(searchOf(new URLSearchParams("q=%20%20warm%20%20%20voice%20")), "warm voice");
+  assert.equal(searchOf(new URLSearchParams("step=pick")), "");
+  assert.equal(searchOf(new URLSearchParams({ q: "x".repeat(150) })).length, 100);
 });
 
 test("a step supplies the parent's slug and its own create data, so a form need not ask for them", () => {
