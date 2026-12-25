@@ -533,3 +533,27 @@ def test_the_editor_warns_when_a_chained_trigger_names_a_workflow_that_isnt_here
     (missing,) = chain_warnings("copied-from-elsewhere")
     assert missing["level"] == "warning" and "Copy that workflow into this workspace too" in missing["message"]
     assert chain_warnings("first-half") == [] and chain_warnings("any") == []
+
+
+def test_a_voice_clone_or_transcribe_step_may_name_a_source_recording():
+    from marvin.services.automation.authoring import _picture_fields_issue
+
+    actions = [
+        {"action": "clone_voice", "capability": "voice.clone"},
+        {"action": "transcribe", "capability": "speech.transcribe"},
+        {"action": "listen_to_text", "capability": "speech.synthesize"},
+    ]
+    problems: list[tuple] = []
+
+    def report(field, message):
+        problems.append((field, message))
+
+    for key in ("clone_voice", "transcribe"):
+        problems.clear()
+        _picture_fields_issue({"source": "a-recording"}, actions, "elevenlabs", key, report)
+        assert problems == [], key
+        _picture_fields_issue({"source": "a-recording", "attach_as": "audio"}, actions, "elevenlabs", key, report)
+        assert problems and problems[0][0] == "attach_as", key  # they answer text or an id: nothing to attach
+    problems.clear()
+    _picture_fields_issue({"source": "a-picture"}, actions, "elevenlabs", "listen_to_text", report)
+    assert problems and problems[0][0] == "source"  # a step that makes audio still takes no source

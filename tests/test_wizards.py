@@ -1367,3 +1367,26 @@ def test_a_view_takes_the_camel_case_field_keys_a_wizard_takes():
     from marvin.services.blueprints.views import _field
 
     assert _field({"picture": "sellOnline"}, "picture", "lane") is None
+
+
+@pytest.mark.parametrize(
+    ("script", "ok"),
+    [
+        (["words"], True),
+        (["words", "direction"], True),
+        ([], False),
+        (["words", "words"], False),
+        (["Bad Key"], False),
+        ([{"a": 1}], False),
+        ("words", False),
+        (["a", "b", "c", "d"], False),
+    ],
+)
+def test_an_upload_step_may_name_the_entry_fields_whose_text_the_recorder_shows(script, ok):
+    payload = copy.deepcopy(WIZARD)
+    step = next(s for s in payload["steps"] if s["kind"] == "upload")
+    step["script"] = script
+    problem = payload_problem(payload, "narrate")  # a malformed list is a problem to report, never an exception
+    assert (problem is None) == ok, problem
+    if not ok:
+        assert "script is 1 to 3 different field keys" in problem

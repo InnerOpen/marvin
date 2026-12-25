@@ -509,7 +509,7 @@ def _check_upload_spec(s: _Step, upload: Any, what: str) -> str | None:
     if upload.get("seconds") is not None and not _is_field(upload["seconds"]):
         return f"{s.label}: {what}.seconds is the number field that takes the sound's length, measured in the browser"
     if (script := upload.get("script")) is not None and not (
-        isinstance(script, list) and 1 <= len(script) <= MAX_SCRIPT and len(set(script)) == len(script) and all(_is_field(k) for k in script)
+        isinstance(script, list) and 1 <= len(script) <= MAX_SCRIPT and all(_is_field(k) for k in script) and len(set(script)) == len(script)
     ):
         return f"{s.label}: {what}.script is 1 to {MAX_SCRIPT} different field keys of the form, whose text the recorder shows large to read from"
     # What a gallery add form's own file box says (a take's wording is the default).
@@ -649,6 +649,10 @@ def _check_upload(s: _Step) -> str | None:
         return f"{s.label} needs the field key the file goes into"
     if not isinstance(accept, list) or not all(isinstance(a, str) and _EXT.match(a) for a in accept):
         return f"{s.label}: accept is a list of extensions like .fountain"
+    if (script := s.step.get("script")) is not None and not (
+        isinstance(script, list) and 1 <= len(script) <= MAX_SCRIPT and all(_is_field(k) for k in script) and len(set(script)) == len(script)
+    ):
+        return f"{s.label}: script is 1 to {MAX_SCRIPT} different field keys of the entry, whose text the recorder shows large to read from"
     return s.ctx("entry")
 
 

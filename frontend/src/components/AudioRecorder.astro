@@ -20,6 +20,10 @@
       <div class="ar-script-tools">
         <span>Read from</span>
         <span class="ar-script-size">
+          <label class="ar-autoscroll" title="Scrolls the text at a reading pace while you record"><input type="checkbox" data-ar-autoscroll /> Scroll while recording</label>
+          <button type="button" class="button secondary small" data-ar-slower aria-label="Scroll slower" title="Scroll slower">−</button>
+          <span class="ar-wpm" data-ar-wpm aria-live="polite">140 wpm</span>
+          <button type="button" class="button secondary small" data-ar-faster aria-label="Scroll faster" title="Scroll faster">+</button>
           <button type="button" class="button secondary small" data-ar-smaller aria-label="Smaller text" title="Smaller text">A−</button>
           <button type="button" class="button secondary small" data-ar-larger aria-label="Larger text" title="Larger text">A+</button>
         </span>
@@ -64,7 +68,9 @@
   .audio-recorder.ar-reading .ar-help { display: none; }
   .audio-recorder .ar-script { display: grid; gap: 10px; padding: 14px 18px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2, var(--bg)); }
   .audio-recorder .ar-script-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 0.75rem; font-weight: 600; color: var(--muted); }
-  .audio-recorder .ar-script-size { display: inline-flex; gap: 6px; }
+  .audio-recorder .ar-script-size { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .audio-recorder .ar-autoscroll { display: inline-flex; gap: 4px; align-items: center; font-weight: 500; cursor: pointer; }
+  .audio-recorder .ar-wpm { min-width: 4.5em; text-align: center; font-variant-numeric: tabular-nums; font-weight: 500; }
   .audio-recorder .ar-cues { display: grid; gap: 16px; max-height: 46vh; overflow: auto; }
   .audio-recorder .ar-cue-label { display: block; margin-bottom: 2px; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
   .audio-recorder .ar-cue-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
@@ -101,8 +107,11 @@
     meterPosition,
     pickMimeType,
     recordingMetadata,
+    readingScrollRate,
     stepCueScale,
+    stepReadingWpm,
     storedCueScale,
+    storedReadingWpm,
     type RecordingSettings,
   } from "@/lib/audioRecorder";
   import { createStopwatch, deviceError, deviceOptions, formatClock, looksTruncated, readStored, stampedName, writeStored } from "@/lib/recording";
@@ -130,6 +139,21 @@
   const SCALE_KEY = "audio-recorder-script-scale";
   // Storage can be refused (a private window): the text then just starts at the default size.
   let cueScale = storedCueScale(readStored(() => localStorage, SCALE_KEY));
+  // Scrolling the words at a reading pace while a take runs (a teleprompter): on by default, the pace in words a minute remembered.
+  const AUTOSCROLL_KEY = "audio-recorder-script-autoscroll";
+  const WPM_KEY = "audio-recorder-script-wpm";
+  const LEAD_IN_MS = 3000; // the first lines are read from the top before the text starts to move
+  const autoscroll = el<HTMLInputElement>("autoscroll");
+  const wpmLabel = el<HTMLElement>("wpm");
+  // On by default, unless the person asked their system for less motion; a choice they made here is remembered.
+  const storedScroll = readStored(() => localStorage, AUTOSCROLL_KEY);
+  let scrollOn = storedScroll === "on" || (storedScroll !== "off" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  let wpm = storedReadingWpm(readStored(() => localStorage, WPM_KEY));
+  let scrollFrame = 0;
+  let scrollPos = 0;
+  let scrollFrom = 0;
+  let lastWritten = 0; // where the text was last put: a different place now means a hand moved it (wheel, keys, scrollbar, touch)
+  let lastState: string = "starting";
   const buttons = {
     discard: el<HTMLButtonElement>("discard"),
     again: el<HTMLButtonElement>("again"),
@@ -165,7 +189,42 @@
   const metadataByFile = new WeakMap<File, Record<string, unknown>>();
 
   type State = "starting" | "ready" | "recording" | "paused" | "recorded" | "failed";
+  function words(): number {
+    return (cueList.textContent ?? "").trim().split(/\s+/).filter(Boolean).length;
+  }
+
+  function stopScroll() {
+    cancelAnimationFrame(scrollFrame);
+    scrollFrame = 0;
+  }
+
+  /** Move the words up at the reading pace: the whole text in the time its words take at `wpm`, after a short lead-in. */
+  function startScroll(fresh: boolean) {
+    stopScroll();
+    if (!scrollOn || scriptPanel.hidden) return;
+    if (fresh) cueList.scrollTop = 0;
+    scrollPos = lastWritten = cueList.scrollTop;
+    scrollFrom = performance.now() + (fresh ? LEAD_IN_MS : 0);
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.max(0, now - last) / 1000;
+      last = now;
+      if (Math.abs(cueList.scrollTop - lastWritten) > 1) scrollPos = cueList.scrollTop; // moved by hand: carry on from there
+      if (now >= scrollFrom) {
+        const max = cueList.scrollHeight - cueList.clientHeight;
+        scrollPos = Math.min(max, scrollPos + readingScrollRate(max, words(), wpm) * dt);
+        cueList.scrollTop = scrollPos;
+      }
+      lastWritten = cueList.scrollTop;
+      scrollFrame = requestAnimationFrame(tick);
+    };
+    scrollFrame = requestAnimationFrame(tick);
+  }
+
   function show(state: State, message = "") {
+    if (state === "recording") startScroll(lastState !== "paused");
+    else stopScroll();
+    lastState = state;
     const live = state === "recording" || state === "paused";
     buttons.record.hidden = live || state === "recorded";
     buttons.record.disabled = state === "starting";
@@ -362,6 +421,8 @@
 
   /** Esc, Cancel, Discard and Use all end here: let go of the microphone and answer the caller. */
   function cleanUp() {
+    stopScroll();
+    lastState = "starting";
     streamRequest++;
     if (recorder) {
       recorder.onstop = recorder.ondataavailable = null;
@@ -401,11 +462,26 @@
     scriptPanel.hidden = cards.length === 0;
     dialog.classList.toggle("ar-reading", cards.length > 0);
     dialog.style.setProperty("--ar-scale", String(cueScale));
+    cueList.scrollTop = 0;
+    autoscroll.checked = scrollOn;
+    wpmLabel.textContent = `${wpm} wpm`;
+  }
+
+  function changePace(direction: 1 | -1) {
+    wpm = stepReadingWpm(wpm, direction);
+    wpmLabel.textContent = `${wpm} wpm`;
+    writeStored(() => localStorage, WPM_KEY, String(wpm));
   }
 
   function resize(direction: 1 | -1) {
+    const before = cueList.scrollHeight - cueList.clientHeight;
     cueScale = stepCueScale(cueScale, direction);
     dialog.style.setProperty("--ar-scale", String(cueScale));
+    const after = cueList.scrollHeight - cueList.clientHeight; // the text is taller or shorter now: keep the same share of it behind us
+    if (before > 0 && after > 0) {
+      scrollPos = scrollPos * (after / before);
+      cueList.scrollTop = lastWritten = scrollPos;
+    }
     writeStored(() => localStorage, SCALE_KEY, String(cueScale));
   }
 
@@ -427,6 +503,14 @@
   buttons.pause.addEventListener("click", pauseOrResume);
   buttons.stop.addEventListener("click", stop);
   buttons.use.addEventListener("click", useTake);
+  autoscroll.addEventListener("change", () => {
+    scrollOn = autoscroll.checked;
+    writeStored(() => localStorage, AUTOSCROLL_KEY, scrollOn ? "on" : "off");
+    if (lastState === "recording") startScroll(false);
+    else stopScroll();
+  });
+  el<HTMLButtonElement>("slower").addEventListener("click", () => changePace(-1));
+  el<HTMLButtonElement>("faster").addEventListener("click", () => changePace(1));
   el<HTMLButtonElement>("smaller").addEventListener("click", () => resize(-1));
   el<HTMLButtonElement>("larger").addEventListener("click", () => resize(1));
   buttons.discard.addEventListener("click", () => dialog.close());
