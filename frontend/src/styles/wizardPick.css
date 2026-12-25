@@ -5,6 +5,8 @@
 .choices { display: grid; gap: 8px; }
 /* A pick with pictures: the art leads. The radio is hidden; the tile shows the choice with a tint and a check. */
 .pick-search { max-width: 28rem; }
+/* A pick list's search: the box, its Search button and, once something is searched for, Clear. */
+.pick-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tile[hidden], .choice[hidden] { display: none; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
 /* A multi-select: each card has its own checkbox, top left, and the card itself toggles it. */

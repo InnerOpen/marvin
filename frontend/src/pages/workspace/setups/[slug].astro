@@ -135,7 +135,7 @@ const selectionRows: Row[] = step?.selection ? (lists[step.selection] ?? []) : [
 const pickHref = (r: Row, step: Step | undefined) => (step && picksAssets(step) ? `/workspace/assets/${r.id}` : `/workspace/entries/${r.id}`);
 
 // Drawn whatever happened to a post: an error shows above a complete page, never an empty one.
-const { pickerAssets, galleryFields, choices, listRows, entry, typeName, missingType, formFields, leftOut, checks, columns, flow, runNow, pendingCards, decidedCards, watchIds, lacking, picked, leftSays, previewed, runPaid, runSent, options, jobSays, report, cards, scoped, checkField, pageRows, pageTotal, pageAt, picked0, offPage, selectionRole, pictureCards, pictureRole, currentPicture, createFirst, uploadHeld, addFields, refMarks, genStep, addValues, approveNames, workingCards, showTitle, showHref, showLines, refs, failed } = await loadStepData({
+const { pickerAssets, galleryFields, choices, listRows, entry, typeName, missingType, formFields, leftOut, checks, columns, flow, runNow, pendingCards, decidedCards, watchIds, lacking, picked, leftSays, previewed, runPaid, runSent, options, jobSays, report, cards, scoped, checkField, pageRows, pageTotal, pageAt, picked0, offPage, selectionRole, pictureCards, pictureRole, currentPicture, createFirst, uploadHeld, addFields, refMarks, genStep, addValues, approveNames, workingCards, showTitle, showHref, showLines, refs, search, choiceTotal, failed } = await loadStepData({
   def, step, ctx, slug, entries, lists, authToken, runId, selectionStep, selectionRows,
   locals: Astro.locals,
   url: Astro.url,
@@ -267,7 +267,7 @@ const takesVideo = [...dropAccepts, ...boxAccepts].some(acceptsVideo);
 
           {step.kind === "choose" && step.multiple === true && <WizardStepPickMany {...{ step, missingType, typeName, narrowed, emptyPick, pageRows, pageTotal, pageAt, picked0, offPage, pictureRole, submitLabel }} />}
 
-          {step.kind === "choose" && step.multiple !== true && <WizardStepChoose {...{ step, ctx, missingType, typeName, narrowed, emptyPick, choices, createFirst, pictureCards, pictureRole, formFields, refs, badFields }} />}
+          {step.kind === "choose" && step.multiple !== true && <WizardStepChoose {...{ step, ctx, missingType, typeName, narrowed, emptyPick, choices, choiceTotal, search, createFirst, pictureCards, pictureRole, formFields, refs, badFields }} />}
 
           {step.kind === "form" && <WizardStepForm {...{ step, slug, ctx, entry, chooser, formFields, leftOut, refs, pickerAssets, submitLabel }} />}
 

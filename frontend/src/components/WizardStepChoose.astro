@@ -3,7 +3,7 @@
 import WizardCreate from "@/components/WizardCreate.astro";
 import WizardEmpty from "@/components/WizardEmpty.astro";
 import type { RefOption } from "@/lib/refFields";
-import { cardPicture, type Ctx, marksOf, type Step, subtitleOf } from "@/lib/wizard";
+import { cardPicture, type Ctx, marksOf, NOTICE_PARAM, SEARCH_PARAM, type Step, subtitleOf } from "@/lib/wizard";
 import type { Row } from "@/lib/wizardApi";
 import { emptyLine, type EmptyLink, type narrowedBy } from "@/lib/wizardEmpty";
 import { LONG_LIST } from "@/lib/wizardPage/shared";
@@ -16,6 +16,10 @@ interface Props {
   narrowed: ReturnType<typeof narrowedBy>;
   emptyPick: EmptyLink[];
   choices: Row[];
+  /** How many entries the step has in all: `choices` holds a few hundred of them at most. */
+  choiceTotal: number;
+  /** What the person typed in the search box (the address's `q`); the server looked it up in every entry. */
+  search: string;
   createFirst: boolean;
   pictureCards: boolean;
   pictureRole: string | undefined;
@@ -24,18 +28,34 @@ interface Props {
   badFields: string[];
 }
 
-const { step, ctx, missingType, typeName, narrowed, emptyPick, choices, createFirst, pictureCards, pictureRole, formFields, refs, badFields } = Astro.props;
+const { step, ctx, missingType, typeName, narrowed, emptyPick, choices, choiceTotal, search, createFirst, pictureCards, pictureRole, formFields, refs, badFields } = Astro.props;
+
+// The search is a request for the page with `q` in its address, answered by the server over every entry (the list holds a few hundred): a form
+// of its own, a GET one, which carries the rest of the address (the step, the choices so far) as hidden fields, since a GET form replaces it.
+const kept = [...Astro.url.searchParams].filter(([key]) => key !== SEARCH_PARAM && key !== NOTICE_PARAM);
+const searchable = choices.length > LONG_LIST || choiceTotal > choices.length || !!search;
+const clearHref = `${Astro.url.pathname}?${new URLSearchParams(kept)}`;
+const howMany = choiceTotal > choices.length ? `${choices.length} of ${choiceTotal}` : `${choices.length}`;
 ---
 
 <div class="form">
   {missingType && <div class="alert alert-info">This workspace has no “{step.entry_type}” entry type yet, so there is nothing to pick. Install the package’s types first.</div>}
-  {!missingType && choices.length === 0 && <WizardEmpty text={emptyLine(step, typeName, { narrowed, todo: step.create ? "Make the first one below." : "" })} links={emptyPick} />}
+  {!missingType && choices.length === 0 && !search && <WizardEmpty text={emptyLine(step, typeName, { narrowed, todo: step.create ? "Make the first one below." : "" })} links={emptyPick} />}
   {step.create && !missingType && createFirst && <WizardCreate step={step} typeName={typeName} hasChoices={choices.length > 0} first={true} formFields={formFields} refs={refs} badFields={badFields} />}
+  {!missingType && choices.length > 0 && <p class="label">{createFirst ? `Or pick one you have (${howMany})` : "Pick one you have"}</p>}
+  {!missingType && searchable && (
+    <form method="get" class="pick-find" role="search">
+      {kept.map(([key, value]) => <input type="hidden" name={key} value={value} />)}
+      <input type="search" class="input pick-search" name={SEARCH_PARAM} value={search} placeholder={`Search ${typeName.toLowerCase()}s by name…`} aria-label="Search by name" autocomplete="off" />
+      <button class="button secondary small" type="submit">Search</button>
+      {search && <a class="button secondary small" href={clearHref}>Clear</a>}
+    </form>
+  )}
+  {choices.length === 0 && search && <p class="muted">Nothing matches “{search}”. Clear the search to see the list.</p>}
+  {choiceTotal > choices.length && <p class="muted">Only {choices.length} of the {choiceTotal} are listed: {search ? "narrow the search" : "search by name"} to find the others.</p>}
   {choices.length > 0 && (
     <form method="post" class="form">
       <input type="hidden" name="action" value="pick" />
-      <p class="label">{createFirst ? `Or pick one you have (${choices.length})` : "Pick one you have"}</p>
-      {choices.length > LONG_LIST && <input type="search" class="input pick-search" placeholder={`Search ${typeName.toLowerCase()}s by name…`} data-pick-search aria-label="Search by name" autocomplete="off" />}
       {pictureCards ? (
         <div class="tiles" role="radiogroup">
           {choices.map((c) => {
