@@ -18,10 +18,27 @@ import { cameraWords } from "./wordCues";
 
 export function timelineLabels({ timeText }: { timeText: Omit<ReturnType<typeof timeWords>, never> & { until: (at: number) => string } }) {
   const itemTitle = (item: Item) => {
+    const c = item.cutIn;
+    const o = item.overlay;
+    const at = o && `Comes in during ${o.title} at word ${o.word + 1}${o.text ? ` (“${o.text}”)` : ""}${o.estimated ? ", placed by the text: no word timings yet" : ""}`;
+    if (c) {
+      // It has no turn of its own in the run of pictures: what it says is where it lies over the film, and how it comes and goes.
+      const fade = c.fade > 0 ? `${c.fade.toFixed(1)} s` : "";
+      const goes = c.joined ? "hands over to the next cut-in: it goes where that one is fully in" : fade ? `cross-fades out over ${fade}` : "cuts out";
+      return [
+        `${item.title}${item.text ? `: ${item.text}` : ""}`,
+        `Cut-in: laid over the film ${timeText.position(c.start)} → ${timeText.until(c.start + c.seconds)} (${timeText.length(c.seconds)}${item.estimated ? ", estimated" : ""})`,
+        `${fade ? `Cross-fades in over ${fade}` : "Cuts in"}; ${goes}`,
+        `It adds no time of its own${item.seconds > 0 ? ` (its words and sounds take ${timeText.length(item.seconds)})` : ""}; the picture before it runs on underneath`,
+        at,
+        item.clip && clipTitle(item.clip),
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
     const shown = item.onScreen;
     const said = [`${item.title}${item.text ? `: ${item.text}` : ""}`, `${timeText.position(shown.start)} → ${timeText.until(shown.start + shown.seconds)} (${timeText.length(shown.seconds)}${item.estimated ? ", estimated" : ""})`];
-    const o = item.overlay;
-    if (o) said.push(`Comes in during ${o.title} at word ${o.word + 1}${o.text ? ` (“${o.text}”)` : ""}${o.estimated ? ", placed by the text: no word timings yet" : ""}, over the picture before; it adds no time of its own`);
+    if (at) said.push(`${at}, over the picture before; it adds no time of its own`);
     else if (Math.abs(shown.start - item.start) > 0.005) said.push(`The picture comes ${Math.abs(item.start - shown.start).toFixed(2)} s ${shown.start < item.start ? "before" : "after"} its sound starts (${timeText.position(item.start)})`);
     if (item.clip) said.push(clipTitle(item.clip));
     return said.join("\n");

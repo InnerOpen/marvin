@@ -23,7 +23,8 @@ export interface Track {
 
 export function timelineTracks({ spec, laid, shape, dates, dateSpan, viewerLocale, url }: { spec: TimelineSpec | null; laid: Layout | null; shape: number | null; dates: Layout["dates"] | null; dateSpan: { origin: number; end: number } | null; viewerLocale: string | undefined; url: URL }) {
   // Placed by date, items that overlap stack on rows of the strip (the fewest that fit), and so do a lane's pieces on its rows.
-  const stripRows = (track: { items: Item[] }) => (dates ? stackRows(track.items.map((i) => ({ start: i.onScreen.start, seconds: i.onScreen.seconds })), 0) : []);
+  // A cut-in lies over the film: on a row of its own under the pictures it covers (the next, if it comes in before one has gone, over it).
+  const stripRows = (track: { items: Item[] }) => (dates ? stackRows(track.items.map((i) => ({ start: i.onScreen.start, seconds: i.onScreen.seconds })), 0) : track.items.some((i) => i.cutIn) ? track.items.map((i) => (i.cutIn ? 1 : 0)) : []);
   // One track for the whole story, or (`?stack=chapters`) one track per chapter, each with its own ruler and lanes, stacked down the page.
   const stackable = !!spec?.spine.group && (laid?.groups.length ?? 0) > 1;
   const stacked = stackable && url.searchParams.get("stack") === "chapters";
@@ -40,6 +41,13 @@ export function timelineTracks({ spec, laid, shape, dates, dateSpan, viewerLocal
     return own || undefined;
   };
   const stripRowOf = (track: Track, item: Item) => rowsOfStrip.get(track)?.[track.items.indexOf(item)] ?? 0;
+  // Where an item's picture is up as the strip draws it: its turn in the run of pictures; a cut-in's, the time it lies over them (cut to the track).
+  const upIn = (track: Track, item: Item): { start: number; seconds: number } => {
+    const c = item.cutIn;
+    if (!c) return item.onScreen;
+    const from = Math.max(c.start, track.start);
+    return { start: from, seconds: Math.max(0, Math.min(c.start + c.seconds, track.start + track.seconds) - from) };
+  };
   // Stacked tracks share one scale: the longest chapter fills the page and a shorter one is proportionally shorter, so rows compare honestly.
   const longest = Math.max(1e-9, ...tracks.map((t) => t.seconds));
   const share = (track: Track) => (stacked ? track.seconds / longest : 1);
@@ -50,7 +58,7 @@ export function timelineTracks({ spec, laid, shape, dates, dateSpan, viewerLocal
   // than its shortest one needs to be a card you can read and click, as for an item: a week of short shifts is wider than the page.
   const datedPieces = dates ? Object.values(dates.lanes).flat() : [];
   // The cards are where the pictures are up (a picture lead brings one in before its words); an overlay that comes in on a word is drawn as narrow
-  // as it is, so it never widens the strip.
+  // as it is, so it never widens the strip. Nor does a cut-in: its own turn is empty (a short one handed over to the next would make a very wide strip).
   const sized = (items: Item[]) => [...items.filter((i) => !i.overlay).map((i) => ({ seconds: i.onScreen.seconds })), ...datedPieces.map((p) => ({ seconds: p.seconds }))];
   // In a plan a short piece is drawn at least wide enough to read its name (a one-minute cue in a day-long agenda would be a sliver), and pieces
   // closer than that stack on rows. What that width spans in the view's unit is counted at the narrowest the strip is drawn, so two never overlap;
@@ -72,5 +80,5 @@ export function timelineTracks({ spec, laid, shape, dates, dateSpan, viewerLocal
     return `${u.pathname}${u.search}`;
   };
 
-  return { stripRows, stackable, stacked, tracks, pctIn, rowsOfStrip, stripStyle, stripRowOf, longest, share, PAGE_PX, datedPieces, sized, PLAN_PIECE_PX, planRows, tickWant, dateWant, stackHref };
+  return { stripRows, stackable, stacked, tracks, pctIn, rowsOfStrip, stripStyle, stripRowOf, upIn, longest, share, PAGE_PX, datedPieces, sized, PLAN_PIECE_PX, planRows, tickWant, dateWant, stackHref };
 }

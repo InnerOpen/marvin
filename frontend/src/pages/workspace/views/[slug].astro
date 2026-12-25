@@ -45,7 +45,7 @@ const undatedLane = (id: string | null) => (id ? (spec?.lanes ?? []).find((l) =>
 // A plan names its items by type (a session, a day); a seconds view keeps the words it always had (a beat, the story).
 const spineNoun = realTime ? "beat" : (spec?.spine.entry_type.replace(/-/g, " ") ?? "item");
 const entryNoun = realTime ? "story" : (spec?.entry_type.replace(/-/g, " ") ?? "entry");
-const { stackable, stacked, tracks, pctIn, stripStyle, stripRowOf, share, sized, PLAN_PIECE_PX, planRows, tickWant, dateWant, stackHref } = timelineTracks({ spec, laid, shape, dates, dateSpan, viewerLocale, url: Astro.url });
+const { stackable, stacked, tracks, pctIn, stripStyle, stripRowOf, upIn, share, sized, PLAN_PIECE_PX, planRows, tickWant, dateWant, stackHref } = timelineTracks({ spec, laid, shape, dates, dateSpan, viewerLocale, url: Astro.url });
 const steps = spec && laid ? progress(spec, laid, { item: spineNoun, items: `${spineNoun}s` }) : [];
 const lanes = spec?.lanes ?? [];
 const playable = laid && realTime ? cues(laid, lanes) : []; // nothing plays in a plan
@@ -223,20 +223,23 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
                 {dateSpan && <div class="tl-today" data-today hidden><b>{unit === "days" ? "Today" : "Now"}</b></div>}
 
                 <div class="tl-strip" role="list" aria-label={spec.spine.entry_type} style={stripStyle(track)}>
-                  {track.items.map((item) => (
+                  {track.items.map((item) => {
+                    // Where its picture is up: its turn in the run of pictures, or (a cut-in) the time it lies over them, on a row of its own
+                    const up = upIn(track, item);
+                    return (
                     <div
-                      class:list={["tl-item", { "has-picture": !!item.picture, estimated: item.estimated, overlay: !!item.overlay }]}
+                      class:list={["tl-item", { "has-picture": !!item.picture, estimated: item.estimated, overlay: !!item.overlay && !item.cutIn, "cut-in": !!item.cutIn }]}
                       role="listitem"
                       data-item={item.id}
                       data-key={pickKey(item)}
                       data-name={item.number !== null ? String(item.number) : item.title}
-                      data-start={item.onScreen.start}
-                      data-end={item.onScreen.start + item.onScreen.seconds}
+                      data-start={up.start}
+                      data-end={up.start + up.seconds}
                       data-sound-start={item.start}
-                      style={`left:${pctIn(track, item.onScreen.start)};width:${pctIn(track, track.start + item.onScreen.seconds)}${stripRowOf(track, item) ? `;--tl-row:${stripRowOf(track, item)}` : ""}`}
+                      style={`left:${pctIn(track, up.start)};width:${pctIn(track, track.start + up.seconds)}${stripRowOf(track, item) ? `;--tl-row:${stripRowOf(track, item)}` : ""}`}
                       title={itemTitle(item)}
                     >
-                      <button type="button" class="tl-seek" data-seek={item.onScreen.start} aria-label={`Go to ${item.title}`}>
+                      <button type="button" class="tl-seek" data-seek={up.start} aria-label={item.cutIn ? `Go to ${item.title}, a cut-in over the film` : `Go to ${item.title}`}>
                         {shape && item.picture ? (
                           <>
                             <img class="tl-frame" src={item.picture} alt="" loading="lazy" />
@@ -247,7 +250,12 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
                         ) : item.picture ? <img src={item.picture} alt="" loading="lazy" /> : <span class="tl-text">{item.text || item.title}</span>}
                       </button>
                       <span class="tl-badge">
-                        {item.overlay ? <span class="tl-n" aria-label="comes in on a word">↘ {item.key || item.title}</span> : item.number !== null && <span class="tl-n">{item.number}</span>}
+                        {item.cutIn ? (
+                          <>
+                            {item.number !== null && <span class="tl-n">{item.number}</span>}
+                            <span class="tl-cut">cut-in</span>
+                          </>
+                        ) : item.overlay ? <span class="tl-n" aria-label="comes in on a word">↘ {item.key || item.title}</span> : item.number !== null && <span class="tl-n">{item.number}</span>}
                         {item.status && <span class="tl-dot" data-status={item.status} title={item.status} />}
                       </span>
                       {pickKey(item) && (
@@ -270,7 +278,7 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
                           <button type="button" class="tl-redo" data-review={JSON.stringify({ id: item.id, field: spec.spine.status, value: spec.spine.review.redo })} title={`Make this ${spec.spine.entry_type.replace(/-/g, " ")} again: its status becomes ${spec.spine.review.redo}`}>Redo</button>
                         </span>
                       )}
-                      <span class="tl-len">{timeText.short(item.onScreen.seconds)}</span>
+                      <span class="tl-len">{timeText.short(up.seconds)}</span>
                       {item.clip && (
                         <span class:list={["tl-clip", `at-${item.clip.corner}`, { guess: item.clip.measured === "estimated", refused: !!item.clip.problem }]} role="img" aria-label={clipTitle(item.clip)} title={clipTitle(item.clip)}>
                           <span class:list={["tl-clip-face", item.clip.shape]}>
@@ -284,9 +292,10 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
                           {item.clip.text && <small class="tl-clip-text">{item.clip.text}</small>}
                         </span>
                       )}
-                      {item.clip && item.clip.shown > 0 && <i class="tl-clip-span" aria-hidden="true" style={`width:${Math.min(100, (item.clip.shown / Math.max(item.onScreen.seconds, 1e-9)) * 100).toFixed(2)}%`} />}
+                      {item.clip && item.clip.shown > 0 && <i class="tl-clip-span" aria-hidden="true" style={`width:${Math.min(100, (item.clip.shown / Math.max(up.seconds, 1e-9)) * 100).toFixed(2)}%`} />}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 <div class="tl-ruler" aria-hidden="true">
@@ -692,6 +701,10 @@ const title = view ? `${view.name}${entry ? ` · ${entry.title}` : ""}` : "View"
   .tl-item.overlay { min-width: 10px; z-index: 1; }
   .tl-item.overlay .tl-seek { border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; }
   .tl-item.overlay .tl-badge { background: var(--accent); color: #fff; }
+  /* a cut-in: a picture laid over the film for its own seconds, on a row of its own under the pictures it lies over; the card as a beat's, lifted and outlined all round */
+  .tl-item.cut-in { min-width: 10px; z-index: 1; }
+  .tl-item.cut-in .tl-seek { border-color: var(--accent); box-shadow: 0 2px 8px rgb(0 0 0 / 0.3); }
+  .tl-item.cut-in .tl-badge { background: var(--accent); color: #fff; }
   .tl-item.is-now .tl-seek { outline: 2px solid var(--accent); outline-offset: -2px; }
   .tl-seek img { display: block; width: 100%; height: 100%; object-fit: cover; }
   /* the story's own shape (a view's `aspect`): the picture in the shape the render will cut, as a frame at the start of the beat, its words beside it */
