@@ -265,7 +265,8 @@ def update(
     updated where that is safe, so a release reaches the workspace without hand-patching.
 
     * a **workflow** this package installed has its steps replaced (its on/off state is kept); one changed in this workspace is reported as
-      `edited` and left unless `replace_edits`; one that already matches is re-stamped so it no longer reads as edited;
+      `edited` and left unless `replace_edits`; one that already matches is re-stamped so it no longer reads as edited. A name that differs
+      from the file's counts as a change made here, too: reported, and replaced only with `replace_edits`;
     * an **entry type** only gains: the fields, select options, `children` lookups, picture presets and templates it lacks
       (see ``apply.update_entry_type``);
     * a **Playbook** this package installed has its text and files replaced, keeping its id and status; a Playbook of that name that the package
@@ -301,7 +302,7 @@ def update(
                 made.leave("exists", "a workflow with this slug is here and this package did not install it — left as it is")
                 continue
             done = update_blueprint(session, group_id, blueprint, None, replace_edits, actor_id=actor_id, event_bus=event_bus)
-            done = _settle_name(row, blueprint, done, _installed_name(session, group_id, manifest.slug, blueprint), replace_edits)
+            done = _settle_name(session, group_id, row, blueprint, done, replace_edits)
         elif blueprint.kind == "record_type":
             from marvin.services.app_users.record_types import update as update_record_type
 
@@ -341,33 +342,32 @@ def update(
     return _result(manifest, results, preview=False)
 
 
-def _installed_name(session, group_id, package_slug: str, blueprint: Blueprint) -> str | None:
-    """The name this blueprint had in the file last kept for the package, or None when that file did not have it (or has no name for it)."""
-    stored = getattr(_package_row(session, group_id, package_slug), "manifest", None) or {}
-    for kept in stored.get("blueprints", []):
-        if kept.get("kind") == blueprint.kind and kept.get("slug") == blueprint.slug:
-            return (kept.get("payload") or {}).get("name")
-    return None
-
-
-def _settle_name(row, blueprint: Blueprint, done: BlueprintApplyResult, installed_name: str | None, replace_edits: bool) -> BlueprintApplyResult:
+def _settle_name(session, group_id, row, blueprint: Blueprint, done: BlueprintApplyResult, replace_edits: bool) -> BlueprintApplyResult:
     """A workflow is its name as well as its steps: "up to date" has to mean both. `update_blueprint` compares the steps; this compares the
-    name, and a name the file changed (the workspace's is still the one the package installed) is brought over like new steps are. A name
-    changed in this workspace is held like changed steps are: `edited`, and replaced only when the update says to. Takes `done` as it came
-    from `update_blueprint` and returns what to report."""
-    wanted = (blueprint.payload or {}).get("name")
-    if not wanted or wanted == row.name or done.needs_confirmation or not (done.updated or done.left == "current"):
-        return done  # no name to compare, the same name, held for its steps' sake, or not an update at all (invalid, blocked)
-    if row.name != installed_name and not replace_edits:
-        done.needs_confirmation = True
-        done.detail = "This workflow's name was changed in this workspace; updating replaces it."
+    name the file gives (as an install would make it, parameters filled in) with the workspace's. Nothing records which name the package
+    installed, so a name that differs may be the file's new one or one typed here: it is never overwritten unless the update says to replace
+    changes, and until then the report says so (`edited` when the steps matched, a note on the line when they were replaced). Takes `done` as
+    it came from `update_blueprint` and returns what to report."""
+    if done.needs_confirmation or not (done.updated or done.left == "current"):
+        return done  # held for its steps' sake, or not an update at all (invalid, blocked)
+    from .apply import _declared_and_existing
+
+    declared, _ = _declared_and_existing(session, group_id, blueprint, None)
+    wanted = (declared or {}).get("name")
+    if not wanted or wanted == row.name:
         return done
-    was, row.name = row.name, wanted
-    done.name = wanted
-    if done.updated:
-        done.detail += f", renamed from '{was}'"
+    if replace_edits:
+        was, row.name = row.name, wanted
+        done.name = wanted
+        if done.updated:
+            done.detail += f", renamed from '{was}'"
+        else:
+            done.updated, done.detail = True, f"renamed from '{was}' (the steps already matched)"
+    elif done.updated:
+        done.detail += f"; its name stays '{row.name}' (the file's is '{wanted}': update with replace changes to take it)"
     else:
-        done.updated, done.detail = True, f"renamed from '{was}' (the steps already matched)"
+        done.needs_confirmation = True
+        done.detail = f"The file names this workflow '{wanted}' and here it is '{row.name}'; updating with replace changes renames it."
     return done
 
 
