@@ -368,7 +368,8 @@ class EntriesController(BaseUserController):
             if entry.status != TRASHED:
                 detail = "Only an entry in the Trash can be deleted forever. Move it to the Trash first."
                 raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
-            if not trash.delete_forever(self.session, self.group_id, [item_id], actor_id=self.user.id, event_bus=self.event_bus):
+            # A failure is a 500 with its reason in the log; only an entry that is not there (gone or restored meanwhile) is a 404.
+            if not trash.delete_forever(self.session, self.group_id, [item_id], actor_id=self.user.id, event_bus=self.event_bus, raise_errors=True):
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Entry not found.")
             return {"status": "ok", "message": "Entry deleted forever", "deleted": True}
         if self._entries().trash(item_id) is None:

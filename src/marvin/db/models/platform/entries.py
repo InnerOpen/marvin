@@ -68,16 +68,20 @@ class Entries(SqlAlchemyBase, BaseMixins):
 
     entry_type: Mapped["EntryTypes"] = orm.relationship("EntryTypes", back_populates="entries")
     author: Mapped["Users"] = orm.relationship("Users", foreign_keys=[created_by])
+    # A read-only view: membership rows are written and deleted through EntryCollections (``entry_collections`` below, and
+    # the services that add them), never by mutating this list. Were it writable, deleting an entry would delete each
+    # junction row twice, once by this relationship's secondary table and once by the cascade below. The second finds the
+    # rows gone (an SAWarning at best; a StaleDataError "expected to delete N row(s); Only 0 were matched" when it is the
+    # first that finds nothing), and EntryService.delete's callers took the error for "no such entry".
     collections: Mapped[list["Collections"]] = orm.relationship(
         "Collections",
         secondary="entry_collections",
-        back_populates="entries",
-        doc="Collections this entry belongs to",
+        viewonly=True,
+        doc="Collections this entry belongs to (read-only view)",
     )
     entry_collections: Mapped[list["EntryCollections"]] = orm.relationship(
         "EntryCollections",
         foreign_keys="EntryCollections.entry_id",
-        overlaps="collections,entries",
         cascade="all, delete-orphan",
         doc="Direct access to entry-collection associations",
     )

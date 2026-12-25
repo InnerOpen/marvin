@@ -560,3 +560,124 @@ def test_a_collection_whose_entries_are_all_in_the_trash_can_be_deleted(ws):
     assert ws.session.get(Collections, col.id) is None
     _svc(ws).restore_from_trash(kept)  # comes back, without the collection that's gone
     assert _row(ws, kept).status == "draft"
+
+
+# ── An entry that sits in collections is deleted forever by every door ───────────────────────
+
+
+@fixture
+def postgres_rowcounts(monkeypatch):
+    """SQLite does not count the rows an executemany deleted, Postgres does, and a statement that deletes fewer rows than the
+    ORM expected is a StaleDataError (SQLAlchemy: ``expected to delete N row(s); Only 0 were matched``) or an SAWarning: both
+    are errors here, so what Postgres would refuse SQLite refuses too."""
+    import warnings
+
+    from sqlalchemy.exc import SAWarning
+
+    from marvin.db.db_setup import engine
+
+    monkeypatch.setattr(engine.dialect, "supports_sane_multi_rowcount", True)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", SAWarning)
+        yield
+
+
+class _Inline:
+    """The bulk delete's background thread, run at once."""
+
+    def __init__(self, target, args=(), **_):
+        self.target, self.args = target, args
+
+    def start(self):
+        self.target(*self.args)
+
+
+def _in_collections(http, eid, count: int = 2) -> None:
+    """The entry becomes a member of `count` new manual collections: junction rows a delete has to remove."""
+    from marvin.db.models.platform.collections import Collections
+    from marvin.db.models.platform.entry_collections import EntryCollections
+
+    for position in range(count):
+        shelf = Collections(session=http.session, group_id=http.gid, name=f"shelf {position}", slug=f"shelf-{position}-{uuid.uuid4().hex[:6]}")
+        http.session.add(shelf)
+        http.session.flush()
+        http.session.add(EntryCollections(entry_id=eid, collection_id=shelf.id, sort_order=position))
+    http.session.commit()
+
+
+def _links(http, eids) -> int:
+    from marvin.db.models.platform.entry_collections import EntryCollections
+
+    http.session.expire_all()
+    return http.session.query(EntryCollections).filter(EntryCollections.entry_id.in_(list(eids))).count()
+
+
+@pytest.mark.parametrize("door", ["one", "bulk", "empty", "empty-everything"])
+def test_a_trashed_entry_in_collections_is_deleted_forever_by_every_door(http, postgres_rowcounts, monkeypatch, door):
+    from marvin.services.entries import bulk_delete
+
+    monkeypatch.setattr(bulk_delete.threading, "Thread", _Inline)
+    admin = http.sign_in(WorkspaceRole.ADMIN)
+    eids = [http.entry(f"shelved-{n}") for n in range(2)]
+    for eid in eids:
+        _in_collections(http, eid, 2)
+        assert admin.delete(f"{E}/{eid}").status_code == 200  # into the Trash, which is a collection of its own
+    assert _links(http, eids) >= 4
+    slugs = [http.session.get(Entries, eid).slug for eid in eids]
+
+    if door == "one":
+        for eid in eids:
+            res = admin.delete(f"{E}/{eid}?permanent=true")
+            assert res.status_code == 200 and res.json()["deleted"] is True, res.text
+    elif door == "bulk":
+        body = {"spec": {"entries": slugs, "status": "trashed"}, "mode": "permanent", "confirmTotal": 2}
+        assert admin.post(f"{E}/bulk-delete", json=body).status_code == 202
+        assert admin.get(f"{E}/bulk-delete").json()["result"]["deleted"] == 2
+    elif door == "empty":
+        assert admin.post(f"{E}/trash/empty").json()["deleted"] == 2
+    else:
+        assert admin.post("/api/platform/trash/empty").json()["entries"] == 2
+
+    assert _links(http, eids) == 0
+    assert http.session.query(Entries).filter(Entries.id.in_(eids)).count() == 0
+
+
+def test_a_failure_deleting_one_entry_forever_is_a_500_with_its_reason_logged_not_a_404(http, monkeypatch, caplog):
+    from marvin.services.entries import EntryService
+
+    admin = http.sign_in(WorkspaceRole.ADMIN)
+    eid = http.entry("stuck")
+    assert admin.delete(f"{E}/{eid}").status_code == 200
+
+    def refuse(self, entry_id):
+        raise RuntimeError("the database refused the delete")
+
+    monkeypatch.setattr(EntryService, "delete", refuse)
+    with caplog.at_level("ERROR"):
+        res = TestClient(app, raise_server_exceptions=False).delete(f"{E}/{eid}?permanent=true")
+    assert res.status_code == 500
+    assert "the database refused the delete" in caplog.text  # the reason, with its traceback, not just "Entry not found"
+    assert admin.get(f"{E}/{eid}").json()["status"] == "trashed"  # still in the Trash: nothing was half-done
+
+
+def test_emptying_the_trash_goes_on_past_an_entry_that_cannot_be_deleted_and_says_why(http, monkeypatch, caplog):
+    from marvin.services.entries import EntryService
+
+    admin = http.sign_in(WorkspaceRole.ADMIN)
+    stuck, fine = http.entry("stuck"), http.entry("fine")
+    for eid in (stuck, fine):
+        assert admin.delete(f"{E}/{eid}").status_code == 200
+    real = EntryService.delete
+
+    def refuse_one(self, entry_id):
+        if str(entry_id) == str(stuck):
+            raise RuntimeError("the database refused the delete")
+        return real(self, entry_id)
+
+    monkeypatch.setattr(EntryService, "delete", refuse_one)
+    with caplog.at_level("ERROR"):
+        res = admin.post(f"{E}/trash/empty")
+    assert res.status_code == 200 and res.json()["deleted"] == 1
+    assert "the database refused the delete" in caplog.text
+    assert admin.get(f"{E}/{fine}").status_code == 404
+    assert admin.get(f"{E}/{stuck}").json()["status"] == "trashed"
