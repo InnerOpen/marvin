@@ -1,9 +1,13 @@
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 import fastapi
 import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, OAuth2PasswordBearer
 from jwt.exceptions import PyJWTError
 from pydantic import UUID4
+from sqlalchemy import exc as sa_exc
 from sqlalchemy.orm.session import Session
 
 from marvin.core import root_logger
@@ -28,8 +32,29 @@ credentials_exception = HTTPException(
     headers={"WWW-Authenticate": "Bearer"},
 )
 
+_DATABASE_TROUBLE = (sa_exc.OperationalError, sa_exc.InterfaceError, sa_exc.DisconnectionError, sa_exc.TimeoutError, TimeoutError, ConnectionError)
+"""What a database that cannot answer right now raises: unreachable or restarting (OperationalError, InterfaceError,
+DisconnectionError), every pooled connection already lent out (SQLAlchemy's TimeoutError), a socket that timed out or dropped."""
 
-async def get_current_user(
+_RETRY_AFTER_SECONDS = 5
+
+
+@contextmanager
+def _retry_when_database_trouble() -> Iterator[None]:
+    """A database that cannot answer is "try again" (503 with Retry-After), never "bad credentials": a worker holding a valid
+    token treats a 401 as its token being wrong and abandons the work it has in hand, a 503 it just retries."""
+    try:
+        yield
+    except _DATABASE_TROUBLE as e:
+        logger.warning(f"could not check the caller's credentials, the database is not answering: {type(e).__name__}: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Credentials can't be checked right now: the database is not answering. Try again shortly.",
+            headers={"Retry-After": str(_RETRY_AFTER_SECONDS)},
+        ) from e
+
+
+def get_current_user(
     request: Request,
     token: str | None = Depends(oauth2_scheme_soft_fail),
     session=Depends(generate_session),
@@ -39,17 +64,27 @@ async def get_current_user(
 
     It tries to get the token from the Authorization header or a cookie.
 
+    Sync on purpose: it queries the database, and that wait (for a connection when every pooled one is lent out, up to the
+    pool's timeout) must happen in a worker thread, not on the event loop, which the sessions of requests already answered
+    need to be closed — a loop blocked here waits on connections only it can free.
+
     Args:
         request (Request): The FastAPI request object.
         token (str | None, optional): The OAuth2 token. Defaults to Depends(oauth2_scheme_soft_fail).
         session: SQLAlchemy session dependency.
 
     Raises:
-        HTTPException: If the user is not authenticated or the token is invalid.
+        HTTPException: 401 if the user is not authenticated or the token is invalid; 503 (Retry-After) if the database
+            could not be asked.
 
     Returns:
         PrivateUser: The authenticated user.
     """
+    with _retry_when_database_trouble():
+        return _user_for_credentials(request, token, session)
+
+
+def _user_for_credentials(request: Request, token: str | None, session) -> PrivateUser:
     if token is None and settings.AUTH_COOKIE_NAME in request.cookies:
         # Try extract from cookie
         token = request.cookies.get(settings.AUTH_COOKIE_NAME, "")
@@ -60,21 +95,18 @@ async def get_current_user(
     if token.startswith(settings.SECURITY_TOKEN_PREFIX_USER):
         # This is a long-lived API token, not a JWT
         # Validate it directly using the repository
+        # validate_token answers None for a token that is unknown, revoked or disabled: that, and nothing else, is "bad
+        # credentials". Anything it raises is ours or the database's, and says so (503 above; a bug is a 500).
         repos = get_repositories(session, group_id=None)
-        try:
-            token_model = repos.api_tokens.validate_token(plaintext_token=token)
-            if not token_model:
-                raise credentials_exception
+        token_model = repos.api_tokens.validate_token(plaintext_token=token)
+        if not token_model:
+            raise credentials_exception
 
-            # Update last_used_at is handled by validate_token
-            session.commit()
-            if token_model.group_id is not None:
-                return scoped_view(token_model.user, token_model.group_id)
-            return token_model.user
-        except HTTPException:  # scoped_view's 403 says why: don't turn it into "bad credentials"
-            raise
-        except Exception as e:
-            raise credentials_exception from e
+        # Update last_used_at is handled by validate_token
+        session.commit()
+        if token_model.group_id is not None:
+            return scoped_view(token_model.user, token_model.group_id)  # its 403 says why: it is not "bad credentials"
+        return token_model.user
 
     try:
         payload = jwt.decode(token, settings.SECRET, algorithms=[JWT_ALGORITHM])
@@ -103,7 +135,7 @@ async def get_current_user(
     return user
 
 
-async def session_user(request: Request, token: str | None = Depends(oauth2_scheme_soft_fail), session=Depends(generate_session)):
+def session_user(request: Request, token: str | None = Depends(oauth2_scheme_soft_fail), session=Depends(generate_session)):
     """The signed-in user, from a session (the browser's JWT), refusing personal API tokens and long-lived JWTs.
 
     For what a token must not do with its owner's account: minting a session, approving an app.
@@ -117,7 +149,7 @@ async def session_user(request: Request, token: str | None = Depends(oauth2_sche
             raise refused
     except PyJWTError:
         pass  # get_current_user answers 401
-    return await get_current_user(request, token, session)
+    return get_current_user(request, token, session)
 
 
 def scoped_view(user, group_id: UUID4) -> PrivateUser:
