@@ -195,7 +195,8 @@ APPLIED_APART = ("playbook", *KEPT_KINDS)
 
 def _kept_outcomes(session, group_id, manifest: PackageManifest) -> list[BlueprintApplyResult]:
     """A wizard or a view creates no row: installing keeps its definition in the package's manifest, replacing this package's one of the same
-    kind and slug. A slug another package already brings is refused, because each is opened by its slug."""
+    kind and slug. A slug another package already brings is refused, because each is opened by its slug. One this package already brought is
+    ``current`` when the file's definition is the stored one (compared whole: its name, its steps, everything) and ``updated`` when it is not."""
     out = []
     for kind in KEPT_KINDS:
         own = _own_kept(session, group_id, manifest.slug, kind)
@@ -204,15 +205,25 @@ def _kept_outcomes(session, group_id, manifest: PackageManifest) -> list[Bluepri
             result = BlueprintApplyResult(slug=blueprint.slug, kind=kind, created=False, name=blueprint.name)
             if blueprint.slug in taken:
                 result.detail = f"a {kind} with slug '{blueprint.slug}' is already brought by the package '{taken[blueprint.slug]}'"
-            else:
+            elif blueprint.slug not in own:
                 result.created = True
-                result.detail = "replaces this package's earlier version" if blueprint.slug in own else ""
+            elif own[blueprint.slug] == blueprint.model_dump(mode="json", by_alias=True):  # as _keep stores it
+                result.leave("current", "already up to date")
+            else:
+                result.updated = True
+                result.detail = "replaces this package's earlier version"
             out.append(result)
     return out
 
 
-def _own_kept(session, group_id, package_slug: str, kind: str) -> set[str]:
-    return {slug for slug, _, package in _kept_rows(session, group_id, kind) if package == package_slug}
+def _kept_clash(results: list[BlueprintApplyResult]) -> BlueprintApplyResult | None:
+    """The first kept wizard or view that cannot be installed (its slug is another package's): neither new, replaced nor already there."""
+    return next((r for r in results if not (r.created or r.updated or r.left)), None)
+
+
+def _own_kept(session, group_id, package_slug: str, kind: str) -> dict[str, dict]:
+    """This package's stored blueprints of a kept kind, by slug."""
+    return {b["slug"]: b for row, b in _kept_blueprints(session, group_id, kind) if row.slug == package_slug}
 
 
 def _kept_rows(session, group_id, kind: str) -> list[tuple[str, str, str]]:
@@ -237,7 +248,7 @@ def _playbook_outcome(session, group_id, blueprint: Blueprint) -> BlueprintApply
 def install(session, group_id, manifest: PackageManifest, actor_id=None, event_bus=None) -> PackageResult:
     """Apply the blueprints (stamped with the package) and keep the manifest. Installing a slug again adds what is missing; what exists is left."""
     kept_results = _kept_outcomes(session, group_id, manifest)
-    if clash := next((r for r in kept_results if not r.created), None):
+    if clash := _kept_clash(kept_results):
         raise PackageError(clash.detail or f"the {clash.kind} '{clash.slug}' cannot be installed")
     rest = [b for b in manifest.blueprints if b.kind not in KEPT_KINDS]
     results = apply_many(session, group_id, rest, actor_id=actor_id, event_bus=event_bus, package=manifest.slug)
@@ -254,12 +265,14 @@ def update(
     updated where that is safe, so a release reaches the workspace without hand-patching.
 
     * a **workflow** this package installed has its steps replaced (its on/off state is kept); one changed in this workspace is reported as
-      `edited` and left unless `replace_edits`; one that already matches is re-stamped so it no longer reads as edited;
+      `edited` and left unless `replace_edits`; one that already matches is re-stamped so it no longer reads as edited. A name that differs
+      from the file's counts as a change made here, too: reported, and replaced only with `replace_edits`;
     * an **entry type** only gains: the fields, select options, `children` lookups, picture presets and templates it lacks
       (see ``apply.update_entry_type``);
     * a **Playbook** this package installed has its text and files replaced, keeping its id and status; a Playbook of that name that the package
       did not install is left alone and said so;
-    * a guided setup and a view are replaced, as on install; everything else is as install leaves it.
+    * a guided setup and a view are replaced, as on install, when the file's differs from the stored one (`current` when it does not); everything
+      else is as install leaves it.
 
     Nothing with a row of its own is ever removed (a workflow, an entry type, a field, a Playbook). A guided setup or a view is only data in the
     stored file, so one this file no longer lists is gone once the file is kept: how a package folds two setups into one. A preview applies
@@ -269,7 +282,7 @@ def update(
     from .playbook_apply import applied_row, state_of, update_playbook
 
     kept_results = _kept_outcomes(session, group_id, manifest)
-    if clash := next((r for r in kept_results if not r.created), None):
+    if clash := _kept_clash(kept_results):
         raise PackageError(clash.detail or f"the {clash.kind} '{clash.slug}' cannot be installed")
     playbooks = [b for b in manifest.blueprints if b.kind == "playbook"]
     rest = [b for b in manifest.blueprints if b.kind not in KEPT_KINDS and b.kind != "playbook"]
@@ -289,6 +302,7 @@ def update(
                 made.leave("exists", "a workflow with this slug is here and this package did not install it — left as it is")
                 continue
             done = update_blueprint(session, group_id, blueprint, None, replace_edits, actor_id=actor_id, event_bus=event_bus)
+            done = _settle_name(session, group_id, row, blueprint, done, replace_edits)
         elif blueprint.kind == "record_type":
             from marvin.services.app_users.record_types import update as update_record_type
 
@@ -326,6 +340,35 @@ def update(
     _keep(session, group_id, manifest, actor_id)
     logger.info("Package '%s' updated in %s: %s", manifest.slug, group_id, [(r.kind, r.slug, r.created, r.updated) for r in results])
     return _result(manifest, results, preview=False)
+
+
+def _settle_name(session, group_id, row, blueprint: Blueprint, done: BlueprintApplyResult, replace_edits: bool) -> BlueprintApplyResult:
+    """A workflow is its name as well as its steps: "up to date" has to mean both. `update_blueprint` compares the steps; this compares the
+    name the file gives (as an install would make it, parameters filled in) with the workspace's. Nothing records which name the package
+    installed, so a name that differs may be the file's new one or one typed here: it is never overwritten unless the update says to replace
+    changes, and until then the report says so (`edited` when the steps matched, a note on the line when they were replaced). Takes `done` as
+    it came from `update_blueprint` and returns what to report."""
+    if done.needs_confirmation or not (done.updated or done.left == "current"):
+        return done  # held for its steps' sake, or not an update at all (invalid, blocked)
+    from .apply import _declared_and_existing
+
+    declared, _ = _declared_and_existing(session, group_id, blueprint, None)
+    wanted = (declared or {}).get("name")
+    if not wanted or wanted == row.name:
+        return done
+    if replace_edits:
+        was, row.name = row.name, wanted
+        done.name = wanted
+        if done.updated:
+            done.detail += f", renamed from '{was}'"
+        else:
+            done.updated, done.detail = True, f"renamed from '{was}' (the steps already matched)"
+    elif done.updated:
+        done.detail += f"; its name stays '{row.name}' (the file's is '{wanted}': update with replace changes to take it)"
+    else:
+        done.needs_confirmation = True
+        done.detail = f"The file names this workflow '{wanted}' and here it is '{row.name}'; updating with replace changes renames it."
+    return done
 
 
 def _keep(session, group_id, manifest: PackageManifest, actor_id=None) -> None:
