@@ -76,8 +76,8 @@ class Assets(SqlAlchemyBase, BaseMixins):
     entries: Mapped[list["Entries"]] = orm.relationship(
         "Entries",
         secondary="entry_assets",
-        back_populates="assets",
-        doc="Entries that include this asset",
+        viewonly=True,  # written through EntryAssets (`entry_assets` below), whose cascade is the one thing that deletes the rows
+        doc="Entries that include this asset (read-only view)",
     )
     entry_assets: Mapped[list["EntryAssets"]] = orm.relationship(
         "EntryAssets",

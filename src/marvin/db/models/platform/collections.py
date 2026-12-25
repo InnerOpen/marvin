@@ -51,8 +51,8 @@ class Collections(SqlAlchemyBase, BaseMixins, InstalledByMixin, PackagedMixin):
     entries: Mapped[list["Entries"]] = orm.relationship(
         "Entries",
         secondary="entry_collections",
-        back_populates="collections",
-        doc="Entries in this collection",
+        viewonly=True,
+        doc="Entries in this collection (read-only view: membership is written through EntryCollections)",
     )
     # Read-only convenience views. Membership rows are always written through the
     # association models (CollectionAssets / CollectionResources) — see

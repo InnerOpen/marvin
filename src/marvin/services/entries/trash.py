@@ -121,11 +121,17 @@ def trashed_ids(session, group_id) -> list:
     return [row[0] for row in q.all()]
 
 
-def delete_forever(session, group_id, entry_ids, *, actor_id=None, event_bus=None, integration_id: str = "entry_management") -> int:
+def delete_forever(
+    session, group_id, entry_ids, *, actor_id=None, event_bus=None, integration_id: str = "entry_management", raise_errors: bool = False
+) -> int:
     """Permanently delete these entries — only those still in the Trash — through EntryService.delete
     (one `entry_deleted` each); those a bulk delete put there set-based, with no event each (bulk_delete.purge). An id
     already gone or restored meanwhile is skipped, so a second run (another replica, a double click) deletes nothing
-    twice. Returns how many were deleted."""
+    twice. Returns how many were deleted.
+
+    An entry that fails to delete is logged with its traceback and the rest still go (emptying the Trash must not stop at
+    one), unless ``raise_errors``: a caller deleting one entry on request lets the error out, so "it failed" is not
+    reported as "there is no such entry"."""
     from marvin.db.models.platform.entries import Entries
     from marvin.services.entries import EntryService
 
@@ -146,9 +152,11 @@ def delete_forever(session, group_id, entry_ids, *, actor_id=None, event_bus=Non
         try:
             if svc.delete(entry_id):
                 deleted += 1
-        except Exception as e:  # noqa: BLE001 — one entry failing must not keep the rest in the Trash
+        except Exception:  # noqa: BLE001 — one entry failing must not keep the rest in the Trash
             session.rollback()
-            logger.warning(f"Trash: could not delete entry {entry_id}: {e}")
+            logger.exception(f"Trash: could not delete entry {entry_id}")
+            if raise_errors:
+                raise
     return deleted
 
 
