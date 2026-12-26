@@ -16,7 +16,7 @@ from pytest import fixture
 from marvin.app import app
 from marvin.core.config import get_app_dirs
 from marvin.core.dependencies import get_current_user
-from marvin.db.models.app_users import AppAccounts, AppFiles
+from marvin.db.models.app_users import AppAccounts, AppFiles, AppRecordTypes
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.app_users import private_files
 from marvin.services.blueprints import packages
@@ -159,6 +159,40 @@ def test_what_is_accepted(db_session, vault):
     assert _upload(vault, "alice", type="nope").status_code == 404
     assert db_session.query(AppFiles).filter_by(workspace_id=vault.gid).count() == 0
     assert not list((private_files.root() / str(vault.gid)).glob("*")) if (private_files.root() / str(vault.gid)).exists() else True  # no part files
+
+
+def test_a_newer_package_teaches_the_type_more_kinds_of_file_and_nothing_else(db_session, vault):
+    import copy
+
+    assert _upload(vault, "alice", data=b"avif", name="a.avif", ctype="image/avif").status_code == 415
+    newer = copy.deepcopy(FILES_TYPE)
+    newer["payload"]["ownership"]["files"] = {"types": ["image/avif", "application/pdf"], "maxSizeMb": 50}  # a new type, an old one, a bigger size
+    newer["payload"]["ownership"]["limits"] = {"maxStorageMbPerAccount": 900}
+    packages.update(db_session, vault.gid, packages.parse_manifest(_manifest(newer, version="2")))
+    db_session.commit()
+    db_session.expire_all()
+    stored = db_session.query(AppRecordTypes).filter_by(group_id=vault.gid, slug="project").one().ownership_json
+    assert stored["files"] == {
+        "types": ["application/pdf", "application/octet-stream", "image/avif"],
+        "maxSizeMb": 1,
+    }  # added, none removed, size kept
+    assert stored["limits"]["maxStorageMbPerAccount"] == 2
+    assert _upload(vault, "alice", data=b"avif", name="a.avif", ctype="image/avif").status_code == 201
+    assert _upload(vault, "alice", ctype="application/octet-stream").status_code == 201  # what it took before, it still takes
+    assert _upload(vault, "alice", ctype="text/html").status_code == 415
+
+
+def test_an_update_never_takes_a_type_away(db_session, vault):
+    import copy
+
+    fewer = copy.deepcopy(FILES_TYPE)
+    fewer["payload"]["ownership"]["files"] = {"types": ["application/pdf"], "maxSizeMb": 1}
+    packages.update(db_session, vault.gid, packages.parse_manifest(_manifest(fewer, version="2")))
+    db_session.commit()
+    db_session.expire_all()
+    stored = db_session.query(AppRecordTypes).filter_by(group_id=vault.gid, slug="project").one().ownership_json
+    assert stored["files"]["types"] == ["application/pdf", "application/octet-stream"]
+    assert _upload(vault, "alice", ctype="application/octet-stream").status_code == 201
 
 
 def test_the_per_person_file_space_holds(db_session, vault):

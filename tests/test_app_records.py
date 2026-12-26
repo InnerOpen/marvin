@@ -169,6 +169,16 @@ def test_an_update_only_adds_fields_and_keeps_the_rest(db_session, studio):
     assert row.ownership_json["visibility"] == "private" and row.route == "projects"
 
 
+def test_an_update_cannot_give_a_type_installed_without_files_its_first_files(db_session, studio):
+    changed = copy.deepcopy(PROJECT)
+    changed["payload"]["ownership"]["files"] = {"types": ["image/png"], "maxSizeMb": 5}
+    packages.update(db_session, studio.gid, packages.parse_manifest(_manifest(changed, version="2")))
+    db_session.commit()
+    db_session.expire_all()
+    row = db_session.query(AppRecordTypes).filter_by(group_id=studio.gid, slug="project").one()
+    assert "files" not in row.ownership_json
+
+
 def test_another_packages_update_leaves_a_record_type_it_did_not_install(db_session, studio):
     changed = copy.deepcopy(PROJECT)
     changed["payload"]["schema_json"]["fields"].append({"key": "sneaky", "label": "S", "type": "text"})

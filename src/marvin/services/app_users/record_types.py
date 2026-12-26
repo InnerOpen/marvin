@@ -162,9 +162,10 @@ def create(session, group_id, blueprint, slug: str, name: str, package: str | No
 
 
 def update(session, group_id, blueprint, row: AppRecordTypes, package: str | None = None) -> BlueprintApplyResult:
-    """Update an installed record type from a newer package: **add fields only**. Existing fields, the route, the limits and the
-    visibility stay as they are; a request to widen visibility is refused and said so, because it would expose records people already
-    saved."""
+    """Update an installed record type from a newer package: **add fields, and add file types**. Existing fields, the route, the limits and
+    the visibility stay as they are; a request to widen visibility is refused and said so, because it would expose records people already
+    saved. A type that already takes files can be taught more kinds of file (never fewer, and never a bigger size or a first file field),
+    so a package can learn a new picture format without everyone's records being rebuilt."""
     result = BlueprintApplyResult(slug=blueprint.slug, kind="record_type", created=False, name=row.name)
     if row.source_package != package:
         result.leave("exists", "a record type with this slug is here and this package did not install it; left as it is")
@@ -180,11 +181,17 @@ def update(session, group_id, blueprint, row: AppRecordTypes, package: str | Non
     shown = display is not None and display != (row.ownership_json or {}).get("display")
     if shown:  # presentation only, so a newer package may change it; nothing a person saved is touched
         row.ownership_json = {**(row.ownership_json or {}), "display": display}
+    taught = _new_file_types(row, blueprint)
+    if taught:  # only ever more kinds of file: what is already taken, and how big, stay as they were
+        stored_files = (row.ownership_json or {})["files"]
+        row.ownership_json = {**(row.ownership_json or {}), "files": {**stored_files, "types": [*stored_files["types"], *taught]}}
     if not new_fields:
-        if shown:
+        if shown or taught:
             session.flush()
             result.updated = True
-            result.detail = "updated how it is shown"
+            result.detail = " and ".join(
+                ([f"now takes {', '.join(taught)} files"] if taught else []) + (["updated how it is shown"] if shown else [])
+            )
             return result
         result.leave("current", "already up to date")
         return result
@@ -194,5 +201,18 @@ def update(session, group_id, blueprint, row: AppRecordTypes, package: str | Non
     row.schema_json = {"fields": [*(row.schema_json or {}).get("fields", []), *new_fields]}
     session.flush()
     result.updated = True
-    result.detail = f"added {', '.join(f['key'] for f in new_fields)}" + (" and updated how it is shown" if shown else "")
+    result.detail = (
+        f"added {', '.join(f['key'] for f in new_fields)}"
+        + (f" and now takes {', '.join(taught)} files" if taught else "")
+        + (" and updated how it is shown" if shown else "")
+    )
     return result
+
+
+def _new_file_types(row: AppRecordTypes, blueprint) -> list[str]:
+    """The file types the package lists that this installed type does not take yet. Nothing when the type was installed without files."""
+    stored = ((row.ownership_json or {}).get("files") or {}).get("types")
+    if stored is None:
+        return []
+    wanted = (((blueprint.payload.get("ownership") or {}).get("files")) or {}).get("types") or []
+    return [t for t in dict.fromkeys(wanted) if t not in stored]
