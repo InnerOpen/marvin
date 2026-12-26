@@ -72,6 +72,21 @@ try {
           </small>
         </label>
 
+        <label class="form-field">
+          <span class="label">Most it may do</span>
+          <select name="roleCap" class="input" data-testid="token-role-cap" disabled>
+            <option value="">Everything you can do there</option>
+            <option value="EDITOR">Editor: create and edit all content (no settings, members or secrets)</option>
+            <option value="AUTHOR">Author: create content and edit your own</option>
+            <option value="VIEWER">Viewer: read only</option>
+            <option value="ADMIN">Admin: also settings and members</option>
+          </select>
+          <small class="hint">
+            For a token pinned to one workspace, such as a script, a worker or a CI job. It can lower what you can do there, never raise it,
+            and is fixed once created. Choose a workspace above to use it.
+          </small>
+        </label>
+
         <div class="info-box">
           <strong><Icon name="triangle-alert" /> Important</strong>
           <p>Your token will be shown only once after creation. Copy it immediately and store it securely.</p>
@@ -95,6 +110,17 @@ try {
   // HttpOnly cookie is automatically sent with credentials: 'include'
   const form = document.getElementById('create-token-form');
 
+  // The cap only means something for a pinned token, so its choice opens once a workspace is chosen.
+  const workspaceSelect = form?.querySelector<HTMLSelectElement>('select[name="groupId"]');
+  const capSelect = form?.querySelector<HTMLSelectElement>('select[name="roleCap"]');
+  const syncCap = () => {
+    if (!capSelect) return;
+    capSelect.disabled = !workspaceSelect?.value;
+    if (capSelect.disabled) capSelect.value = '';
+  };
+  workspaceSelect?.addEventListener('change', syncCap);
+  syncCap();
+
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const formData = new FormData(e.target as HTMLFormElement);
@@ -104,7 +130,9 @@ try {
       description: (formData.get('description') as string) || undefined,
       // Empty means global. The installed SDK's create type predates groupId (the API takes it); drop the cast once it is bumped.
       groupId: (formData.get('groupId') as string) || undefined,
-    } as Parameters<ReturnType<typeof createSdkClient>['user']['createApiToken']>[0] & { groupId?: string };
+      // Only a pinned token takes a cap (the API refuses one on a global token).
+      roleCap: (formData.get('groupId') as string) ? (formData.get('roleCap') as string) || undefined : undefined,
+    } as Parameters<ReturnType<typeof createSdkClient>['user']['createApiToken']>[0] & { groupId?: string; roleCap?: string };
 
     try {
       const sdk = createSdkClient();

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { runGuide } from "./workerCommands.ts";
+import { runGuide, startWorkerCommands, WORKER_ROLE_CAP, workerNameProblem, workerTokenRequest } from "./workerCommands.ts";
 import { ago, groupByImage, needsLook, summarize, workerSetup } from "./workers.ts";
 
 const NOW = Date.parse("2026-11-04T12:00:00Z");
@@ -245,5 +245,30 @@ describe("workers grouped under their image", () => {
 
   test("no workers means no groups", () => {
     assert.deepEqual(groupByImage([]), []);
+  });
+});
+
+describe("adding a worker", () => {
+  test("a worker's name must be one that can be a container name and stay the same", () => {
+    for (const ok of ["media-desktop", "voice", "a1b", "desktop-runner-2"]) assert.equal(workerNameProblem(ok), null, ok);
+    for (const bad of ["", "ab", "Media", "has space", "-lead", "trail-", "under_score", "x".repeat(41), "name;rm"]) assert.notEqual(workerNameProblem(bad), null, bad);
+  });
+
+  test("the token it asks for is named for the worker, pinned to this workspace, and capped at Editor", () => {
+    const request = workerTokenRequest("media-desktop", "ws-1");
+    assert.equal(request.name, "media-desktop");
+    assert.equal(request.groupId, "ws-1");
+    assert.equal(request.roleCap, "EDITOR");
+    assert.equal(WORKER_ROLE_CAP, "EDITOR");
+  });
+
+  test("the commands carry the worker's name and this Marvin's address, and never a token", () => {
+    const blocks = startWorkerCommands("https://api.example.com", "media-desktop");
+    const text = blocks.map((b) => b.code).join("\n");
+    assert.match(text, /--name media-desktop/);
+    assert.match(text, /WORKER_NAME=media-desktop/);
+    assert.match(text, /MARVIN_API_URL=https:\/\/api\.example\.com/);
+    assert.match(text, /-e MARVIN_USER_TOKEN /); // taken from the shell, not written out
+    assert.doesNotMatch(text, /marvin_tk_/);
   });
 });

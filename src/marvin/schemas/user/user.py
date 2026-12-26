@@ -19,6 +19,7 @@ from pydantic import (  # Core Pydantic components
     StringConstraints,
     ValidationInfo,  # Added for validator context
     field_validator,
+    model_validator,
 )
 
 # SQLAlchemy ORM imports for loader_options method
@@ -61,6 +62,16 @@ class LongLiveTokenCreate(_MarvinModel):
     group_id: UUID4 | None = None
     """Pin the token to this workspace (one the person is a member of). Left out: a global token, its owner's whole reach.
     Fixed when the token is made; a pinned token can't be widened."""
+    role_cap: WorkspaceRole | None = None
+    """The most this token may act as in its workspace (OWNER, ADMIN, EDITOR, AUTHOR or VIEWER), so a script or worker can't do all its
+    owner can. Needs `group_id` (a global token reaches many workspaces, where one cap would mean different things). It can only lower
+    what the owner has, never raise it. Fixed when the token is made."""
+
+    @model_validator(mode="after")
+    def _cap_needs_a_pin(self) -> "LongLiveTokenCreate":
+        if self.role_cap is not None and self.group_id is None:
+            raise ValueError("A role cap needs the token to be pinned to a workspace (group_id).")
+        return self
 
 
 class LongLiveTokenUpdate(_MarvinModel):
@@ -110,6 +121,8 @@ class LongLiveTokenRead(_MarvinModel):
     """
     group_id: UUID4 | None = None
     """The workspace this token is pinned to; None for a global token."""
+    role_cap: WorkspaceRole | None = None
+    """The most this pinned token may act as in its workspace; None for no cap (its owner's own role)."""
     model_config = ConfigDict(from_attributes=True)
 
     @classmethod
@@ -142,6 +155,8 @@ class LongLiveTokenWithToken(_MarvinModel):
     """Whether the token is currently active."""
     group_id: UUID4 | None = None
     """The workspace this token is pinned to; None for a global token."""
+    role_cap: WorkspaceRole | None = None
+    """The most this pinned token may act as in its workspace; None for no cap."""
     token: str
     """The plaintext API token. SHOWN ONCE. Format: marvin_tk_{random}"""
     created_at: datetime | None = None

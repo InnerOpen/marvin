@@ -118,6 +118,14 @@ class LongLiveToken(SqlAlchemyBase, BaseMixins):
         nullable=True,
         doc="The workspace this token is pinned to; NULL for a global token.",
     )
+    # NULL: the token acts with its owner's role in its workspace. Set: it acts as that role at most, never above what the owner has
+    # (core/dependencies: ``scoped_view``). Only a pinned token carries one: a global token reaches many workspaces, so one cap would
+    # mean different things in each. A WorkspaceRole name, kept as text so adding it needs no database enum type.
+    role_cap: Mapped[str | None] = mapped_column(
+        String(16),
+        nullable=True,
+        doc="The most this pinned token may act as in its workspace (a WorkspaceRole name); NULL for no cap.",
+    )
 
     # Relationship to the User who owns this token
     user: Mapped[Optional["Users"]] = orm.relationship("Users", back_populates="tokens", foreign_keys=[user_id])

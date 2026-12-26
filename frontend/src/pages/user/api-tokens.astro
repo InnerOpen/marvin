@@ -26,6 +26,9 @@ const workspaceNames = new Map<string, string>(
   (await loads.attempt("Workspace names (a token pinned to one shows as \"one workspace\")", () => listWorkspaces(authToken, Astro.locals), [] as WorkspaceWithMembership[])).map((w) => [w.workspace.id, w.workspace.name]),
 );
 const pinnedTo = (token: { groupId?: string | null }) => (token.groupId ? (workspaceNames.get(token.groupId) ?? "one workspace") : null);
+// A pinned token may act as no more than a role (the API's `roleCap`); the installed SDK's token type predates it, so it is read off the row.
+const CAP_WORDS: Record<string, string> = { OWNER: "Owner", ADMIN: "Admin", EDITOR: "Editor", AUTHOR: "Author", VIEWER: "Viewer" };
+const cappedTo = (token: object) => CAP_WORDS[(token as { roleCap?: string | null }).roleCap ?? ""] ?? null;
 try {
   tokens = await sdk.user.listApiTokens();
 } catch (e) {
@@ -68,6 +71,7 @@ const relativeDate = (date: string | null | undefined): string | null => (date ?
               {token.description && <p class="token-desc">{token.description}</p>}
               <div class="token-meta">
                 <span data-testid="token-scope">{pinnedTo(token) ? `Workspace: ${pinnedTo(token)}` : "All workspaces"}</span>
+                {cappedTo(token) && <><span>•</span><span data-testid="token-role-cap">Acts as {cappedTo(token)} at most</span></>}
                 <span>•</span>
                 <span>Last used: {relativeDate(token.lastUsedAt) ?? <LocalTime iso={token.lastUsedAt} format="date" />}</span>
                 <span>•</span>

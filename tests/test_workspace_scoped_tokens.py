@@ -2,6 +2,8 @@
 
 A pinned token is its owner as seen from that workspace alone: it reaches only that workspace whatever the person's active
 workspace is, has no platform-admin reach, and cannot manage tokens or the account, so it cannot mint a wider one.
+
+A pinned token can also carry a role cap: the most it may act as in its workspace. It lowers what its owner has there and never raises it.
 """
 
 import uuid
@@ -145,3 +147,90 @@ def test_a_pinned_token_cannot_disconnect_an_mcp_app(pins):
     api = _as(_mint(pins.me, groupId=str(pins.alpha.id)))
 
     assert api.post(f"/api/users/self/connected-apps/{uuid.uuid4()}/revoke").status_code == 403
+
+
+# -- role cap ------------------------------------------------------------------------------------------------------------------------
+
+EXPORT = "/api/platform/workspace/export"  # needs ADMIN in the workspace
+RESOURCES = "/api/platform/resources"  # creating one needs EDITOR
+A_RESOURCE = {"slug": "cap-probe", "name": "Cap probe", "resourceType": "tool"}
+
+
+def _can_export(api: TestClient) -> bool:
+    return api.get(EXPORT).status_code == 200
+
+
+def _can_write(api: TestClient) -> bool:
+    res = api.post(RESOURCES, json={**A_RESOURCE, "slug": f"cap-{uuid.uuid4().hex[:8]}"})
+    assert res.status_code in (201, 403), res.text
+    return res.status_code == 201
+
+
+def test_a_role_cap_lowers_what_a_pinned_token_may_do(pins):
+    uncapped = _as(_mint(pins.me, groupId=str(pins.alpha.id)))
+    assert _can_export(uncapped) and _can_write(uncapped)  # the owner's own role: OWNER
+
+    editor = _as(_mint(pins.me, groupId=str(pins.alpha.id), roleCap="EDITOR"))
+    assert _can_write(editor)
+    assert not _can_export(editor)  # export needs ADMIN, and the token acts as EDITOR at most
+
+    viewer = _as(_mint(pins.me, groupId=str(pins.alpha.id), roleCap="VIEWER"))
+    assert viewer.get("/api/platform/collections").status_code == 200  # reading still works
+    assert not _can_write(viewer) and not _can_export(viewer)
+
+
+def test_a_role_cap_never_raises_a_role(pins, db_session):
+    _join(db_session, pins.person, pins.outside, "VIEWER")
+    db_session.commit()
+    api = _as(_mint(pins.me, groupId=str(pins.outside.id), roleCap="OWNER"))
+    assert not _can_write(api) and not _can_export(api)  # still the viewer the person is there
+
+
+def test_a_role_cap_needs_a_pin(pins):
+    res = pins.me.post("/api/self/api-tokens", json={"name": "t", "roleCap": "EDITOR"})
+    assert res.status_code == 422, res.text
+    assert pins.me.post("/api/self/api-tokens", json={"name": "t", "groupId": str(pins.alpha.id), "roleCap": "BOSS"}).status_code == 422
+
+
+def test_the_cap_is_reported_on_create_and_in_the_list(pins):
+    made = _mint(pins.me, groupId=str(pins.alpha.id), roleCap="EDITOR")
+    assert made["roleCap"] == "EDITOR"
+    rows = {r["id"]: r for r in pins.me.get("/api/self/api-tokens").json()}
+    assert rows[made["id"]]["roleCap"] == "EDITOR"
+    assert _mint(pins.me)["roleCap"] is None  # no cap by default
+
+
+def test_a_rotated_token_keeps_its_cap(pins):
+    made = _mint(pins.me, groupId=str(pins.alpha.id), roleCap="EDITOR")
+    rotated = pins.me.post(f"/api/self/api-tokens/{made['id']}/rotate")
+    assert rotated.status_code == 200, rotated.text
+    assert rotated.json()["token"] != made["token"]
+    new = _as(rotated.json())
+    assert _can_write(new) and not _can_export(new)
+
+
+def test_the_long_lived_jwt_form_of_a_capped_token_is_capped_too(pins, db_session):
+    from marvin.core.dependencies.dependencies import validate_long_live_token
+    from marvin.db.models.users.roles import WorkspaceRole
+
+    token = _mint(pins.me, groupId=str(pins.alpha.id), roleCap="AUTHOR")
+    view = validate_long_live_token(db_session, token["token"], str(pins.person.id))
+    assert [m.workspace_role for m in view.workspace_memberships] == [WorkspaceRole.AUTHOR]
+
+
+def test_a_cap_that_is_not_a_role_closes_the_token_rather_than_opening_it(pins, db_session):
+    from marvin.core.dependencies.dependencies import scoped_view
+    from marvin.db.models.users.roles import WorkspaceRole
+
+    view = scoped_view(pins.person, pins.alpha.id, "NOT-A-ROLE")
+    assert [m.workspace_role for m in view.workspace_memberships] == [WorkspaceRole.VIEWER]
+
+
+def test_the_lesser_of_a_role_and_a_cap():
+    from marvin.db.models.users.roles import WorkspaceRole as R
+    from marvin.db.models.users.roles import lower_workspace_role
+
+    assert lower_workspace_role(R.OWNER, R.EDITOR) is R.EDITOR
+    assert lower_workspace_role(R.VIEWER, R.OWNER) is R.VIEWER  # never raised
+    assert lower_workspace_role(R.ADMIN, None) is R.ADMIN
+    assert lower_workspace_role(R.EDITOR, R.EDITOR) is R.EDITOR

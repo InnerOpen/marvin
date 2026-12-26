@@ -75,6 +75,7 @@ class LongLiveTokensRepository(RepositoryGeneric[LongLiveTokenRead, LongLiveToke
             description=token_model.description,
             enabled=token_model.enabled,
             group_id=token_model.group_id,
+            role_cap=token_model.role_cap,
             token=plaintext_token,  # IMPORTANT: Only shown here
             created_at=token_model.created_at,
         )
@@ -138,6 +139,7 @@ class LongLiveTokensRepository(RepositoryGeneric[LongLiveTokenRead, LongLiveToke
             description=updated.description,
             enabled=updated.enabled,
             group_id=updated.group_id,
+            role_cap=updated.role_cap,
             token=plaintext_token,  # IMPORTANT: Only shown here
             created_at=updated.created_at,
         )

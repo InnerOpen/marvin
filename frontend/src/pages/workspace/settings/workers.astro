@@ -1,6 +1,7 @@
 ---
 // Settings → Workers: the queue of heavy jobs handed to workers, and whether anything is watching it. Read from the workspace's own
 // records (`job`, `job-kind`, and a dispatcher's `worker` heartbeat; see lib/workers.ts), so it shows nothing until a workspace has them.
+import ApiTokenRevealModal from "@/components/ApiTokenRevealModal.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { fetchApi, getAuthToken } from "@/lib/api/client";
 import { readWorkerRecords } from "@/lib/api/workerRecords";
@@ -30,10 +31,15 @@ if (!authToken) {
   [jobs, kinds, workers] = await loads.attempt("Jobs, kinds and workers", () => readWorkerRecords(authToken), [[], [], []] as [RecordRow[], RecordRow[], RecordRow[]]);
 }
 let workspaceSlug = "<workspace-slug>";
+let workspaceId = "";
 try {
-  if (authToken) workspaceSlug = (await getCurrentWorkspace(authToken, Astro.locals)).slug || workspaceSlug;
+  if (authToken) {
+    const current = await getCurrentWorkspace(authToken, Astro.locals);
+    workspaceSlug = current?.slug || workspaceSlug;
+    workspaceId = current?.id ?? "";
+  }
 } catch {
-  /* the placeholder stays */
+  /* the placeholder stays; "Add a worker" is left out without the workspace's id */
 }
 const guide = runGuide(getBrowserApiBaseUrl(), workspaceSlug);
 const view = summarize(jobs, kinds, workers);
@@ -81,6 +87,22 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
   )}
 
   {view.warnings.map((w) => <div class="alert warn" role="status">{w}</div>)}
+
+  {workspaceId && (
+    <section class="card" data-testid="add-worker">
+      <h3>Add a worker</h3>
+      <p class="muted roles">
+        Name it and Marvin makes a token for it. The token works in this workspace only, whatever workspace you have open, and acts as an Editor at
+        most, so it cannot change members, settings or secrets. You see it once, with the command that starts the worker. To stop the worker for good,
+        revoke its token under your API tokens.
+      </p>
+      <form id="add-worker-form" class="add-worker" data-workspace-id={workspaceId} data-api-url={getBrowserApiBaseUrl()}>
+        <input type="text" name="name" class="input" placeholder="media-desktop" autocomplete="off" spellcheck="false" aria-label="Worker name" required />
+        <button type="submit" class="button">Add a worker</button>
+        <span class="muted" id="add-worker-note" role="status"></span>
+      </form>
+    </section>
+  )}
 
   <section class="card" data-testid="run-worker">
     <h3>Run a worker</h3>
@@ -251,6 +273,62 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
     )}
   </section>
 
+  <ApiTokenRevealModal title="Worker token">
+    <div data-worker-commands></div>
+  </ApiTokenRevealModal>
+  <script>
+    import { fetchApi } from "@/lib/api/client";
+    import { revealTokenOnce } from "@/lib/tokenReveal";
+    import { startWorkerCommands, workerNameProblem, workerTokenRequest } from "@/lib/workerCommands";
+
+    const form = document.getElementById("add-worker-form") as HTMLFormElement | null;
+    const note = document.getElementById("add-worker-note");
+    const dialog = document.getElementById("api-token-modal") as HTMLDialogElement | null;
+    const commands = dialog?.querySelector("[data-worker-commands]");
+
+    form?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const name = String(new FormData(form).get("name") ?? "").trim();
+      const problem = workerNameProblem(name);
+      if (problem) {
+        if (note) note.textContent = problem;
+        return;
+      }
+      const submit = form.querySelector<HTMLButtonElement>("button[type=submit]");
+      if (submit) submit.disabled = true;
+      if (note) note.textContent = "Making the token…";
+      try {
+        const made = await fetchApi<{ token?: string }>("/api/self/api-tokens", {
+          method: "POST",
+          body: JSON.stringify(workerTokenRequest(name, form.dataset.workspaceId ?? "")),
+        });
+        // The command lines are built here as text, never as markup, and hold no token: it is shown once, in the dialog's own slot.
+        commands?.replaceChildren(
+          ...startWorkerCommands(form.dataset.apiUrl ?? "", name).flatMap((block) => {
+            const label = document.createElement("p");
+            label.className = "step";
+            label.textContent = block.label;
+            const pre = document.createElement("pre");
+            pre.className = "worker-cmd";
+            pre.textContent = block.code;
+            return [label, pre];
+          }),
+        );
+        if (!dialog || !revealTokenOnce(dialog, made.token)) {
+          if (note) note.textContent = "The token was made but not returned. Revoke it under your API tokens and add the worker again.";
+        } else if (note) {
+          note.textContent = "";
+          form.reset();
+        }
+      } catch (e) {
+        if (note) note.textContent = e instanceof Error ? e.message : "Could not make the token.";
+      } finally {
+        if (submit) submit.disabled = false;
+      }
+    });
+    // Wiped with the token, however the dialog is dismissed.
+    dialog?.addEventListener("close", () => commands?.replaceChildren());
+  </script>
   <script>
     document.querySelectorAll<HTMLButtonElement>("button.copy").forEach((button) => {
       button.addEventListener("click", async () => {
@@ -320,6 +398,8 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
   .cmd code { padding: 0; background: none; }
   .copy { position: absolute; top: 8px; right: 8px; padding: 4px 10px; font-size: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg, transparent); color: var(--ink); cursor: pointer; }
   .roles { margin: 0 0 12px; font-size: 13px; }
+  .add-worker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .add-worker .input { flex: 1 1 14rem; max-width: 22rem; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); font-size: 14px; }
   .workers .button { margin-left: auto; padding: 3px 10px; font-size: 12px; }
   /* The same 13px as the other cards' explanations (.roles), not the page's body size, so the card doesn't read louder than the rest. */
   .setup p { margin: 0 0 10px; font-size: 13px; }
@@ -382,4 +462,6 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
   .log-full code { padding: 0; background: none; font: inherit; }
   .log pre { margin: 6px 0 0; padding: 8px 10px; max-height: 18rem; overflow: auto; white-space: pre-wrap; background: var(--panel-2, var(--panel)); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; color: var(--ink); }
   .bad-text { color: var(--color-error, #dc2626); }
+  :global(.worker-cmd) { margin: 6px 0 4px; padding: 12px; background: var(--panel-2, var(--panel)); border: 1px solid var(--line); border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
+  :global(.modal-content .step) { margin: 12px 0 0; font-size: 13px; font-weight: 600; }
 </style>

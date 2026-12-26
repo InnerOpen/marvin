@@ -14,7 +14,7 @@ from marvin.core import root_logger
 from marvin.core.config import get_app_settings
 from marvin.core.security.security import JWT_ALGORITHM
 from marvin.db.db_setup import generate_session
-from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
+from marvin.db.models.users.roles import PlatformRole, WorkspaceRole, lower_workspace_role
 from marvin.repos.all_repositories import get_repositories
 from marvin.schemas.user import PrivateUser, TokenData
 
@@ -105,7 +105,7 @@ def _user_for_credentials(request: Request, token: str | None, session) -> Priva
         # Update last_used_at is handled by validate_token
         session.commit()
         if token_model.group_id is not None:
-            return scoped_view(token_model.user, token_model.group_id)  # its 403 says why: it is not "bad credentials"
+            return scoped_view(token_model.user, token_model.group_id, token_model.role_cap)  # its 403 says why: it is not "bad credentials"
         return token_model.user
 
     try:
@@ -152,14 +152,30 @@ def session_user(request: Request, token: str | None = Depends(oauth2_scheme_sof
     return get_current_user(request, token, session)
 
 
-def scoped_view(user, group_id: UUID4) -> PrivateUser:
+def _as_workspace_role(value: str | WorkspaceRole) -> WorkspaceRole:
+    """A stored cap as a role. A value that is not a role (never written by the API) is read as the least role, so a bad cap closes
+    the token rather than opening it."""
+    if isinstance(value, WorkspaceRole):
+        return value
+    try:
+        return WorkspaceRole(value)
+    except ValueError:
+        return WorkspaceRole.VIEWER
+
+
+def scoped_view(user, group_id: UUID4, role_cap: str | WorkspaceRole | None = None) -> PrivateUser:
     """The person as a workspace-pinned token sees them: a copy (never the stored row) with that one workspace, no platform-admin
     rights and that workspace as the active one, so every existing check and "current workspace" lookup is already bounded.
-    The owner no longer being in the workspace ends the token's access (it is not widened, it just stops working)."""
+    The owner no longer being in the workspace ends the token's access (it is not widened, it just stops working).
+    A role cap lowers the person's role in that workspace to the cap when they hold more; it never raises it. Every permission check
+    reads the role from this copy, so the cap holds everywhere without touching a route."""
     private = PrivateUser.model_validate(user)
     kept = [m for m in private.workspace_memberships if m.group_id == group_id]
     if not kept:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This token's workspace is no longer one you belong to.")
+    if role_cap is not None:
+        cap = _as_workspace_role(role_cap)
+        kept = [m.model_copy(update={"workspace_role": lower_workspace_role(m.workspace_role, cap)}) for m in kept]
     return private.model_copy(
         update={
             "platform_role": PlatformRole.NONE,
@@ -394,7 +410,7 @@ def validate_long_live_token(session: Session, client_token: str, user_id: str) 
 
     # Return the user associated with the token (as seen from its workspace, if it is pinned to one)
     if token_model.group_id is not None:
-        return scoped_view(token_model.user, token_model.group_id)
+        return scoped_view(token_model.user, token_model.group_id, token_model.role_cap)
     return token_model.user
 
 

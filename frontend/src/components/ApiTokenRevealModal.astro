@@ -5,6 +5,7 @@ import Icon from "@/components/Icon.astro";
  * `revealTokenOnce` from `@/lib/tokenReveal`, passing the token from the create/rotate response —
  * never via the URL.
  * `doneHref`: where to go once the dialog is dismissed (Done or Escape); omit to stay on the page.
+ * Its slot sits under the token, for what goes with it (the command that starts a worker with it).
  */
 interface Props {
   doneHref?: string;
@@ -27,6 +28,7 @@ const { doneHref, title = "API Client Token" } = Astro.props;
         <span class="copy-icon"><Icon name="copy" /></span>
       </button>
     </div>
+    <slot />
     <div class="modal-actions">
       <button type="button" class="button" data-close-token>Done</button>
     </div>

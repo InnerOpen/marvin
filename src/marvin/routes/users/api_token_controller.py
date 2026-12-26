@@ -94,7 +94,8 @@ class UserApiTokensController(BaseUserController):
         Token format: marvin_tk_{43-random-characters}
 
         Args:
-            data: Token name, description, integration_id
+            data: Token name, description, integration_id, and optionally the workspace to pin it to (group_id) and the most it
+                may act as there (role_cap, needs group_id)
 
         Returns:
             LongLiveTokenWithToken: Token metadata with plaintext token
@@ -106,6 +107,8 @@ class UserApiTokensController(BaseUserController):
         # Inject user_id for token ownership
         token_data = data.model_dump()
         token_data["user_id"] = self.user.id
+        # The cap is kept as the role's name (the column is text, so it needs no database enum type).
+        token_data["role_cap"] = data.role_cap.value if data.role_cap is not None else None
 
         # Repository handles token generation, hashing, and storage
         new_token = self.repos.api_tokens.create(token_data)
