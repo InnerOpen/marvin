@@ -365,6 +365,11 @@ export function tokenFor(
   };
 }
 
+/** The address of a kind's description in "What they can do", so a worker's kind pill can link to it: `kind-` and the kind, lower case, anything but letters and digits as a hyphen. */
+export function kindAnchor(kind: string): string {
+  return `kind-${kind.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")}`;
+}
+
 export function ago(secs: number | null): string {
   if (secs === null) return "never";
   if (secs < 90) return `${secs} s`;
