@@ -10,7 +10,7 @@ import LoadFailures from "@/components/LoadFailures.astro";
 import { getBrowserApiBaseUrl } from "@/lib/api/config";
 import { getCurrentWorkspace } from "@/lib/api/workspaces";
 import { runGuide } from "@/lib/workerCommands";
-import { ago, type TypeShape, type RecordRow, STATUSES, summarize, tokenFor, workerSetup } from "@/lib/workers";
+import { ago, kindAnchor, type TypeShape, type RecordRow, STATUSES, summarize, tokenFor, workerSetup } from "@/lib/workers";
 
 const authToken = getAuthToken(Astro.cookies);
 // A failed read is named on the page, never shown as an empty queue.
@@ -164,7 +164,7 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
                     {w.jobsDone !== null ? ` · ${w.jobsDone} done` : ""}
                     {g.revisions.length > 1 && w.revision ? ` · build ${w.revision}` : ""}
                   </span>
-                  {w.kinds.length > 0 && <span class="kind-list">{w.kinds.map((k) => <span class="pill">{k}</span>)}</span>}
+                  {w.kinds.length > 0 && <span class="kind-list">{w.kinds.map((k) => <a class="pill kind-link" href={`#${kindAnchor(k)}`} title="What this kind takes and gives">{k}</a>)}</span>}
                   {!w.healthy && (
                     <button type="button" class="button tiny secondary js-remove-worker" data-id={w.id} data-name={w.name}>Remove</button>
                   )}
@@ -223,8 +223,9 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
         <thead><tr><th>Kind</th><th>Takes</th><th>Gives</th><th>Needs</th><th>Offered by</th></tr></thead>
         <tbody>
           {view.capabilities.map((c) => (
-            <tr>
-              <td data-label="Kind" class="long"><strong>{c.kind}</strong>{c.description && <div class="muted small">{c.description}</div>}</td>
+            <>
+            <tr id={kindAnchor(c.kind)} class={c.description ? "has-desc" : ""}>
+              <td data-label="Kind" class="long"><strong>{c.kind}</strong></td>
               <td data-label="Takes" class="long">
                 {c.inputs.length === 0 ? <span class="muted">—</span> : (
                   <ul class="inputs">
@@ -242,6 +243,26 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
               <td data-label="Needs" class="muted">{c.needs.join(", ") || "—"}</td>
               <td data-label="Offered by">{c.offeredBy.length ? c.offeredBy.join(", ") : <span class="muted">nobody running</span>}</td>
             </tr>
+            {c.description && (
+              // The description gets the whole width of the card, under its kind, not a corner of the first column. A long one is clipped to a
+              // line or two and opens to the rest (the same as a long job log).
+              <tr class="desc-row">
+                <td colspan="5" class="long">
+                  {c.description.length > 160 ? (
+                    <details>
+                      <summary>
+                        <span class="clip">{c.description.slice(0, 150).trimEnd()}… <u>more</u></span>
+                        <u class="less">less</u>
+                      </summary>
+                      <p class="desc-full">{c.description}</p>
+                    </details>
+                  ) : (
+                    <p class="desc-full">{c.description}</p>
+                  )}
+                </td>
+              </tr>
+            )}
+            </>
           ))}
         </tbody>
       </table></div>
@@ -493,6 +514,20 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
   .workers li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
   .workers .dot { margin-right: 0; }
   .kind-list { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+  .kind-link { color: inherit; text-decoration: none; }
+  .kind-link:hover, .kind-link:focus-visible { border-color: var(--accent, currentColor); }
+  tr[id^="kind-"] { scroll-margin-top: 80px; }
+  tr[id^="kind-"]:target td, tr[id^="kind-"]:target + tr.desc-row td { background: var(--panel-2, var(--panel)); }
+  .has-desc td { border-bottom: 0; }
+  .desc-row td { padding: 0 8px 12px; }
+  .desc-row p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--muted); }
+  .desc-row summary { cursor: pointer; font-size: 13px; line-height: 1.55; color: var(--muted); list-style: none; }
+  .desc-row summary::-webkit-details-marker { display: none; }
+  .desc-row summary u { color: var(--ink); }
+  .desc-row .less { display: none; }
+  .desc-row details[open] .clip { display: none; }
+  .desc-row details[open] .less { display: inline; }
+  .desc-row details[open] .desc-full { margin-top: 4px; }
   .more { flex-basis: 100%; margin: 2px 0 0 17px; }
   .more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   .detail { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0 4px; font-size: 13px; }
@@ -532,6 +567,9 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
     /* Long values (a description, a log) take the whole card, with the label above. */
     .stack td.long, .stack td.log { padding-left: 0; }
     .stack tr.has-log { border-bottom: 0; padding-bottom: 0; }
+    .stack tr.has-desc { border-bottom: 0; padding-bottom: 0; }
+    .stack tr.desc-row { padding-top: 0; }
+    .desc-row td { padding: 0 0 6px; }
     .stack tr.log-row { padding-top: 0; }
     .log-row td { padding: 0 0 6px; }
     .stack td.long[data-label]::before, .stack td.log[data-label]::before { position: static; display: block; width: auto; margin-bottom: 3px; }

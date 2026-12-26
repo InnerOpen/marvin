@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { runGuide, startWorkerCommands, WORKER_ROLE_CAP, workerNameProblem, workerTokenRequest } from "./workerCommands.ts";
-import { ago, groupByImage, needsLook, span, summarize, tokenFor, workerDetails, workerSetup } from "./workers.ts";
+import { ago, groupByImage, kindAnchor, needsLook, span, summarize, tokenFor, workerDetails, workerSetup } from "./workers.ts";
 
 const NOW = Date.parse("2026-11-04T12:00:00Z");
 const iso = (secondsAgo) => new Date(NOW - secondsAgo * 1000).toISOString();
@@ -336,5 +336,14 @@ describe("the token a worker runs on", () => {
     const t = tokenFor("lowburnstudio-voice", [T({ roleCap: null, lastUsedAt: null })], "ws-1", NOW);
     assert.equal(t.cap, "");
     assert.equal(t.lastUsedAgo, null);
+  });
+});
+
+describe("a kind's address on the page", () => {
+  test("is the kind in lower case with anything else as a hyphen, so a pill can link to its description", () => {
+    assert.equal(kindAnchor("prepare-voice"), "kind-prepare-voice");
+    assert.equal(kindAnchor("Media Describe"), "kind-media-describe");
+    assert.equal(kindAnchor("tts/v2"), "kind-tts-v2");
+    assert.equal(kindAnchor("--odd--"), "kind-odd");
   });
 });
