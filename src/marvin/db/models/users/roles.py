@@ -160,3 +160,10 @@ def workspace_role_has_higher_or_equal_privilege(role: WorkspaceRole, compared_t
     Useful for permission checks like "can user A edit user B's content".
     """
     return WORKSPACE_ROLE_HIERARCHY.get(role, 0) >= WORKSPACE_ROLE_HIERARCHY.get(compared_to, 0)
+
+
+def lower_workspace_role(role: WorkspaceRole, cap: WorkspaceRole | None) -> WorkspaceRole:
+    """The lesser of a role and a cap (the role itself when there is no cap). A cap can only take rights away, never add them."""
+    if cap is None:
+        return role
+    return cap if WORKSPACE_ROLE_HIERARCHY.get(cap, 0) < WORKSPACE_ROLE_HIERARCHY.get(role, 0) else role
