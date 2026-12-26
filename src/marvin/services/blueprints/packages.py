@@ -269,6 +269,8 @@ def update(
       from the file's counts as a change made here, too: reported, and replaced only with `replace_edits`;
     * an **entry type** only gains: the fields, select options, `children` lookups, picture presets and templates it lacks
       (see ``apply.update_entry_type``);
+    * an **entry_fields** blueprint adds the fields the type lacks, and with `relax` loosens a field the type already has (required ->
+      optional, new help text) and nothing else about it: reported as `updated` with each field named, `current` when they already match;
     * a **Playbook** this package installed has its text and files replaced, keeping its id and status; a Playbook of that name that the package
       did not install is left alone and said so;
     * a guided setup and a view are replaced, as on install, when the file's differs from the stored one (`current` when it does not); everything
@@ -289,6 +291,11 @@ def update(
     results = apply_many(session, group_id, rest, actor_id=actor_id, event_bus=event_bus, package=manifest.slug)
     by_slug = {(r.kind, r.slug): r for r in results}
     for blueprint in rest:
+        if blueprint.kind == "entry_fields" and (blueprint.payload or {}).get("relax"):
+            # The type already matches (every field here, nothing left to loosen): as current as an entry type that gained nothing.
+            if (found := by_slug.get((blueprint.kind, blueprint.slug))) is not None and found.left == "exists":
+                found.leave("current", "already up to date")
+            continue
         if blueprint.kind not in ("workflow", "entry_type", "record_type"):
             continue
         made = by_slug[(blueprint.kind, blueprint.slug)]

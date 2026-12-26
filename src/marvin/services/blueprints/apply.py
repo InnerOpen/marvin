@@ -232,13 +232,15 @@ def apply_blueprint(
             result.detail += f", but it lacks fields this one defines: {', '.join(lacking)}"
         return result
 
+    # An entry_fields blueprint whose only work is loosening fields the type has changes it rather than makes anything: an update, not a creation.
+    only_loosens = blueprint.kind == "entry_fields" and _only_loosens(session, group_id, blueprint, resolved)
     try:
         provenance = installed_by(session, group_id, blueprint, target or integration_id, package)
         result.detail = _create(session, group_id, blueprint, resolved, slug, name, target, actor_id, provenance, event_bus) or ""
     except BlueprintParameterError as e:
         result.detail = str(e)
         return result
-    result.created = True
+    result.created, result.updated = not only_loosens, only_loosens
     logger.info("Blueprint applied: %s '%s' (%s)", blueprint.kind, slug, blueprint.source)
     return result
 
@@ -306,12 +308,12 @@ def _existing(session, group_id, blueprint: Blueprint, slug: str, integration_id
         return applied_row(session, group_id, blueprint)
 
     if blueprint.kind == "entry_fields":
-        # "Applied" means every declared field is already on the type and every declared submission setting stored;
-        # a type with only some of them still has work to do.
+        # "Applied" means every declared field is already on the type, every declared submission setting stored and every field to
+        # loosen (`relax`) already loosened; a type with only some of them still has work to do.
         entry_type = _fields_target(session, group_id, blueprint, params or {})
         if entry_type is None:
             return None
-        done = not _missing_fields(entry_type, blueprint, params or {}) and not _missing_submission(entry_type, blueprint)
+        done = _nothing_to_do(entry_type, blueprint, params or {})
         return entry_type if done else None
 
     if blueprint.kind == "event_subscription":
@@ -520,6 +522,58 @@ def _missing_submission(entry_type, blueprint: Blueprint) -> dict:
     return {k: v for k, v in declared.items() if k in ("destination", "kind") and k not in stored}
 
 
+def _help_key(field: dict) -> str:
+    """The spelling this field stores its help text under: `helpText`, or `help_text` when that is the one it has (never both)."""
+    return "help_text" if "help_text" in field and "helpText" not in field else "helpText"
+
+
+def _pending_relax(entry_type, blueprint: Blueprint, params: dict) -> list[tuple[str, dict]]:
+    """(field key, the loosening it still needs) for each declared `relax` edit whose field the type has and whose value differs now.
+
+    A field the type lacks is skipped (nothing to loosen), one that already matches is left, and `required` only ever goes from true to
+    false: a field that is optional, or says nothing about it, is never touched, whatever the blueprint says."""
+    have = {f.get("key"): f for f in ((entry_type.schema_json or {}).get("fields") or []) if isinstance(f, dict)}
+    pending = []
+    for edit in substitute((blueprint.payload or {}).get("relax") or [], params):
+        field = have.get(edit.get("key"))
+        if field is None:
+            continue
+        changes = {}
+        if edit.get("required") is False and field.get("required"):
+            changes["required"] = False
+        help_key = _help_key(field)
+        if isinstance(edit.get("helpText"), str) and field.get(help_key) != edit["helpText"]:
+            changes[help_key] = edit["helpText"]
+        if changes:
+            pending.append((edit["key"], changes))
+    return pending
+
+
+def _only_loosens(session, group_id, blueprint: Blueprint, params: dict) -> bool:
+    """True when the type is there, has every declared field and stored setting, and so what is left to do is loosening (`relax`)."""
+    entry_type = _fields_target(session, group_id, blueprint, params)
+    return entry_type is not None and not _missing_fields(entry_type, blueprint, params) and not _missing_submission(entry_type, blueprint)
+
+
+def _nothing_to_do(entry_type, blueprint: Blueprint, params: dict) -> bool:
+    """True when this entry type already has every declared field and stored setting and no field is left to loosen."""
+    return (
+        not _missing_fields(entry_type, blueprint, params)
+        and not _missing_submission(entry_type, blueprint)
+        and not _pending_relax(entry_type, blueprint, params)
+    )
+
+
+def _relax_note(type_slug: str, key: str, changes: dict) -> str:
+    """One loosened field in words, for the report: "relax: world.slug no longer required"."""
+    loosened, reworded = "required" in changes, len(changes) > ("required" in changes)
+    if loosened and reworded:
+        what = "no longer required and its help text replaced"
+    else:
+        what = "no longer required" if loosened else "help text replaced"
+    return f"relax: {type_slug}.{key} {what}"
+
+
 def _set_submission(session, entry_type, settings: dict) -> str:
     """Store the missing submission settings on a form (through the same default the entry type editor applies: choosing a destination
     sets whether the type is listed) and let its entries' derived data follow if that changed."""
@@ -548,7 +602,10 @@ def _set_submission(session, entry_type, settings: dict) -> str:
 
 def _add_fields(session, group_id, blueprint: Blueprint, params: dict) -> str:
     """Append the declared fields the type lacks and set the declared submission settings it doesn't store. Existing fields — even
-    ones with a declared key — and stored settings are left exactly as they are: the workspace may have customised them."""
+    ones with a declared key — and stored settings are left exactly as they are: the workspace may have customised them. The one
+    exception is `relax`, which loosens a field the type has (required -> optional, new help text) and changes nothing else about it."""
+    import copy
+
     from sqlalchemy.orm.attributes import flag_modified
 
     from marvin.schemas.platform.entry_type_schema import EntryTypeSchemaDefinition
@@ -559,18 +616,25 @@ def _add_fields(session, group_id, blueprint: Blueprint, params: dict) -> str:
         raise BlueprintParameterError(f"no entry type '{target}' in this workspace to add fields to")
     notes = []
     missing = _missing_fields(entry_type, blueprint, params)
-    if missing:
+    relaxed = _pending_relax(entry_type, blueprint, params)  # read before the fields are added: it is only for fields the type already had
+    if missing or relaxed:
         schema = dict(entry_type.schema_json or {})
-        schema["fields"] = [*(schema.get("fields") or []), *missing]
-        try:
-            EntryTypeSchemaDefinition.model_validate(schema)
-        except Exception as e:  # noqa: BLE001 — surface the schema rule that failed, don't half-apply
-            raise BlueprintParameterError(f"the fields don't fit entry type '{entry_type.slug}': {e}") from e
-        _exclusive_names_known(schema, entry_type.slug)
+        fields = copy.deepcopy(schema.get("fields") or [])
+        for key, changes in relaxed:
+            next(f for f in fields if isinstance(f, dict) and f.get("key") == key).update(changes)
+        schema["fields"] = [*fields, *missing]
+        if missing:
+            try:
+                EntryTypeSchemaDefinition.model_validate(schema)
+            except Exception as e:  # noqa: BLE001 — surface the schema rule that failed, don't half-apply
+                raise BlueprintParameterError(f"the fields don't fit entry type '{entry_type.slug}': {e}") from e
+            _exclusive_names_known(schema, entry_type.slug)
         entry_type.schema_json = schema
         flag_modified(entry_type, "schema_json")
         session.flush()
+    if missing:
         notes.append(f"added {', '.join(f['key'] for f in missing)} to '{entry_type.slug}'")
+    notes += [_relax_note(entry_type.slug, key, changes) for key, changes in relaxed]
     settings = _missing_submission(entry_type, blueprint)
     if settings:
         notes.append(_set_submission(session, entry_type, settings))
@@ -726,6 +790,7 @@ def update_blueprint(
 # `children` lookups it lacks (and the settings a declared lookup has that the existing one lacks: its `sort`), and the picture presets and
 # templates (by slug) it lacks. A setting an existing field already has is never
 # changed, a field the package does not declare is kept, a template or preset the type already has is left as it is, and nothing is removed.
+# The one way a package changes a field the type already has is an ``entry_fields`` blueprint's ``relax`` (see ``_add_fields``): it loosens, only.
 
 
 def entry_type_additions(entry_type, blueprint: Blueprint) -> tuple[dict | None, list[str]]:

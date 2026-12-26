@@ -12,7 +12,7 @@ Each blueprint has a `kind`, a `slug`, `name`, one-line `description`, a `catego
 | --- | --- | --- |
 | `collection` | A collection (smart collections are materialised at once) | A collection body |
 | `entry_type` | An entry type | An entry-type body. `"capabilities_json": {"offer_in_new": false}` keeps a type nobody makes by hand out of the New menu and Quick create (it stays listed; set only when the type is created, an update never changes it) |
-| `entry_fields` | Fields on an existing entry type, and optionally its form settings | `{"entry_type": "<slug>", "fields": [<schema field>, …], "submission": {"destination"?, "kind"?}?}`; only fields whose `key` is missing are appended, existing fields are never changed. `submission` is the one hook on a form's settings: `destination` (`audience` \| `entries`) and/or `kind` (`message` \| `signup`), nothing else, set on a submittable type only for the keys it doesn't already store (a choice someone made stays; choosing a destination sets *Show in content lists* as the editor does). A blueprint that only sets these declares `fields: []`. A Marvin before this hook ignores the block (and rejects an empty `fields` list, so a provider that wants to stay valid there also declares a field) |
+| `entry_fields` | Fields on an existing entry type, and optionally its form settings | `{"entry_type": "<slug>", "fields": [<schema field>, …], "submission": {"destination"?, "kind"?}?, "relax": [{"key", "required": false?, "helpText"?}]?}`; only fields whose `key` is missing are appended, existing fields are never changed except by `relax` (see [A package can loosen a field](#a-package-can-loosen-a-field-its-entry-type-already-has)). `submission` is the one hook on a form's settings: `destination` (`audience` \| `entries`) and/or `kind` (`message` \| `signup`), nothing else, set on a submittable type only for the keys it doesn't already store (a choice someone made stays; choosing a destination sets *Show in content lists* as the editor does). A blueprint that only sets these, or only loosens fields, declares `fields: []`. A Marvin before these hooks ignores the block (and rejects an empty `fields` list, so a provider that wants to stay valid there also declares a field) |
 | `scheduled_task` | A scheduled task, switched off | A scheduled-task body |
 | `event_subscription` | An event → integration action wiring, switched off | `event_type`, `action`, `args` |
 | `incoming_webhook` | An [incoming webhook](incoming-webhooks.md), switched off and without a token | `name`, `description`, `signature_scheme`, `signature_header`, `signing_secret_ref`, `signature_url`, `signature_config`; a `token` is refused |
@@ -75,7 +75,7 @@ An edited workflow also carries an **Edited** tag on the Workflows page. The API
 
 ### Apply semantics
 
-- **Create what is missing, never overwrite what exists.** The upsert is keyed on the resolved slug within the workspace. A customised copy survives a repeat apply and a provider upgrade. For `entry_fields`, "applied" means every declared field is already on the type and every declared submission setting is stored.
+- **Create what is missing, never overwrite what exists.** The upsert is keyed on the resolved slug within the workspace. A customised copy survives a repeat apply and a provider upgrade. For `entry_fields`, "applied" means every declared field is already on the type, every declared submission setting is stored and every field to loosen (`relax`) is already loosened.
 - **Dependency order.** Bulk apply sorts entry types, then added fields, collections, scheduled tasks, incoming webhooks and workflows, and flushes after each, so a collection that `requires: entry_type:<slug>` sees the type created moments earlier and a workflow finds the webhook it triggers on.
 - **Requirements gate.** An unmet `requires` entry makes the blueprint `available: false`; applying it returns `created: false` with `detail: "needs entry_type:<slug>"` rather than half-creating.
 - **Event subscriptions need a connection.** They reference an integration instance: `POST /{slug}/apply` takes `integration_id`, otherwise the workspace's only connection of that provider is used; with two or more, apply refuses rather than guess. They have no database slug, so the upsert dedupes on (integration, event type, action).
@@ -277,3 +277,22 @@ A cue row is stored on a beat but names a line. If the line is moved to another 
 - **On the beat that stores it**, the row says *This cue is for a line that is now in beat N*. **Move to beat N** moves it there, writing both beats' whole records and checking each one comes back as sent. **Delete** removes it from this beat when you save the page. If the line was deleted, the row says *a line that no longer exists*, and the render leaves the cue out.
 - **On the beat that holds the line**, the rows other beats store for its lines are listed under the cue rows, read only, each saying which beat stores it.
 - **On the Timeline**, the cue is drawn on its line in the beat it plays in. Its flag is dimmed and carries a *from beat M* chip, and dragging its sound still writes to the beat that stores it.
+
+## A package can loosen a field its entry type already has
+
+An `entry_fields` blueprint only ever appended the fields a type lacked; a field that was already there stayed exactly as it was, so a release that made a field optional left every installed workspace with the old *required* until someone unticked it by hand. An `entry_fields` blueprint can now carry `relax`: a list of edits to fields the type already has, and the edits can only **loosen** them.
+
+```json
+{"kind": "entry_fields", "slug": "studio-relax-world", "name": "A world needs only a title",
+ "payload": {"entry_type": "world", "fields": [],
+             "relax": [{"key": "slug", "required": false, "helpText": "Not needed: leave this empty."}]}}
+```
+
+- **Two edits, nothing else.** `required: false` makes a required field optional, and `helpText` replaces the field's help text. Anything else about the field (its type, key, label, options, group) stays as the workspace has it, and a blueprint that asks for more is refused with the field and the key named. So is `required: true`: a package can make a field optional but never required. Name each field once, and not a field the same blueprint adds in `fields`.
+- **Only what differs.** A field that is required now is made optional; one that is optional already (someone unticked it by hand, or it never was required) is left and reported as *current*. A field the type does not have is skipped without a word. Applying it again changes nothing.
+- **Stored entries are untouched.** Loosening a rule cannot make an entry invalid, so no entry is read or rewritten.
+- **The preview says it.** An update's preview and its result list the blueprint as *updated* with each field named: `relax: world.slug no longer required`, `relax: world.slug help text replaced`. When every field already matches it reads *current*. A blueprint that adds fields as well keeps reading *created*, with the added fields first.
+- **One type per blueprint**, as with `fields`: loosening `world.slug`, `story.world` and `actor.world` is three blueprints. In the same release, change the package's own `entry_type` blueprints to declare the field optional too, so a fresh install matches an updated workspace.
+- **It is repeated on every update** that carries it, so a field someone ticked as required again is loosened again by the next one. A package drops the edit from its file once the release has reached its workspaces.
+
+Deploy Marvin before a package that sends it: an older Marvin ignores `relax` and refuses a blueprint with `fields: []` and nothing else.

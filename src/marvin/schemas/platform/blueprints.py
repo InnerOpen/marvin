@@ -12,6 +12,7 @@ exists** — a workspace may have customised its copy, and a blueprint is a star
 template the workspace is held to.
 """
 
+import json
 from typing import Annotated, Literal
 
 from pydantic import UUID4, Field, PrivateAttr, StringConstraints, field_validator, model_validator
@@ -60,6 +61,38 @@ CORE_SOURCE = "core"
 #: The submission settings an `entry_fields` blueprint may set on a form (payload.submission): where its submissions go and what a
 #: submission is. Deliberately these two and no others (honeypot, captcha, rate limits, redirects… stay the workspace's).
 SUBMISSION_HOOK_VALUES = {"destination": ("audience", "entries"), "kind": ("message", "signup")}
+
+
+#: What an `entry_fields` blueprint may say about a field the type already has (payload.relax): its `key`, and the two ways to loosen it.
+#: Nothing else about the field can change (its type, label, options, group and the rest stay as the workspace has them).
+RELAX_KEYS = ("key", "required", "helpText")
+
+
+def _check_relax(relax, adds: set[str]) -> None:
+    """payload.relax: a list of `{key, required: false?, helpText?}`, each loosening one existing field. Refuses what would tighten a field or
+    change it in any other way, and says which field and why (a package author reads this)."""
+    if not isinstance(relax, list) or not relax:
+        raise ValueError("payload.relax must be a non-empty list of {key, required: false, helpText} edits")
+    seen: set[str] = set()
+    for edit in relax:
+        key = edit.get("key") if isinstance(edit, dict) else None
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError("each payload.relax edit needs the key of the field it loosens")
+        if extra := [k for k in edit if k not in RELAX_KEYS]:
+            raise ValueError(
+                f"payload.relax can only loosen a field: for '{key}' it may set required (to false) and helpText, not {', '.join(map(str, extra))}"
+            )
+        if "required" in edit and edit["required"] is not False:
+            raise ValueError(f"payload.relax can only make a field optional: '{key}' has required: {json.dumps(edit['required'])}, it must be false")
+        if "helpText" in edit and not isinstance(edit["helpText"], str):
+            raise ValueError(f"payload.relax helpText must be text (field '{key}')")
+        if "required" not in edit and "helpText" not in edit:
+            raise ValueError(f"payload.relax changes nothing for '{key}': give required: false and/or helpText")
+        if key in seen:
+            raise ValueError(f"payload.relax names '{key}' twice")
+        if key in adds:
+            raise ValueError(f"payload.relax names '{key}', which this blueprint's own fields add: declare it as it should be there")
+        seen.add(key)
 
 
 def _check_submission_hook(submission) -> None:
@@ -138,11 +171,14 @@ class Blueprint(_MarvinModel):
     """The body handed to the creating repository — a CollectionCreate / EntryTypes /
     ScheduledTaskCreate shape, minus the workspace scoping the core adds. By kind:
 
-    - `entry_fields`: `{"entry_type": "<slug or {{param}}>", "fields": [<schema field>, …], "submission": {…}?}` — fields
-      appended to that existing type when their key is missing; existing fields are never changed. The optional `submission`
-      is the one hook a blueprint has on a form's settings: `{"destination": "audience" | "entries", "kind": "message" |
+    - `entry_fields`: `{"entry_type": "<slug or {{param}}>", "fields": [<schema field>, …], "submission": {…}?, "relax": […]?}` — fields
+      appended to that existing type when their key is missing; existing fields are never changed, except by `relax`. The optional
+      `submission` is the one hook a blueprint has on a form's settings: `{"destination": "audience" | "entries", "kind": "message" |
       "signup"}` (nothing else), set on a submittable type only for the keys the type doesn't already store, so a choice
-      someone made is kept. A blueprint that only sets these declares `fields: []`.
+      someone made is kept. The optional `relax` is the one hook on a field the type already has: a list of `{"key": "<field>",
+      "required": false?, "helpText": "<text>"?}`, which can only loosen it (make a required field optional, replace its help text)
+      and never changes anything else about it; a field the type lacks is skipped, a field that already matches is left. A blueprint
+      that only sets submission settings or relaxes fields declares `fields: []`.
     - `incoming_webhook`: `{name?, description?, signature_scheme?, signature_header?,
       signing_secret_ref?}` — created disabled and without a token.
     - `workflow`: `{name?, definition: {trigger, conditions, actions, …}}` — created
@@ -179,8 +215,13 @@ class Blueprint(_MarvinModel):
         if self.kind == "entry_fields":
             fields = self.payload.get("fields")
             submission = self.payload.get("submission")
-            if not self.payload.get("entry_type") or not isinstance(fields, list) or not (fields or submission):
-                raise ValueError("an entry_fields blueprint needs payload.entry_type and a non-empty payload.fields list (or payload.submission)")
+            relax = self.payload.get("relax")
+            if "relax" in self.payload:
+                _check_relax(relax, {f.get("key") for f in fields if isinstance(f, dict)} if isinstance(fields, list) else set())
+            if not self.payload.get("entry_type") or not isinstance(fields, list) or not (fields or submission or relax):
+                raise ValueError(
+                    "an entry_fields blueprint needs payload.entry_type and a non-empty payload.fields list (or payload.submission or payload.relax)"
+                )
             if submission is not None:
                 _check_submission_hook(submission)
         if self.kind == "workflow" and not isinstance(self.payload.get("definition"), dict):

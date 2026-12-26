@@ -170,6 +170,27 @@ def test_a_settings_only_blueprint_reads_as_form_settings_and_fields_win_per_typ
     assert [c.label for c in both] == ["Added fields to Newsletter Signup"]
 
 
+def test_a_loosening_blueprint_counts_once_the_fields_are_optional_and_fields_win_per_type(db_session, ws, cleanup):  # noqa: F811
+    mailer = _integration(db_session, ws.gid)
+    email = {"key": "email", "label": "Email", "type": "text", "required": True}
+    _type(db_session, ws.gid, fields=[email])
+    relax = Blueprint(
+        kind="entry_fields",
+        slug="signup-relax",
+        name="signup-relax",
+        source="mailco",
+        payload={"entry_type": "newsletter", "fields": [], "relax": [{"key": "email", "required": False}]},
+    )
+    assert footprint.field_changes(db_session, ws.gid, mailer.id, "mailco", [relax]) == []  # still required: not in place yet
+
+    db_session.query(EntryTypes).filter_by(group_id=ws.gid, slug="newsletter").one().schema_json = {"fields": [{**email, "required": False}]}
+    db_session.flush()
+
+    assert [c.label for c in footprint.field_changes(db_session, ws.gid, mailer.id, "mailco", [relax])] == ["Loosened fields on Newsletter Signup"]
+    both = footprint.field_changes(db_session, ws.gid, mailer.id, "mailco", [relax, _fields_bp()])
+    assert [c.label for c in both] == ["Added fields to Newsletter Signup"]
+
+
 # ── the API ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 
