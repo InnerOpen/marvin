@@ -94,6 +94,9 @@ export interface WorkerView {
   image: string;
   version: string;
   revision: string;
+  /** what it says about itself, as label and value for the page's "Details": the machine (CPU, load, memory, disk), when it started, jobs done.
+   *  Empty for an older worker that does not report them. */
+  details: { label: string; value: string }[];
 }
 
 export interface Capability {
@@ -184,6 +187,7 @@ export function summarize(jobs: RecordRow[], kindRows: RecordRow[], workers: Rec
         image: text(field(row, "image")),
         version: text(field(row, "version")),
         revision: text(field(row, "revision")),
+        details: workerDetails(row, now),
       };
     })
     .sort((a, b) => (a.lastSeenAgo ?? Infinity) - (b.lastSeenAgo ?? Infinity));
@@ -277,6 +281,90 @@ export function groupByImage(workers: WorkerView[]): WorkerGroup[] {
 }
 
 /** "5 s", "3 min", "2 h", "4 d": how long ago, short. */
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+const gigabytes = (mb: number): string => `${(mb / 1024).toFixed(mb >= 10240 ? 0 : 1)} GB`;
+
+/** A length of time as the page says it: 90 s, 12 min, 3 h, 2 d (the same steps as `ago`). */
+export function span(secs: number | null): string {
+  if (secs === null) return "";
+  if (secs < 90) return `${secs} s`;
+  if (secs < 5400) return `${Math.round(secs / 60)} min`;
+  if (secs < 129600) return `${Math.round(secs / 3600)} h`;
+  return `${Math.round(secs / 86400)} d`;
+}
+
+/**
+ * What a worker says about itself, for the page's expandable "Details": the `machine` object of its heartbeat (hostname, cpus, cpu_limit,
+ * load1/5/15, mem_total_mb, mem_used_mb, disk_free_gb, disk_total_gb, models_free_gb, host_uptime_s, os, arch, python, worker_lib: every
+ * key optional) plus when it started and how many jobs it has done. A worker that does not report a thing simply has no line for it.
+ */
+export function workerDetails(row: RecordRow, now: number): { label: string; value: string }[] {
+  const raw = field(row, "machine");
+  const m: Record<string, unknown> = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const out: { label: string; value: string }[] = [];
+  const add = (label: string, value: string) => {
+    if (value) out.push({ label, value });
+  };
+  const cpus = num(m.cpus);
+  const limit = num(m.cpu_limit);
+  const load1 = num(m.load1);
+  const load5 = num(m.load5);
+  const load15 = num(m.load15);
+  const loads = [load1, load5, load15].filter((n): n is number => n !== null).map((n) => n.toFixed(2));
+  add("Machine", [text(m.hostname), [text(m.os), text(m.arch)].filter(Boolean).join(" ")].filter(Boolean).join(" · "));
+  add("CPU", [cpus !== null ? `${cpus} ${cpus === 1 ? "core" : "cores"}${limit !== null ? ` (limited to ${limit})` : ""}` : "", loads.length ? `load ${loads.join(" / ")}` : ""].filter(Boolean).join(" · "));
+  const total = num(m.mem_total_mb);
+  const used = num(m.mem_used_mb);
+  add("Memory", total !== null ? (used !== null ? `${gigabytes(used)} of ${gigabytes(total)} used` : gigabytes(total)) : "");
+  const free = num(m.disk_free_gb);
+  const diskTotal = num(m.disk_total_gb);
+  add("Disk", free !== null ? `${free.toFixed(1)} GB free${diskTotal !== null ? ` of ${diskTotal.toFixed(1)} GB` : ""}` : "");
+  const models = num(m.models_free_gb);
+  add("Models volume", models !== null ? `${models.toFixed(1)} GB free` : "");
+  add("Machine up", span(num(m.host_uptime_s)));
+  add("Python", text(m.python));
+  const started = seconds(field(row, "started_at"), now);
+  add("Worker started", started !== null ? `${span(started)} ago` : "");
+  const done = num(field(row, "jobs_done")) ?? num(field(row, "jobs_started"));
+  add("Jobs done", done !== null ? String(done) : "");
+  return out;
+}
+
+/** What the page shows about the token a worker runs on. */
+export interface WorkerToken {
+  id: string;
+  /** active: it works; revoked or disabled: the worker is being refused */
+  state: "active" | "revoked" | "disabled";
+  /** the most it may act as ("Editor"), or "" when it has no cap */
+  cap: string;
+  lastUsedAgo: number | null;
+}
+
+const CAP_WORDS: Record<string, string> = { OWNER: "Owner", ADMIN: "Admin", EDITOR: "Editor", AUTHOR: "Author", VIEWER: "Viewer" };
+
+/**
+ * The token of the viewer's own that a worker runs on: pinned to this workspace and named like the worker, which is how "Add a worker"
+ * makes them. A worker started some other way (someone else's token, an unpinned one) has none here, so the page can only say so. An
+ * active token wins over a revoked one of the same name; among equals, the most recently made.
+ */
+export function tokenFor(
+  workerName: string,
+  tokens: { id: string; name: string; groupId?: string | null; enabled?: boolean; revokedAt?: string | null; lastUsedAt?: string | null; createdAt?: string | null; roleCap?: string | null }[],
+  workspaceId: string,
+  now: number,
+): WorkerToken | null {
+  const mine = tokens.filter((t) => t.name === workerName && t.groupId && t.groupId === workspaceId);
+  if (mine.length === 0) return null;
+  const rank = (t: (typeof mine)[number]) => (t.revokedAt ? 0 : t.enabled === false ? 1 : 2);
+  const best = [...mine].sort((a, b) => rank(b) - rank(a) || Date.parse(b.createdAt ?? "") - Date.parse(a.createdAt ?? "") || 0)[0];
+  return {
+    id: best.id,
+    state: best.revokedAt ? "revoked" : best.enabled === false ? "disabled" : "active",
+    cap: CAP_WORDS[best.roleCap ?? ""] ?? "",
+    lastUsedAgo: seconds(best.lastUsedAt, now),
+  };
+}
+
 export function ago(secs: number | null): string {
   if (secs === null) return "never";
   if (secs < 90) return `${secs} s`;

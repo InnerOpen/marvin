@@ -10,7 +10,7 @@ import LoadFailures from "@/components/LoadFailures.astro";
 import { getBrowserApiBaseUrl } from "@/lib/api/config";
 import { getCurrentWorkspace } from "@/lib/api/workspaces";
 import { runGuide } from "@/lib/workerCommands";
-import { ago, type TypeShape, type RecordRow, STATUSES, summarize, workerSetup } from "@/lib/workers";
+import { ago, type TypeShape, type RecordRow, STATUSES, summarize, tokenFor, workerSetup } from "@/lib/workers";
 
 const authToken = getAuthToken(Astro.cookies);
 // A failed read is named on the page, never shown as an empty queue.
@@ -41,6 +41,10 @@ try {
 } catch {
   /* the placeholder stays; "Add a worker" is left out without the workspace's id */
 }
+// The viewer's own tokens: the one a worker runs on is the one named like it and pinned to this workspace (what "Add a worker" makes).
+type TokenRow = { id: string; name: string; groupId?: string | null; enabled?: boolean; revokedAt?: string | null; lastUsedAt?: string | null; createdAt?: string | null; roleCap?: string | null };
+const myTokens: TokenRow[] = authToken ? await fetchApi<TokenRow[]>("/api/self/api-tokens", {}, authToken).catch(() => []) : [];
+const tokenOf = (name: string) => (workspaceId ? tokenFor(name, myTokens, workspaceId, Date.now()) : null);
 const guide = runGuide(getBrowserApiBaseUrl(), workspaceSlug);
 const view = summarize(jobs, kinds, workers);
 const busy = view.counts.queued + view.counts.claimed + view.counts.running > 0;
@@ -164,6 +168,43 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
                   {!w.healthy && (
                     <button type="button" class="button tiny secondary js-remove-worker" data-id={w.id} data-name={w.name}>Remove</button>
                   )}
+                  <details class="more" data-testid="worker-details" data-worker={w.name}>
+                    <summary>Details</summary>
+                    {w.details.length > 0 ? (
+                      <dl class="detail">
+                        {w.details.map((d) => (
+                          <>
+                            <dt>{d.label}</dt>
+                            <dd>{d.value}</dd>
+                          </>
+                        ))}
+                      </dl>
+                    ) : (
+                      <p class="muted">This worker does not report details yet (an older build).</p>
+                    )}
+                    {(() => {
+                      const t = tokenOf(w.name);
+                      return t ? (
+                        <div class="token" data-testid="worker-token">
+                          <p class="muted">
+                            Token: {t.state === "active" ? `works${t.cap ? `, acts as ${t.cap} at most` : ""}` : t.state === "revoked" ? "revoked, so this worker is refused" : "disabled"}
+                            {" · "}last used {t.lastUsedAgo === null ? "never" : `${ago(t.lastUsedAgo)} ago`}
+                          </p>
+                          {t.state === "active" && (
+                            <div class="token-actions">
+                              <button type="button" class="button tiny secondary js-rotate-token" data-id={t.id} data-name={w.name}>Rotate token</button>
+                              <button type="button" class="button tiny secondary js-revoke-token" data-id={t.id} data-name={w.name}>Revoke token</button>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <p class="muted" data-testid="worker-no-token">
+                          None of your tokens is named <strong>{w.name}</strong> and pinned to this workspace, so it can't be rotated or revoked from here: it may run on
+                          someone else's token, or on one that isn't pinned. <a href="/user/api-tokens">Your API tokens</a>
+                        </p>
+                      );
+                    })()}
+                  </details>
                 </li>
               ))}
             </ul>
@@ -328,6 +369,43 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
     });
     // Wiped with the token, however the dialog is dismissed.
     dialog?.addEventListener("close", () => commands?.replaceChildren());
+
+    // Rotate: the old token stops working at once and a new one is shown once. The worker has to be given it (its env file) and restarted.
+    document.querySelectorAll<HTMLButtonElement>("button.js-rotate-token").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const name = button.dataset.name ?? "this worker";
+        if (!confirm(`Rotate the token for ${name}? The old one stops working at once, so the worker is refused until you give it the new one.`)) return;
+        button.disabled = true;
+        try {
+          const made = await fetchApi<{ token?: string }>(`/api/self/api-tokens/${encodeURIComponent(button.dataset.id ?? "")}/rotate`, { method: "POST" });
+          const note = document.createElement("p");
+          note.className = "step";
+          note.textContent = `Put this token in ${name}'s env file as MARVIN_USER_TOKEN, then restart the worker. The old token no longer works.`;
+          commands?.replaceChildren(note);
+          if (!dialog || !revealTokenOnce(dialog, made.token)) alert("The token was rotated but not returned. Rotate it again to get one.");
+        } catch (e) {
+          alert(e instanceof Error ? e.message : "Could not rotate the token.");
+        } finally {
+          button.disabled = false;
+        }
+      });
+    });
+
+    // Revoke: refused at once, for good. Making the worker work again means a new token ("Add a worker", or Rotate on a token that is still active).
+    document.querySelectorAll<HTMLButtonElement>("button.js-revoke-token").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const name = button.dataset.name ?? "this worker";
+        if (!confirm(`Revoke the token for ${name}? It is refused at once and the worker stops working. This can't be undone: a new token means adding the worker again.`)) return;
+        button.disabled = true;
+        try {
+          await fetchApi(`/api/self/api-tokens/${encodeURIComponent(button.dataset.id ?? "")}/revoke`, { method: "POST" });
+          location.reload();
+        } catch (e) {
+          button.disabled = false;
+          alert(e instanceof Error ? e.message : "Could not revoke the token.");
+        }
+      });
+    });
   </script>
   <script>
     document.querySelectorAll<HTMLButtonElement>("button.copy").forEach((button) => {
@@ -415,6 +493,15 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
   .workers li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
   .workers .dot { margin-right: 0; }
   .kind-list { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+  .more { flex-basis: 100%; margin: 2px 0 0 17px; }
+  .more summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .detail { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 8px 0 4px; font-size: 13px; }
+  .detail dt { color: var(--muted); }
+  .detail dd { margin: 0; overflow-wrap: anywhere; }
+  .token { margin-top: 6px; }
+  .token p { margin: 0 0 6px; }
+  .token-actions { display: flex; gap: 8px; }
+  .workers .token-actions .button { margin-left: 0; }
   .inputs { list-style: none; margin: 0; padding: 0; }
   .small { font-size: 12px; }
   .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; }
