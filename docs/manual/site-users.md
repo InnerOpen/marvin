@@ -61,7 +61,7 @@ A package can carry a `record_type` blueprint: what people own here. A record ty
 
 A record type can also carry a `display` block (beside `ownership`, in the blueprint payload), which is how a site shows it: `title` (the tab or page heading, for example "Fabric shelf"), `intro`, `emptyText`, `icon` and `order` (a whole number, lowest first). It is presentation only, so an update may change it. A site reads it, with the route and the fields, from `GET /my/types` after a person signs in, and builds its pages from the answer instead of assuming what the workspace offers.
 
-A package cannot declare a type that is public or publishable, cannot ask for `sharing` or `showcase` yet, and an update only adds fields. Removing a package keeps the record types and everyone's records.
+A package cannot declare a type that is public or publishable, cannot ask for `sharing` or `showcase` yet, and an update only adds fields, plus more kinds of file for a type that already takes files (never fewer, never a bigger size, never files for a type installed without them); its limits, route and visibility stay as installed. Removing a package keeps the record types and everyone's records.
 
 ## Signing in from the site's own pages (the hand-over)
 
