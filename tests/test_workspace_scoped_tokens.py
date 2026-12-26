@@ -226,6 +226,40 @@ def test_a_cap_that_is_not_a_role_closes_the_token_rather_than_opening_it(pins, 
     assert [m.workspace_role for m in view.workspace_memberships] == [WorkspaceRole.VIEWER]
 
 
+NOPE = "00000000-0000-4000-8000-000000000000"
+
+# Routes the workspace's Admin or Owner alone may use, one for each gate idiom: members (including promoting someone), secrets (reading one
+# out), integrations, variables, AI settings, the backup key and the workspace's preferences. None needs a real record: the gate answers first.
+ADMIN_ONLY = [
+    ("GET", "/api/platform/workspaces/{gid}/members", None),
+    ("PUT", f"/api/platform/workspaces/{{gid}}/members/{NOPE}", {"workspaceRole": "OWNER"}),
+    ("DELETE", f"/api/platform/workspaces/{{gid}}/members/{NOPE}", None),
+    ("POST", f"/api/groups/secrets/{NOPE}/reveal", None),
+    ("DELETE", f"/api/groups/secrets/{NOPE}", None),
+    ("GET", "/api/groups/integrations/health", None),
+    ("DELETE", f"/api/groups/variables/{NOPE}", None),
+    ("DELETE", "/api/groups/ai-settings/bubble-lines", None),
+    ("GET", "/api/platform/workspace/backup-key", None),
+    ("PATCH", "/api/groups/{gid}/preferences", {}),
+]
+
+
+@pytest.mark.parametrize(("method", "path", "body"), ADMIN_ONLY, ids=[f"{m} {p.split('/api/')[1][:40]}" for m, p, _ in ADMIN_ONLY])
+def test_an_editor_capped_token_is_refused_what_only_an_admin_may_do(pins, method, path, body):
+    """The promise on the Add a worker page: a token capped at Editor cannot change members, settings or secrets, even for an Owner."""
+    url = path.format(gid=pins.alpha.id)
+    kwargs = {"json": body} if body is not None else {}
+    owner = _as(_mint(pins.me, groupId=str(pins.alpha.id)))
+    capped = _as(_mint(pins.me, groupId=str(pins.alpha.id), roleCap="EDITOR"))
+    assert owner.request(method, url, **kwargs).status_code != 403, "the route's gate should let the workspace Owner's own token through"
+    assert capped.request(method, url, **kwargs).status_code == 403
+
+
+def test_an_editor_capped_token_still_does_editor_work(pins):
+    capped = _as(_mint(pins.me, groupId=str(pins.alpha.id), roleCap="EDITOR"))
+    assert capped.delete(f"/api/platform/resources/{NOPE}").status_code == 404  # past the gate: there is just no such resource
+
+
 def test_the_lesser_of_a_role_and_a_cap():
     from marvin.db.models.users.roles import WorkspaceRole as R
     from marvin.db.models.users.roles import lower_workspace_role
