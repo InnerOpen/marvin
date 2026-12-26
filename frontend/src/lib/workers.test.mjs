@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { runGuide, startWorkerCommands, WORKER_ROLE_CAP, workerNameProblem, workerTokenRequest } from "./workerCommands.ts";
-import { ago, groupByImage, needsLook, summarize, workerSetup } from "./workers.ts";
+import { ago, groupByImage, needsLook, span, summarize, tokenFor, workerDetails, workerSetup } from "./workers.ts";
 
 const NOW = Date.parse("2026-11-04T12:00:00Z");
 const iso = (secondsAgo) => new Date(NOW - secondsAgo * 1000).toISOString();
@@ -270,5 +270,71 @@ describe("adding a worker", () => {
     assert.match(text, /MARVIN_API_URL=https:\/\/api\.example\.com/);
     assert.match(text, /-e MARVIN_USER_TOKEN /); // taken from the shell, not written out
     assert.doesNotMatch(text, /marvin_tk_/);
+  });
+});
+
+describe("a worker's details", () => {
+  const row = (data) => ({ id: "w", slug: "w", title: "Runner", dataJson: data });
+  const MACHINE = { hostname: "lowburn-desktop", cpus: 4, cpu_limit: 2, load1: 0.4, load5: 0.31, load15: 0.2, mem_total_mb: 16384, mem_used_mb: 5120, disk_free_gb: 94, disk_total_gb: 251, models_free_gb: 80.5, host_uptime_s: 200000, os: "Linux 6.6", arch: "x86_64", python: "3.12.3" };
+  const byLabel = (rows) => Object.fromEntries(rows.map((d) => [d.label, d.value]));
+
+  test("says the machine, CPU, memory and disk in words", () => {
+    const d = byLabel(workerDetails(row({ machine: MACHINE, started_at: iso(7200), jobs_done: 3 }), NOW));
+    assert.equal(d.Machine, "lowburn-desktop · Linux 6.6 x86_64");
+    assert.equal(d.CPU, "4 cores (limited to 2) · load 0.40 / 0.31 / 0.20");
+    assert.equal(d.Memory, "5.0 GB of 16 GB used");
+    assert.equal(d.Disk, "94.0 GB free of 251.0 GB");
+    assert.equal(d["Models volume"], "80.5 GB free");
+    assert.equal(d["Machine up"], "2 d");
+    assert.equal(d["Worker started"], "2 h ago");
+    assert.equal(d["Jobs done"], "3");
+  });
+
+  test("a worker that reports nothing has no lines, and a half-filled report has only what it says", () => {
+    assert.deepEqual(workerDetails(row({}), NOW), []);
+    assert.deepEqual(workerDetails(row({ machine: "not an object" }), NOW), []);
+    assert.deepEqual(byLabel(workerDetails(row({ machine: { cpus: 1, load1: "x", mem_total_mb: 2048 } }), NOW)), { CPU: "1 core", Memory: "2.0 GB" });
+  });
+
+  test("reaches the worker's row on the page", () => {
+    const [w] = summarize([], [], [beat(10, { machine: MACHINE })], NOW).workers;
+    assert.ok(w.details.some((d) => d.label === "CPU"));
+  });
+
+  test("times are said in the page's own steps", () => {
+    assert.equal(span(45), "45 s");
+    assert.equal(span(600), "10 min");
+    assert.equal(span(7200), "2 h");
+    assert.equal(span(null), "");
+  });
+});
+
+describe("the token a worker runs on", () => {
+  const T = (over) => ({ id: "t1", name: "lowburnstudio-voice", groupId: "ws-1", enabled: true, revokedAt: null, lastUsedAt: iso(120), createdAt: iso(5000), roleCap: "EDITOR", ...over });
+
+  test("is the viewer's token named like the worker and pinned to this workspace", () => {
+    const t = tokenFor("lowburnstudio-voice", [T()], "ws-1", NOW);
+    assert.deepEqual(t, { id: "t1", state: "active", cap: "Editor", lastUsedAgo: 120 });
+  });
+
+  test("is not a token with another name, another workspace, or no pin", () => {
+    assert.equal(tokenFor("lowburnstudio-voice", [T({ name: "other" })], "ws-1", NOW), null);
+    assert.equal(tokenFor("lowburnstudio-voice", [T({ groupId: "ws-2" })], "ws-1", NOW), null);
+    assert.equal(tokenFor("lowburnstudio-voice", [T({ groupId: null })], "ws-1", NOW), null);
+    assert.equal(tokenFor("lowburnstudio-voice", [], "ws-1", NOW), null);
+  });
+
+  test("an active token wins over a revoked one of the same name; a revoked one alone says so", () => {
+    const revoked = T({ id: "old", revokedAt: iso(900), createdAt: iso(9000) });
+    assert.equal(tokenFor("lowburnstudio-voice", [revoked, T({ id: "new", createdAt: iso(100) })], "ws-1", NOW).id, "new");
+    assert.equal(tokenFor("lowburnstudio-voice", [T({ id: "new", createdAt: iso(100) }), revoked], "ws-1", NOW).id, "new");
+    assert.equal(tokenFor("lowburnstudio-voice", [revoked], "ws-1", NOW).state, "revoked");
+    assert.equal(tokenFor("lowburnstudio-voice", [T({ enabled: false })], "ws-1", NOW).state, "disabled");
+  });
+
+  test("a token with no cap says nothing about one, and one never used says so", () => {
+    const t = tokenFor("lowburnstudio-voice", [T({ roleCap: null, lastUsedAt: null })], "ws-1", NOW);
+    assert.equal(t.cap, "");
+    assert.equal(t.lastUsedAgo, null);
   });
 });
