@@ -17,6 +17,7 @@ from marvin.schemas.platform.scheduled_tasks import (
     ScheduledTaskRead,
     ScheduledTaskUpdate,
 )
+from marvin.services.event_bus_service.event_types import EventScheduledTaskData, EventTypes
 
 router = APIRouter(prefix="/scheduled-tasks")
 
@@ -24,6 +25,19 @@ router = APIRouter(prefix="/scheduled-tasks")
 @controller(router)
 class AdminScheduledTasksController(BaseAdminController):
     """Controller for admin-level management of all scheduled tasks."""
+
+    def _announce(self, event_type: EventTypes, task, verb: str) -> None:
+        """scheduled_task_created / _updated / _deleted, as the workspace routes send them, with the admin as the actor."""
+        self.event_bus.dispatch(
+            integration_id="admin_api",
+            group_id=task.group_id,
+            event_type=event_type,
+            document_data=EventScheduledTaskData.from_model(task),
+            message=f"Scheduled task '{task.name}' {verb} by admin",
+            user_id=self.user.id,
+            entity_id=task.id,
+            entity_type="scheduled_task",
+        )
 
     @router.get("/task-types")
     def list_task_types(self, detailed: bool = False):
@@ -47,7 +61,9 @@ class AdminScheduledTasksController(BaseAdminController):
     @router.post("", response_model=ScheduledTaskRead, status_code=status.HTTP_201_CREATED)
     def create_task(self, data: ScheduledTaskCreate):
         """Create a system-level scheduled task (group_id=NULL)."""
-        return self.repos.scheduled_tasks.create(data)
+        task = self.repos.scheduled_tasks.create(data)
+        self._announce(EventTypes.scheduled_task_created, task, "created")
+        return task
 
     @router.get("/{task_id}", response_model=ScheduledTaskRead)
     def get_task(self, task_id: Annotated[UUID4, Path()]):
@@ -63,7 +79,9 @@ class AdminScheduledTasksController(BaseAdminController):
         task = self.repos.scheduled_tasks.get_one(task_id)
         if not task:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
-        return self.repos.scheduled_tasks.update(task_id, data)
+        updated = self.repos.scheduled_tasks.update(task_id, data)
+        self._announce(EventTypes.scheduled_task_updated, updated, "updated")
+        return updated
 
     @router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
     def delete_task(self, task_id: Annotated[UUID4, Path()]):
@@ -72,12 +90,11 @@ class AdminScheduledTasksController(BaseAdminController):
         if not task:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
         self.repos.scheduled_tasks.delete(task_id)
+        self._announce(EventTypes.scheduled_task_deleted, task, "deleted")
 
     @router.post("/{task_id}/execute", status_code=status.HTTP_202_ACCEPTED)
     def execute_task(self, task_id: Annotated[UUID4, Path()]):
         """Manually trigger any task execution."""
-        from marvin.services.event_bus_service.event_types import EventScheduledTaskData, EventTypes
-
         task = self.repos.scheduled_tasks.get_one(task_id)
         if not task:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
