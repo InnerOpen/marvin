@@ -152,6 +152,22 @@ def test_a_heartbeat_that_only_moves_last_seen_sends_nothing():
     assert state["data_json"]["last_seen"] == "y"
 
 
+def test_a_heartbeat_that_moves_last_seen_and_the_machine_sends_nothing():
+    """The heartbeat carries `machine` (load, memory, disk: they differ every minute), so its diff is two fields, not one: still a check-in."""
+    svc, bus, state = _service("worker", {"last_seen": "x", "machine": {"load1": 0.1, "mem_used_mb": 100}})
+    svc.update(state["id"], EntryUpdate(data_json={"last_seen": "y", "machine": {"load1": 0.4, "mem_used_mb": 120}}))
+    assert _names(bus) == []
+    assert state["data_json"]["machine"]["load1"] == 0.4
+
+
+def test_the_machine_alone_sends_nothing_but_a_machine_change_with_anything_else_does():
+    svc, bus, state = _service("worker", {"last_seen": "x", "status": "idle", "machine": {"load1": 0.1}})
+    svc.update(state["id"], EntryUpdate(data_json={"last_seen": "x", "status": "idle", "machine": {"load1": 0.2}}))
+    assert _names(bus) == []
+    svc.update(state["id"], EntryUpdate(data_json={"last_seen": "y", "status": "idle", "machine": {"load1": 0.3}, "jobs_done": 1}))
+    assert _names(bus) == ["entry_updated"]  # a job done is worth an event even when it comes with the check-in
+
+
 def test_a_heartbeat_that_also_changes_something_still_sends_entry_updated():
     svc, bus, state = _service("worker", {"last_seen": "x", "status": "idle"})
     svc.update(state["id"], EntryUpdate(data_json={"last_seen": "y", "status": "busy"}))

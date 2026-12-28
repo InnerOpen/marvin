@@ -72,9 +72,11 @@ _JOB_EVENTS = {
 # and clears it when the heartbeat is back, so each change of it is the event.
 _WORKER_EVENTS = {True: (EventTypes.worker_offline, "went offline"), False: (EventTypes.worker_online, "is back online")}
 
-# The whole diff of a worker's routine check-in. Each dispatcher and runner rewrites it about once a minute, so sending
-# `entry_updated` for it buries the real edits. worker_health reads the field itself and needs no event.
-_HEARTBEAT_ONLY = [f"{DATA_DIFF_PREFIX}last_seen"]
+# The fields a worker's routine check-in rewrites. Each dispatcher and runner does it about once a minute: `last_seen`, and `machine`
+# (its load, memory and disk, which differ every time), so sending `entry_updated` for a diff made of only these buries the real edits.
+# worker_health reads `last_seen` itself and needs no event. Anything else in the diff (its status, a job done, an offline mark, a rename)
+# is a change worth an event and breaks the match.
+_HEARTBEAT_FIELDS = frozenset({f"{DATA_DIFF_PREFIX}last_seen", f"{DATA_DIFF_PREFIX}machine"})
 
 # The status-transition events: each one is a change of `status`, so its diff always names it.
 _TRANSITION_EVENTS = (
@@ -834,7 +836,7 @@ class EntryService:
 
         names = self._names(entry)
         diff = _diff(old, entry)
-        if names[0] == "worker" and diff[0] == _HEARTBEAT_ONLY:
+        if names[0] == "worker" and diff[0] and set(diff[0]) <= _HEARTBEAT_FIELDS:
             return
         specific = [
             *_job_events(entry, names[0], diff[0]),
