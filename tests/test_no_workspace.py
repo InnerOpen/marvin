@@ -68,10 +68,17 @@ def _every_admin_get_answers_200(world):
 
 
 def test_the_workspace_apis_answer_409_no_workspace(world):
-    for path in ["/api/platform/entries", "/api/platform/collections", "/api/groups/ai-settings", "/api/groups/invitations", "/api/self/api-tokens"]:
+    for path in ["/api/platform/entries", "/api/platform/collections", "/api/groups/ai-settings", "/api/groups/invitations"]:
         res = world.client.get(path)
         assert res.status_code == 409, (path, res.status_code, res.text[:200])
         assert res.json()["detail"]["code"] == "no_workspace", path
+
+
+def test_a_personal_api_token_belongs_to_the_person_so_it_needs_no_workspace(world):
+    """Audit B6-07: the token routes used to answer 409 here. The token is the person's (the event it sends carries no workspace)."""
+    assert world.client.get("/api/self/api-tokens").status_code == 200
+    made = world.client.post("/api/self/api-tokens", json={"name": f"nw-{world.marker}"})
+    assert made.status_code in (200, 201), made.text
 
 
 def test_current_workspace_is_null_and_the_list_still_works(world):
