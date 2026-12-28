@@ -22,7 +22,7 @@ const ROUTES: Record<string, Route> = {
   secret: () => "/workspace/settings/environment?tab=secrets",
   variable: () => "/workspace/settings/environment?tab=variables",
   member: () => "/workspace/members",
-  invitation: () => "/workspace/invites",
+  invitation: () => "/workspace/members",
   workspace: () => "/workspace/settings/general",
   ai_execution: () => "/workspace/settings/ai-executions",
 };

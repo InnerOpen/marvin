@@ -21,5 +21,13 @@ export async function createInviteToken(data: InviteTokenCreate, authToken?: str
   return sdk.invites.create(data);
 }
 
+/**
+ * Email an invitation link to an address; says whether it went and, if not, why
+ */
+export async function sendInviteEmail(data: EmailInvitationRequest, authToken?: string): Promise<{ success: boolean; error?: string }> {
+  const sdk = createSdkClient(authToken!);
+  return (await sdk.invites.sendEmail(data)) as { success: boolean; error?: string };
+}
+
 // Type re-exports for backward compatibility
 export type { EmailInvitationRequest, InviteTokenCreate, InviteTokenSummary };

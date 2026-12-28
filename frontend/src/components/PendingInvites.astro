@@ -2,7 +2,7 @@
 import Icon from "@/components/Icon.astro";
 import LocalTime from "@/components/LocalTime.astro";
 
-// The invitation links still open (Members and Invites): copy, email, and, for whoever manages the workspace, revoke.
+// The invitation links still open, listed on Members: copy, email, and, for whoever manages the workspace, revoke.
 interface Props {
   invites: { id: string; token: string; usesLeft: number; createdAt?: string | null }[];
   canManage: boolean;
