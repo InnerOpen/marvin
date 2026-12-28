@@ -62,10 +62,7 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
       <p>Manage who has access to {workspace?.name || 'this workspace'}</p>
     </div>
     {canManage && (
-      <div style="display:flex;gap:0.75rem;">
-        <a href="/workspace/invites/new" class="button secondary">Invite Members</a>
-        <a href="/workspace/members/new" class="button">Add Member</a>
-      </div>
+      <a href="/workspace/members/new" class="button">Invite Members</a>
     )}
   </div>
 
@@ -77,9 +74,9 @@ const ownerCount = members.filter((m) => m.workspaceRole === "OWNER").length;
     <div class="empty-state">
       <div class="empty-icon"><Icon name="users" /></div>
       <p class="empty-title">No members found</p>
-      <p class="empty-description">Add members to collaborate on this workspace</p>
+      <p class="empty-description">Invite members to collaborate on this workspace</p>
       {canManage && (
-        <a href="/workspace/members/new" class="button">Add Member</a>
+        <a href="/workspace/members/new" class="button">Invite Members</a>
       )}
     </div>
   ) : (

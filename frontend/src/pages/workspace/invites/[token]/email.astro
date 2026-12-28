@@ -19,7 +19,7 @@ try {
 const registerUrl = `${Astro.url.origin}/register?token=${token}`;
 ---
 
-<AppLayout crumb="settings.invites.email">
+<AppLayout crumb="settings.members.email">
   <div class="page-header">
     <div>
       <h2>Send Email Invitation</h2>
@@ -58,7 +58,7 @@ const registerUrl = `${Astro.url.origin}/register?token=${token}`;
 
         <div class="form-actions">
           <button type="submit" class="button">Send Invitation</button>
-          <a href="/workspace/invites" class="button secondary">Cancel</a>
+          <a href="/workspace/members" class="button secondary">Cancel</a>
         </div>
       </form>
     </div>
@@ -84,7 +84,7 @@ const registerUrl = `${Astro.url.origin}/register?token=${token}`;
 
       await sdk.invites.sendEmail(payload);
 
-      window.location.href = '/workspace/invites?sent=true';
+      window.location.href = '/workspace/members';
     } catch (error) {
       alert('Failed to send invitation. Please try again.');
       console.error('Error sending invitation:', error);

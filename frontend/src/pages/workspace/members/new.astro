@@ -1,14 +1,56 @@
 ---
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/workspaceRole";
+import SaveErrorBanner from "@/components/SaveErrorBanner.astro";
 import AppLayout from "@/layouts/AppLayout.astro";
 import { getAuthToken } from "@/lib/api/client";
-import type { GroupRead, WorkspaceRole } from "@/lib/api/types";
+import type { InviteTokenCreate } from "@/lib/api/invites";
+import { createInviteToken, sendInviteEmail } from "@/lib/api/invites";
 import { getCurrentWorkspace } from "@/lib/api/workspaces";
-import Icon from "@/components/Icon.astro";
+import { describeSaveError, type SaveError } from "@/lib/saveError";
 
+// The one place an invitation is made: a role, how many people the link can admit, and (if wanted) an address to email it to.
 const authToken = getAuthToken(Astro.cookies);
 
-let workspace: GroupRead | null = null;
+// Lowest first, as the list reads on this form.
+const ROLE_OPTIONS = (Object.keys(ROLE_LABELS) as (keyof typeof ROLE_LABELS)[]).reverse().map((role) => [role, `${ROLE_LABELS[role]} - ${ROLE_DESCRIPTIONS[role]}`]);
+// What the form shows: the defaults, or what a refused create was sent with.
+const chosen = { uses: "1", role: "VIEWER", email: "" };
+let saveError: SaveError | null = null;
+let made: { url: string; email: string; sent: boolean; problem: string } | null = null;
+
+if (Astro.request.method === "POST" && authToken) {
+  try {
+    const formData = await Astro.request.formData();
+
+    chosen.uses = String(formData.get("uses_left") ?? chosen.uses);
+    chosen.role = String(formData.get("workspace_role") ?? chosen.role);
+    chosen.email = String(formData.get("email") ?? "").trim();
+
+    const data: InviteTokenCreate = {
+      usesLeft: parseInt(chosen.uses, 10),
+      workspaceRole: chosen.role as InviteTokenCreate["workspaceRole"],
+    };
+    const invite = await createInviteToken(data, authToken);
+    made = { url: `${Astro.url.origin}/register?token=${invite.token}`, email: chosen.email, sent: false, problem: "" };
+
+    // The link exists either way; an email that did not go is reported next to it.
+    if (chosen.email) {
+      try {
+        const answer = await sendInviteEmail({ email: chosen.email, token: invite.token }, authToken);
+        made.sent = Boolean(answer?.success);
+        made.problem = answer?.error ?? "";
+      } catch (e) {
+        made.problem = e instanceof Error ? e.message : "The email service did not answer";
+      }
+    }
+    chosen.email = "";
+  } catch (e) {
+    console.error("[members/new] Failed to create invite:", e);
+    saveError = describeSaveError(e);
+  }
+}
+
+let workspace = null;
 let error: string | null = null;
 
 if (!authToken) {
@@ -21,14 +63,13 @@ if (!authToken) {
     error = e instanceof Error ? e.message : String(e);
   }
 }
-
 ---
 
 <AppLayout crumb="settings.members.new">
   <div class="page-header">
     <div>
-      <h2>Invite Workspace Member</h2>
-      <p>Send an email invitation to join {workspace?.name || 'this workspace'}</p>
+      <h2>Invite Workspace Members</h2>
+      <p>Make an invitation link for {workspace?.name || 'this workspace'}, and email it if you like</p>
     </div>
   </div>
 
@@ -36,191 +77,73 @@ if (!authToken) {
     <div class="alert alert-error"><strong>Error:</strong> {error}</div>
   ) : (
     <div class="form-container">
-      <form id="add-member-form" class="form" data-workspace-id={workspace?.id}>
+      {made && (
+        <div class="form-section made">
+          <h3>Invitation link</h3>
+          <p class="hint">Share this link with the people you want to invite. They use it to register and join.</p>
+          <div class="link-row">
+            <code class="link-display" id="invitation-link">{made.url}</code>
+            <button type="button" class="button secondary" id="copy-link">Copy</button>
+          </div>
+          {made.email && (made.sent
+            ? <p class="status-success">Email sent to {made.email}.</p>
+            : <p class="status-error">The email to {made.email} was not sent{made.problem ? `: ${made.problem}` : ""}. Share the link above yourself.</p>)}
+        </div>
+      )}
+
+      {saveError && <SaveErrorBanner error={saveError} title="Not created" />}
+      <form id="create-invite-form" method="POST" class="form">
         <div class="form-section">
           <h3>Invitation Details</h3>
 
           <label class="form-field">
-            <span class="label">Email Address *</span>
-            <input
-              type="email"
-              name="email"
-              id="email"
-              required
-              placeholder="user@example.com"
-              class="input"
-            />
-            <small class="hint">The person will receive an email with a registration link to join this workspace</small>
+            <span class="label">Workspace Role</span>
+            <select name="workspace_role" class="input" required>
+              {ROLE_OPTIONS.map(([value, label]) => (
+                <option value={value} selected={chosen.role === value}>{label}</option>
+              ))}
+            </select>
+            <small class="hint">The role invited people receive (it can be changed later)</small>
           </label>
 
           <label class="form-field">
-            <span class="label">Default Role</span>
-            <select name="workspace_role" class="input">
-              {Object.entries(ROLE_LABELS).map(([role, label]) => (
-                <option value={role} selected={role === 'VIEWER'}>
-                  {label} - {ROLE_DESCRIPTIONS[role as WorkspaceRole]}
-                </option>
-              ))}
-            </select>
-            <small class="hint">Initial role when they join (can be changed later)</small>
+            <span class="label">Number of Uses</span>
+            <input type="number" name="uses_left" value={chosen.uses} min="-1" required class="input" />
+            <small class="hint">How many people the link can admit; -1 for unlimited</small>
+          </label>
+
+          <label class="form-field">
+            <span class="label">Email Address (optional)</span>
+            <input type="email" name="email" value={chosen.email} placeholder="user@example.com" class="input" />
+            <small class="hint">If given, the link is emailed to this address</small>
           </label>
         </div>
 
         <div class="form-actions">
-          <button type="submit" class="button">Send Invitation</button>
+          <button type="submit" class="button">Create Invitation</button>
           <a href="/workspace/members" class="button secondary">Cancel</a>
         </div>
       </form>
     </div>
   )}
-
-  <!-- Invitation Link Modal -->
-  <dialog id="invitation-modal" class="modal">
-    <div class="modal-content">
-      <h3>Invitation Link Created</h3>
-      <p class="modal-description">Share this link with the person you want to invite. They can use it to register and join your workspace.</p>
-
-      <div class="link-display-wrapper">
-        <code class="link-display" id="invitation-link"></code>
-        <button class="copy-button" id="copy-link" title="Copy to clipboard" aria-label="Copy to clipboard">
-          <span class="copy-icon"><Icon name="copy" /></span>
-        </button>
-      </div>
-
-      <div id="email-status" class="email-status"></div>
-
-      <div class="modal-actions">
-        <button class="button" id="close-modal">Done</button>
-      </div>
-    </div>
-  </dialog>
 </AppLayout>
 
 <script>
-  import { iconSvg } from '@/lib/icons';
-  import { createSdkClient } from '@/lib/sdk';
-  const sdk = createSdkClient();
-
-  const form = document.getElementById('add-member-form') as HTMLFormElement;
-  const workspaceId = form?.dataset.workspaceId;
-
-  if (!workspaceId) {
-    console.error('No workspace ID available');
-  }
-
-  form?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-
-    if (!workspaceId) {
-      alert('Workspace not available');
-      return;
-    }
-
-    const formData = new FormData(form);
-    const submitButton = form.querySelector('button[type="submit"]') as HTMLButtonElement;
-
-    if (submitButton) {
-      submitButton.disabled = true;
-      submitButton.textContent = 'Sending...';
-    }
-
-    try {
-      // Step 1: Create an invite token
-      const tokenResponse = await sdk.invites.create({
-        uses_left: 1,
-        group_id: workspaceId,
-        workspace_role: formData.get('workspace_role'),
-      } as any) as { token: string };
-
-      // Build the invitation URL
-      const invitationUrl = `${window.location.origin}/register?token=${tokenResponse.token}`;
-
-      // Step 2: Try to send email invitation
-      let emailSuccess = false;
-      let emailError = '';
-
-      try {
-        const emailResponse = await sdk.invites.sendEmail({
-          email: formData.get('email') as string,
-          token: tokenResponse.token,
-        } as any) as { success: boolean; error?: string };
-
-        emailSuccess = emailResponse.success;
-        emailError = emailResponse.error || '';
-      } catch (e) {
-        emailError = e instanceof Error ? e.message : 'Email service unavailable';
-      }
-
-      // Show the invitation link modal
-      const modal = document.getElementById('invitation-modal') as HTMLDialogElement;
-      const linkDisplay = document.getElementById('invitation-link');
-      const emailStatus = document.getElementById('email-status');
-
-      if (linkDisplay) {
-        linkDisplay.textContent = invitationUrl;
-      }
-
-      if (emailStatus) {
-        // The address and the error are text, never markup.
-        const status = document.createElement('p');
-        if (emailSuccess) {
-          status.className = 'status-success';
-          status.textContent = `✓ Email sent successfully to ${formData.get('email')}`;
-        } else {
-          status.className = 'status-error';
-          status.append(`Email failed to send: ${emailError}`, document.createElement('br'), 'Please share the link above manually.');
-        }
-        emailStatus.replaceChildren(status);
-      }
-
-      if (modal) {
-        modal.showModal();
-      }
-
-      // Reset form
-      form.reset();
-      if (submitButton) {
-        submitButton.disabled = false;
-        submitButton.textContent = 'Send Invitation';
-      }
-    } catch (error) {
-      console.error('Invitation error:', error);
-      alert(error instanceof Error ? error.message : 'Failed to create invitation');
-      if (submitButton) {
-        submitButton.disabled = false;
-        submitButton.textContent = 'Send Invitation';
-      }
-    }
-  });
-
-  // Copy link to clipboard
-  document.getElementById('copy-link')?.addEventListener('click', async () => {
-    const linkValue = document.getElementById('invitation-link')?.textContent;
-    if (linkValue) {
-      await navigator.clipboard.writeText(linkValue);
-      const button = document.getElementById('copy-link');
-      if (button) {
-        button.innerHTML = `<span class="copy-icon">${iconSvg('check')}</span>`;
-        setTimeout(() => {
-          button.innerHTML = `<span class="copy-icon">${iconSvg('copy')}</span>`;
-        }, 2000);
-      }
-    }
-  });
-
-  // Close modal
-  document.getElementById('close-modal')?.addEventListener('click', () => {
-    const modal = document.getElementById('invitation-modal') as HTMLDialogElement;
-    if (modal) {
-      modal.close();
-    }
+  document.getElementById("copy-link")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    await navigator.clipboard.writeText(document.getElementById("invitation-link")?.textContent ?? "");
+    button.textContent = "Copied!";
+    setTimeout(() => {
+      button.textContent = "Copy";
+    }, 2000);
   });
 </script>
 
 <style>
-
   .form-container {
     max-width: 700px;
+    display: grid;
+    gap: 24px;
   }
 
   .form {
@@ -238,7 +161,7 @@ if (!authToken) {
   }
 
   .form-section h3 {
-    margin: 0 0 8px;
+    margin: 0;
     font-size: 16px;
     font-weight: 600;
   }
@@ -256,105 +179,38 @@ if (!authToken) {
     gap: 12px;
   }
 
-  /* Modal Styles */
-  .modal {
-    border: none;
-    border-radius: var(--radius);
-    padding: 0;
-    max-width: 600px;
-    width: 90vw;
-    box-shadow: 0 8px 32px rgb(0 0 0 / 0.15);
-  }
-
-  .modal::backdrop {
-    background: rgb(0 0 0 / 0.5);
-  }
-
-  .modal-content {
-    padding: 24px;
-    background: var(--panel);
-  }
-
-  .modal h3 {
-    margin: 0 0 8px;
-    font-size: 20px;
-    font-weight: 600;
-  }
-
-  .modal-description {
-    margin: 0 0 20px;
-    color: var(--muted);
-    font-size: 14px;
-  }
-
-  .link-display-wrapper {
-    position: relative;
-    margin-bottom: 20px;
+  .link-row {
+    display: flex;
+    gap: 12px;
+    align-items: center;
   }
 
   .link-display {
-    display: block;
-    padding: 16px 50px 16px 16px;
-    background: var(--bg);
-    color: var(--ink);
+    flex: 1;
+    padding: 12px;
+    background: var(--panel-2);
     border: 1px solid var(--line);
+    border-radius: var(--radius);
     font-family: ui-monospace, monospace;
     font-size: 13px;
-    border-radius: var(--radius);
-    word-break: break-all;
-    user-select: all;
-    line-height: 1.5;
+    overflow-wrap: anywhere;
   }
 
-  .copy-button {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    padding: 8px 12px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 18px;
-    transition: background 0.2s;
-  }
-
-  .copy-button:hover {
-    background: var(--panel-2);
-  }
-
-  .copy-icon {
-    display: block;
-  }
-
-  .email-status {
-    margin-bottom: 20px;
-  }
-
-  .status-success {
-    margin: 0;
-    padding: 12px;
-    background: rgb(53 122 85 / 0.1);
-    color: var(--good);
-    border: 1px solid var(--good);
-    border-radius: var(--radius);
-    font-size: 14px;
-  }
-
+  .status-success,
   .status-error {
     margin: 0;
     padding: 12px;
-    background: rgb(169 99 47 / 0.1);
-    color: var(--warn);
-    border: 1px solid var(--warn);
+    border: 1px solid;
     border-radius: var(--radius);
-    font-size: 14px;
-    line-height: 1.5;
   }
 
-  .modal-actions {
-    display: flex;
-    gap: 12px;
-    justify-content: flex-end;
+  .status-success {
+    background: rgb(53 122 85 / 0.1);
+    color: var(--good);
+  }
+
+  .status-error {
+    background: rgb(169 99 47 / 0.1);
+    color: var(--warn);
   }
 </style>

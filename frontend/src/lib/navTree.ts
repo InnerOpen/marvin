@@ -140,7 +140,13 @@ const NODES: NavNode[] = [
   { id: "settings.backups", label: "Backups", href: "/workspace/settings/backups", parent: "settings" },
   { id: "settings.storage", label: "Storage", href: "/workspace/settings/storage", parent: "settings" },
   { id: "settings.members", label: "Members", href: "/workspace/members", parent: "settings" },
-  { id: "settings.members.new", label: "Add Member", href: "/workspace/members/new", parent: "settings.members" },
+  { id: "settings.members.new", label: "Invite Members", href: "/workspace/members/new", parent: "settings.members" },
+  {
+    id: "settings.members.email",
+    label: "Email Invite",
+    href: "/workspace/invites/[token]/email",
+    parent: "settings.members",
+  },
   {
     id: "settings.site-users",
     label: "Site users",
@@ -154,14 +160,6 @@ const NODES: NavNode[] = [
     href: "/workspace/site-users/people",
     parent: "settings.site-users",
     title: "People on the site",
-  },
-  { id: "settings.invites", label: "Invitations", href: "/workspace/invites", parent: "settings" },
-  { id: "settings.invites.new", label: "Create Invite", href: "/workspace/invites/new", parent: "settings.invites" },
-  {
-    id: "settings.invites.email",
-    label: "Email Invite",
-    href: "/workspace/invites/[token]/email",
-    parent: "settings.invites",
   },
   { id: "settings.entry-types", label: "Entry Types", href: "/workspace/entry-types", parent: "settings" },
   {
