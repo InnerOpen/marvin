@@ -6,7 +6,6 @@ from typing import Any
 
 from fastapi import HTTPException, status
 from pydantic import UUID4
-from sqlalchemy.orm import Session
 
 from marvin.core.config import get_app_settings
 from marvin.core.security.hasher import find_token, get_hasher, token_lookup
@@ -26,14 +25,6 @@ class LongLiveTokensRepository(RepositoryGeneric[LongLiveTokenRead, LongLiveToke
     - Plaintext tokens shown only once (on create/rotate)
     - Supports token rotation, soft deletion, usage tracking
     """
-
-    def __init__(self, session: Session, primary_key: str, sql_model, schema) -> None:
-        super().__init__(
-            session=session,
-            primary_key=primary_key,
-            sql_model=sql_model,
-            schema=schema,
-        )
 
     def create(self, data: Any) -> LongLiveTokenWithToken:
         """

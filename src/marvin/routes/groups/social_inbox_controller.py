@@ -21,7 +21,7 @@ from pydantic import UUID4
 
 from marvin.db.models.groups.social_inbox import SocialInboxItemModel as Item
 from marvin.routes._base import BaseUserController, controller
-from marvin.routes._base.checks import editable_entry, require_workspace_role
+from marvin.routes._base.checks import editable_entry, has_workspace_role, require_workspace_role
 from marvin.schemas.group.social_inbox import (
     CaptionCheckList,
     CaptionCheckRequest,
@@ -170,11 +170,7 @@ class SocialInboxController(BaseUserController):
         return SocialInboxSummary(**found, can=can)
 
     def _may(self, role) -> bool:
-        try:
-            require_workspace_role(self.user, self.group_id, role)
-        except HTTPException:
-            return False
-        return True
+        return has_workspace_role(self.user, self.group_id, role)
 
     @router.get("", response_model=SocialInboxList, summary="List the Social inbox, newest first")
     def list_items(

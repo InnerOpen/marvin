@@ -38,10 +38,6 @@ class AuthProvider(Generic[T], metaclass=abc.ABCMeta):
         self.user: PrivateUser | None = None
         self.__has_tried_user = False
 
-    @classmethod
-    def __subclasshook__(cls, __subclass: type) -> bool:
-        return hasattr(__subclass, "authenticate") and callable(__subclass.authenticate)
-
     def sync_platform_admin(self, user_id, is_admin: bool) -> None:
         """An identity provider's admin group decides who is a platform super admin, both ways. Call it only when
         one is configured. The last super admin keeps the role, or the platform would have no one to run it."""
