@@ -88,9 +88,12 @@ class DashboardData(_MarvinModel):
 
 
 def _event_message(e) -> str:
-    """A human line for an event — the stored message title if present, else a humanized type."""
+    """A human line for an event — the stored message title if present, else a humanized type. An entry's event takes its body: the title is
+    only "Entry Updated", the body is "Entry 'Runner on lowburnstudio-studio' updated", which says which entry."""
     data = e.event_data or {}
     msg = data.get("message") if isinstance(data, dict) else None
+    if isinstance(msg, dict) and msg.get("title") and msg.get("body") and str(e.event_type or "").startswith("entry_"):
+        return str(msg["body"])
     if isinstance(msg, dict) and (msg.get("title") or msg.get("body")):
         return str(msg.get("title") or msg.get("body"))
     if isinstance(msg, str) and msg:
