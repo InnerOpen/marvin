@@ -181,12 +181,6 @@ export function mountBubblePosition({ root, toggle, panel, reducedMotion, cue, i
     const dx = e.clientX - sx, dy = e.clientY - sy;
     if (!moved && Math.abs(dx) + Math.abs(dy) > 4) moved = true;
     if (!moved) return;
-    if (tuck) { // pulled out of its edge: it comes back under the finger
-      tuck = null;
-      window.clearTimeout(peekTimer);
-      root.classList.remove('tucked', 'tuck-pulse', 'peeking');
-      try { localStorage.removeItem(TUCK_KEY); } catch { /* nothing stored */ }
-    }
     applySpot(spotFromRect(ox + dx, oy + dy, bubbleBox(), viewport()));
     // The bubble stays on screen while dragged; where the finger has taken it (past an edge or not) decides a tuck.
     root.classList.toggle('will-tuck', tuckEdge(ox + dx, oy + dy, bubbleBox(), viewport()) !== null);
