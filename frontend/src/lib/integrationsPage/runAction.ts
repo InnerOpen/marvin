@@ -23,10 +23,6 @@ export function mountActionRuns(bySlug: Map<string, IntegrationProviderInfo>) {
     pendingAction = null;
   }
 
-  async function fireAction(id: string, key: string, args: Record<string, unknown>) {
-    return runIntegrationAction(id, key, args);
-  }
-
   // An action's return value is the point of running it by hand (list_locations → the location
   // ids to paste into the config), so show it rather than a bare "Done".
   const resultOverlay = document.getElementById("result-overlay") as HTMLElement;
@@ -106,7 +102,7 @@ export function mountActionRuns(bySlug: Map<string, IntegrationProviderInfo>) {
       if (Object.keys(props).length === 0) {
         b.disabled = true;
         try {
-          const res = await fireAction(b.dataset.id!, b.dataset.action!, {});
+          const res = await runIntegrationAction(b.dataset.id!, b.dataset.action!, {});
           if (!res.ok) toast("Action returned a failure.", false);
           else if (!showResult(action?.label || "Result", res.result)) toast("Done.", true);
         } catch (err) {
@@ -176,7 +172,7 @@ export function mountActionRuns(bySlug: Map<string, IntegrationProviderInfo>) {
     const runBtn = document.getElementById("action-run") as HTMLButtonElement;
     runBtn.disabled = true;
     try {
-      const res = await fireAction(pendingAction.id, pendingAction.key, args);
+      const res = await runIntegrationAction(pendingAction.id, pendingAction.key, args);
       closeActionPanel();
       if (!res.ok) toast("Action returned a failure.", false);
       else if (!showResult((document.getElementById("action-title") as HTMLElement).textContent || "Result", res.result)) toast("Sent ✓", true);
