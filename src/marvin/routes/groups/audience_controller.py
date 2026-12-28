@@ -23,7 +23,7 @@ from pydantic import UUID4
 
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.routes._base import BaseUserController, controller
-from marvin.routes._base.checks import require_workspace_role
+from marvin.routes._base.checks import has_workspace_role, require_workspace_role
 from marvin.schemas.group.audience import (
     AudienceCan,
     AudienceSubmission,
@@ -52,11 +52,7 @@ def _naive_utc(value: datetime | None) -> datetime | None:
 @controller(router)
 class AudienceController(BaseUserController):
     def _may(self, role: WorkspaceRole) -> bool:
-        try:
-            require_workspace_role(self.user, self.group_id, role)
-        except HTTPException:
-            return False
-        return True
+        return has_workspace_role(self.user, self.group_id, role)
 
     def _gate(self) -> bool:
         """EDITOR and above (before any lookup); returns whether the caller sees whole IP addresses (ADMIN and above)."""

@@ -29,8 +29,7 @@ class ChatRoutes(RunAccess):
         from marvin.services.ai.operations.base import ROLE_VIEWER
 
         # VIEWER or higher — chat is read-only (it changes nothing).
-        if self._user_role() < ROLE_VIEWER:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="VIEWER role or higher required.")
+        self._require_role(ROLE_VIEWER, "VIEWER role or higher required.")
 
         body.source = self._check_invocation_source(body.source, ("editor", "api", "agent", "mcp"))
         self._check_budget()

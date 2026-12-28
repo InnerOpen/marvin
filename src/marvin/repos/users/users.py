@@ -10,7 +10,7 @@ from pydantic import UUID4  # For type hinting UUIDs
 from sqlalchemy import inspect, select
 
 from marvin.core.config import get_app_settings  # Access application settings like IS_DEMO
-from marvin.schemas.user.user import PrivateUser, UserCreate, UserUpdate  # Pydantic schemas for User
+from marvin.schemas.user.user import PrivateUser, UserUpdate  # Pydantic schemas for User
 
 from ...db.models.users import Users as UsersModel  # SQLAlchemy User model, aliased for clarity
 from ..repository_generic import GroupRepositoryGeneric  # Base class for group-scoped repositories
@@ -80,27 +80,6 @@ class RepositoryUsers(GroupRepositoryGeneric[PrivateUser, UsersModel]):
         self.session.refresh(entry)  # Refresh to get any DB-side updates
 
         return self.schema.model_validate(entry)
-
-    def create(self, user_data: UserCreate | dict) -> PrivateUser:  # type: ignore
-        """
-        Creates a new user.
-
-        Currently, this method directly calls the `super().create` without additional
-        user-specific logic before creation, but it allows for future extensions.
-
-        Args:
-            user_data (UserCreate | dict): Data for the new user, either as a Pydantic
-                                           `UserCreate` schema or a dictionary.
-
-        Returns:
-            PrivateUser: The Pydantic schema of the created user.
-        """
-        # The `type: ignore` might be due to differing type hints with the base class's
-        # `CreateSchema` if `UserCreate` is not perfectly aligned, or a linter preference.
-        # Assuming `UserCreate` is the correct schema for creation here.
-        new_user = super().create(user_data)
-        # `new_user` here is already a Pydantic `PrivateUser` schema due to `super().create`'s return type.
-        return new_user
 
     def update(self, match_value: UUID4 | str, new_data: UserUpdate | dict, match_key: str | None = None) -> PrivateUser:
         """

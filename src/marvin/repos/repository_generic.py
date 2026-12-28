@@ -271,9 +271,8 @@ class RepositoryGeneric(Generic[Schema, Model]):
 
         if order_by:
             order_attribute = getattr(self.model, str(order_by))
-            if order_attribute:
-                order_expression = order_attribute.desc() if order_descending else order_attribute.asc()
-                q = q.order_by(order_expression)
+            order_expression = order_attribute.desc() if order_descending else order_attribute.asc()
+            q = q.order_by(order_expression)
 
         if start > 0:
             q = q.offset(start)
@@ -332,9 +331,6 @@ class RepositoryGeneric(Generic[Schema, Model]):
         if any_case:
             # Ensure the attribute exists on the model
             model_attribute = getattr(self.model, key_to_use)
-            if model_attribute is None:
-                # Handle error: key does not exist on model
-                return None
             # Apply case-insensitive search for string types
             query = query.where(func.lower(model_attribute) == str(value).lower())
             if base_filters:  # Apply base filters if they exist
@@ -636,10 +632,7 @@ class RepositoryGeneric(Generic[Schema, Model]):
             actual_per_page = pagination.per_page
 
         # Calculate total pages
-        try:
-            total_pages = ceil(count / actual_per_page) if actual_per_page > 0 else 0
-        except ZeroDivisionError:  # Should be caught by actual_per_page > 0
-            total_pages = 0
+        total_pages = ceil(count / actual_per_page) if actual_per_page > 0 else 0
 
         # Handle `page = -1` (meaning "last page")
         current_page = pagination.page

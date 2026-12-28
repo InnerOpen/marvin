@@ -12,8 +12,7 @@ from typing import Any
 from fastapi import Depends, HTTPException, status
 
 from marvin.core.dependencies.dependencies import forbid_scoped_token_writes
-from marvin.core.security import hash_password
-from marvin.core.security.providers.credentials_provider import CredentialsProvider  # For password verification
+from marvin.core.security import hash_password, verify_password
 from marvin.db.models.users.users import AuthMethod  # Enum for authentication methods
 from marvin.routes._base import controller
 from marvin.routes._base.base_controllers import BaseSelfController  # Base controller for self-service routes
@@ -82,7 +81,7 @@ class UserController(BaseSelfController):
             )
 
         # Verify the current password
-        if not CredentialsProvider.verify_password(
+        if not verify_password(
             password_change_data.current_password,
             self.user.password,  # user.password should be hashed
         ):

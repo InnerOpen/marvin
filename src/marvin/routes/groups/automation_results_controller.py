@@ -18,7 +18,7 @@ from pydantic import UUID4
 
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.routes._base import BaseUserController, controller
-from marvin.routes._base.checks import require_workspace_role
+from marvin.routes._base.checks import has_workspace_role, require_workspace_role
 from marvin.schemas.group.automation_results import (
     AutomationResult,
     AutomationResultConnection,
@@ -35,11 +35,7 @@ router = APIRouter(prefix="/groups/automation-results")
 @controller(router)
 class AutomationResultsController(BaseUserController):
     def _may_act(self) -> bool:
-        try:
-            require_workspace_role(self.user, self.group_id, WorkspaceRole.ADMIN)
-        except HTTPException:
-            return False
-        return True
+        return has_workspace_role(self.user, self.group_id, WorkspaceRole.ADMIN)
 
     def _gate(self) -> bool:
         """EDITOR and above (before any lookup); returns whether the caller may retry and dismiss (ADMIN and above)."""
