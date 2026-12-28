@@ -54,9 +54,6 @@ jobs:
           cache: 'npm'
           cache-dependency-path: marvin-sdk/package-lock.json
 
-      - name: Install system dependencies (OpenLDAP headers for python-ldap)
-        run: sudo apt-get update && sudo apt-get install -y libldap2-dev libsasl2-dev
-
       # The /api/groups/integrations routes only mount when marvin-integration-sdk is importable,
       # and the published SDK's types include them. It is a pinned core dependency (pyproject.toml),
       # so `uv sync --frozen` brings the same version the image ships.
