@@ -302,6 +302,7 @@ def validate_definition(definition: dict | None, max_steps: int | None = None) -
     issues.extend(unasked_delete_issues(definition))
     issues.extend(unasked_template_issues(definition))
     issues.extend(when_issues(definition))
+    issues.extend(variable_issues(definition))
     return issues
 
 
@@ -521,6 +522,84 @@ def iter_steps(definition: dict | None, keys: tuple[str, ...] = ("actions", "on_
             yield list_key, where, i, f"{list_key}[{i}]", step
             for path, inner in inner_steps(step):
                 yield list_key, where, i, f"{list_key}[{i}].{path}", inner
+
+
+# ── Template variables ──────────────────────────────────────────────────────────────────────────
+# `${…}` reads a value out of the run's context; a word that is not in it reads as nothing (an empty string in text), so a typo
+# (`${inputs.quality}` for `${input.quality}`) does not fail: it quietly sends nothing. These name it while the workflow is edited.
+# Warnings only, and only for what can be told from the definition itself: the first word, a manual run's input names, a step's id.
+
+# Roots a step can read besides the documented namespaces (run_context.TEMPLATE_NAMESPACES): the engine's own depth counter.
+_INTERNAL_ROOTS = frozenset({"depth"})
+
+
+def _template_strings(value: Any):
+    """Every string inside a step (or target), without the steps a repeat or parallel step holds: those are walked on their own."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, inner in value.items():
+            if key in ("steps", "branches") and isinstance(inner, list):
+                continue
+            yield from _template_strings(inner)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from _template_strings(inner)
+
+
+def variable_issues(definition: dict | None) -> list[dict]:
+    """A warning for each `${…}` in a step or target that cannot read anything: its first word is not one a workflow has, it names an
+    input a manual trigger does not declare, or a step id no step has. Each says what it probably meant."""
+    import difflib
+
+    from .filters import split_expression
+    from .matcher import _BRACED
+    from .run_context import TEMPLATE_NAMESPACES
+
+    definition = definition or {}
+    steps = list(iter_steps(definition))
+    ids = {str(step["id"]) for *_, step in steps if step.get("id") not in (None, "")}
+    loop_names = {str(step.get("as") or "item") for *_, step in steps if step.get("kind") == "repeat"}
+    roots = set(TEMPLATE_NAMESPACES) | _INTERNAL_ROOTS | loop_names
+    declared = run_inputs(definition)
+    input_names = {str(i["name"]) for i in declared if i.get("name")}
+
+    def guess(word: str, choices) -> str:
+        close = difflib.get_close_matches(word, sorted(choices), n=1, cutoff=0.6)
+        return f" Did you mean “{close[0]}”?" if close else ""
+
+    def problem(path: str, optional: bool) -> str | None:
+        head, _, rest = path.partition(".")
+        if head not in roots:
+            hint = guess(head, roots) or " It can read: " + ", ".join(sorted(TEMPLATE_NAMESPACES)) + "."
+            return f"starts with “{head}”, which a workflow can't read.{hint}"
+        name = rest.partition(".")[0]
+        if optional:  # `|default:…` says the author expects it may be missing: a hidden input an API caller passes, a step that may not have run
+            return None
+        if head == "input" and declared and name and name not in input_names:
+            return f"names the input “{name}”, which this workflow's trigger doesn't ask for.{guess(name, input_names)}"
+        if head == "steps" and name and not name.isdigit() and name not in ids:
+            return f"names the step “{name}”, but no step has that id.{guess(name, ids)}"
+        return None
+
+    issues: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    scanned = [(where, i, path, step) for _key, where, i, path, step in steps]
+    if isinstance(definition.get("target"), dict):
+        scanned.append(("target", None, "target", definition["target"]))
+    for where, i, path, step in scanned:
+        for text in _template_strings(step):
+            if "${" not in text:
+                continue
+            for match in _BRACED.finditer(text):
+                expression = match.group(1).strip()
+                path_part, *filters = split_expression(expression)
+                said = problem(path_part, any(f.startswith("default") for f in filters))
+                if said is None or (path, expression) in seen:
+                    continue
+                seen.add((path, expression))
+                issues.append({**_issue("warning", f"“${{{expression}}}” {said}", where, i), "path": path})
+    return issues
 
 
 # ── Queries and item targets ─────────────────────────────────────────────────
