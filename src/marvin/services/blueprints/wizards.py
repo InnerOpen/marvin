@@ -104,6 +104,7 @@ MAX_WORKING = 6  # status values a gallery watches as being made (queued, redo)
 MAX_WORKING_LINE = 160  # a card's line while it is being made
 MAX_APPROVE = 6  # workflows whose approvals a gallery shows: a sound's two ways to be made, by its button and by its event, and music's
 MAX_SCRIPT = 3  # fields of the add form the recorder shows to read from
+MAX_BUTTON_WHEN = 3  # conditions on an entry's button (`button.when`)
 # Address parameters the page uses for itself: never a context key (``back`` is the way back to another setup's step, ``see_also``).
 RESERVED_KEYS = ("step", "notice", "run", "page", "per", "q", "filter", "facet", "back")
 # The Assets library's filters a multi-select step over assets may use (GET /api/platform/assets takes them as they are).
@@ -237,12 +238,15 @@ def _check_buttons(spec: Any, entries: set[str], steps: set[str], slug: str) -> 
 
 
 def _check_button(spec: Any, entries: set[str], steps: set[str], slug: str) -> str | None:
-    """``button``: a button on the page of an entry of ``entry_type`` that opens this setup on it, ``{entry_type, label, key, step?, also?}``.
+    """``button``: a button on the page of an entry of ``entry_type`` that opens this setup on it, ``{entry_type, label, key, step?, also?, when?}``.
     ``key`` is the choose step's context key the entry fills (so that step is already answered), ``step`` the step to open on, and ``also``
-    carries more context from the entry's own fields ({context key: field key}), for the choices before ``key`` (a line's story)."""
+    carries more context from the entry's own fields ({context key: field key}), for the choices before ``key`` (a line's story). ``when``
+    keeps the button off the entries it does not fit: up to three conditions, all of which must hold, each ``{field, op, value?}`` with
+    ``field`` one of the entry's own fields or ``metadata.<path>`` (``metadata.elevenlabs.voice_id``) and ``op`` one of ``eq``, ``neq``
+    (with a ``value``), ``set`` or ``unset``: a voice's recording button, ``unset`` on the id an import writes."""
     if spec is None:
         return None
-    shape = f"wizard {slug!r}: button is {{entry_type, label, key, step?, also?}}, a button on an entry's page that opens this setup on it"
+    shape = f"wizard {slug!r}: button is {{entry_type, label, key, step?, also?, when?}}, a button on an entry's page that opens this setup on it"
     if not isinstance(spec, dict) or not isinstance(spec.get("label"), str) or not spec["label"].strip():
         return shape
     if not (isinstance(spec.get("entry_type"), str) and SLUG.match(spec["entry_type"])):
@@ -255,7 +259,33 @@ def _check_button(spec: Any, entries: set[str], steps: set[str], slug: str) -> s
     if also is not None:
         if not isinstance(also, dict) or len(also) > 4 or not all(k in entries and k != spec["key"] and _is_field(v) for k, v in also.items()):
             return f'wizard {slug!r}: button.also maps choose-step keys to field keys of the entry, e.g. {{"story": "story"}}'
+    return _check_button_when(spec.get("when"), slug)
+
+
+def _check_button_when(when: Any, slug: str) -> str | None:
+    """``button.when``: 1 to ``MAX_BUTTON_WHEN`` conditions on the entry, all of which must hold for the button to show."""
+    if when is None:
+        return None
+    shape = (
+        f"wizard {slug!r}: button.when is a list of 1 to {MAX_BUTTON_WHEN} conditions {{field, op, value?}}: field an entry field or "
+        f"metadata.<path>, op one of {', '.join(WHEN_OPS)}, and a value with eq and neq"
+    )
+    if not isinstance(when, list) or not 1 <= len(when) <= MAX_BUTTON_WHEN:
+        return shape
+    for cond in when:
+        if not isinstance(cond, dict) or cond.get("op") not in WHEN_OPS or not _is_entry_path(cond.get("field")):
+            return shape
+        if (cond["op"] in ("eq", "neq")) != isinstance(cond.get("value"), str):
+            return shape  # a value goes with eq and neq, and with nothing else
     return None
+
+
+def _is_entry_path(value: Any) -> bool:
+    """An entry field's key, or ``metadata.`` and a path of keys: what a button's ``when`` reads off the entry."""
+    if not isinstance(value, str):
+        return False
+    head, _, rest = value.partition(".")
+    return _is_field(value) or (head == "metadata" and bool(rest) and all(_is_field(part) for part in rest.split(".")))
 
 
 def _said(value: Any) -> bool:

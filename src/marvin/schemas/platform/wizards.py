@@ -1,8 +1,20 @@
 """Wizards a workspace's installed packages bring, as the Guided setups page reads them."""
 
+from typing import Literal
+
 from pydantic import Field
 
 from marvin.schemas._marvin import _MarvinModel
+
+
+class WizardButtonCondition(_MarvinModel):
+    """One thing an entry must be for a button to show on it."""
+
+    field: str
+    """One of the entry's own fields, or `metadata.<path>`."""
+    op: Literal["eq", "neq", "set", "unset"]
+    value: str | None = None
+    """What `eq` and `neq` compare with."""
 
 
 class WizardButton(_MarvinModel):
@@ -15,6 +27,8 @@ class WizardButton(_MarvinModel):
     step: str | None = None
     also: dict[str, str] = Field(default_factory=dict)
     """More context from the entry's own fields: {context key: field key}."""
+    when: list[WizardButtonCondition] = Field(default_factory=list)
+    """The button shows only on entries that meet every condition (none: on every entry of the type)."""
 
 
 class WizardSummary(_MarvinModel):

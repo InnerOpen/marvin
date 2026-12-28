@@ -310,6 +310,72 @@ def test_a_wrong_button_says_what_is_wrong(change, words):
     assert words in (payload_problem(payload, "narrate") or "")
 
 
+UNSET_ID = {"field": "metadata.elevenlabs.voice_id", "op": "unset"}
+
+
+@pytest.mark.parametrize(
+    "when",
+    [
+        [UNSET_ID],
+        [{"field": "metadata.a.b.c", "op": "set"}],
+        [{"field": "engine", "op": "eq", "value": "local"}],
+        [{"field": "engine", "op": "neq", "value": ""}, UNSET_ID],
+        [UNSET_ID, UNSET_ID, UNSET_ID],
+        None,
+    ],
+)
+def test_a_button_may_say_which_entries_it_shows_on(when):
+    payload = copy.deepcopy(WIZARD)
+    payload["button"] = {**BUTTON, "when": when}
+    assert payload_problem(payload, "narrate") is None
+
+
+@pytest.mark.parametrize(
+    "when",
+    [
+        [],
+        {"field": "engine", "op": "set"},
+        [UNSET_ID] * 4,
+        ["engine"],
+        [{"field": "engine", "op": "contains", "value": "x"}],
+        [{"field": "engine", "op": "eq"}],  # eq needs a value
+        [{"field": "engine", "op": "set", "value": "x"}],  # set takes none
+        [{"field": "metadata.", "op": "set"}],
+        [{"field": "metadata.a b", "op": "set"}],
+        [{"field": "data.engine", "op": "set"}],
+        [{"field": "bad key", "op": "set"}],
+        [{"op": "set"}],
+    ],
+)
+def test_a_wrong_button_condition_says_what_it_takes(when):
+    payload = copy.deepcopy(WIZARD)
+    payload["button"] = {**BUTTON, "when": when}
+    assert "button.when" in (payload_problem(payload, "narrate") or "")
+
+
+def test_the_condition_reaches_the_api_with_the_button(db_session, workspace):  # noqa: F811
+    payload = copy.deepcopy(WIZARD)
+    payload["button"] = {**BUTTON, "when": [UNSET_ID]}
+    service.install(db_session, workspace.id, service.parse_manifest(_with_wizard(payload=payload)), actor_id=workspace.user_id)
+    db_session.commit()
+
+    [here] = service.list_wizards(db_session, workspace.id, "story-note")
+
+    assert [(c.field, c.op, c.value) for c in here.button.when] == [("metadata.elevenlabs.voice_id", "unset", None)]
+    assert here.model_dump(by_alias=True)["button"]["when"] == [{"field": "metadata.elevenlabs.voice_id", "op": "unset", "value": None}]
+
+
+def test_a_button_without_a_condition_has_an_empty_list(db_session, workspace):  # noqa: F811
+    payload = copy.deepcopy(WIZARD)
+    payload["button"] = copy.deepcopy(BUTTON)
+    service.install(db_session, workspace.id, service.parse_manifest(_with_wizard(payload=payload)), actor_id=workspace.user_id)
+    db_session.commit()
+
+    [here] = service.list_wizards(db_session, workspace.id, "story-note")
+
+    assert here.button.when == []
+
+
 def test_the_wizards_of_an_entry_type_are_those_with_a_button_on_it(db_session, workspace):  # noqa: F811
     payload = copy.deepcopy(WIZARD)
     payload["button"] = copy.deepcopy(BUTTON)
