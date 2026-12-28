@@ -154,3 +154,21 @@ def test_a_user_with_no_workspace_can_still_update_their_account(people, path, b
 def test_an_anonymous_caller_is_refused(path, body):
     app.dependency_overrides.pop(get_current_user, None)
     assert TestClient(app).put(path, json=body).status_code == 401
+
+
+# Personal API tokens belong to the person, not a workspace: every route works for a user who is in none (a fresh install's
+# super admin before the first workspace, a sign-up through OIDC or LDAP).
+def test_a_user_with_no_workspace_can_manage_their_api_tokens(people):
+    people.leave_workspace()
+    tokens = "/api/self/api-tokens"
+
+    made = people.client.post(tokens, json={"name": "no workspace"})
+    assert made.status_code == 201, made.text
+    token_id = made.json()["id"]
+
+    assert [t["id"] for t in people.client.get(tokens).json()] == [token_id]
+    assert people.client.get(f"{tokens}/{token_id}").status_code == 200
+    assert people.client.patch(f"{tokens}/{token_id}", json={"description": "still mine"}).status_code == 200
+    assert people.client.post(f"{tokens}/{token_id}/rotate").status_code == 200
+    assert people.client.post(f"{tokens}/{token_id}/revoke").status_code == 200
+    assert people.client.delete(f"{tokens}/{token_id}").status_code == 200

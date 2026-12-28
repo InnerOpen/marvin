@@ -18,7 +18,8 @@ from fastapi import Depends, HTTPException, status
 from pydantic import UUID4
 
 from marvin.core.dependencies.dependencies import forbid_scoped_token
-from marvin.routes._base import BaseUserController, controller
+from marvin.routes._base import controller
+from marvin.routes._base.base_controllers import BaseSelfController
 from marvin.routes._base.routers import UserAPIRouter
 from marvin.schemas.user import (
     LongLiveTokenCreate,
@@ -33,7 +34,7 @@ router = UserAPIRouter(prefix="/self/api-tokens", tags=["User: Self Service"], d
 
 
 @controller(router)
-class UserApiTokensController(BaseUserController):
+class UserApiTokensController(BaseSelfController):
     """
     Controller for managing user-specific API tokens (Personal Access Tokens).
 
