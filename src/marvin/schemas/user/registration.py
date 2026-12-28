@@ -11,6 +11,8 @@ _LINE_BREAKING = frozenset({"Cc", "Zl", "Zp"})
 
 class UserRegistrationCreate(_MarvinModel):
     group: str | None = None
+    """Kept so older callers still validate: a registration no longer creates a workspace (audit B3-07), so a name here with no
+    `group_token` is refused, and with one it is ignored."""
     group_token: Annotated[str | None, Field(validate_default=True)] = None
     email: Annotated[str, StringConstraints(to_lower=True, strip_whitespace=True)]
     username: Annotated[str, StringConstraints(to_lower=True, strip_whitespace=True)]
@@ -19,8 +21,10 @@ class UserRegistrationCreate(_MarvinModel):
     password_confirm: str
     advanced: bool = False
     private: bool = False
+    """Unused since a registration no longer creates a workspace; kept for older callers."""
 
     seed_data: bool = False
+    """Unused (it was never read); kept for older callers."""
 
     @field_validator("group", "email", "username")
     @classmethod

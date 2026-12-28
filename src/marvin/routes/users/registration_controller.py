@@ -43,10 +43,9 @@ class RegistrationController(BasePublicController):
         """
         Registers a new user in the application.
 
-        Registration is allowed under two conditions:
-        1. If global signups are enabled (`settings.ALLOW_SIGNUP` is True).
-        2. If a valid `group_token` is provided in the registration data, allowing
-           registration even if global signups are disabled.
+        A valid `group_token` (a workspace invitation) is always required: the user joins that workspace with the
+        invitation's role. A registration never creates a workspace (an administrator does, in Admin). Without a token:
+        `settings.ALLOW_SIGNUP` off answers 403 "registration is disabled"; on, 400 asking for an invitation.
 
         Upon successful registration, a `user_signup` event is dispatched to the event bus.
 
