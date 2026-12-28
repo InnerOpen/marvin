@@ -617,6 +617,13 @@ export function stepHref(wizardSlug: string, ctx: Ctx, stepId: string | null, ex
   return `/workspace/setups/${encodeURIComponent(wizardSlug)}?${params.toString()}`;
 }
 
+/** One thing an entry must be for a setup's button to show on it: `field` is one of its own fields or `metadata.<path>`. */
+export interface WizardButtonCondition {
+  field: string;
+  op: "eq" | "neq" | "set" | "unset";
+  value?: string | null;
+}
+
 /** A button an entry's page shows to open a setup on that entry (the wizard's `button`). */
 export interface WizardButton {
   entryType: string;
@@ -624,6 +631,34 @@ export interface WizardButton {
   key: string;
   step?: string | null;
   also?: Record<string, string>;
+  /** Every condition must hold for the button to show on an entry; none: it shows on every entry of the type. */
+  when?: WizardButtonCondition[];
+}
+
+/** What a button's condition reads off an entry: its own field, or `metadata.` and a path into the entry's metadata. */
+function entryValue(entry: { dataJson?: Record<string, unknown> | null; metadataJson?: Record<string, unknown> | null }, field: string): unknown {
+  if (!field.startsWith("metadata.")) return entry.dataJson?.[field];
+  let value: unknown = entry.metadataJson;
+  for (const part of field.slice("metadata.".length).split(".")) {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+    value = (value as Record<string, unknown>)[part];
+  }
+  return value;
+}
+
+/** Whether a setup's button shows on this entry: every `when` condition holds (a button with none shows on every entry of its type). A
+ *  voice's "Record this voice" says `metadata.elevenlabs.voice_id` is unset, so a voice an import made, which cannot be recorded here, has none. */
+export function buttonShows(
+  button: WizardButton,
+  entry: { dataJson?: Record<string, unknown> | null; metadataJson?: Record<string, unknown> | null },
+): boolean {
+  return (button.when ?? []).every((c) => {
+    const value = entryValue(entry, c.field);
+    if (c.op === "set") return hasValue(value);
+    if (c.op === "unset") return !hasValue(value);
+    const same = (hasValue(value) ? String(value) : "") === (c.value ?? "");
+    return c.op === "eq" ? same : !same;
+  });
 }
 
 /** Where that button goes: the setup with the entry already chosen (and what its fields carry, a line's story), on the step it names. */

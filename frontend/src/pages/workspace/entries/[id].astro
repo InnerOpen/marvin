@@ -33,7 +33,7 @@ import { integrationErrors, reviewReasons } from "@/lib/reviewReasons";
 import type { SaveError } from "@/lib/saveError";
 import { shareLinks } from "@/lib/shareLinks";
 import { restoresTo } from "@/lib/trash";
-import { buttonHref } from "@/lib/wizard";
+import { buttonHref, buttonShows } from "@/lib/wizard";
 import { EDITORS_ONLY } from "@/lib/workspaceRole";
 
 const authToken = getAuthToken(Astro.cookies);
@@ -146,7 +146,7 @@ const related = entry && entryType && authToken ? await relatedFor(entryType.sch
 let setupButtons: { label: string; href: string }[] = [];
 if (entry && entryType && authToken) {
   const here: WizardSummary[] = await listWizards(authToken, entryType.slug).catch(() => []);
-  setupButtons = here.filter((w) => w.button).map((w) => ({ label: w.button!.label, href: buttonHref(w.slug, w.button!, entry!) }));
+  setupButtons = here.filter((w) => w.button && buttonShows(w.button, entry!)).map((w) => ({ label: w.button!.label, href: buttonHref(w.slug, w.button!, entry!) }));
 }
 // What a person opens this entry *for*, as buttons above the form: its views and guided setups, an attached web page, PDF or video (the
 // filmstrip, the script), the live page. They used to sit under the slug in the sidebar, where nobody looked.
