@@ -70,7 +70,7 @@ const st = statusMeta(it.status);
       <span class={`badge ${st.cls}`}>{st.text}</span>
       {(it.attention?.length ?? 0) > 0 && <span class="badge warn">Needs attention</span>}
       <label class="toggle" title={it.enabled ? "Enabled. Click to disable" : "Disabled. Click to enable"}>
-        <input type="checkbox" class="js-toggle" checked={it.enabled} data-id={it.id} />
+        <input type="checkbox" class="toggle-input js-toggle" checked={it.enabled} data-id={it.id} />
         <span class="toggle-track"><span class="toggle-thumb"></span></span>
       </label>
     </div>
@@ -531,13 +531,8 @@ const st = statusMeta(it.status);
   .badge.err { color: var(--color-error); border-color: var(--color-error); background: var(--color-error-bg); }
   .badge.warn { color: #9a7b00; border-color: #d9c07a; background: rgb(217 192 122 / 0.12); }
 
-  /* buttons + toggle (local, minimal — align with app tokens) */
+  /* buttons + toggle (local, minimal — align with app tokens; the switch itself is global.css's) */
   .toggle { position: relative; display: inline-flex; cursor: pointer; }
-  .toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
-  .toggle-track { width: 36px; height: 20px; background: var(--line); border-radius: 999px; position: relative; transition: background 0.15s; }
-  .toggle-thumb { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: #fff; border-radius: 50%; transition: transform 0.15s; }
-  .toggle input:checked + .toggle-track { background: var(--accent); }
-  .toggle input:checked + .toggle-track .toggle-thumb { transform: translateX(16px); }
 
   .needs {
     border-top: 1px solid var(--line);

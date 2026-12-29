@@ -32,7 +32,7 @@ try {
     </div>
   </div>
 
-  {error && <div class="alert error">Could not load settings: {error}</div>}
+  {error && <div class="alert alert-error">Could not load settings: {error}</div>}
 
   {settings && (
     <div class="page-container">
@@ -147,13 +147,6 @@ try {
     font-size: 13px;
     color: var(--muted);
     line-height: 1.6;
-  }
-  .alert.error {
-    padding: 12px 16px;
-    border: 1px solid #c33;
-    border-radius: var(--radius);
-    color: #c33;
-    margin-bottom: 16px;
   }
 
   /* Phones: a 16px inset inside the card, matching the page gutter. */

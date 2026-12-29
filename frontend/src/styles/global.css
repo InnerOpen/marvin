@@ -1425,6 +1425,13 @@ summary.subgroup-label:hover { color: var(--ink); }
 .alert-error { background: var(--color-error-bg); color: var(--color-error); border: 1px solid var(--color-error); }
 .alert-info { background: var(--panel); color: var(--ink); border: 1px solid var(--line); font-size: 14px; }
 
+/* An on/off switch, one size everywhere: <label><input type="checkbox" class="toggle-input"><span class="toggle-track"><span class="toggle-thumb"></span></span></label> */
+.toggle-input { position: absolute; opacity: 0; width: 0; height: 0; }
+.toggle-track { display: inline-block; width: 40px; height: 22px; background: var(--line); border-radius: 11px; position: relative; transition: background 0.2s; flex-shrink: 0; }
+.toggle-input:checked + .toggle-track { background: var(--accent); }
+.toggle-thumb { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; background: white; border-radius: 50%; transition: transform 0.2s; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+.toggle-input:checked + .toggle-track .toggle-thumb { transform: translateX(18px); }
+
 /* A failed load: its message, and a way to try again beside it. */
 .error-banner { padding: 1.5rem; background: var(--color-error-bg); color: var(--color-error); border: 1px solid var(--color-error); border-radius: var(--radius); }
 .error-banner:has(> p) { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
