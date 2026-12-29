@@ -27,3 +27,16 @@ test("Use this key stays off until the private key is confirmed saved", () => {
 test("the page shows the card to admins and lets only owners edit it", () => {
   assert.match(PAGE, /\{!adminOnly && <BackupKeysCard state=\{backupKeys\} canEdit=\{canImport\} workspaceName=\{workspaceName\} \/>\}/);
 });
+
+test("the public key is shown with a Copy button in the new-key dialog, and each listed key can be copied", () => {
+  assert.match(CARD, /id="make-key-public" type="text" readonly/);
+  assert.match(CARD, /id="make-key-copy-public"/);
+  assert.match(CARD, /publicBox\.value = made\.recipient;/);
+  assert.match(CARD, /copy\.textContent = "Copy public key";/);
+  assert.match(CARD, /copyText\(copy, k\.key\)/); // the stored public key, never the private one
+});
+
+test("the private key is only ever copied from its own box", () => {
+  assert.equal([...CARD.matchAll(/copyText\([^)]*privateBox/g)].length, 1);
+  assert.doesNotMatch(CARD, /copyText\([^)]*made\.identity/);
+});

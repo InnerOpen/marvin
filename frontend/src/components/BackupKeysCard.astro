@@ -70,12 +70,19 @@ const initial = JSON.stringify({ state, canEdit, workspaceName }).replace(/</g, 
     <h3>Your new key</h3>
     <p>
       This is the <strong>private key</strong>. It opens your backups. Marvin never sees it and cannot show it to you again: copy it or download
-      the file and keep it somewhere safe, like a password manager.
+      the file and keep it somewhere safe, like a password manager. The public key below is not secret.
     </p>
     <textarea id="make-key-private" rows="3" readonly spellcheck="false" class="key-input mono"></textarea>
     <div class="actions">
       <button type="button" id="make-key-copy" class="button-secondary">Copy</button>
       <button type="button" id="make-key-download" class="button-secondary">Download as a file</button>
+    </div>
+    <div class="field">
+      <label for="make-key-public">Public key (safe to share: use it anywhere you want something locked to this key)</label>
+      <div class="inline">
+        <input id="make-key-public" type="text" readonly spellcheck="false" class="key-input mono" />
+        <button type="button" id="make-key-copy-public" class="button-secondary">Copy</button>
+      </div>
     </div>
     <div class="field">
       <label for="make-key-label">Label for this key</label>
@@ -132,6 +139,14 @@ const initial = JSON.stringify({ state, canEdit, workspaceName }).replace(/</g, 
     const platformNote = document.getElementById("own-key-platform-note");
     const say = (text: string) => { if (status) status.textContent = text; };
 
+    /** Copy to the clipboard and say so on the button for a moment. */
+    async function copyText(button: HTMLButtonElement, text: string) {
+      const label = button.textContent;
+      await navigator.clipboard.writeText(text);
+      button.textContent = "Copied!";
+      setTimeout(() => { button.textContent = label; }, 2000);
+    }
+
     function render() {
       list.replaceChildren(
         ...keys.map((k) => {
@@ -142,6 +157,12 @@ const initial = JSON.stringify({ state, canEdit, workspaceName }).replace(/</g, 
           detail.className = "own-key-detail mono";
           detail.textContent = `${k.kind === "ssh" ? "SSH" : "age"} ${k.fingerprint ?? ""}`.trim();
           li.append(name, detail);
+          const copy = document.createElement("button");
+          copy.type = "button";
+          copy.className = "button-secondary";
+          copy.textContent = "Copy public key";
+          copy.addEventListener("click", () => copyText(copy, k.key));
+          li.append(copy);
           if (canEdit) {
             const remove = document.createElement("button");
             remove.type = "button";
@@ -209,11 +230,13 @@ const initial = JSON.stringify({ state, canEdit, workspaceName }).replace(/</g, 
     const savedBox = document.getElementById("make-key-saved") as HTMLInputElement;
     const useButton = document.getElementById("make-key-use") as HTMLButtonElement;
     const madeLabel = document.getElementById("make-key-label") as HTMLInputElement;
+    const publicBox = document.getElementById("make-key-public") as HTMLInputElement;
     let made: { identity: string; recipient: string } | null = null;
 
     const closeDialog = () => {
       made = null;
       privateBox.value = ""; // the private key does not outlive the dialog on the page
+      publicBox.value = "";
       savedBox.checked = false;
       useButton.disabled = true;
       dialog.close();
@@ -225,6 +248,7 @@ const initial = JSON.stringify({ state, canEdit, workspaceName }).replace(/</g, 
       try {
         made = await makeKeyPair();
         privateBox.value = made.identity;
+        publicBox.value = made.recipient;
         madeLabel.value = `Key made ${new Date().toLocaleDateString()}`;
         dialog.showModal();
       } catch (err) {
@@ -236,12 +260,8 @@ const initial = JSON.stringify({ state, canEdit, workspaceName }).replace(/</g, 
 
     savedBox.addEventListener("change", () => { useButton.disabled = !savedBox.checked; });
 
-    document.getElementById("make-key-copy")?.addEventListener("click", async (event) => {
-      const button = event.currentTarget as HTMLButtonElement;
-      await navigator.clipboard.writeText(privateBox.value);
-      button.textContent = "Copied!";
-      setTimeout(() => { button.textContent = "Copy"; }, 2000);
-    });
+    document.getElementById("make-key-copy")?.addEventListener("click", (event) => copyText(event.currentTarget as HTMLButtonElement, privateBox.value));
+    document.getElementById("make-key-copy-public")?.addEventListener("click", (event) => copyText(event.currentTarget as HTMLButtonElement, publicBox.value));
 
     document.getElementById("make-key-download")?.addEventListener("click", () => {
       if (!made) return;
@@ -292,5 +312,6 @@ const initial = JSON.stringify({ state, canEdit, workspaceName }).replace(/</g, 
   .make-key p { margin: 0 0 0.75rem; font-size: 0.875rem; line-height: 1.5; }
   .make-key textarea { margin-bottom: 0.75rem; }
   .make-key .actions { margin-bottom: 0.75rem; }
+  .make-key .inline { display: flex; gap: 0.5rem; }
   .make-key .own-keys-platform { margin: 0.75rem 0; }
 </style>
