@@ -459,7 +459,8 @@ select {
   border-color: var(--muted);
 }
 
-/* A button that can't act yet (e.g. View on site before publishing): greyed, its title says why. */
+/* A button that can't act yet (e.g. View on site before publishing): greyed, its title says why. The text colour is set too: a primary button
+   has white text, which on the panel colour is invisible in light mode. */
 .button.is-disabled,
 .button.is-disabled:hover,
 .button:disabled,
@@ -469,6 +470,7 @@ select {
   transform: none;
   background: var(--panel);
   border-color: var(--line);
+  color: var(--ink);
 }
 
 .stats {
