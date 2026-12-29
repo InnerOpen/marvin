@@ -40,6 +40,14 @@ export function formatInterval(seconds: number | null | undefined): string {
   return `every ${(seconds / 3600).toFixed(1)} h`;
 }
 
+/** How a target's backups are encrypted, from the setting its last run recorded: "age, 2 recipient(s)", "None (stored unencrypted)", or "—" when
+ *  no run has said (a run from before encryption existed). */
+export function formatEncryption(settings: Record<string, string> | null | undefined): string {
+  const value = settings?.encryption;
+  if (!value) return "—";
+  return value === "none" ? "None (stored unencrypted)" : value;
+}
+
 /** 48 hourly · 30 daily · 8 weekly; a count that is off (0) or wasn't recorded is left out. */
 export function formatRetention(t: {
   keepHourly: number | null;

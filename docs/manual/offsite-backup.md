@@ -20,7 +20,7 @@ The old single-target job (`marvin.scripts.offsite_backup`, CronJob `marvin-offs
 The database and config objects carry a `sha256` of the object in their metadata (a `<file>.meta.json` sidecar on a `local` target), and the database also a `db-sha256` of the uncompressed file; restore checks both. Logs, `.temp`, the `marvin.db.pre-*` snapshots and the live `marvin.db-wal` / `marvin.db-shm` are not backed up. The copy is consistent: one read transaction covers the whole database, so writes made during the backup are either all in it or all left out.
 
 !!! danger "Every target holds the installation secret"
-    `.secret` is the key that decrypts every secret Marvin stores (workspace secrets, provider keys, integration credentials). It has to be backed up, or encrypted values are unreadable after a restore, but it means anyone who can read a target can read those secrets. Keep the bucket private, give the backup a token scoped to that one bucket (on R2: an **Object Read & Write** API token limited to the bucket), keep the token out of Git, and treat a leaked token as leaking the secrets: rotate the token and the stored secrets. The same goes for the NAS export.
+    `.secret` is the key that decrypts every secret Marvin stores (workspace secrets, provider keys, integration credentials). It has to be backed up, or encrypted values are unreadable after a restore, but it means anyone who can read a target can read those secrets. Keep the bucket private, give the backup a token scoped to that one bucket (on R2: an **Object Read & Write** API token limited to the bucket), keep the token out of Git, and treat a leaked token as leaking the secrets: rotate the token and the stored secrets. The same goes for the NAS export. Setting `BACKUP_AGE_RECIPIENTS` on the target (see [Encrypting backups](#encrypting-backups-age)) makes it hold `.secret` encrypted, so a leaked target is not enough.
 
 ## Retention
 
@@ -175,6 +175,19 @@ API: `GET`/`PUT /api/admin/alerts`, `POST /api/admin/alerts/test` (`{"channel": 
 
 Each workspace has the same for its own failures — workflows, scheduled tasks, integrations that need attention — under Settings → Automation → [Notifications](whats-new/notifications.md), built on the same code (`services/alerting.py`); platform events never go there, and a workspace's events never come here.
 
+## Encrypting backups (age)
+
+By default a target holds the database dump, `.secret` and the workspace bundles as plain bytes, so whoever can read the bucket (or the NAS) can read every stored credential. Setting `BACKUP_AGE_RECIPIENTS` in a target's `env` encrypts them with [age](https://age-encryption.org) before they leave the machine.
+
+- **What is encrypted:** the database (`postgres/…dump.age`, `sqlite/…db.gz.age`), the config archive with `.secret` (`config/…tar.gz.age`), the workspace bundles (`bundles/<workspace>/….zip.age`) and the site people's private files (`private/<workspace>/<file>.age`). **Assets are not:** they are public already, and the incremental mirror compares their digests.
+- **Public key only on the cluster.** `BACKUP_AGE_RECIPIENTS` holds public keys (`age1…`), comma or space separated; it is not a secret, so put it in the target's `env` in the chart values, not a Secret. The private key (the *identity*) never goes near the cluster: a leaked bucket token, or a compromised backup pod, can write backups but cannot read old ones. Give more than one recipient (a spare key) so a lost key does not lose the backups; any one of them opens an object.
+- **Make a key pair** on a trusted machine: `age-keygen -o identity.txt` prints the public key (`age1…`) and writes the identity. Keep `identity.txt` in your password store and an offline copy; losing every identity means losing every encrypted backup.
+- **Fails closed.** With recipients set, an object whose encryption fails is not uploaded at all, never as plain bytes; the run fails (status `failed` or `partial`) and the summary names the step. A key that does not parse stops the run before anything is backed up.
+- **Turning it on.** Plain and encrypted objects can sit side by side: retention, `latest` and the bundle history treat `….dump` and `….dump.age` alike. A run with encryption on removes the plaintext copy of every workspace bundle and private file it has just stored encrypted. Old plaintext database and config backups stay until retention removes them; after one verified encrypted run on a target (see Check it below), delete the older plain `postgres/`, `sqlite/` and `config/` objects by hand, because they are the exposure, and rotate the target's access key (the old plaintext was readable with it).
+- **Check it.** `python -m marvin.scripts.backup test --target s3 --name r2 --identity identity.txt` encrypts a small object and decrypts it back; without `--identity` it only encrypts. The run summary ends with `encrypted (age)` and Admin → Backup health shows **Encryption** for the target (`age, 2 recipient(s)` or `none`).
+- **Restore.** `restore` and `bundle` take `--identity FILE` (or `BACKUP_AGE_IDENTITY=<path to the file>`: the path, never the key itself in the environment). The download is checked against its checksum, decrypted, and the decrypted bytes checked again before anything is replaced. Without the identity the command says the backup is encrypted and writes nothing. For a workspace bundle, `bundle --identity FILE` downloads and decrypts the `.zip` to import from Admin → Backups.
+- **Not covered:** the live data and a compromised running cluster (the backend can read its own data), assets, and the S3 access log. Encryption does not remove the need to keep the bucket private.
+
 ## Restoring
 
 `restore --target <type> --into DIR` downloads the chosen database object (default: the newest for the engine), checks its checksums (and `integrity_check` for SQLite) before it touches `DIR`, then the config archive, then any assets missing or different locally. It never deletes local files. Into a directory that already has `marvin.db` or `.secret` it refuses unless given `--force`, and with `--force` it moves the existing `marvin.db`, `marvin.db-wal`, `marvin.db-shm`, `.secret`, `scheduler_state.json` and `templates/` aside as `<name>.pre-restore-<stamp>` rather than overwriting them. Moving the `-wal` aside matters: left beside a restored database, SQLite would replay it onto that database. With Postgres it downloads and verifies the dump as `DIR/marvin.dump` and never loads it; load it with `pg_restore` (see [Postgres](#postgres)).
@@ -249,11 +262,12 @@ The engine is engine-aware through `DB_ENGINE`, which the CronJob reads from the
 
 ```text
 python -m marvin.scripts.backup run     --target TYPE [--name NAME] [--dry-run]
-python -m marvin.scripts.backup test    --target TYPE [--name NAME]
+python -m marvin.scripts.backup test    --target TYPE [--name NAME] [--identity FILE]
 python -m marvin.scripts.backup list    --target TYPE [--name NAME]
 python -m marvin.scripts.backup prune   --target TYPE [--name NAME] [--dry-run]
 python -m marvin.scripts.backup restore --target TYPE [--name NAME] --into DIR [--db-key KEY] [--config-key KEY]
-                                        [--skip-db] [--skip-config] [--skip-assets] [--force]
+                                        [--skip-db] [--skip-config] [--skip-assets] [--skip-private-files] [--force] [--identity FILE]
+python -m marvin.scripts.backup bundle  --target TYPE [--name NAME] --key bundles/<workspace>/<file> --into DIR [--identity FILE]
 ```
 
 `--target` is the target type (`local`, or a plugin's slug such as `s3`; default `BACKUP_TARGET`), `--name` a label for the logs. Settings: `BACKUP_LOCAL_ROOT` (local), the plugin's own settings (s3: above), `BACKUP_PREFIX` (falls back to `BACKUP_S3_PREFIX`), `BACKUP_KEEP_HOURLY` / `_DAILY` / `_WEEKLY`, `BACKUP_DATA_DIR` (default `/app/data`), `DB_ENGINE` (unset: Postgres when `POSTGRES_SERVER` is set, else SQLite), `DB_SQLITE_PATH` (when the SQLite file is not `marvin.db` in `BACKUP_DATA_DIR`), and `POSTGRES_SERVER` … `POSTGRES_DB` for Postgres (also where the run is recorded), `BACKUP_SCHEDULE` and `BACKUP_TIME_ZONE` (recorded with the run; the chart sets them). More in the module docstrings (`marvin/scripts/backup.py`, `marvin/services/backup_engine/`).

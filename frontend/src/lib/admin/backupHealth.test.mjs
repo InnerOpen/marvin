@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   formatDuration,
+  formatEncryption,
   formatInterval,
   formatRetention,
   formatSchedule,
@@ -45,5 +46,17 @@ describe("formatting", () => {
     assert.equal(formatSchedule("0 * * * *", "America/New_York"), "0 * * * * (America/New_York)");
     assert.equal(formatSchedule("30 2 * * *", null), "30 2 * * * (UTC)");
     assert.equal(formatSchedule(null, null), "—");
+  });
+});
+
+describe("formatEncryption", () => {
+  test("says how the last run stored the backups", () => {
+    assert.equal(formatEncryption({ encryption: "age, 2 recipient(s)" }), "age, 2 recipient(s)");
+    assert.equal(formatEncryption({ encryption: "none" }), "None (stored unencrypted)");
+  });
+  test("a run that did not say shows a dash", () => {
+    assert.equal(formatEncryption({}), "—");
+    assert.equal(formatEncryption(undefined), "—");
+    assert.equal(formatEncryption(null), "—");
   });
 });

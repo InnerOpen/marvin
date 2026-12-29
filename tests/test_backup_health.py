@@ -537,6 +537,29 @@ def test_run_records_a_successful_run(job):
     assert row.host == "marvin-backup-r2-1-xyz" and row.error_summary is None and row.location
 
 
+def test_run_records_that_the_backup_was_not_encrypted(job):
+    assert backup_cli.run("memtest", "r2", env=job.env) == 0
+    (row,) = job.read()
+    assert row.settings_json["encryption"] == "none"
+
+
+def test_run_records_that_the_backup_was_encrypted_with_age(job):
+    from pyrage import x25519
+
+    recipients = ", ".join(str(x25519.Identity.generate().to_public()) for _ in range(2))
+    assert backup_cli.run("memtest", "r2", env={**job.env, "BACKUP_AGE_RECIPIENTS": recipients}) == 0
+    (row,) = job.read()
+    assert row.settings_json["encryption"] == "age, 2 recipient(s)" and row.db_key.endswith(".age")
+    assert all(blob[:21] == b"age-encryption.org/v1" for key, (blob, _) in SharedMemoryTarget.store.items() if key.endswith(".age"))
+    assert recipients not in json.dumps(row.settings_json)
+
+
+def test_a_run_with_a_bad_recipient_is_recorded_as_a_configuration_failure(job):
+    assert backup_cli.run("memtest", "r2", env={**job.env, "BACKUP_AGE_RECIPIENTS": "age1notakey"}) == 2
+    (row,) = job.read()
+    assert row.status == "failed" and "not an age public key" in row.error_summary and not SharedMemoryTarget.store
+
+
 def test_run_records_a_failed_run_when_the_key_is_revoked(job):
     SharedMemoryTarget.fail_with = _client_error("InvalidAccessKeyId", 403)
     assert backup_cli.run("memtest", "r2", env=job.env) == 1
