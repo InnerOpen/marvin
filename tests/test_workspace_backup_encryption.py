@@ -199,18 +199,18 @@ def test_no_platform_key_configured_means_only_the_workspaces_keys(ws, monkeypat
     assert _zip_names(pyrage.decrypt(downloaded.content, [mine.identity]))
 
 
-def test_a_workspace_that_asked_for_encryption_never_keeps_a_plain_bundle_when_it_fails(ws, monkeypatch):
+def test_a_workspace_that_asked_for_encryption_never_keeps_a_plain_bundle_when_it_fails(db_session, ws, monkeypatch):
     _put(_owner(ws), (AgeKey().public, ""))
-    slug = ws.client  # noqa: F841 — (the fixture removes whatever is left)
+    slug = db_session.get(Groups, ws.gid).slug
 
     def boom(*args, **kwargs):
         raise OSError("disk full")
 
     monkeypatch.setattr(pyrage, "encrypt_file", boom)
-    before = {p.name for p in get_app_dirs().BACKUP_DIR.iterdir()}
     res = _owner(ws).post(f"{BASE}/backups")
     assert res.status_code == 500 and "no backup was kept" in res.json()["detail"]
-    assert {p.name for p in get_app_dirs().BACKUP_DIR.iterdir()} - before == set()
+    # Only this workspace's files: the folder is shared with tests running in other processes, so a before/after listing of all of it is not stable.
+    assert list(get_app_dirs().BACKUP_DIR.glob(f"{slug}-backup-*")) == []
 
 
 def test_changing_the_keys_does_not_touch_bundles_already_made(ws):
