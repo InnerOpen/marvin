@@ -20,6 +20,7 @@ BACKUP_MAX_AGE = timedelta(hours=24)
 def _bundles(session: Session, group: Any, backup_dir: Path) -> list[tuple[Path, float]]:
     """The (path, mtime) of every backup bundle of ``group`` in ``backup_dir``. Bundles are
     ``<slug>-backup-<date>-<token>.zip``; a renamed workspace's earlier bundles carry its former slugs."""
+    from marvin.services.backup_engine.layout import bundle_slug
     from marvin.services.group.workspace_rename import former_slugs
 
     if not backup_dir.exists():
@@ -28,7 +29,7 @@ def _bundles(session: Session, group: Any, backup_dir: Path) -> list[tuple[Path,
     found = []
     for slug in slugs:
         for path in backup_dir.glob(f"{slug}-backup-*.zip"):
-            if path.name.split("-backup-", 1)[0] != slug:  # `a-backup-` must not match `a-backup-x-backup-...`'s owner
+            if bundle_slug(path.name) != slug:  # `a-backup-` must not match `a-backup-x-backup-...`'s owner
                 continue
             found.append((path, path.stat().st_mtime))
     return found

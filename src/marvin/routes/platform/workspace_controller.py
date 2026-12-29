@@ -6,7 +6,6 @@ need OWNER.
 """
 
 import json
-import re
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,6 +18,7 @@ from marvin.repos.seed.workspace_exporter import WorkspaceExporter
 from marvin.repos.seed.workspace_seed_loader import WorkspaceSeedLoader
 from marvin.routes._base import BaseUserController, controller
 from marvin.routes._base.checks import require_workspace_admin
+from marvin.services.backup_engine.layout import DATED_BUNDLE
 
 router = APIRouter(prefix="/workspace")
 
@@ -30,9 +30,6 @@ def _backup_meta(path: Path) -> dict:
         "size": stat.st_size,
         "created_at": datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(timespec="seconds"),
     }
-
-
-_DATED_BACKUP = re.compile(r"(?P<slug>.+)-backup-\d{4}-\d{2}-\d{2}-")
 
 
 @controller(router)
@@ -163,7 +160,7 @@ class WorkspaceController(BaseUserController):
         slug to go by, nothing is filtered."""
         if not prefixes:
             return True
-        if dated := _DATED_BACKUP.match(filename):
+        if dated := DATED_BUNDLE.match(filename):
             return f"{dated['slug']}-backup-" in prefixes
         return filename.startswith(prefixes)
 

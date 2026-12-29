@@ -51,9 +51,6 @@ class FormSubmissions(SqlAlchemyBase, BaseMixins):
     submitted_at: Mapped[datetime] = mapped_column(NaiveDateTime, nullable=False, default=datetime.utcnow, index=True)
     """Submission timestamp."""
 
-    processed_at: Mapped[datetime | None] = mapped_column(NaiveDateTime, nullable=True)
-    """When submission was processed."""
-
     __table_args__ = (sa.CheckConstraint("status IN ('received', 'processed', 'failed')", name="chk_submissions_status"),)
 
     @auto_init()

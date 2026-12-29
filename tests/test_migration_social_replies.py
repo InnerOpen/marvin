@@ -11,6 +11,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
+from marvin.db.migration_types import GUID
 from marvin.db.models.groups.ai_embeddings import AIEmbeddingModel
 from marvin.db.models.groups.groups import Groups
 from marvin.db.models.groups.integrations import IntegrationModel
@@ -24,6 +25,8 @@ from tests._migrations import load_migration, scratch_engine, step_runner
 TABLE = "social_inbox_items"
 NEW_COLUMNS = {"reply_rule", "reply_text", "reply_note"}
 mig = load_migration("ef911a9c1779")
+RETIRED = "reply_log_slug"  # this migration moves its values into the item, and a7d2c9e41b63 later drops it: the model no longer declares it
+_RETIRED_COLUMN = sa.table(TABLE, sa.column("id", GUID()), sa.column(RETIRED, sa.String()))
 
 
 @pytest.fixture(scope="module")
@@ -44,6 +47,8 @@ def conn(request):
         engine = request.getfixturevalue("sqlite_engine")
     connection = engine.connect()
     outer = connection.begin()
+    if RETIRED not in _columns(connection):  # the database as it was when this migration ran
+        connection.execute(sa.text(f"ALTER TABLE {TABLE} ADD COLUMN {RETIRED} VARCHAR"))
     yield connection
     outer.rollback()
     connection.close()
@@ -63,7 +68,7 @@ def _columns(conn) -> set[str]:
 
 def test_up_down_up_adds_and_drops_the_three_columns_the_model_declares(conn):
     assert NEW_COLUMNS <= _columns(conn)
-    declared = {c.name: c.nullable for c in Item.__table__.columns}
+    declared = {**{c.name: c.nullable for c in Item.__table__.columns}, RETIRED: True}
     _run(conn, "downgrade")
     assert not (NEW_COLUMNS & _columns(conn))
     _run(conn, "upgrade")
@@ -134,9 +139,10 @@ def _item(session, gid, slug, item_id):
         session.add(integration)
         session.flush()
     row = Item(session=session, group_id=gid, integration_id=integration.id, integration_slug="i", network="x", item_id=item_id, kind="comment",
-               text="hi", posted_at=now, first_seen_at=now, reply_log_slug=slug, replied_at=now)  # fmt: skip
+               text="hi", posted_at=now, first_seen_at=now, replied_at=now)  # fmt: skip
     session.add(row)
     session.flush()
+    session.execute(sa.update(_RETIRED_COLUMN).where(_RETIRED_COLUMN.c.id == row.id).values({RETIRED: slug}))  # the column the model no longer has
     return row
 
 

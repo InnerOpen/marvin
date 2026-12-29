@@ -18,6 +18,7 @@ LATER_COLUMNS = {
     "reply_rule", "reply_text", "reply_note", "attachments", "trashed_at", "held", "bucket", "bucket_source", "bucket_at", "idea_entry_id",
 }  # fmt: skip
 mig = load_migration("7c3f9a1e5b82")
+DROPPED_LATER = {"reply_log_slug": True}  # made by this migration, dropped by a7d2c9e41b63: the model no longer declares it
 
 
 @pytest.fixture(scope="module")
@@ -70,7 +71,7 @@ def _model_shape() -> dict:
     """What the model declares, in the same terms."""
     table = SocialInboxItemModel.__table__
     return {
-        "columns": {c.name: c.nullable for c in table.columns if c.name not in LATER_COLUMNS},
+        "columns": {**{c.name: c.nullable for c in table.columns if c.name not in LATER_COLUMNS}, **DROPPED_LATER},
         "unique": {c.name: tuple(col.name for col in c.columns) for c in table.constraints if isinstance(c, sa.UniqueConstraint)},
         "indexes": {i.name: tuple(c.name for c in i.columns) for i in table.indexes},
         "foreign_keys": {(fk.parent.name, fk.column.table.name, fk.ondelete) for fk in table.foreign_keys if fk.parent.name not in LATER_COLUMNS},

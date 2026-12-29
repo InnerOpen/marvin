@@ -1,6 +1,6 @@
 """Routes: AI executions."""
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, Query, status
 from pydantic import UUID4
 
 from marvin.db.models.groups.ai_executions import AIExecutionModel
@@ -21,8 +21,8 @@ class ExecutionRoutes(RunAccess):
         operation_slug: str | None = None,
         status: str | None = None,
         entity_id: UUID4 | None = None,
-        limit: int = 50,
-        offset: int = 0,
+        limit: int = Query(50, ge=1, le=1000, description="At most this many, newest first"),
+        offset: int = Query(0, ge=0, description="Skip this many first (with `limit`, one page)"),
     ) -> list[AIExecutionRead]:
         """The workspace's runs for OWNERs/ADMINs; other members see only the runs they triggered."""
         from marvin.services.ai.executions import visible_runs

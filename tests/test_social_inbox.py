@@ -154,7 +154,7 @@ def test_a_live_reply_by_a_rule_is_recorded_on_the_item(ws):
     stored = by_id(ws)
     c1 = stored["c1"]
     assert (c1.status, c1.reply_mode, c1.reply_rehearsal) == ("replied", "private", False)
-    assert (c1.reply_rule, c1.reply_text, c1.reply_id, c1.reply_log_slug) == ("r1", "Check the link in bio.", "r-c1-p", None)
+    assert (c1.reply_rule, c1.reply_text, c1.reply_id) == ("r1", "Check the link in bio.", "r-c1-p")
     assert c1.replied_at is not None and c1.replied_by is None
     assert (stored["c2"].status, stored["c2"].replied_at, stored["c2"].reply_rule) == ("new", None, None)
 

@@ -35,6 +35,18 @@ _STAMPED_KEY = re.compile(
 # or `-scheduled-<token>` from the create_workspace_bundles task. Only these are copied to `bundles/` and pruned.
 _BUNDLE_NAME = re.compile(r"^(?P<slug>[^/]+?)-backup-(?P<date>\d{4}-\d{2}-\d{2})-(?:[a-z]+-)?[0-9a-f]{16}\.zip$")
 
+# The part of a bundle's file name that decides whose it is: everything before `-backup-<date>-`. The date anchors it, so a
+# workspace slug that itself contains "-backup-" ("my-backup-site") is read whole, and `a` does not own `a-backup-x`'s bundles.
+DATED_BUNDLE = re.compile(r"^(?P<slug>.+)-backup-\d{4}-\d{2}-\d{2}-")
+
+
+def bundle_slug(filename: str) -> str:
+    """The workspace slug a bundle file is named for. A name with no dated marker falls back to what precedes the first
+    "-backup-"."""
+    if dated := DATED_BUNDLE.match(filename):
+        return dated["slug"]
+    return filename.split("-backup-", 1)[0]
+
 
 class BackupError(Exception):
     """A step failed; the message is safe to log (it never carries credentials)."""
