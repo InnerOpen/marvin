@@ -24,12 +24,8 @@ from marvin.services.ai import threads as svc
 from marvin.services.ai.agent import AgentResult
 from marvin.services.ai.agents import AgentSpec
 from marvin.services.ai.operations.base import ROLE_AUTHOR
+from tests._bus import SpyBus
 from tests._users import member_of
-
-
-class _Bus:
-    def dispatch(self, **kw):
-        pass
 
 
 def _done(answer="the answer"):
@@ -58,7 +54,7 @@ def ctl(db_session, monkeypatch):
     c.session = db_session
     c.user = SimpleNamespace(id=uuid.uuid4(), admin=False, active_group_id=gid, group_id=gid, **member_of(gid))
     c._logger = None
-    c.event_bus = _Bus()
+    c.event_bus = SpyBus()
     monkeypatch.setattr(oc.AIOperationsController, "group", property(lambda self: SimpleNamespace(name="ws")))
     monkeypatch.setattr(c, "_user_role", lambda: ROLE_AUTHOR, raising=False)
     monkeypatch.setattr(c, "_agent_context_block", lambda t, i: None, raising=False)

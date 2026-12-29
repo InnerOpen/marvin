@@ -27,7 +27,8 @@ from marvin.services import push_actions, push_notifications, web_push
 from marvin.services.ai import agent as loop_mod
 from marvin.services.ai.agent import AgentStep, AgentTool, PendingCall
 from marvin.services.event_bus_service.event_types import EventAIApprovalData, EventTypes
-from tests._agent_approval import _awaiting, _Bus, _done, _Loop
+from tests._agent_approval import _awaiting, _done, _Loop
+from tests._bus import SpyBus
 from tests._users import member_of
 
 TRASH_MATCH = PendingCall(
@@ -96,7 +97,7 @@ def env(db_session, monkeypatch):
         group_id=gid,
         **member_of(gid, WorkspaceRole.EDITOR),
     )
-    ctl = C(session=db_session, user=me, event_bus=_Bus())
+    ctl = C(session=db_session, user=me, event_bus=SpyBus())
     ctl._logger = None
 
     pushes: list[dict] = []
@@ -141,7 +142,7 @@ def _decide(env, thread, decision: str, token: str, *, result: str | None = None
     """The endpoint, called as FastAPI would (the request's session, a bus), with the resumed run scripted."""
     trashed = result or json.dumps({"trashed": [{"id": str(i)} for i in range(78)], "skipped": []})
     env.loop.results.append(_done(answer="Done.", steps=[AgentStep(tool=TRASH_MATCH.tool, arguments=TRASH_MATCH.arguments, result=trashed)]))
-    bus = _Bus()
+    bus = SpyBus()
     res = push_controller.decide_from_notification(thread.id, decision, PushApprovalAction(token=token), session=env.session, event_bus=bus)
     return res, bus
 

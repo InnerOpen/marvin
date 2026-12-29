@@ -35,6 +35,7 @@ from marvin.db.models.users.roles import WorkspaceRole
 from marvin.repos.all_repositories import get_repositories
 from marvin.services.event_bus_service.event_types import EventTypes
 from tests import _event_connections as evc
+from tests._workspaces import sign_in
 
 PASSWORD = "correct horse battery staple"
 LINK = re.compile(r"https?://[^\s\"'<>]+[?&]token=([A-Za-z0-9_\-]+)")
@@ -114,8 +115,7 @@ def world(db_session, monkeypatch):
 
     def client(name: str) -> TestClient:
         user = get_repositories(db_session, group_id=None).users.get_one(ids[name], "id", any_case=False)
-        app.dependency_overrides[get_current_user] = lambda: user
-        return TestClient(app)
+        return sign_in(user)
 
     yield SimpleNamespace(
         a=gid, tag=tag, ids=ids, email={n: f"evsec-{tag}-{n}@t.test" for n in ids}, sent=sent, posted=posted, logs=logs, client=client

@@ -26,6 +26,7 @@ from marvin.scripts import backup as backup_cli
 from marvin.services import backup_health, cron
 from marvin.services.backup_engine import recorder
 from marvin.services.storage import healthcheck as hc
+from tests._bus import SpyBus
 from tests._storage_providers import _EP, entry_points  # noqa: F401  (fixture)
 
 NOW = datetime(2026, 10, 7, 16, 5, tzinfo=UTC)
@@ -596,14 +597,6 @@ def test_test_command_checks_a_target(job, monkeypatch, capsys):
 # --------------------------------------------------------------------------------------------------
 
 
-class _Bus:
-    def __init__(self):
-        self.events: list[dict] = []
-
-    def dispatch(self, **kw):
-        self.events.append(kw)
-
-
 @pytest.fixture
 def runs(db_session):
     """A clean backup_runs table, and a helper adding a job's run."""
@@ -668,14 +661,14 @@ def test_announce_runs_sends_completed_and_failed_once(db_session, runs):
     ok = runs(at=NOW - timedelta(hours=1), notified=False, db_bytes=7_400_000)
     bad = runs(status="partial", at=NOW - timedelta(minutes=5), notified=False, error_summary="assets: " + hc.KEY_NO_ACCESS)
     runs(name="old", status="failed", at=NOW - timedelta(days=3), notified=False)  # from before the backend was up: not announced
-    bus = _Bus()
+    bus = SpyBus()
     assert backup_health.announce_runs(db_session, bus, NOW) == 2
     kinds = [(e["event_type"].name, e["document_data"].reason) for e in bus.events]
     assert kinds == [("backup_completed", "completed"), ("backup_failed", "partial")]
     first = bus.events[0]
     assert first["group_id"] is None and first["entity_id"] == ok.id and first["document_data"].backup_size == "7.4 MB"
     assert bus.events[1]["document_data"].error_message == "assets: " + hc.KEY_NO_ACCESS and bad.notified_at is not None
-    assert backup_health.announce_runs(db_session, _Bus(), NOW) == 0  # all marked
+    assert backup_health.announce_runs(db_session, SpyBus(), NOW) == 0  # all marked
 
 
 def test_failed_runs_alert_once_per_incident_and_recovery_once(db_session, runs):
@@ -684,7 +677,7 @@ def test_failed_runs_alert_once_per_incident_and_recovery_once(db_session, runs)
     runs(at=NOW - timedelta(hours=2))  # the last ok run, already announced
     for minutes, status in ((60, "failed"), (58, "failed"), (55, "partial")):
         runs(status=status, at=NOW - timedelta(minutes=minutes), notified=False, error_summary="database: " + hc.KEY_INVALID)
-    bus = _Bus()
+    bus = SpyBus()
     assert backup_health.announce_runs(db_session, bus, NOW) == 1
     (event,) = bus.events
     assert (event["event_type"].name, event["document_data"].reason) == ("backup_failed", "failed")
@@ -714,7 +707,7 @@ def test_incidents_are_per_target_and_overdue_counts_toward_recovery(db_session,
     runs(name="quiet", status="missed", at=NOW - timedelta(hours=1), notified=True)  # only an overdue marker
     runs(name="quiet", status="failed", at=NOW - timedelta(minutes=15), notified=False)
     runs(name="quiet", at=NOW - timedelta(minutes=10), notified=False)
-    bus = _Bus()
+    bus = SpyBus()
     assert backup_health.announce_runs(db_session, bus, NOW) == 3
     sent = [(e["document_data"].target_name, e["document_data"].reason) for e in bus.events]
     # nas has nothing to do with r2's incident; quiet's overdue marker was announced on its own, so its
@@ -725,7 +718,7 @@ def test_incidents_are_per_target_and_overdue_counts_toward_recovery(db_session,
 def test_overdue_is_reported_once_per_incident_and_clears(db_session, runs):
     runs(at=NOW - timedelta(hours=3))  # last success 13:05
     runs(status="failed", at=NOW - timedelta(hours=1), error_summary="database: " + hc.KEY_INVALID)
-    bus = _Bus()
+    bus = SpyBus()
     assert backup_health.check(db_session, bus, NOW).overdue == ["r2"]
     (event,) = bus.events
     data = event["document_data"]
@@ -752,15 +745,15 @@ def test_overdue_is_reported_once_per_incident_and_clears(db_session, runs):
 
 def test_a_target_that_never_succeeded_is_overdue_from_its_first_run(db_session, runs):
     runs(name="nas-nightly", status="failed", at=NOW - timedelta(hours=27), schedule="30 2 * * *", target_type="local")
-    bus = _Bus()
+    bus = SpyBus()
     assert backup_health.check(db_session, bus, NOW).overdue == ["nas-nightly"]
     assert "since the target was first seen" in bus.events[0]["document_data"].error_message
 
 
 def test_daily_target_gets_26_hours(db_session, runs):
     runs(name="nas-nightly", at=NOW - timedelta(hours=26), schedule="30 2 * * *", target_type="local")
-    assert backup_health.check(db_session, _Bus(), NOW).overdue == []
-    assert backup_health.check(db_session, _Bus(), NOW + backup_health.GRACE + timedelta(minutes=1)).overdue == ["nas-nightly"]
+    assert backup_health.check(db_session, SpyBus(), NOW).overdue == []
+    assert backup_health.check(db_session, SpyBus(), NOW + backup_health.GRACE + timedelta(minutes=1)).overdue == ["nas-nightly"]
 
 
 def test_old_runs_are_pruned(db_session, runs):

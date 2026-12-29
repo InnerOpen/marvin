@@ -22,12 +22,8 @@ from marvin.services.ai.agent import AgentResult
 from marvin.services.ai.operations.base import ROLE_AUTHOR, ROLE_VIEWER
 from marvin.services.ai.tools import builtins_attachments as ba
 from marvin.services.ai.tools.categories import category_of
+from tests._bus import SpyBus
 from tests._users import member_of
-
-
-class _Bus:
-    def dispatch(self, **kw):
-        pass
 
 
 class _Loop:
@@ -90,7 +86,7 @@ def ctl(ws, monkeypatch):
     c.session = ws.session
     c.user = SimpleNamespace(id=ws.uid, admin=False, active_group_id=ws.gid, group_id=ws.gid, **member_of(ws.gid))
     c._logger = None
-    c.event_bus = _Bus()
+    c.event_bus = SpyBus()
     c.loop = _Loop()
     monkeypatch.setattr(oc.AIOperationsController, "group", property(lambda self: SimpleNamespace(name="ws")))
     monkeypatch.setattr(loop_mod, "run_agent_loop", c.loop)

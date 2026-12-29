@@ -24,6 +24,7 @@ from marvin.services import platform_connections
 from marvin.services.event_bus_service.event_bus_service import EventBusService
 from marvin.services.event_bus_service.event_types import EventBackupData, EventOperation, EventTypes
 from marvin.services.integrations import alert_routing
+from tests._workspaces import sign_in
 
 API = "/api/admin/alerts"
 SOURCE = "test_platform_alerts"
@@ -241,8 +242,7 @@ def _admin(world, role=PlatformRole.SUPER_ADMIN) -> TestClient:
         full_name="Ada Person",
         username=f"ada-{world.marker}",
     )
-    app.dependency_overrides[get_current_user] = lambda: user
-    return TestClient(app)
+    return sign_in(user)
 
 
 def _configure(db_session, world, *, routes=(), recipients=None, email=True, types=None):

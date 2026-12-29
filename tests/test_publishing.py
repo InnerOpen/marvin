@@ -151,42 +151,75 @@ class TestNonPublishableTypesStayPrivate:
         ]
         assert non_publishable_type_ids(types) == ["newsletter"]
 
-    def test_only_publishable_types_filters_when_needed(self):
-        from types import SimpleNamespace
 
+class TestOnlyPublishableTypes:
+    """`_only_publishable_types` keeps entries of non-publishable types out of a publishing query, whatever their status.
+
+    Run against real rows: a submittable type's entries can be moved to `published` as a workflow status, and that must never make them public.
+    """
+
+    @staticmethod
+    def _workspace(db_session):
+        from contextlib import ExitStack
+
+        from tests._workspaces import throwaway_workspace
+
+        stack = ExitStack()
+        return stack, stack.enter_context(throwaway_workspace(db_session, "pubtypes"))
+
+    @staticmethod
+    def _entry(db_session, ws, entry_type, slug):
+        from marvin.db.models.platform.entries import Entries
+
+        row = Entries(session=db_session, group_id=ws.gid, entry_type_id=entry_type.id, title=slug, slug=slug, status="published", data_json={})
+        db_session.add(row)
+        db_session.flush()
+        return row
+
+    @staticmethod
+    def _type(db_session, ws, slug, capabilities):
+        from marvin.db.models.platform.entry_types import EntryTypes
+
+        row = EntryTypes(session=db_session, group_id=ws.gid, slug=slug, name=slug, schema_json={"fields": []}, capabilities_json=capabilities)
+        db_session.add(row)
+        db_session.flush()
+        return row
+
+    def _kept(self, db_session, ws):
+        from marvin.db.models.platform.entries import Entries
         from marvin.routes.publish.publishing_controller import _only_publishable_types
 
-        calls = []
+        query = db_session.query(Entries).filter(Entries.group_id == ws.gid)
+        return {e.slug for e in _only_publishable_types(db_session, ws.gid, query).all()}
 
-        class _Q:
-            def filter(self, *a):
-                calls.append(a)
-                return self
+    def test_a_published_entry_of_a_non_publishable_type_is_left_out(self, db_session):
+        stack, ws = self._workspace(db_session)
+        with stack:
+            private = self._type(db_session, ws, "newsletter", {"publishable": False, "submittable": True})
+            public = self._type(db_session, ws, "artwork", {"publishable": True})
+            unset = self._type(db_session, ws, "page", None)
+            self._entry(db_session, ws, private, "a-private-one")
+            self._entry(db_session, ws, public, "a-public-one")
+            self._entry(db_session, ws, unset, "an-unset-one")
+            db_session.commit()
+            assert self._kept(db_session, ws) == {"a-public-one", "an-unset-one"}
 
-            def all(self):
-                return [SimpleNamespace(id="t-private", capabilities_json={"publishable": False})]
+    def test_a_workspace_with_only_publishable_types_loses_nothing(self, db_session):
+        stack, ws = self._workspace(db_session)
+        with stack:
+            public = self._type(db_session, ws, "artwork", {"publishable": True})
+            self._entry(db_session, ws, public, "one")
+            self._entry(db_session, ws, public, "two")
+            db_session.commit()
+            assert self._kept(db_session, ws) == {"one", "two"}
 
-        session = SimpleNamespace(query=lambda model: _Q())
-        base = _Q()
-        out = _only_publishable_types(session, "G", base)
-        assert out is base and len(calls) == 2  # the type lookup filter + the notin_ filter
+    def test_another_workspaces_private_type_does_not_hide_this_ones_entries(self, db_session):
+        from tests._workspaces import throwaway_workspace
 
-    def test_only_publishable_types_is_a_no_op_without_private_types(self):
-        from types import SimpleNamespace
-
-        from marvin.routes.publish.publishing_controller import _only_publishable_types
-
-        class _Q:
-            def __init__(self):
-                self.filters = 0
-
-            def filter(self, *a):
-                self.filters += 1
-                return self
-
-            def all(self):
-                return [SimpleNamespace(id="t", capabilities_json={"publishable": True})]
-
-        base = _Q()
-        session = SimpleNamespace(query=lambda model: _Q())
-        assert _only_publishable_types(session, "G", base) is base and base.filters == 0
+        stack, ws = self._workspace(db_session)
+        with stack, throwaway_workspace(db_session, "pubtypes-other") as other:
+            self._type(db_session, other, "secret", {"publishable": False})
+            mine = self._type(db_session, ws, "secret", {"publishable": True})
+            self._entry(db_session, ws, mine, "mine")
+            db_session.commit()
+            assert self._kept(db_session, ws) == {"mine"}

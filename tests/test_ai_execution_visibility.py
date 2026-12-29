@@ -19,6 +19,7 @@ from pytest import fixture
 from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
+from tests._workspaces import sign_in
 
 NOPE = "00000000-0000-4000-8000-000000000000"
 BASE = "/api/ai/executions"
@@ -93,8 +94,7 @@ def _caller(world, role: WorkspaceRole | None, platform_role: PlatformRole = Pla
 
 def _sign_in(world, role, platform_role=PlatformRole.NONE) -> TestClient:
     user = _caller(world, role, platform_role)
-    app.dependency_overrides[get_current_user] = lambda: user
-    return TestClient(app)
+    return sign_in(user)
 
 
 def _listed(client) -> set[str]:

@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from marvin.services.assets import scope
 from tests import _content_role_gates as gates
+from tests._bus import SpyBus
 from tests._workflow_authoring import AD, P, workspace, ws  # noqa: F401 — fixtures
 
 
@@ -34,14 +35,6 @@ def _asset(ws, name, *, ask=True, mime="image/png", asset_type="image"):
 
 def _ids(rows) -> set[str]:
     return {str(r["id"] if isinstance(r, dict) else r.id) for r in rows}
-
-
-class _Recorder:
-    def __init__(self):
-        self.events = []
-
-    def dispatch(self, **kw):
-        self.events.append(kw)
 
 
 def test_an_upload_from_a_chat_surface_is_an_ask_file():
@@ -109,7 +102,7 @@ def test_the_site_api_never_serves_an_ask_file(ws):
 
 def test_moving_to_the_library_announces_it_as_a_new_asset(ws):
     chat = _asset(ws, "chat.png")
-    bus = _Recorder()
+    bus = SpyBus()
 
     moved = scope.move_to_library(ws.session, ws.gid, [chat.id], actor_id=ws.uid, event_bus=bus)
 
@@ -136,7 +129,7 @@ def test_attaching_an_ask_file_to_an_entry_moves_it_first(ws):
     entry_id = admin.post(f"{P}/entries", json={"entry_type_id": ws.et["id"], "title": "Page", "status": "draft"}).json()["id"]
     chat = _asset(ws, "chat.png")
 
-    assert EntryService(ws.session, ws.gid, event_bus=_Recorder()).attach_asset(entry_id, str(chat.id)) == "attached"
+    assert EntryService(ws.session, ws.gid, event_bus=SpyBus()).attach_asset(entry_id, str(chat.id)) == "attached"
 
     ws.session.refresh(chat)
     assert chat.scope == scope.LIBRARY
