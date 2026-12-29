@@ -235,7 +235,7 @@ def record_reply(
         return stored
     stored.reply_mode, stored.reply_rehearsal, stored.reply_id = mode, rehearsal, reply_id
     stored.reply_text, stored.reply_rule, stored.reply_note = text, rule, note
-    stored.replied_at, stored.replied_by, stored.reply_log_slug = when, by, None
+    stored.replied_at, stored.replied_by = when, by
     stored.held = None  # answered: whatever held it back no longer matters
     if not rehearsal:
         stored.status = next_status(stored.status, EVENT_REPLIED)

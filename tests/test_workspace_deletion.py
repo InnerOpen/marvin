@@ -171,6 +171,16 @@ def test_a_bundle_made_under_a_former_slug_counts(world, db_session, backup_dir)
     assert world.client.get(f"/api/admin/groups/{world.gid}/delete-preview").json()["backupIsRecent"] is True
 
 
+def test_a_workspace_whose_slug_contains_backup_finds_its_own_bundles(world, db_session, backup_dir):
+    from marvin.services.group.workspace_rename import rename_workspace
+
+    slug = f"{world.marker}-backup-site"
+    rename_workspace(db_session, db_session.get(Groups, world.gid), name=world.name, slug=slug)
+    db_session.commit()
+    backup_dir.bundle(slug, age_hours=2)
+    assert world.client.get(f"/api/admin/groups/{world.gid}/delete-preview").json()["backupIsRecent"] is True
+
+
 # ── events ───────────────────────────────────────────────────────────────────
 
 

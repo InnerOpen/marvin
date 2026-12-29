@@ -15,7 +15,7 @@ import pytest
 
 from marvin.services.backup_engine import engine as eng
 from marvin.services.backup_engine import layout as keys
-from marvin.services.backup_engine.layout import Retention
+from marvin.services.backup_engine.layout import Retention, bundle_slug
 from marvin.services.backup_engine.local_target import LocalBackupTarget
 
 NOW = datetime(2026, 10, 10, 19, 0, tzinfo=UTC)
@@ -66,6 +66,20 @@ def _bundle_keys(target) -> list[str]:
 )
 def test_only_bundles_marvin_named_get_a_key(name, key):
     assert keys.bundle_key(name) == key
+
+
+@pytest.mark.parametrize(
+    ("name", "slug"),
+    [
+        (f"acme-backup-2026-10-10-{TOKEN}.zip", "acme"),
+        (f"acme-co-backup-2026-10-10-scheduled-{TOKEN}.zip", "acme-co"),
+        (f"my-backup-site-backup-2026-10-10-{TOKEN}.zip", "my-backup-site"),  # a slug may itself contain "-backup-"
+        (f"a-backup-x-backup-2026-10-10-{TOKEN}.zip", "a-backup-x"),  # and `a` does not own it
+        ("acme-backup-latest.zip", "acme"),  # no date: what precedes the first marker
+    ],
+)
+def test_a_bundle_names_its_workspace_by_the_date_that_follows_the_slug(name, slug):
+    assert bundle_slug(name) == slug
 
 
 def test_retention_keeps_the_newest_per_workspace_and_never_a_foreign_key():

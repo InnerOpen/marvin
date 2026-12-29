@@ -103,6 +103,18 @@ def _listed(client) -> set[str]:
     return {row["id"] for row in res.json()}
 
 
+@pytest.mark.parametrize("params", [{"limit": 0}, {"limit": -5}, {"limit": 1001}, {"offset": -1}, {"limit": "many"}])
+def test_the_list_refuses_a_limit_or_offset_out_of_range(world, params):
+    assert _sign_in(world, WorkspaceRole.OWNER).get(BASE, params=params).status_code == 422
+
+
+def test_the_list_takes_the_largest_page_and_pages_with_an_offset(world):
+    client = _sign_in(world, WorkspaceRole.OWNER)
+    everything = client.get(BASE, params={"limit": 1000}).json()
+    assert client.get(BASE, params={"limit": 1}).json() == everything[:1]
+    assert client.get(BASE, params={"limit": 1, "offset": 1}).json() == everything[1:2]
+
+
 @pytest.mark.parametrize("role", BELOW_ADMIN)
 def test_member_lists_only_their_own_runs(world, role):
     assert _listed(_sign_in(world, role)) == {world.mine}

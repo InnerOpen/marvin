@@ -15,15 +15,13 @@ from typing import Any
 from alembic import command, config, script
 from alembic.config import Config
 from alembic.runtime import migration
-from sqlalchemy import engine, orm, select, text
+from sqlalchemy import engine, orm, text
 
 from marvin.core import root_logger
 from marvin.core.config import get_app_settings
 from marvin.db.db_setup import session_context
-from marvin.db.models.groups import Groups
 from marvin.repos.all_repositories import get_repositories
 from marvin.repos.seed.init_users import default_user_init
-from marvin.repos.seed.workspace_data_seeder import WorkspaceDataSeeder
 from marvin.repos.seed.workspace_seed_loader import WorkspaceSeedLoader
 from marvin.services.seeders.seeder_service import SeederService
 
@@ -75,15 +73,6 @@ def init_db(session: orm.Session) -> None:
             # Load zip bundle seed files (include assets)
             for zip_file in sorted(seed_dir.glob("workspace-*.zip")):
                 workspace_loader.load_seed_zip(zip_file)
-
-            # Also process legacy entry-only seeds
-            # They name no workspace, so they go into the oldest one (made by the bundles above);
-            # a fresh install has none, and then there is nothing to seed them into.
-            first_workspace = session.execute(select(Groups.id).order_by(Groups.created_at).limit(1)).scalar()
-            if first_workspace is None:
-                logger.info("No workspace exists: skipping the legacy entry-only seeds.")
-            else:
-                WorkspaceDataSeeder(get_repositories(session, group_id=first_workspace), logger).seed_from_directory(seed_dir)
 
 
 def warn_if_retired_default_group() -> None:

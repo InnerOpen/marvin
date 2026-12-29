@@ -11,6 +11,7 @@ from pydantic import UUID4
 from marvin.repos.seed.workspace_exporter import WorkspaceExporter
 from marvin.repos.seed.workspace_seed_loader import WorkspaceSeedLoader
 from marvin.routes._base import BaseAdminController, controller
+from marvin.services.backup_engine.layout import bundle_slug
 
 router = APIRouter(prefix="/backups")
 
@@ -107,9 +108,8 @@ class AdminBackupsController(BaseAdminController):
         result = []
         for p in zips:
             meta = _backup_meta(p)
-            # Parse workspace slug from filename prefix (slug-backup-date-token.zip)
-            parts = p.stem.split("-backup-", 1)
-            meta["workspace_slug"] = parts[0] if len(parts) == 2 else ""
+            # The workspace slug a bundle is named for (slug-backup-date-token.zip); "" for a name that is not one
+            meta["workspace_slug"] = bundle_slug(p.name) if "-backup-" in p.name else ""
             result.append(meta)
 
         return result
