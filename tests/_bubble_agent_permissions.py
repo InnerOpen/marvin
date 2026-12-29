@@ -10,16 +10,12 @@ from marvin.schemas.group.ai_execution import AIAgentRequest
 from marvin.services.ai import agent as loop_mod
 from marvin.services.ai.agent import AgentResult, AgentTool
 from marvin.services.ai.operations.base import ROLE_ADMIN
+from tests._bus import SpyBus
 from tests._users import member_of
 
 READ = "search_content"  # entries_read: allow
 MCP_READ = "mcp__srv__read"
 BLOCKED = "attach_tag"  # Marvin's built-in matrix allows links; the test blocks it explicitly
-
-
-class _Bus:
-    def dispatch(self, **kw):
-        pass
 
 
 class _Loop:
@@ -63,7 +59,7 @@ def ctl(db_session, monkeypatch):
     c.session = db_session
     c.user = SimpleNamespace(id=uuid.uuid4(), admin=False, active_group_id=gid, group_id=gid, **member_of(gid))
     c._logger = None
-    c.event_bus = _Bus()
+    c.event_bus = SpyBus()
     c.loop = _Loop()
     monkeypatch.setattr(oc.AIOperationsController, "group", property(lambda self: SimpleNamespace(name="ws")))
     monkeypatch.setattr(loop_mod, "run_agent_loop", c.loop)

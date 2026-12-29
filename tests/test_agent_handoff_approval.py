@@ -44,6 +44,7 @@ from marvin.services.ai.agents import AgentSpec
 from marvin.services.ai.base import CompletionResult, Message, ToolCall
 from marvin.services.ai.operations.base import ROLE_ADMIN, ROLE_AUTHOR, ROLE_EDITOR
 from marvin.services.event_bus_service.event_types import EventTypes
+from tests._bus import SpyBus
 from tests._users import member_of
 
 # ── The loop ─────────────────────────────────────────────────────────────────
@@ -202,17 +203,6 @@ WORKSHOP = AgentSpec(slug="workshop", name="Workshop", allow_writes=True)
 MATERIALS = AgentSpec(slug="materials", name="Materials", allow_writes=True)
 
 
-class _Bus:
-    def __init__(self):
-        self.events = []
-
-    def dispatch(self, **kw):
-        self.events.append(kw)
-
-    def of(self, event_type):
-        return [e for e in self.events if e["event_type"] == event_type]
-
-
 class _Provider:
     """Scripted per agent (read off the system prompt). Marvin hands each question to `handoff`
     (one or two specialists); a specialist asks before `ask_tool` `asks` times, then answers."""
@@ -268,7 +258,7 @@ def ctl(db_session, monkeypatch):
     c.session = db_session
     c.user = SimpleNamespace(id=uuid.uuid4(), admin=False, active_group_id=gid, group_id=gid, **member_of(gid))
     c._logger = None
-    c.event_bus = _Bus()
+    c.event_bus = SpyBus()
     c.provider = _Provider()
     c.workflow_runs = []
     c.revoked_tools = set()
@@ -695,7 +685,7 @@ def test_the_hourly_task_expires_and_records_the_rejection(ctl, monkeypatch):
 
     res = _ask(ctl)
     _age(ctl, res["threadId"], 24 * 8)
-    bus = _Bus()
+    bus = SpyBus()
 
     @contextmanager
     def session_context():

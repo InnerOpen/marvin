@@ -12,11 +12,20 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from types import SimpleNamespace
 
+from fastapi.testclient import TestClient
 from sqlalchemy import or_
 
+from marvin.app import app
+from marvin.core.dependencies import get_current_user
 from marvin.db.models.groups import Groups
 from marvin.db.models.users.users import Users
 from marvin.services.group.group_purge import purge_group_dependents
+
+
+def sign_in(user) -> TestClient:
+    """A client the app takes to be signed in as `user` (the conftest puts the dependency override back after each test)."""
+    app.dependency_overrides[get_current_user] = lambda: user
+    return TestClient(app)
 
 
 def add_user(db_session, gid, user_id, username: str) -> None:

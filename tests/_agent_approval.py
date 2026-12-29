@@ -4,17 +4,6 @@ from marvin.services.ai.agent import AgentResult
 from marvin.services.ai.base import Message, ToolCall
 
 
-class _Bus:
-    def __init__(self):
-        self.events = []
-
-    def dispatch(self, **kw):
-        self.events.append(kw)
-
-    def types(self):
-        return [e["event_type"] for e in self.events]
-
-
 class _Loop:
     """Scripted `run_agent_loop`: returns the next result; records every call's kwargs."""
 

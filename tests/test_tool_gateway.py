@@ -16,11 +16,10 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from marvin.app import app
-from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import WORKSPACE_ROLE_HIERARCHY, WorkspaceRole
 from tests import _tool_gateway
 from tests._tool_gateway import _user
+from tests._workspaces import sign_in
 
 echo_tools = _tool_gateway.echo_tools
 workspace = _tool_gateway.workspace
@@ -31,8 +30,7 @@ NO_WORKSPACE_ROLES = [None, "admin"]
 
 
 def _client(user) -> TestClient:
-    app.dependency_overrides[get_current_user] = lambda: user
-    return TestClient(app)
+    return sign_in(user)
 
 
 # ── The controller's logic before the extraction (frozen) ─────────────────────

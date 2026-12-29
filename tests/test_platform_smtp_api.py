@@ -20,6 +20,7 @@ from marvin.db.models.users.roles import PlatformRole
 from marvin.services import platform_smtp
 from marvin.services.email import email_senders
 from marvin.services.secrets.platform import get_platform_secret
+from tests._workspaces import sign_in
 
 API = "/api/admin/email/platform-smtp"
 ENV = {
@@ -93,8 +94,7 @@ def _admin(role=PlatformRole.SUPER_ADMIN, email="ada@example.test") -> TestClien
         username="ada",
         email=email,
     )
-    app.dependency_overrides[get_current_user] = lambda: user
-    return TestClient(app)
+    return sign_in(user)
 
 
 def _audit(db_session) -> list[EventLogModel]:

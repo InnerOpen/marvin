@@ -24,7 +24,8 @@ from marvin.services.ai.operations.base import ROLE_ADMIN, ROLE_EDITOR
 from marvin.services.ai.runs import loop
 from marvin.services.ai.runs.tool_binding import restrict_tools
 from marvin.services.event_bus_service.event_types import EventTypes
-from tests._agent_approval import _awaiting, _Bus, _done, _Loop
+from tests._agent_approval import _awaiting, _done, _Loop
+from tests._bus import SpyBus
 from tests._users import member_of
 
 WRITER = AgentSpec(slug="w", name="W", allow_writes=True)
@@ -49,7 +50,7 @@ def ctl(db_session, monkeypatch):
     c.session = db_session
     c.user = SimpleNamespace(id=uuid.uuid4(), admin=False, active_group_id=gid, group_id=gid, **member_of(gid))
     c._logger = None
-    c.event_bus = _Bus()
+    c.event_bus = SpyBus()
     c.loop = _Loop()
     c.bound = []
     monkeypatch.setattr(oc.AIOperationsController, "group", property(lambda self: SimpleNamespace(name="ws")))

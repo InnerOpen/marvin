@@ -20,6 +20,7 @@ from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
 from marvin.services.events.event_catalog import CATALOG, PLATFORM_EVENT_TYPES, get_catalog_entry, is_platform_event
+from tests._workspaces import sign_in
 from tests.workflow_fakes import fake_workflow
 
 EVENTS = "/api/platform/events"
@@ -210,8 +211,7 @@ def _caller(world, role, platform_role=PlatformRole.NONE):
 
 def _sign_in(world, role, platform_role=PlatformRole.NONE) -> TestClient:
     user = _caller(world, role, platform_role)
-    app.dependency_overrides[get_current_user] = lambda: user
-    return TestClient(app)
+    return sign_in(user)
 
 
 def _titles(res) -> set[str]:

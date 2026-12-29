@@ -26,34 +26,6 @@ FLAG = {"kind": "entry", "op": "request_review", "reason": "Refused: ${error.mes
 NOTE = {"kind": "entry", "op": "set_metadata", "metadata": {"error": {"code": "${error.code}", "step": "${error.step}"}}}
 
 
-class _Query:
-    def filter_by(self, **kw):
-        return self
-
-    def filter(self, *criteria):
-        return self
-
-    def all(self):
-        return []
-
-    def scalar(self):
-        return None  # no Canonical URL
-
-
-class _Session:
-    def query(self, _model):
-        return _Query()
-
-    def get(self, _model, _id):
-        return None
-
-    def commit(self):
-        pass
-
-    def rollback(self):
-        pass
-
-
 class _Recorder:
     def __init__(self):
         self.actions, self.finished = [], []
@@ -91,8 +63,8 @@ def _runner(*, fail: dict[str, AutomationActionError]):
     return run
 
 
-def _run(workflow, runner, recorder=None):
-    return engine.run_automation_now(_Session(), uuid.uuid4(), workflow, run_action=runner, recorder=recorder)
+def _run(db_session, workflow, runner, recorder=None):
+    return engine.run_automation_now(db_session, uuid.uuid4(), workflow, run_action=runner, recorder=recorder)
 
 
 @fixture
@@ -113,10 +85,10 @@ def announced(monkeypatch):
 
 
 class TestOnFailureSteps:
-    def test_failed_step_runs_on_failure_steps_with_the_error_in_context(self, announced):
+    def test_failed_step_runs_on_failure_steps_with_the_error_in_context(self, announced, db_session):
         runner = _runner(fail={"subscribe": AutomationActionError("buttondown.subscribe failed: firewall", code="blocked")})
 
-        _run(_workflow([SUBSCRIBE, REMEMBER], on_failure=[FLAG, NOTE]), runner)
+        _run(db_session, _workflow([SUBSCRIBE, REMEMBER], on_failure=[FLAG, NOTE]), runner)
 
         assert [c["action"] for c in runner.calls] == [SUBSCRIBE, FLAG, NOTE]  # REMEMBER never runs
         error = runner.calls[1]["error"]
@@ -128,34 +100,34 @@ class TestOnFailureSteps:
         )
         assert error["at"]
 
-    def test_on_failure_step_templates_resolve_against_the_error(self, announced):
+    def test_on_failure_step_templates_resolve_against_the_error(self, announced, db_session):
         runner = _runner(fail={"subscribe": AutomationActionError("firewall", code="blocked")})
 
-        _run(_workflow([SUBSCRIBE], on_failure=[FLAG, NOTE]), runner)
+        _run(db_session, _workflow([SUBSCRIBE], on_failure=[FLAG, NOTE]), runner)
 
         assert runner.calls[1]["resolved"]["reason"] == "Refused: firewall"
         assert runner.calls[2]["resolved"]["metadata"] == {"error": {"code": "blocked", "step": "subscribe"}}
 
-    def test_error_step_is_the_position_when_the_step_has_no_id(self, announced):
+    def test_error_step_is_the_position_when_the_step_has_no_id(self, announced, db_session):
         runner = _runner(fail={"set_metadata": AutomationActionError("nothing to set")})
 
-        _run(_workflow([{"kind": "emit_event", "event": "x"}, REMEMBER], on_failure=[FLAG]), runner)
+        _run(db_session, _workflow([{"kind": "emit_event", "event": "x"}, REMEMBER], on_failure=[FLAG]), runner)
 
         assert runner.calls[-1]["error"]["step"] == "1" and runner.calls[-1]["error"]["code"] is None
 
-    def test_successful_run_skips_on_failure_steps(self, announced):
+    def test_successful_run_skips_on_failure_steps(self, announced, db_session):
         runner = _runner(fail={})
 
-        result = _run(_workflow([SUBSCRIBE, REMEMBER], on_failure=[FLAG]), runner)
+        result = _run(db_session, _workflow([SUBSCRIBE, REMEMBER], on_failure=[FLAG]), runner)
 
         assert result["ok"] is True
         assert [c["action"] for c in runner.calls] == [SUBSCRIBE, REMEMBER]
 
-    def test_handled_run_is_still_recorded_failed_with_its_on_failure_steps(self, announced):
+    def test_handled_run_is_still_recorded_failed_with_its_on_failure_steps(self, announced, db_session):
         recorder = _Recorder()
         runner = _runner(fail={"subscribe": AutomationActionError("firewall", code="blocked")})
 
-        result = _run(_workflow([SUBSCRIBE, REMEMBER], on_failure=[FLAG, NOTE]), runner, recorder)
+        result = _run(db_session, _workflow([SUBSCRIBE, REMEMBER], on_failure=[FLAG, NOTE]), runner, recorder)
 
         assert result["ok"] is False
         assert [(a["action_index"], a["status"], a.get("on_failure", False)) for a in recorder.actions] == [
@@ -166,22 +138,22 @@ class TestOnFailureSteps:
         finished = recorder.finished[0]
         assert (finished["status"], finished["steps_ok"], finished["steps_failed"], finished["error"]) == ("failed", 0, 1, "firewall")
 
-    def test_failing_on_failure_step_stops_the_rest_and_runs_nothing_again(self, announced):
+    def test_failing_on_failure_step_stops_the_rest_and_runs_nothing_again(self, announced, db_session):
         recorder = _Recorder()
         runner = _runner(
             fail={"subscribe": AutomationActionError("firewall"), "request_review": AutomationActionError("entry not found")},
         )
 
-        result = _run(_workflow([SUBSCRIBE], on_failure=[FLAG, NOTE]), runner, recorder)
+        result = _run(db_session, _workflow([SUBSCRIBE], on_failure=[FLAG, NOTE]), runner, recorder)
 
         assert result["ok"] is False
         assert [c["action"] for c in runner.calls] == [SUBSCRIBE, FLAG]  # once each; NOTE never runs
         assert [a["status"] for a in recorder.actions] == ["failed", "failed"]
 
-    def test_failed_event_names_the_workflows_step_and_says_it_was_handled(self, announced):
+    def test_failed_event_names_the_workflows_step_and_says_it_was_handled(self, announced, db_session):
         runner = _runner(fail={"subscribe": AutomationActionError("firewall", code="blocked")})
 
-        _run(_workflow([SUBSCRIBE], on_failure=[FLAG]), runner)
+        _run(db_session, _workflow([SUBSCRIBE], on_failure=[FLAG]), runner)
 
         failed = announced[-1]
         assert failed["event_type"].name == "automation_failed"
@@ -189,20 +161,20 @@ class TestOnFailureSteps:
         assert failed["message"] == "Automation 'subscribe-on-signup' failed — integration 'buttondown.subscribe': firewall (on-failure steps ran)"
         assert [s.get("on_failure", False) for s in failed["document_data"].steps] == [False, True]
 
-    def test_failed_event_says_when_an_on_failure_step_failed_too(self, announced):
+    def test_failed_event_says_when_an_on_failure_step_failed_too(self, announced, db_session):
         runner = _runner(fail={"subscribe": AutomationActionError("firewall"), "request_review": AutomationActionError("gone")})
 
-        _run(_workflow([SUBSCRIBE], on_failure=[FLAG]), runner)
+        _run(db_session, _workflow([SUBSCRIBE], on_failure=[FLAG]), runner)
 
         assert announced[-1]["message"].endswith("integration 'buttondown.subscribe': firewall (an on-failure step failed too)")
 
-    def test_dry_run_plan_labels_on_failure_steps(self, announced):
+    def test_dry_run_plan_labels_on_failure_steps(self, announced, db_session):
         recorder = CollectingRecorder()
         runner = _runner(fail={"subscribe": AutomationActionError("gate")})
 
         engine._run_targets(
-            _Session(),
-            "G",
+            db_session,
+            uuid.uuid4(),
             _workflow([SUBSCRIBE], on_failure=[FLAG]),
             {"event": {}, "previous": {}, "depth": 0},
             user_id=None,

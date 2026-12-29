@@ -13,6 +13,7 @@ from marvin.app import app
 from marvin.core.dependencies import get_current_user
 from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
 from marvin.services.event_bus_service.event_types import EventTypes, WebhookMode
+from tests._workspaces import sign_in
 
 WS = "/api/platform/event-types"
 ADMIN = "/api/admin/event-types"
@@ -132,8 +133,7 @@ def _caller(world, role, platform_role=PlatformRole.NONE):
 
 def _client(world, role=WorkspaceRole.OWNER, platform_role=PlatformRole.NONE) -> TestClient:
     user = _caller(world, role, platform_role)
-    app.dependency_overrides[get_current_user] = lambda: user
-    return TestClient(app)
+    return sign_in(user)
 
 
 # ── row makers ───────────────────────────────────────────────────────────────
