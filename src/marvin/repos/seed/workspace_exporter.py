@@ -134,8 +134,8 @@ class WorkspaceExporter(
                 for the create_workspace_bundles task), so that task's retention never removes a bundle made by hand
 
         Returns:
-            Path to the created zip file. What it could not take is on ``self.incomplete`` and in the zip's
-            ``meta/backup-status.json`` (see bundle_status); the bundle is still written.
+            Path to the created zip file (`<name>.zip.age` when the workspace encrypts its bundles). What it could not take is on
+            ``self.incomplete`` and in the zip's ``meta/backup-status.json`` (see bundle_status); the bundle is still written.
         """
         import secrets
         from datetime import UTC, datetime
@@ -184,6 +184,10 @@ class WorkspaceExporter(
                 self.logger.error(f"Bundle is incomplete ({len(self.incomplete)} skipped): {self.incomplete[:5]}")
             zf.writestr(bundle_status.STATUS_MEMBER, bundle_status.status_document(self.incomplete))
 
+        # A workspace that holds its own backup keys gets the bundle encrypted to them (`<name>.zip.age`, the plain zip removed).
+        from marvin.services.group import backup_encryption
+
+        zip_path = backup_encryption.seal_bundle(self.repos.session, self.repos.group_id, zip_path)
         self.logger.info(f"Bundle exported to: {zip_path}")
         return zip_path
 

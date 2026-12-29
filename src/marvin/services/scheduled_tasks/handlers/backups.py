@@ -158,7 +158,9 @@ SCHEDULED_LABEL = "scheduled"
 def _prune_scheduled(backup_dir, slug: str, keep: int) -> int:
     """Remove all but the newest `keep` scheduled bundles of one workspace; hand-made bundles are left alone."""
     # "<slug>-backup-" anchors the workspace: another slug that merely starts with this one ("acme-co") differs there.
-    mine = sorted(backup_dir.glob(f"{slug}-backup-*-{SCHEDULED_LABEL}-*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)
+    from marvin.services.group import backup_encryption
+
+    mine = sorted(backup_encryption.bundle_files(backup_dir, f"{slug}-backup-*-{SCHEDULED_LABEL}-*"), key=lambda p: p.stat().st_mtime, reverse=True)
     stale = mine[keep:]
     for path in stale:
         path.unlink(missing_ok=True)

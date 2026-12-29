@@ -90,7 +90,7 @@ def save_backup(session, group_id, zip_path: Path) -> SavedBackup:
     with zip_path.open("rb") as fh:
         while chunk := fh.read(CHUNK):
             digest.update(chunk)
-    target.put_file(key, zip_path, {"sha256": digest.hexdigest()}, "application/zip")
+    target.put_file(key, zip_path, {"sha256": digest.hexdigest()}, "application/octet-stream" if zip_path.suffix == ".age" else "application/zip")
     keep = max(int(_settings_row(session, group_id).backup_keep or 7), 1)
     mine = sorted(target.list(_prefix(slug)))
     stale = mine[:-keep] if len(mine) > keep else []

@@ -207,6 +207,57 @@ def test_a_second_run_copies_the_bundle_and_the_private_file_only_once(data_dir,
     assert (again.bundles_uploaded, again.private_uploaded, again.private_unchanged) == (0, 0, 1)
 
 
+# ── a bundle its workspace already encrypted ────────────────────────────────
+
+
+def _workspace_sealed_bundle(data_dir: Path, owner: Keys) -> Path:
+    """A `<name>.zip.age` in DATA_DIR/backups, as a workspace with its own backup key leaves it."""
+    sealed_name = f"acme-backup-2026-10-11-0123456789abcdef.zip{keys.AGE_SUFFIX}"
+    path = data_dir / "backups" / sealed_name
+    path.write_bytes(pyrage.encrypt(b"PK\x03\x04 the owner's bundle", [owner.identity.to_public()]))
+    return path
+
+
+@pytest.mark.parametrize("operator_encrypts", [True, False])
+def test_a_bundle_the_workspace_encrypted_is_copied_as_it_is_never_encrypted_twice(data_dir, pair, operator_encrypts):
+    owner = Keys()
+    local = _workspace_sealed_bundle(data_dir, owner)
+    target = MemoryBackupTarget()
+    settings = _settings(data_dir, pair.recipient) if operator_encrypts else _settings(data_dir)
+
+    _run(settings, target)
+
+    key = f"bundles/acme/{local.name}"
+    blob, meta = target.objects[key]
+    assert blob == local.read_bytes() and meta[eng.META_ENCRYPTION] == "age" and meta[eng.META_SHA256] == eng.hashlib.sha256(blob).hexdigest()
+    assert pyrage.decrypt(blob, [owner.identity]) == b"PK\x03\x04 the owner's bundle"  # the owner's key alone opens it
+    assert f"bundles/acme/{local.name}.age" not in target.objects
+
+
+def test_the_operators_restore_hands_back_a_workspace_bundle_only_to_its_owner(tmp_path, data_dir, pair):
+    owner = Keys()
+    local = _workspace_sealed_bundle(data_dir, owner)
+    target = MemoryBackupTarget()
+    _run(_settings(data_dir, pair.recipient), target)
+    key = f"bundles/acme/{local.name}"
+    with pytest.raises(BackupError, match="does not open it"):
+        eng.fetch_bundle(target, key, tmp_path / "op", [pair.identity])
+    assert eng.fetch_bundle(target, key, tmp_path / "owner", [owner.identity]).read_bytes() == b"PK\x03\x04 the owner's bundle"
+
+
+def test_bundles_of_both_kinds_are_pruned_together_per_workspace(data_dir, pair):
+    target = MemoryBackupTarget()
+    owner = Keys()
+    for day in (1, 2, 3):
+        (data_dir / "backups" / f"acme-backup-2026-10-0{day}-0123456789abcdef.zip").write_bytes(b"PK plain")
+    _workspace_sealed_bundle(data_dir, owner)  # 2026-10-11, the newest
+    settings = _settings(data_dir, pair.recipient, retention=eng.Retention(bundles=2))
+    _run(settings, target)
+    kept = sorted(k for k in target.objects if k.startswith("bundles/"))
+    # the fixture adds one dated 2026-10-10; the newest two stay: that one (operator-encrypted) and the workspace-encrypted 10-11
+    assert kept == ["bundles/acme/acme-backup-2026-10-10-0123456789abcdef.zip.age", "bundles/acme/acme-backup-2026-10-11-0123456789abcdef.zip.age"]
+
+
 # ── fail closed ─────────────────────────────────────────────────────────────
 
 

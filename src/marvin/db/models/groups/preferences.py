@@ -148,6 +148,13 @@ class GroupPreferencesModel(SqlAlchemyBase, BaseMixins):
         doc="Where the workspace's alerts go (Settings → Automation → Notifications): {types, email, routes}. Null takes "
         "the defaults. Read and written through services/workspace_alerts.py.",
     )
+    backup_encryption_json: Mapped[dict | None] = mapped_column(
+        sa.JSON,
+        nullable=True,
+        doc="How this workspace's own backup bundles are encrypted: {recipients: [{key, label}], includePlatformKey}. A recipient is an "
+        "age public key (age1...) or an SSH public key; only public keys are stored. Null or no recipients: bundles are not encrypted "
+        "by the workspace. Read and written through services/group/backup_encryption.py.",
+    )
     notifications_status_json: Mapped[dict | None] = mapped_column(
         sa.JSON,
         nullable=True,

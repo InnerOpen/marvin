@@ -1,0 +1,295 @@
+---
+// The workspace's own backup keys (Settings > Backups): the public keys its backup bundles are encrypted to, and "Make me a key", which makes
+// a key pair in the browser. Only public keys go to Marvin; the private key is shown once and never sent.
+import type { BackupKeyState } from "@/lib/backupKeys";
+
+interface Props {
+  state: BackupKeyState | null;
+  canEdit: boolean;
+  workspaceName: string;
+}
+const { state, canEdit, workspaceName } = Astro.props;
+const initial = JSON.stringify({ state, canEdit, workspaceName }).replace(/</g, "\\u003c");
+---
+
+<section class="card" id="own-keys">
+  <div class="card-header">
+    <div>
+      <h3>Lock backups with your own key</h3>
+      <p>
+        Backups made after you add a key are encrypted, so only your key opens them. Marvin keeps just the public half. This is separate from the
+        backup key above, which protects the secret values inside a backup. Lose every key and nobody can open those backups, unless you also
+        keep the platform's recovery key (below).
+      </p>
+    </div>
+  </div>
+  <div class="card-body">
+    {state === null ? (
+      <p class="own-keys-note">The keys could not be loaded.</p>
+    ) : (
+      <>
+        <p id="own-keys-empty" class="own-keys-note" hidden>No key yet: backups are not locked by this workspace.</p>
+        <ul id="own-keys-list" class="own-keys"></ul>
+
+        {canEdit && (
+          <>
+            <div class="own-keys-add">
+              <div class="field">
+                <label for="own-key-label">Label (who or what it is for)</label>
+                <input id="own-key-label" type="text" maxlength="60" placeholder="Jared's laptop" class="key-input" />
+              </div>
+              <div class="field">
+                <label for="own-key-text">Public key</label>
+                <textarea id="own-key-text" rows="2" spellcheck="false" placeholder="age1...   or   ssh-ed25519 AAAA... you@laptop" class="key-input mono"></textarea>
+              </div>
+              <div class="actions">
+                <button type="button" id="own-key-add" class="button-secondary">Add this key</button>
+                <button type="button" id="own-key-make" class="button-secondary">Make me a key</button>
+              </div>
+            </div>
+
+            <label class="own-keys-platform" id="own-keys-platform">
+              <input type="checkbox" id="own-key-platform" />
+              <span>
+                Also let the platform's recovery key open them. <small id="own-key-platform-note"></small>
+              </span>
+            </label>
+
+            <div class="actions">
+              <button type="button" id="own-keys-save" class="button">Save keys</button>
+              <span id="own-keys-status" class="status-msg" role="status"></span>
+            </div>
+          </>
+        )}
+        {!canEdit && <p class="own-keys-note">Only a workspace owner can change these keys.</p>}
+      </>
+    )}
+  </div>
+
+  <dialog id="make-key-dialog" class="make-key">
+    <h3>Your new key</h3>
+    <p>
+      This is the <strong>private key</strong>. It opens your backups. Marvin never sees it and cannot show it to you again: copy it or download
+      the file and keep it somewhere safe, like a password manager.
+    </p>
+    <textarea id="make-key-private" rows="3" readonly spellcheck="false" class="key-input mono"></textarea>
+    <div class="actions">
+      <button type="button" id="make-key-copy" class="button-secondary">Copy</button>
+      <button type="button" id="make-key-download" class="button-secondary">Download as a file</button>
+    </div>
+    <div class="field">
+      <label for="make-key-label">Label for this key</label>
+      <input id="make-key-label" type="text" maxlength="60" class="key-input" />
+    </div>
+    <label class="own-keys-platform">
+      <input type="checkbox" id="make-key-saved" />
+      <span>I have saved the private key.</span>
+    </label>
+    <div class="actions">
+      <button type="button" id="make-key-use" class="button" disabled>Use this key</button>
+      <button type="button" id="make-key-cancel" class="button-secondary">Cancel</button>
+    </div>
+  </dialog>
+
+  <script is:inline type="application/json" id="own-keys-initial" set:html={initial} />
+</section>
+
+<script>
+  import {
+    identityFileText,
+    identityFilename,
+    keyProblem,
+    keyTitle,
+    makeKeyPair,
+    saveBody,
+    withKey,
+    withoutKey,
+    type BackupKey,
+    type BackupKeyState,
+  } from "@/lib/backupKeys";
+  import { failureText, requestJson } from "@/lib/backupPage";
+
+  const root = document.getElementById("own-keys");
+  const initial = JSON.parse(document.getElementById("own-keys-initial")?.textContent || "null") as {
+    state: BackupKeyState | null;
+    canEdit: boolean;
+    workspaceName: string;
+  } | null;
+
+  if (root && initial?.state) {
+    const { canEdit, workspaceName } = initial;
+    let keys: BackupKey[] = initial.state.recipients;
+    let includePlatform = initial.state.includePlatformKey;
+    const platformAvailable = initial.state.platformKeyAvailable;
+
+    const list = document.getElementById("own-keys-list") as HTMLUListElement;
+    const empty = document.getElementById("own-keys-empty") as HTMLElement;
+    const status = document.getElementById("own-keys-status") as HTMLElement | null;
+    const labelInput = document.getElementById("own-key-label") as HTMLInputElement | null;
+    const textInput = document.getElementById("own-key-text") as HTMLTextAreaElement | null;
+    const platformBox = document.getElementById("own-key-platform") as HTMLInputElement | null;
+    const platformNote = document.getElementById("own-key-platform-note");
+    const say = (text: string) => { if (status) status.textContent = text; };
+
+    function render() {
+      list.replaceChildren(
+        ...keys.map((k) => {
+          const li = document.createElement("li");
+          const name = document.createElement("strong");
+          name.textContent = keyTitle(k);
+          const detail = document.createElement("span");
+          detail.className = "own-key-detail mono";
+          detail.textContent = `${k.kind === "ssh" ? "SSH" : "age"} ${k.fingerprint ?? ""}`.trim();
+          li.append(name, detail);
+          if (canEdit) {
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.className = "button-secondary";
+            remove.textContent = "Remove";
+            remove.addEventListener("click", () => { keys = withoutKey(keys, k.key); render(); say("Not saved yet."); });
+            li.append(remove);
+          }
+          return li;
+        }),
+      );
+      empty.hidden = keys.length > 0;
+      if (platformBox) {
+        platformBox.checked = includePlatform && platformAvailable;
+        platformBox.disabled = !platformAvailable;
+      }
+      if (platformNote) {
+        platformNote.textContent = platformAvailable
+          ? "Recommended: if you lose your key, the operator can still restore. Leave it out and only your keys can."
+          : "The operator has not set a recovery key on this server, so only your keys will open them.";
+      }
+    }
+    render();
+
+    platformBox?.addEventListener("change", () => { includePlatform = platformBox.checked; say("Not saved yet."); });
+
+    document.getElementById("own-key-add")?.addEventListener("click", () => {
+      const problem = keyProblem(textInput?.value ?? "");
+      if (problem) return say(`✗ ${problem}`);
+      try {
+        keys = withKey(keys, textInput!.value, labelInput?.value ?? "");
+      } catch (err) {
+        return say(failureText(err));
+      }
+      if (textInput) textInput.value = "";
+      if (labelInput) labelInput.value = "";
+      render();
+      say("Not saved yet.");
+    });
+
+    document.getElementById("own-keys-save")?.addEventListener("click", async (event) => {
+      const button = event.currentTarget as HTMLButtonElement;
+      button.disabled = true;
+      say("Saving…");
+      try {
+        const saved = await requestJson<BackupKeyState>("/api/platform/workspace/backup-encryption", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(saveBody(keys, includePlatform)),
+        });
+        keys = saved.recipients;
+        includePlatform = saved.includePlatformKey;
+        render();
+        say(keys.length ? "✓ Saved. Backups made from now on are locked with these keys." : "✓ Saved. Backups are not locked by this workspace.");
+      } catch (err) {
+        say(failureText(err));
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    // ── Make me a key ──
+    const dialog = document.getElementById("make-key-dialog") as HTMLDialogElement;
+    const privateBox = document.getElementById("make-key-private") as HTMLTextAreaElement;
+    const savedBox = document.getElementById("make-key-saved") as HTMLInputElement;
+    const useButton = document.getElementById("make-key-use") as HTMLButtonElement;
+    const madeLabel = document.getElementById("make-key-label") as HTMLInputElement;
+    let made: { identity: string; recipient: string } | null = null;
+
+    const closeDialog = () => {
+      made = null;
+      privateBox.value = ""; // the private key does not outlive the dialog on the page
+      savedBox.checked = false;
+      useButton.disabled = true;
+      dialog.close();
+    };
+
+    document.getElementById("own-key-make")?.addEventListener("click", async (event) => {
+      const button = event.currentTarget as HTMLButtonElement;
+      button.disabled = true;
+      try {
+        made = await makeKeyPair();
+        privateBox.value = made.identity;
+        madeLabel.value = `Key made ${new Date().toLocaleDateString()}`;
+        dialog.showModal();
+      } catch (err) {
+        say(failureText(err, "Could not make a key in this browser"));
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    savedBox.addEventListener("change", () => { useButton.disabled = !savedBox.checked; });
+
+    document.getElementById("make-key-copy")?.addEventListener("click", async (event) => {
+      const button = event.currentTarget as HTMLButtonElement;
+      await navigator.clipboard.writeText(privateBox.value);
+      button.textContent = "Copied!";
+      setTimeout(() => { button.textContent = "Copy"; }, 2000);
+    });
+
+    document.getElementById("make-key-download")?.addEventListener("click", () => {
+      if (!made) return;
+      const blob = new Blob([identityFileText(made.identity, made.recipient)], { type: "text/plain" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = identityFilename(workspaceName);
+      link.click();
+      URL.revokeObjectURL(link.href);
+    });
+
+    useButton.addEventListener("click", () => {
+      if (!made) return;
+      try {
+        keys = withKey(keys, made.recipient, madeLabel.value);
+      } catch (err) {
+        say(failureText(err));
+      }
+      closeDialog();
+      render();
+      say("Key added, not saved yet: press Save keys.");
+    });
+
+    document.getElementById("make-key-cancel")?.addEventListener("click", closeDialog);
+    dialog.addEventListener("cancel", closeDialog);
+  }
+</script>
+
+<style>
+  .own-keys { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+  /* The rows are made by the script, so they carry no scope attribute: :global. */
+  .own-keys :global(li) { display: flex; align-items: center; gap: 0.75rem; padding: 0.625rem 0.875rem; border: 1px solid var(--line); border-radius: var(--radius); }
+  .own-keys :global(li strong) { font-size: 0.875rem; }
+  .own-keys :global(.own-key-detail) { flex: 1; min-width: 0; font-size: 0.75rem; color: var(--muted); overflow-wrap: anywhere; }
+  .own-keys-note { margin: 0; font-size: 0.875rem; color: var(--muted); }
+  .own-keys-add { display: grid; gap: 0.75rem; }
+  .own-keys-add .field, .make-key .field { display: grid; gap: 0.375rem; }
+  .make-key .field { margin-bottom: 0.75rem; }
+  .own-keys-add label, .own-keys-platform { font-size: 0.875rem; }
+  .own-keys-platform { display: flex; align-items: flex-start; gap: 0.5rem; }
+  .own-keys-platform small { display: block; color: var(--muted); font-size: 0.8125rem; }
+  .key-input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--ink); font-size: 0.875rem; }
+  .mono { font-family: var(--font-mono, monospace); }
+  .actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+  .make-key { max-width: 34rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); }
+  .make-key::backdrop { background: rgb(0 0 0 / 0.5); }
+  .make-key h3 { margin: 0 0 0.5rem; }
+  .make-key p { margin: 0 0 0.75rem; font-size: 0.875rem; line-height: 1.5; }
+  .make-key textarea { margin-bottom: 0.75rem; }
+  .make-key .actions { margin-bottom: 0.75rem; }
+  .make-key .own-keys-platform { margin: 0.75rem 0; }
+</style>
