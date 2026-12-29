@@ -40,12 +40,23 @@ export function formatInterval(seconds: number | null | undefined): string {
   return `every ${(seconds / 3600).toFixed(1)} h`;
 }
 
-/** How a target's backups are encrypted, from the setting its last run recorded: "age, 2 recipient(s)", "None (stored unencrypted)", or "—" when
- *  no run has said (a run from before encryption existed). */
+/** How a target's backups are encrypted, from the setting its last run recorded: "age, 2 recipient(s) (<the keys' fingerprints>)", "None (stored
+ *  unencrypted)", or "—" when no run has said (a run from before encryption existed). */
 export function formatEncryption(settings: Record<string, string> | null | undefined): string {
   const value = settings?.encryption;
   if (!value) return "—";
-  return value === "none" ? "None (stored unencrypted)" : value;
+  if (value === "none") return "None (stored unencrypted)";
+  return settings?.encryptionKeys ? `${value} (${settings.encryptionKeys})` : value;
+}
+
+/** Whether the key the backend adds to a workspace's own bundles (its recovery key) is one this target's job also encrypts to, so the same
+ *  private key opens both. Null when there is nothing to say: no recovery key on the backend, or this target is not encrypted. */
+export function recoveryKeyNote(recoveryKeys: string[] | null | undefined, settings: Record<string, string> | null | undefined): string | null {
+  const jobKeys = (settings?.encryptionKeys ?? "").split(",").map((k) => k.trim()).filter(Boolean);
+  if (!recoveryKeys?.length || !jobKeys.length) return null;
+  return recoveryKeys.every((k) => jobKeys.includes(k))
+    ? "The backend's recovery key is one of these, so the same private key opens a workspace's own bundles too."
+    : "The backend's recovery key is not one of these: a workspace's own bundles would need a different private key.";
 }
 
 /** 48 hourly · 30 daily · 8 weekly; a count that is off (0) or wasn't recorded is left out. */

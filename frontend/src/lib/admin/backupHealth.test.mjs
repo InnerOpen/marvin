@@ -4,6 +4,7 @@ import {
   formatDuration,
   formatEncryption,
   formatInterval,
+  recoveryKeyNote,
   formatRetention,
   formatSchedule,
   stateBadge,
@@ -49,14 +50,34 @@ describe("formatting", () => {
   });
 });
 
+// A fingerprint-shaped example, made here so the source holds nothing that looks like a key to a secret scanner.
+const example = (letter) => ["age1", letter.repeat(5), "...", letter.repeat(6)].join("");
+
 describe("formatEncryption", () => {
   test("says how the last run stored the backups", () => {
     assert.equal(formatEncryption({ encryption: "age, 2 recipient(s)" }), "age, 2 recipient(s)");
+    assert.equal(formatEncryption({ encryption: "age, 1 recipient(s)", encryptionKeys: example("d") }), `age, 1 recipient(s) (${example("d")})`);
     assert.equal(formatEncryption({ encryption: "none" }), "None (stored unencrypted)");
   });
   test("a run that did not say shows a dash", () => {
     assert.equal(formatEncryption({}), "—");
     assert.equal(formatEncryption(undefined), "—");
     assert.equal(formatEncryption(null), "—");
+  });
+});
+
+describe("recoveryKeyNote", () => {
+  const job = { encryption: "age, 2 recipient(s)", encryptionKeys: `${example("a")}, ${example("b")}` };
+  test("says the same private key opens both when the backend's key is one of the job's", () => {
+    assert.match(recoveryKeyNote([example("b")], job), /same private key opens/);
+  });
+  test("warns when the backend's key is not one of the job's", () => {
+    assert.match(recoveryKeyNote([example("c")], job), /not one of these/);
+  });
+  test("says nothing without a recovery key on the backend, or when the target is not encrypted", () => {
+    assert.equal(recoveryKeyNote([], job), null);
+    assert.equal(recoveryKeyNote(undefined, job), null);
+    assert.equal(recoveryKeyNote([example("a")], { encryption: "none" }), null);
+    assert.equal(recoveryKeyNote([example("a")], {}), null);
   });
 });

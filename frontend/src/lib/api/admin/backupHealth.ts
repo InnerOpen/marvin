@@ -61,6 +61,8 @@ interface BackupTarget {
 
 export interface BackupHealth {
   now: string;
+  /** Fingerprints of the platform recovery key(s) the backend has (BACKUP_AGE_RECIPIENTS); never the keys. */
+  recoveryKeys: string[];
   targets: BackupTarget[];
   runs: BackupRun[];
 }

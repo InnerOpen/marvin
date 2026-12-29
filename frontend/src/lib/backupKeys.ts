@@ -14,6 +14,8 @@ export interface BackupKeyState {
   recipients: BackupKey[];
   includePlatformKey: boolean;
   platformKeyAvailable: boolean;
+  /** Which recovery key(s) the platform would add: fingerprints, never the keys. */
+  platformKeys?: { fingerprint: string; kind: string | null }[];
   encrypted: boolean;
 }
 
@@ -63,6 +65,11 @@ export function withoutKey(list: BackupKey[], key: string): BackupKey[] {
 /** The body of PUT /api/platform/workspace/backup-encryption. */
 export function saveBody(list: BackupKey[], includePlatformKey: boolean) {
   return { recipients: list.map(({ key, label }) => ({ key, label })), includePlatformKey };
+}
+
+/** "Recovery key: <fingerprint>." for the platform's key(s), or an empty string when there are none. */
+export function platformKeyText(keys: { fingerprint: string }[] | undefined): string {
+  return keys?.length ? `Recovery key: ${keys.map((k) => k.fingerprint).join(", ")}.` : "";
 }
 
 /** A key shortened for a list: the label if there is one, else the fingerprint. */

@@ -22,6 +22,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from marvin.db.models.groups.preferences import GroupPreferencesModel
+from marvin.services.backup_engine.layout import short_key
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +59,7 @@ def fingerprint(key: str) -> str:
     if kind_of(key) == "ssh":
         blob = base64.b64decode(key.split()[1] + "=" * (-len(key.split()[1]) % 4))
         return "SHA256:" + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
-    return f"{key[:9]}...{key[-6:]}"
+    return short_key(key)
 
 
 def parse_recipient(key: str):
@@ -102,6 +103,15 @@ def platform_recipients() -> list[str]:
     return [r for r in re.split(r"[,\s]+", os.environ.get("BACKUP_AGE_RECIPIENTS") or "") if r]
 
 
+def platform_key_fingerprints() -> list[dict]:
+    """The platform recovery keys as the backend has them, each as {fingerprint, kind}: to show whose key it is, never the key's text."""
+    out = []
+    for key in platform_recipients():
+        kind = kind_of(key)
+        out.append({"fingerprint": fingerprint(key) if kind else f"{key[:9]}... (not a valid key)", "kind": kind})
+    return out
+
+
 def _row(session: Session, group_id) -> GroupPreferencesModel | None:
     return session.query(GroupPreferencesModel).filter_by(group_id=group_id).one_or_none()
 
@@ -123,6 +133,7 @@ def describe(session: Session, group_id) -> dict:
         ],
         "includePlatformKey": bool(data["includePlatformKey"]),
         "platformKeyAvailable": bool(platform_recipients()),
+        "platformKeys": platform_key_fingerprints(),
         "encrypted": bool(data["recipients"]),
     }
 

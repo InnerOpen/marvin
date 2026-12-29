@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { identityFilename, identityFileText, keyProblem, keyTitle, makeKeyPair, MAX_KEYS, saveBody, withKey, withoutKey } from "./backupKeys.ts";
+import { identityFilename, identityFileText, keyProblem, keyTitle, makeKeyPair, MAX_KEYS, platformKeyText, saveBody, withKey, withoutKey } from "./backupKeys.ts";
 
 test("a key pair made in the browser is the standard age kind, not the post-quantum default", async () => {
   const { identity, recipient } = await makeKeyPair();
@@ -60,4 +60,13 @@ test("only keys and labels are sent", () => {
 test("a key is shown by its label, else its fingerprint", () => {
   assert.equal(keyTitle({ key: "age1aaa", label: "Jared laptop" }), "Jared laptop");
   assert.equal(keyTitle({ key: "age1aaa", label: "", fingerprint: "age1aaa...bbbbbb" }), "age1aaa...bbbbbb");
+});
+
+// A fingerprint-shaped example, made here so the source holds nothing that looks like a key to a secret scanner.
+const example = (letter) => ["age1", letter.repeat(5), "...", letter.repeat(6)].join("");
+
+test("the platform's recovery key is shown by fingerprint, or not at all", () => {
+  assert.equal(platformKeyText([{ fingerprint: example("x") }]), `Recovery key: ${example("x")}.`);
+  assert.equal(platformKeyText([]), "");
+  assert.equal(platformKeyText(undefined), "");
 });
