@@ -12,6 +12,7 @@ from marvin.repos.seed.workspace_exporter import WorkspaceExporter
 from marvin.repos.seed.workspace_seed_loader import WorkspaceSeedLoader
 from marvin.routes._base import BaseAdminController, controller
 from marvin.services.backup_engine.layout import bundle_slug
+from marvin.services.group import backup_encryption
 
 router = APIRouter(prefix="/backups")
 
@@ -101,8 +102,8 @@ class AdminBackupsController(BaseAdminController):
             group = find_group_by_slug(self.repos.session, workspace_slug)
             if group is not None:
                 slugs = list(dict.fromkeys([group.slug or workspace_slug, *former_slugs(self.repos.session, group.id)]))
-        patterns = [f"{slug}-backup-*.zip" for slug in slugs] or ["*.zip"]
-        found = {p for pattern in patterns for p in backup_dir.glob(pattern)}
+        patterns = [f"{slug}-backup-*" for slug in slugs] or ["*"]
+        found = {p for pattern in patterns for p in backup_encryption.bundle_files(backup_dir, pattern)}
         zips = sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
 
         result = []
@@ -124,7 +125,7 @@ class AdminBackupsController(BaseAdminController):
         Returns:
             Zip file download
         """
-        if not filename.endswith(".zip") or "/" in filename or "\\" in filename or ".." in filename:
+        if not backup_encryption.is_bundle_filename(filename) or "/" in filename or "\\" in filename or ".." in filename:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid filename")
 
         zip_path = self.directories.BACKUP_DIR / filename
@@ -133,7 +134,7 @@ class AdminBackupsController(BaseAdminController):
 
         return FileResponse(
             path=str(zip_path),
-            media_type="application/zip",
+            media_type="application/octet-stream" if filename.endswith(".age") else "application/zip",
             filename=filename,
         )
 
@@ -181,6 +182,8 @@ class AdminBackupsController(BaseAdminController):
         try:
             content = file.file.read()
             zip_path.write_bytes(content)
+            if backup_encryption.is_age_file(zip_path):
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=backup_encryption.ENCRYPTED_BUNDLE_MESSAGE)
 
             loader = WorkspaceSeedLoader(workspace_repos)
             results = loader.load_seed_zip(zip_path, overwrite=overwrite, target_group_id=str(workspace_id), backup_key=backup_key)

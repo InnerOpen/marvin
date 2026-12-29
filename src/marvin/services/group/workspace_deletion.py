@@ -21,6 +21,7 @@ def _bundles(session: Session, group: Any, backup_dir: Path) -> list[tuple[Path,
     """The (path, mtime) of every backup bundle of ``group`` in ``backup_dir``. Bundles are
     ``<slug>-backup-<date>-<token>.zip``; a renamed workspace's earlier bundles carry its former slugs."""
     from marvin.services.backup_engine.layout import bundle_slug
+    from marvin.services.group import backup_encryption
     from marvin.services.group.workspace_rename import former_slugs
 
     if not backup_dir.exists():
@@ -28,7 +29,7 @@ def _bundles(session: Session, group: Any, backup_dir: Path) -> list[tuple[Path,
     slugs = list(dict.fromkeys([s for s in (group.slug, *former_slugs(session, group.id)) if s]))
     found = []
     for slug in slugs:
-        for path in backup_dir.glob(f"{slug}-backup-*.zip"):
+        for path in backup_encryption.bundle_files(backup_dir, f"{slug}-backup-*"):
             if bundle_slug(path.name) != slug:  # `a-backup-` must not match `a-backup-x-backup-...`'s owner
                 continue
             found.append((path, path.stat().st_mtime))

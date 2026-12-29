@@ -878,20 +878,22 @@ def backup_bundles(settings: BackupSettings, target: BackupTarget, report: Repor
         return
     remote = target.list(BUNDLES_PREFIX)
     with _work_dir(work) as scratch:
-        for path in sorted(folder.glob("*.zip")):
+        for path in sorted([*folder.glob("*.zip"), *folder.glob(f"*.zip{AGE_SUFFIX}")]):
             plain = bundle_key(path.name)
             if plain is None:
                 continue
-            key = sealed(plain) if settings.encrypting else plain
+            # A `.zip.age` is a bundle its workspace already encrypted to its own keys: copied as it is, never encrypted a second time.
+            own_sealed = is_sealed(path.name)
+            key = sealed(plain) if settings.encrypting and not own_sealed else plain
             if key not in remote:
                 if not dry_run:
-                    upload, _, extra = _for_upload(settings, path, scratch)  # raises when encryption fails: nothing is sent
+                    upload, _, extra = (path, "", {META_ENCRYPTION: "age"}) if own_sealed else _for_upload(settings, path, scratch)
                     try:
                         target.put_file(
                             key,
                             upload,
                             {META_SHA256: file_digest(upload), **extra},
-                            "application/zip" if upload == path else "application/octet-stream",
+                            "application/zip" if upload == path and not own_sealed else "application/octet-stream",
                         )
                     finally:
                         if upload != path:
@@ -900,7 +902,7 @@ def backup_bundles(settings: BackupSettings, target: BackupTarget, report: Repor
                 report.bundles_uploaded_bytes += path.stat().st_size
                 remote[key] = TargetObject(key=key, size=path.stat().st_size)
                 log.info("bundle: %s", key)
-            if settings.encrypting and plain in remote:  # the plaintext copy of what is now encrypted
+            if settings.encrypting and not own_sealed and plain in remote:  # the plaintext copy of what is now encrypted
                 if not dry_run:
                     target.delete([plain])
                     del remote[plain]

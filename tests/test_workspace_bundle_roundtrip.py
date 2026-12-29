@@ -108,7 +108,13 @@ EXPECTED = {
     ),
     GroupPreferencesModel: (
         (),
-        {"trash_reminded_on": RUNTIME, "notifications_status_json": RUNTIME, "notifications_json": "its routes name integrations by id"},
+        {
+            "trash_reminded_on": RUNTIME,
+            "notifications_status_json": RUNTIME,
+            "notifications_json": "its routes name integrations by id",
+            # Who can open a workspace's backups is its owner's setting: an imported bundle (anyone's) must not add a recipient.
+            "backup_encryption_json": "the owner's own setting, never set by an imported bundle",
+        },
     ),
     WorkspacePackageModel: (("slug",), {"created_by": USER}),
     WorkspaceVariable: (("slug",), {}),

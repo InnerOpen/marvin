@@ -185,6 +185,19 @@ Admin: **Admin → Operations → Backups** (`/admin/backups`) and `/api/admin/b
 
 These are per-workspace content exports kept on the data volume. For the whole installation (users, tokens, event logs, the `.secret`, uploaded files) copied off the cluster every hour, see [Off-site backup](offsite-backup.md). To get backup and other platform alerts by email or Slack, see [Getting alerts outside Marvin](offsite-backup.md#getting-alerts-outside-marvin).
 
+### Locking a workspace's bundles with its own key
+
+A workspace owner can have the workspace's backup bundles encrypted to keys only they hold (**Settings → Backups → Lock backups with your own key**, `GET/PUT /api/platform/workspace/backup-encryption`, OWNER or SUPER_ADMIN to change).
+
+- **Keys.** Public keys only: an age key (`age1…`) or an SSH public key (`ssh-ed25519 …` or `ssh-rsa …`), up to 10, each with an optional label. **Make me a key** makes an age key pair in the browser, shows the private key once (copy, or download it as a file) and sends only the public key; Marvin never sees the private one.
+- **What it does.** Every bundle made afterwards (Create Backup, the daily scheduled bundle, a backup to the workspace's own bucket) is written as `<name>.zip.age`, encrypted to the keys, and the plain zip is removed. Bundles already made are not changed. With no keys the bundles are plain zips, as before. The backup job copies a `.zip.age` to its targets as it is: it is not encrypted a second time.
+- **The platform's recovery key.** If the operator set `BACKUP_AGE_RECIPIENTS` in the backend's environment (chart: `extraEnv`; the same public keys the backup job encrypts to, which the job gets from each target's `env`), the owner can leave **Also let the platform's recovery key open them** on (the default): the operator can then restore a bundle if every key of the owner's is lost. Off, only the owner's keys open it. Without an operator key the choice is not offered.
+- **Lost keys.** Marvin cannot open a bundle none of whose keys it holds: lose every key and the bundle is gone. The page says so.
+- **Fails closed.** If the workspace has keys and encryption fails, no bundle is kept (not even a plain one) and the request fails.
+- **Restoring.** An encrypted bundle cannot be imported directly: decrypt it with the private key first, then import the `.zip` (Settings → Backups → Import). The import says so if given a `.zip.age`: `age -d -i identity.txt backup.zip.age > backup.zip` (an SSH key works the same way: `age -d -i ~/.ssh/id_ed25519 …`). The backup job's `bundle` command (see [Off-site backup](offsite-backup.md)) fetches an encrypted off-site copy only for someone holding the key.
+- **Keys are x25519 or SSH, not post-quantum.** The browser library's default key kind is a post-quantum hybrid that the server's age library cannot encrypt to yet, so Make me a key makes the standard kind.
+- **Log.** A change of the key set is a `workspace_settings_changed` event (key count and whether the platform key is included; never a key).
+
 ## Settings reference
 
 | Variable | Default | Notes |

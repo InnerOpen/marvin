@@ -11,14 +11,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import APIRouter, File, Form, Query, Response, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
 from marvin.repos.seed.workspace_exporter import WorkspaceExporter
 from marvin.repos.seed.workspace_seed_loader import WorkspaceSeedLoader
 from marvin.routes._base import BaseUserController, controller
 from marvin.routes._base.checks import require_workspace_admin
+from marvin.schemas.platform.backup_encryption import BackupEncryptionRead, BackupEncryptionUpdate
 from marvin.services.backup_engine.layout import DATED_BUNDLE
+from marvin.services.group import backup_encryption
 
 router = APIRouter(prefix="/workspace")
 
@@ -98,10 +100,13 @@ class WorkspaceController(BaseUserController):
         """
         require_workspace_admin(self.user, self.group_id)
         exporter = WorkspaceExporter(self.repos)
-        zip_path = exporter.export_workspace_bundle(
-            include_system_types=include_system_types,
-            temp_dir=self.directories.BACKUP_DIR,
-        )
+        try:
+            zip_path = exporter.export_workspace_bundle(
+                include_system_types=include_system_types,
+                temp_dir=self.directories.BACKUP_DIR,
+            )
+        except backup_encryption.BackupEncryptionError as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
 
         meta = _backup_meta(zip_path)
         meta["download_url"] = f"/api/platform/workspace/backups/{zip_path.name}"
@@ -144,6 +149,67 @@ class WorkspaceController(BaseUserController):
             "filename": f"marvin-backup-key-{slug}.txt",
         }
 
+    @router.get("/backup-encryption", response_model=BackupEncryptionRead, summary="Get the workspace's backup keys")
+    def get_backup_encryption(self) -> BackupEncryptionRead:
+        """The public keys this workspace's backup bundles are encrypted to (none: bundles are not encrypted by the workspace)."""
+        require_workspace_admin(self.user, self.group_id)
+        return BackupEncryptionRead.model_validate(backup_encryption.describe(self.repos.session, self.group_id))
+
+    @router.put("/backup-encryption", response_model=BackupEncryptionRead, summary="Set the workspace's backup keys")
+    def set_backup_encryption(self, body: BackupEncryptionUpdate) -> BackupEncryptionRead:
+        """Replace the public keys this workspace's bundles are encrypted to. OWNER or SUPER_ADMIN only.
+
+        Only public keys are stored (age `age1...` or SSH). Bundles made from now on are written as `<name>.zip.age` and open only with one of
+        these keys (and the platform's recovery key, if `includePlatformKey` and the operator set one): a lost key is a lost backup. Bundles
+        already written are not changed. An empty list turns the workspace's encryption off. Importing an encrypted bundle needs it
+        decrypted first.
+        """
+        from fastapi import HTTPException
+        from fastapi import status as http_status
+
+        from marvin.db.models.users.roles import PlatformRole, WorkspaceRole
+
+        if not (self.user.platform_role == PlatformRole.SUPER_ADMIN or self.user.has_workspace_role(self.group_id, WorkspaceRole.OWNER)):
+            raise HTTPException(
+                status_code=http_status.HTTP_403_FORBIDDEN, detail="Changing the workspace's backup keys requires OWNER or SUPER_ADMIN role."
+            )
+        before = backup_encryption.describe(self.repos.session, self.group_id)
+        try:
+            after = backup_encryption.save(
+                self.repos.session,
+                self.group_id,
+                [{"key": r.key, "label": r.label} for r in body.recipients],
+                body.include_platform_key,
+            )
+        except backup_encryption.BackupEncryptionError as exc:
+            raise HTTPException(status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        self._announce_backup_key_change(before, after)
+        return BackupEncryptionRead.model_validate(after)
+
+    def _announce_backup_key_change(self, before: dict, after: dict) -> None:
+        """workspace_settings_changed when who can open the workspace's backups changes: key fingerprints, never a key's text."""
+        from marvin.services.event_bus_service.event_types import EventOperation, EventTypes, EventWorkspaceSettingsData
+
+        old = {r["fingerprint"] for r in before["recipients"]}
+        new = {r["fingerprint"] for r in after["recipients"]}
+        if old == new and before["includePlatformKey"] == after["includePlatformKey"]:
+            return
+        parts = [f"{len(old)} to {len(new)} key(s)"]
+        if before["includePlatformKey"] != after["includePlatformKey"]:
+            parts.append("platform key " + ("included" if after["includePlatformKey"] else "left out"))
+        self.event_bus.dispatch(
+            integration_id="workspace_backups",
+            group_id=self.group_id,
+            event_type=EventTypes.workspace_settings_changed,
+            document_data=EventWorkspaceSettingsData(
+                operation=EventOperation.update, workspace_id=self.group_id, changed_fields=["backup_encryption"]
+            ),
+            message=("Backup keys: " + ", ".join(parts))[:1000],
+            user_id=self.user.id,
+            entity_id=self.group_id,
+            entity_type="workspace",
+        )
+
     def _backup_prefixes(self) -> tuple[str, ...]:
         """Filename prefixes of this workspace's backup zips: its slug, and any it had before a rename."""
         from marvin.services.group.workspace_rename import former_slugs
@@ -178,7 +244,7 @@ class WorkspaceController(BaseUserController):
         if not backup_dir.exists():
             return []
 
-        zips = sorted(backup_dir.glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)
+        zips = sorted(backup_encryption.bundle_files(backup_dir), key=lambda p: p.stat().st_mtime, reverse=True)
 
         zips = [p for p in zips if self._is_own_backup(p.name, prefixes)]
 
@@ -200,7 +266,7 @@ class WorkspaceController(BaseUserController):
         require_workspace_admin(self.user, self.group_id)
         from fastapi import HTTPException, status
 
-        if not filename.endswith(".zip") or "/" in filename or "\\" in filename or ".." in filename:
+        if not backup_encryption.is_bundle_filename(filename) or "/" in filename or "\\" in filename or ".." in filename:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid filename")
 
         prefixes = self._backup_prefixes()
@@ -213,7 +279,7 @@ class WorkspaceController(BaseUserController):
 
         return FileResponse(
             path=str(zip_path),
-            media_type="application/zip",
+            media_type="application/octet-stream" if filename.endswith(".age") else "application/zip",
             filename=filename,
         )
 
@@ -269,6 +335,8 @@ class WorkspaceController(BaseUserController):
         try:
             content = file.file.read()
             zip_path.write_bytes(content)
+            if backup_encryption.is_age_file(zip_path):
+                raise HTTPException(status_code=http_status.HTTP_400_BAD_REQUEST, detail=backup_encryption.ENCRYPTED_BUNDLE_MESSAGE)
 
             from marvin.repos.all_repositories import get_repositories
 
