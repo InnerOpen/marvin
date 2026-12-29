@@ -249,6 +249,7 @@ const steps = overview
   section.card h3 { font-size: 18px; font-weight: 600; }
   .card-body p { font-size: 14px; line-height: 1.5; }
   .card-body ul, .card-body li { font-size: 14px; }
+  .table, .table td, dl { font-size: 14px; } /* tables and lists took the body's 16px, larger than the 14px text around them */
   section.card { margin-bottom: 20px; }
   .switch-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
   .switch-form { display: grid; gap: 16px; margin: 16px 0; max-width: 560px; }
@@ -287,4 +288,5 @@ const steps = overview
   dt { color: var(--muted); }
   dd { margin: 0; }
   code { word-break: break-all; }
+  .table code { word-break: normal; white-space: nowrap; } /* a route such as /my/measurements stays in one piece; the table scrolls sideways if it must */
 </style>

@@ -508,6 +508,7 @@ const statusOf = (p: AppPerson) => (p.lockedUntil ? "Locked" : p.status === "dis
   section.card h3 { font-size: 18px; font-weight: 600; }
   .card-body p { font-size: 14px; line-height: 1.5; }
   .card-body ul, .card-body li { font-size: 14px; }
+  .table, .table td, dl { font-size: 14px; } /* tables and lists took the body's 16px, larger than the 14px text around them */
   section.card { margin-bottom: 20px; overflow: visible; } /* the shared .card hides overflow, which would cut the More menu off */
   .card-body p { margin: 6px 0; }
   .search-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }

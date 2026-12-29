@@ -23,3 +23,11 @@ test("the notes have no colored stripe and set the text colour", () => {
 test("a link in the page's text is coloured and underlined", () => {
   assert.match(PAGE, /section a:not\(\.button\) \{ color: var\(--accent\); text-decoration: underline; \}/);
 });
+
+test("the tables and lists use the page's 14px text, not the body's 16px, and route chips are not cut in the middle of a word", () => {
+  for (const name of ["../pages/workspace/site-users.astro", "../pages/workspace/site-users/people.astro"]) {
+    const page = readFileSync(new URL(name, import.meta.url), "utf8");
+    assert.match(page, /\.table, \.table td, dl \{ font-size: 14px; \}/, name);
+  }
+  assert.match(PAGE, /\.table code \{ word-break: normal; white-space: nowrap; \}/);
+});
