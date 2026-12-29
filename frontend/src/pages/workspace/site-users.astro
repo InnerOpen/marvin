@@ -105,7 +105,7 @@ const steps = overview
             <span id="signin-status" class="muted" role="status"></span>
           </div>
         </form>
-        <p class="warn" id="off-warning" hidden>Turning sign-in off signs everyone out of the site at once, and turning it on again does not bring those sign-ins back.</p>
+        <p class="notice" data-status-icon="warn" role="status" id="off-warning" hidden>Turning sign-in off signs everyone out of the site at once, and turning it on again does not bring those sign-ins back.</p>
 
         <div class="hosted">
           <h4>Sign-in page</h4>
@@ -189,7 +189,7 @@ const steps = overview
           <dt>People's files</dt>
           <dd>{storage.files} file{storage.files === 1 ? "" : "s"}, {formatBytes(storage.fileBytes)}, in <code>{storage.filesLocation}</code> on the server's own disk.</dd>
         </dl>
-        <p class="warn">{storage.inMarvinBackups.privateFiles ? "Marvin's backups include these files." : "Marvin's backups do NOT include people's files. Back that folder up yourself before anyone relies on it."} <a href="/workspace/settings/backups">Backups</a></p>
+        <p class="notice" data-status-icon={storage.inMarvinBackups.privateFiles ? "ok" : "warn"} role="status">{storage.inMarvinBackups.privateFiles ? "Marvin's backups include these files." : "Marvin's backups do NOT include people's files. Back that folder up yourself before anyone relies on it."} <a href="/workspace/settings/backups">Backups</a></p>
       </div></section>
     </>
   )}
@@ -260,7 +260,10 @@ const steps = overview
   .form-grid small { font-size: 12px; font-weight: 400; color: var(--muted); }
   .check { display: flex; gap: 8px; align-items: center; font-size: 14px; }
   .form-actions { display: flex; gap: 12px; align-items: center; justify-content: flex-start; }
-  .warn { margin: 8px 0 0; padding: 8px 12px; background: var(--panel-2); border-left: 3px solid var(--gold); border-radius: 4px; }
+  /* A status box (the icon comes from data-status-icon in global.css): a plain border and the page's own text colour, no stripe. */
+  .notice { margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--radius); color: var(--ink); font-size: 14px; }
+  /* A link inside the page's text: global.css leaves links as plain text, which read as no link at all here. */
+  section a:not(.button) { color: var(--accent); text-decoration: underline; }
   .hosted { margin: 16px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
   .hosted h4 { margin: 0 0 4px; font-size: 14px; }
   .hosted p { margin: 0 0 8px; }
