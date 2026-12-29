@@ -45,7 +45,11 @@ Admins and Owners see accounts, not contents.
 
 ## Where things are kept, and the backups
 
-Accounts and records are in Marvin's database, so database backups include them. **People's files are not.** They are on the server's own disk in `DATA_DIR/app_private`, never under the public `/assets` root, and Marvin's backups do not include that folder: back it up yourself, or keep it on a volume that is. After a restore without it, every file's download is a 404.
+Accounts and records are in Marvin's database, so database backups include them. **People's files are on the server's own disk** in `DATA_DIR/app_private`, never under the public `/assets` root.
+
+The backup job copies them with the rest. Each file is mirrored to the backup target under `private/<workspace id>/<file id>` (never to the workspace's asset storage, which is public), once; a file whose row Marvin no longer has (a deleted file, account or workspace) is removed from the target on the next run, so a deleted person's file does not outlive the deletion there. Database backups still keep their own copies of rows until their retention ends. Restoring brings the files back with `python -m marvin.scripts.backup restore --into DIR` (`--skip-private-files` leaves them out). Set `BACKUP_PRIVATE_FILES=false` on the backup job to leave them out of backups: then back that folder up yourself, because after a restore without it every file's download is a 404. Backups are not encrypted, so the target holds these files as plain bytes like it holds the database.
+
+The Site users screen says whether a backup target is set up. With none, the files are not backed up at all.
 
 ## What a package declares
 

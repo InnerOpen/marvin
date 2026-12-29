@@ -543,7 +543,7 @@ def test_postgres_dump_is_written_verified_and_pruned(settings, target, source, 
     obj = target.head(keys.pg_key(NOW))
     assert obj.metadata[eng.META_SHA256] == obj.digest  # sha256 of the dump, as the local target hashes it too
     assert keys.pg_key(NOW - timedelta(days=119)) not in _keys(target) and keep_sqlite in _keys(target)
-    assert [c[0][0] for c in fake.calls] == ["pg_dump", "pg_restore"]
+    assert [c[0][0] for c in fake.calls] == ["pg_dump", "pg_restore", "psql"]  # psql: which private files the database still has
     for args, env in fake.calls:
         assert env["PGPASSWORD"] == PG_ENV["PGPASSWORD"]  # the password travels in the environment...
         assert not any(PG_ENV["PGPASSWORD"] in a for a in args)  # ...never on the command line

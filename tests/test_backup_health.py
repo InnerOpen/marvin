@@ -542,7 +542,7 @@ def test_run_records_a_failed_run_when_the_key_is_revoked(job):
     assert backup_cli.run("memtest", "r2", env=job.env) == 1
     (row,) = job.read()
     assert row.status == "failed" and row.db_key is None and row.failures >= 2
-    assert row.error_summary.startswith("database, config: " + hc.KEY_INVALID) and row.error_summary.count("InvalidAccessKeyId") == 1
+    assert row.error_summary.startswith("database, config, private files: " + hc.KEY_INVALID) and row.error_summary.count("InvalidAccessKeyId") == 1
 
 
 def test_run_records_a_target_that_cannot_be_opened(job):

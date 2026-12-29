@@ -21,6 +21,7 @@ DB_PREFIX = "sqlite/"
 PG_PREFIX = "postgres/"
 CONFIG_PREFIX = "config/"
 ASSETS_PREFIX = "assets/"
+PRIVATE_PREFIX = "private/"
 BUNDLES_PREFIX = "bundles/"
 TS_FORMAT = "%Y%m%dT%H%M%SZ"
 
@@ -70,6 +71,11 @@ def config_key(ts: datetime) -> str:
 
 def asset_key(storage_key: str) -> str:
     return ASSETS_PREFIX + storage_key
+
+
+def private_key(workspace_id: str, file_id: str) -> str:
+    """`private/<workspace id>/<file id>`: a site person's private file (app_private/ on the data volume), never an asset key."""
+    return f"{PRIVATE_PREFIX}{workspace_id}/{file_id}"
 
 
 def bundle_key(filename: str) -> str | None:
