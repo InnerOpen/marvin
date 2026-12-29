@@ -50,9 +50,12 @@ class AdminBackupHealthController(BaseAdminController):
     ) -> BackupHealthRead:
         """Every backup target that has recorded a run, with its state (ok, partial, failed, overdue), and the
         newest runs, newest first. Times are UTC."""
+        from marvin.services.group import backup_encryption
+
         now = datetime.now(UTC)
         return BackupHealthRead(
             now=now,
+            recovery_keys=[k["fingerprint"] for k in backup_encryption.platform_key_fingerprints()],
             targets=[target_read(t) for t in backup_health.all_targets(self.session, now)],
             runs=[BackupRunRead.model_validate(r) for r in backup_health.recent_runs(self.session, limit, target)],
         )

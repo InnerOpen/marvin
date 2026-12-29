@@ -101,6 +101,7 @@ const initial = JSON.stringify({ state, canEdit, workspaceName }).replace(/</g, 
     keyProblem,
     keyTitle,
     makeKeyPair,
+    platformKeyText,
     saveBody,
     withKey,
     withoutKey,
@@ -159,7 +160,7 @@ const initial = JSON.stringify({ state, canEdit, workspaceName }).replace(/</g, 
       }
       if (platformNote) {
         platformNote.textContent = platformAvailable
-          ? "Recommended: if you lose your key, the operator can still restore. Leave it out and only your keys can."
+          ? `Recommended: if you lose your key, the operator can still restore. Leave it out and only your keys can. ${platformKeyText(initial!.state!.platformKeys)}`
           : "The operator has not set a recovery key on this server, so only your keys will open them.";
       }
     }

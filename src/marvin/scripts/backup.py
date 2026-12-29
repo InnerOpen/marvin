@@ -31,7 +31,7 @@ from marvin_integration_sdk.storage import StorageConfigError
 
 from marvin.core.settings.db_providers import resolve_engine
 from marvin.services.backup_engine import engine, recorder
-from marvin.services.backup_engine.layout import BackupError
+from marvin.services.backup_engine.layout import BackupError, short_key
 from marvin.services.storage.healthcheck import check_target, explain, scrub
 
 log = logging.getLogger("marvin.backup")
@@ -181,7 +181,11 @@ def run(target_type: str, name: str, dry_run: bool = False, env: dict[str, str] 
     try:
         settings = engine.BackupSettings.from_env(env)
         record.retention = (settings.retention.hourly, settings.retention.daily, settings.retention.weekly)
-        record.settings = {**record.settings, "encryption": f"age, {len(settings.age_recipients)} recipient(s)" if settings.encrypting else "none"}
+        record.settings = {
+            **record.settings,
+            "encryption": f"age, {len(settings.age_recipients)} recipient(s)" if settings.encrypting else "none",
+            **({"encryptionKeys": ", ".join(short_key(r) for r in settings.age_recipients)} if settings.encrypting else {}),
+        }
         target = engine.open_target(target_type, env, prefix=settings.prefix)
         sources, source_problems = engine.open_asset_sources(settings, env)
     except Exception as exc:  # BackupError, StorageConfigError, or a plugin failing to build its client

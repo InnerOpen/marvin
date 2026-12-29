@@ -541,6 +541,7 @@ def test_run_records_that_the_backup_was_not_encrypted(job):
     assert backup_cli.run("memtest", "r2", env=job.env) == 0
     (row,) = job.read()
     assert row.settings_json["encryption"] == "none"
+    assert "encryptionKeys" not in row.settings_json
 
 
 def test_run_records_that_the_backup_was_encrypted_with_age(job):
@@ -550,6 +551,7 @@ def test_run_records_that_the_backup_was_encrypted_with_age(job):
     assert backup_cli.run("memtest", "r2", env={**job.env, "BACKUP_AGE_RECIPIENTS": recipients}) == 0
     (row,) = job.read()
     assert row.settings_json["encryption"] == "age, 2 recipient(s)" and row.db_key.endswith(".age")
+    assert row.settings_json["encryptionKeys"] == ", ".join(f"{r[:9]}...{r[-6:]}" for r in recipients.split(", "))
     assert all(blob[:21] == b"age-encryption.org/v1" for key, (blob, _) in SharedMemoryTarget.store.items() if key.endswith(".age"))
     assert recipients not in json.dumps(row.settings_json)
 
@@ -908,6 +910,17 @@ def admin():
 
     yield _as
     app.dependency_overrides.pop(get_current_user, None)
+
+
+def test_backup_health_shows_which_recovery_key_the_backend_has(runs, admin, monkeypatch):
+    from pyrage import x25519
+
+    key = str(x25519.Identity.generate().to_public())
+    monkeypatch.setenv("BACKUP_AGE_RECIPIENTS", key)
+    res = admin().get("/api/admin/backup-health")
+    assert res.json()["recoveryKeys"] == [f"{key[:9]}...{key[-6:]}"] and key not in res.text  # to compare by eye, never the key itself
+    monkeypatch.delenv("BACKUP_AGE_RECIPIENTS")
+    assert admin().get("/api/admin/backup-health").json()["recoveryKeys"] == []
 
 
 def test_backup_health_api(db_session, runs, admin):

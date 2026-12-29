@@ -80,6 +80,11 @@ def private_key(workspace_id: str, file_id: str, encrypted: bool = False) -> str
     return f"{PRIVATE_PREFIX}{workspace_id}/{file_id}{AGE_SUFFIX if encrypted else ''}"
 
 
+def short_key(key: str) -> str:
+    """An age public key as `age1abcde...xyz123`: enough to compare two keys by eye (the job's, the backend's, the one in a password store)."""
+    return f"{key[:9]}...{key[-6:]}" if len(key) > 20 else key
+
+
 def sealed(key: str) -> str:
     """The key of the age-encrypted copy of `key`."""
     return key + AGE_SUFFIX

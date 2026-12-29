@@ -30,8 +30,14 @@ class BackupRecipientRead(_MarvinModel):
     fingerprint: str = Field(description="To compare by eye: the key's start and end (age) or ssh-keygen's SHA256 (SSH).")
 
 
+class PlatformKeyRead(_MarvinModel):
+    fingerprint: str = Field(description="To compare by eye with the key you hold: the key's start and end.")
+    kind: str | None = Field(None, description='"age" or "ssh"; none when the operator set a value that is not a valid key')
+
+
 class BackupEncryptionRead(_MarvinModel):
     recipients: list[BackupRecipientRead]
     include_platform_key: bool
     platform_key_available: bool = Field(description="Whether the operator set a recovery key that include_platform_key would add.")
+    platform_keys: list[PlatformKeyRead] = Field(default_factory=list, description="Which recovery key(s): fingerprints only.")
     encrypted: bool = Field(description="Whether bundles made now are encrypted: the workspace has at least one key.")

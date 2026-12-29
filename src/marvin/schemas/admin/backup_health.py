@@ -64,6 +64,9 @@ class BackupTargetRead(_MarvinModel):
 
 class BackupHealthRead(_MarvinModel):
     now: datetime
+    recovery_keys: list[str] = []
+    """Fingerprints of the platform recovery key(s) the backend has (its BACKUP_AGE_RECIPIENTS): the ones a workspace's own backups can also be
+    encrypted to. Compare with each target's recorded `settings.encryptionKeys`."""
     targets: list[BackupTargetRead]
     runs: list[BackupRunRead]
     """The newest runs, all targets (or the one asked for), newest first."""

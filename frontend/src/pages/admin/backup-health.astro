@@ -8,6 +8,7 @@ import {
   formatDuration,
   formatEncryption,
   formatInterval,
+  recoveryKeyNote,
   formatRetention,
   formatSchedule,
   stateBadge,
@@ -67,6 +68,10 @@ const problems = health ? health.targets.filter((t) => t.state !== "ok" && t.sta
         too, see <a href="/admin/alerts">Platform alerts</a>.
         Workspace bundles are on <a href="/admin/backups">Backups</a>; bucket settings on <a href="/admin/storage">Storage</a>.
       </p>
+      <p class="muted small">
+        Recovery key on the backend (what a workspace's own backups are also encrypted to, if its owner allows):
+        {health?.recoveryKeys?.length ? <code>{health.recoveryKeys.join(", ")}</code> : "none set"}.
+      </p>
     </div>
   </div>
 
@@ -124,7 +129,10 @@ const problems = health ? health.targets.filter((t) => t.state !== "ok" && t.sta
                     <dt>Writes to</dt>
                     <dd><code>{t.location ?? "—"}</code></dd>
                     <dt>Encryption</dt>
-                    <dd>{formatEncryption(t.settings)}</dd>
+                    <dd>
+                      {formatEncryption(t.settings)}
+                      {recoveryKeyNote(health?.recoveryKeys, t.settings) && <div class="muted small">{recoveryKeyNote(health?.recoveryKeys, t.settings)}</div>}
+                    </dd>
                     <dt>Last run</dt>
                     <dd>
                       {last ? (

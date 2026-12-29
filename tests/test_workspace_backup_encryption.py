@@ -190,6 +190,18 @@ def test_the_platform_recovery_key_is_a_recipient_unless_the_owner_leaves_it_out
         pyrage.decrypt(without.content, [platform.identity])
 
 
+def test_the_owner_is_shown_which_recovery_key_it_is_without_its_text(ws, monkeypatch):
+    platform = AgeKey()
+    monkeypatch.setenv("BACKUP_AGE_RECIPIENTS", f"{platform.public}, age1notvalid")
+    res = _owner(ws).get(KEYS)
+    body = res.json()
+    assert body["platformKeys"][0] == {"fingerprint": f"{platform.public[:9]}...{platform.public[-6:]}", "kind": "age"}
+    assert body["platformKeys"][1]["kind"] is None and "not a valid key" in body["platformKeys"][1]["fingerprint"]
+    assert platform.public not in res.text
+    monkeypatch.delenv("BACKUP_AGE_RECIPIENTS")
+    assert _owner(ws).get(KEYS).json()["platformKeys"] == []
+
+
 def test_no_platform_key_configured_means_only_the_workspaces_keys(ws, monkeypatch):
     monkeypatch.delenv("BACKUP_AGE_RECIPIENTS", raising=False)
     mine = AgeKey()
