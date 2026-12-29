@@ -6,6 +6,7 @@ import { formatBytes, timeFromNow } from "@/lib/format";
 import AdminLayout from "@/layouts/AdminLayout.astro";
 import {
   formatDuration,
+  formatEncryption,
   formatInterval,
   formatRetention,
   formatSchedule,
@@ -122,6 +123,8 @@ const problems = health ? health.targets.filter((t) => t.state !== "ok" && t.sta
                     <dd>{formatRetention(t)}</dd>
                     <dt>Writes to</dt>
                     <dd><code>{t.location ?? "—"}</code></dd>
+                    <dt>Encryption</dt>
+                    <dd>{formatEncryption(t.settings)}</dd>
                     <dt>Last run</dt>
                     <dd>
                       {last ? (

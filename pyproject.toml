@@ -11,6 +11,7 @@ dependencies = [
     "authlib>=1.5.2",
     "bcrypt>=4.3.0",
     "cryptography>=42",  # imported directly (it also arrives with pyjwt, authlib and pywebpush)
+    "pyrage>=1.2,<2",  # age encryption of the off-site backups (services/backup_engine); Rust wheels for linux x86_64 and aarch64
     "python-dotenv>=1.0",
     "email-validator>=2.3.0",
     "fastapi>=0.115.12",

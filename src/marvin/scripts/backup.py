@@ -37,6 +37,12 @@ from marvin.services.storage.healthcheck import check_target, explain, scrub
 log = logging.getLogger("marvin.backup")
 
 
+def _identity_default() -> Path | None:
+    """BACKUP_AGE_IDENTITY: the *path* of an age identity file. Never the key itself in the environment."""
+    value = (os.environ.get("BACKUP_AGE_IDENTITY") or "").strip()
+    return Path(value) if value else None
+
+
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m marvin.scripts.backup", description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="command", required=True)
@@ -62,9 +68,28 @@ def _parser() -> argparse.ArgumentParser:
     r.add_argument("--skip-assets", action="store_true")
     r.add_argument("--skip-private-files", action="store_true")
     r.add_argument("--force", action="store_true", help="replace an existing marvin.db/.secret in --into; only with the backend stopped")
+    r.add_argument(
+        "--identity",
+        type=Path,
+        default=_identity_default(),
+        help="the age identity file that opens encrypted backups (default: BACKUP_AGE_IDENTITY)",
+    )
     b = command("bundle", "download one workspace backup bundle (see `list`) to import from Admin → Backups")
     b.add_argument("--key", required=True, help="bundles/<workspace>/<workspace>-backup-<date>-….zip")
     b.add_argument("--into", type=Path, required=True, help="directory to download it into")
+    b.add_argument(
+        "--identity",
+        type=Path,
+        default=_identity_default(),
+        help="the age identity file that opens an encrypted bundle (default: BACKUP_AGE_IDENTITY)",
+    )
+    t = sub.choices["test"]
+    t.add_argument(
+        "--identity",
+        type=Path,
+        default=_identity_default(),
+        help="also decrypt a test object back with this age identity file",
+    )
     return p
 
 
@@ -91,18 +116,24 @@ def main(argv: list[str] | None = None) -> int:
         result = check_target(target)
         for line in result.lines():
             sys.stdout.write(f"{line}\n")
-        log.info("backup[%s]: test %s (%s)", name, "ok" if result.ok else "FAILED", result.key)
-        return 0 if result.ok else 1
+        encryption_ok, encryption_lines = engine.check_encryption(settings, args.identity)
+        for line in encryption_lines:
+            sys.stdout.write(f"{line}\n")
+        ok = result.ok and encryption_ok
+        log.info("backup[%s]: test %s (%s)", name, "ok" if ok else "FAILED", result.key)
+        return 0 if ok else 1
     try:
         if args.command == "list":
             for obj in engine.list_backups(target):
                 sys.stdout.write(f"{obj.key}\t{obj.size}\n")
         elif args.command == "bundle":
-            sys.stdout.write(f"{engine.fetch_bundle(target, args.key, args.into)}\n")
+            identities = engine.load_identities(args.identity) if args.identity else None
+            sys.stdout.write(f"{engine.fetch_bundle(target, args.key, args.into, identities)}\n")
         elif args.command == "prune":
             report = engine.run_prune(settings, target, dry_run=args.dry_run)
             log.info("backup[%s]: pruned %d%s", name, report.pruned, " (dry run)" if args.dry_run else "")
         else:
+            identities = engine.load_identities(args.identity) if args.identity else None
             engine.run_restore(
                 target,
                 args.into,
@@ -114,6 +145,7 @@ def main(argv: list[str] | None = None) -> int:
                 skip_config=args.skip_config,
                 engine=settings.engine,
                 force=args.force,
+                identities=identities,
             )
     except Exception as exc:
         log.error("backup[%s]: %s failed: %s", name, args.command, exc)
@@ -149,6 +181,7 @@ def run(target_type: str, name: str, dry_run: bool = False, env: dict[str, str] 
     try:
         settings = engine.BackupSettings.from_env(env)
         record.retention = (settings.retention.hourly, settings.retention.daily, settings.retention.weekly)
+        record.settings = {**record.settings, "encryption": f"age, {len(settings.age_recipients)} recipient(s)" if settings.encrypting else "none"}
         target = engine.open_target(target_type, env, prefix=settings.prefix)
         sources, source_problems = engine.open_asset_sources(settings, env)
     except Exception as exc:  # BackupError, StorageConfigError, or a plugin failing to build its client
