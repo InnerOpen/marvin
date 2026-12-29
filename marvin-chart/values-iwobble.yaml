@@ -111,7 +111,11 @@ backup:
       activeDeadlineSeconds: 2700
       startingDeadlineSeconds: 900
       # Assets on R2 (storage slice 8): the asset mirror also reads the s3 provider (bucket marvin-assets).
+      # Backups are encrypted with age to the platform recovery key (the public half, safe to keep here; the private
+      # half is in pass at marvin/backup/key, never in the cluster). Restore with --identity FILE. The nas-nightly
+      # target reuses this list, so both targets encrypt to the same key.
       env: &assetsFromR2
+        - {name: BACKUP_AGE_RECIPIENTS, value: age17em4t9kks669x2l29eqjfdlvhmu62tsyl6xsxxyn0wuxsjkh73pszc2ery}
         - {name: BACKUP_ASSET_PROVIDERS, value: s3}
         - {name: STORAGE_S3_BUCKET, valueFrom: {secretKeyRef: {name: marvin-r2-assets, key: STORAGE_S3_BUCKET}}}
         - {name: STORAGE_S3_ENDPOINT, valueFrom: {secretKeyRef: {name: marvin-r2-assets, key: STORAGE_S3_ENDPOINT}}}
@@ -153,6 +157,9 @@ plugins:
   packages: []
 
 extraEnv:
+  # The platform recovery key (public half) that a workspace's backups can also be opened with: the same value as
+  # the backup targets' BACKUP_AGE_RECIPIENTS, so Backup health can show the two agree.
+  - {name: BACKUP_AGE_RECIPIENTS, value: age17em4t9kks669x2l29eqjfdlvhmu62tsyl6xsxxyn0wuxsjkh73pszc2ery}
   # Assets are served off this backend but the site (dev.mashandburnco.com) is a different origin,
   # so hand out absolute asset URLs via the public tunnel host. Files still mount at /assets
   # (STORAGE_LOCAL_PUBLIC_URL) — this only sets the URL prefix. See STORAGE_LOCAL_PUBLIC_BASE_URL.
