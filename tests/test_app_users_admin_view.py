@@ -50,6 +50,19 @@ def test_the_overview_tells_the_switch_the_people_and_where_the_files_are(db_ses
     assert vault.token not in res.text and MARKER not in res.text  # no credentials and no contents
 
 
+def test_the_overview_says_private_files_are_backed_up_once_a_backup_target_is_set_up(db_session, vault, monkeypatch):
+    from marvin.core.config import get_app_settings
+
+    _user(db_session, "owner@t.test", member_of=[vault.gid], role=WorkspaceRole.OWNER, ws=vault)
+    _sign_in(vault, "owner@t.test")
+    monkeypatch.setattr(get_app_settings(), "BACKUP_TARGETS", "r2, nas:local")
+
+    storage = _get(vault, "/overview").json()["storage"]
+
+    assert storage["inMarvinBackups"] == {"accountsAndRecords": True, "privateFiles": True}
+    assert "NOT in Marvin's backups" not in storage["note"] and "copied to the backup target" in storage["note"]
+
+
 def test_the_overview_of_a_site_that_is_off_and_has_no_capable_client(db_session, site):
     service.save_settings(db_session, site.gid, signin_enabled=False)
     from marvin.db.models.platform.api_clients import APIClients

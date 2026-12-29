@@ -5,7 +5,7 @@
     python -m marvin.scripts.backup list    --target TYPE
     python -m marvin.scripts.backup prune   --target TYPE [--dry-run]
     python -m marvin.scripts.backup restore --target TYPE --into DIR [--db-key KEY] [--config-key KEY]
-                                            [--skip-db] [--skip-config] [--skip-assets] [--force]
+                                            [--skip-db] [--skip-config] [--skip-assets] [--skip-private-files] [--force]
     python -m marvin.scripts.backup bundle  --target TYPE --key bundles/<workspace>/<file>.zip --into DIR
 
 TYPE is the target's type: the built-in `local` (a directory on another volume, BACKUP_LOCAL_ROOT) or
@@ -60,6 +60,7 @@ def _parser() -> argparse.ArgumentParser:
     r.add_argument("--skip-db", action="store_true")
     r.add_argument("--skip-config", action="store_true")
     r.add_argument("--skip-assets", action="store_true")
+    r.add_argument("--skip-private-files", action="store_true")
     r.add_argument("--force", action="store_true", help="replace an existing marvin.db/.secret in --into; only with the backend stopped")
     b = command("bundle", "download one workspace backup bundle (see `list`) to import from Admin → Backups")
     b.add_argument("--key", required=True, help="bundles/<workspace>/<workspace>-backup-<date>-….zip")
@@ -108,6 +109,7 @@ def main(argv: list[str] | None = None) -> int:
                 db=args.db_key,
                 config=args.config_key,
                 assets=not args.skip_assets,
+                private_files=not args.skip_private_files,
                 skip_db=args.skip_db,
                 skip_config=args.skip_config,
                 engine=settings.engine,

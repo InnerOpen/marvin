@@ -58,6 +58,7 @@ from .layout import (
     CONFIG_PREFIX,
     DB_PREFIX,
     PG_PREFIX,
+    PRIVATE_PREFIX,
     BackupError,
     Retention,
     asset_key,
@@ -68,6 +69,7 @@ from .layout import (
     expired_bundles,
     key_timestamp,
     pg_key,
+    private_key,
     select_expired,
     stamp,
 )
@@ -75,6 +77,7 @@ from .layout import (
 log = logging.getLogger("marvin.backup")
 
 DB_NAME = "marvin.db"
+PRIVATE_DIR_NAME = "app_private"
 PG_DUMP_NAME = "marvin.dump"
 SQLITE = "sqlite"
 POSTGRES = "postgres"
@@ -139,6 +142,7 @@ class BackupSettings:
     # libpq environment for pg_dump (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE); never logged.
     pg_env: dict[str, str] = field(default_factory=dict, repr=False)
     sqlite_path: Path | None = None  # DB_SQLITE_PATH: the SQLite file, when it is not DATA_DIR/marvin.db
+    private_files: bool = True  # BACKUP_PRIVATE_FILES: mirror the site people's private files (DATA_DIR/app_private); off with 0/false/no/off
 
     def __post_init__(self) -> None:
         self.engine = check_engine(self.engine)
@@ -147,6 +151,11 @@ class BackupSettings:
     def db_file(self) -> Path:
         """The live SQLite database file."""
         return self.sqlite_path or self.data_dir / DB_NAME
+
+    @property
+    def private_dir(self) -> Path:
+        """Where the site people's private files live (`services/app_users/private_files.py` writes `app_private/<workspace>/<file>`)."""
+        return self.data_dir / PRIVATE_DIR_NAME
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> BackupSettings:
@@ -169,6 +178,7 @@ class BackupSettings:
             extra_asset_providers=tuple(p.strip() for p in (env.get("BACKUP_ASSET_PROVIDERS") or "").split(",") if p.strip()),
             pg_env=pg_env_from(env),
             sqlite_path=Path(env["DB_SQLITE_PATH"]) if env.get("DB_SQLITE_PATH") else None,
+            private_files=(env.get("BACKUP_PRIVATE_FILES") or "").strip().lower() not in ("0", "false", "no", "off"),
         )
 
 
@@ -362,6 +372,10 @@ class Report:
     assets_uploaded: int = 0
     assets_uploaded_bytes: int = 0
     assets_unchanged: int = 0
+    private_uploaded: int = 0
+    private_uploaded_bytes: int = 0
+    private_unchanged: int = 0
+    private_removed: int = 0
     bundles_uploaded: int = 0
     bundles_uploaded_bytes: int = 0
     pruned: int = 0
@@ -379,6 +393,9 @@ class Report:
         config = f"config {len(self.config_files)} item(s)" if self.config_key else "config not backed up"
         assets = f"assets {self.assets_uploaded} {verb} ({_mb(self.assets_uploaded_bytes)}), {self.assets_unchanged} unchanged"
         parts = [db, config, assets]
+        if self.private_uploaded or self.private_unchanged or self.private_removed:
+            private = f"private files {self.private_uploaded} {verb} ({_mb(self.private_uploaded_bytes)}), {self.private_unchanged} unchanged"
+            parts.append(private + (f", {self.private_removed} removed" if self.private_removed else ""))
         if self.bundles_uploaded:
             parts.append(f"bundles {self.bundles_uploaded} {verb} ({_mb(self.bundles_uploaded_bytes)})")
         parts += [f"pruned {self.pruned}", f"{seconds:.1f}s"]
@@ -565,6 +582,84 @@ def _mirror_asset(
     report.assets_uploaded_bytes += size
 
 
+def known_private_files(settings: BackupSettings) -> set[str] | None:
+    """The ids (dashes and case ignored) of the private files Marvin's database still has a row for, or None when it cannot be read:
+    the mirror is then not thinned this run. A person's file whose row is gone was deleted on purpose (a deleted file, account or
+    workspace), and its copy must not outlive it on the target."""
+    try:
+        if settings.engine == POSTGRES:
+            out = _run_pg(["psql", "--no-psqlrc", "--tuples-only", "--no-align", "--command", "SELECT id FROM app_files"], settings, "private files")
+            return {line.strip().replace("-", "").lower() for line in out.stdout.splitlines() if line.strip()}
+        connection = sqlite3.connect(f"{settings.db_file.resolve().as_uri()}?mode=ro", uri=True, timeout=30)
+        try:
+            return {str(row[0]).replace("-", "").lower() for row in connection.execute("SELECT id FROM app_files")}
+        finally:
+            connection.close()
+    except Exception as exc:  # no table yet, a locked or missing database, psql absent: copying still goes on
+        log.warning("private files: could not read which ones the database knows (%s); the mirror is not thinned", exc)
+        return None
+
+
+def _local_private_files(settings: BackupSettings):
+    """(workspace id, file id, path) of every finished private file on disk (an upload still arriving is a `.part` beside it)."""
+    base = settings.private_dir
+    if not base.is_dir():
+        return
+    for folder in sorted(base.iterdir()):
+        if not folder.is_dir():
+            continue
+        for path in sorted(folder.iterdir()):
+            if path.is_file() and not path.name.endswith(".part"):
+                yield folder.name, path.name, path
+
+
+def _private_file_id(key: str) -> str | None:
+    """The file id of a `private/<workspace>/<file>` key, None for any other shape (not ours to touch)."""
+    parts = key[len(PRIVATE_PREFIX) :].split("/")
+    return parts[1].replace("-", "").lower() if len(parts) == 2 and all(parts) else None
+
+
+def backup_private_files(settings: BackupSettings, target: BackupTarget, report: Report, dry_run: bool) -> None:
+    """Mirror the site people's private files (`DATA_DIR/app_private`) to the backup target under ``private/<workspace>/<file>``: never to
+    the workspace's public asset storage. A file is written once under its own random id, so having the key is enough on a remote target
+    (``asset_check`` says which). Copies of files the database no longer has a row for are removed, so a deleted person's file does not
+    outlive the deletion here; a missing or empty folder never removes anything. ``BACKUP_PRIVATE_FILES=false`` turns the whole step off."""
+    if not settings.private_files:
+        log.info("private files: BACKUP_PRIVATE_FILES is off, not mirrored")
+        return
+    known = known_private_files(settings)  # before the listing: a file mirrored from here on is not in `remote`, so it cannot be thinned
+    remote = target.list(PRIVATE_PREFIX)
+    check = asset_check(target)
+    for workspace_id, file_id, path in _local_private_files(settings):
+        key = private_key(workspace_id, file_id)
+        try:
+            retrying(partial(_mirror_private, path, key, remote.get(key), target, report, dry_run, check), what=f"private file {file_id}")
+        except FileNotFoundError:
+            log.info("private file %s: deleted since the listing, skipped", file_id)
+        except Exception as exc:  # one unreadable file must not stop the rest
+            report.failures.append(f"private file {file_id}: {explain(exc).code or type(exc).__name__}")
+            log.error("private file %s: %s", file_id, exc)
+    if known is None:
+        return
+    stale = [key for key in remote if (file_id := _private_file_id(key)) is not None and file_id not in known]
+    if stale:
+        if not dry_run:
+            target.delete(stale)
+        report.private_removed += len(stale)
+
+
+def _mirror_private(path: Path, key: str, remote: TargetObject | None, target: BackupTarget, report: Report, dry_run: bool, check: str) -> None:
+    """Copy one private file if the target lacks it (or, with ``check="size"``, has another size). Counts only once it has gone."""
+    size = path.stat().st_size
+    if remote is not None and (check == "presence" or remote.size == size):
+        report.private_unchanged += 1
+        return
+    if not dry_run:
+        target.put_file(key, path)
+    report.private_uploaded += 1
+    report.private_uploaded_bytes += size
+
+
 def is_transient(exc: BaseException) -> bool:
     """The service said "not now" (throttled, or briefly unavailable), as opposed to "no" (missing, forbidden, bad key)."""
     return explain(exc).code in TRANSIENT_CODES
@@ -658,6 +753,11 @@ def run_backup(
         except Exception as exc:
             report.failures.append(f"assets: {explain(exc)}")
             log.error("assets: %s", exc)
+        try:
+            backup_private_files(settings, target, report, dry_run)
+        except Exception as exc:
+            report.failures.append(f"private files: {explain(exc)}")
+            log.error("private files: %s", exc)
         try:
             backup_bundles(settings, target, report, dry_run)
         except Exception as exc:  # pruning happens inside, only after every copy succeeded
@@ -804,12 +904,36 @@ def restore_assets(target: BackupTarget, into: Path) -> tuple[int, int]:
     return downloaded, unchanged
 
 
+def restore_private_files(target: BackupTarget, into: Path) -> tuple[int, int]:
+    """Download the private files missing or different under into/app_private. Never deletes local files. Returns (downloaded, unchanged)."""
+    private_dir = (into / PRIVATE_DIR_NAME).resolve()
+    downloaded = unchanged = 0
+    for key, obj in sorted(target.list(PRIVATE_PREFIX).items()):
+        if _private_file_id(key) is None:
+            log.warning("private files: ignoring %s (not a private/<workspace>/<file> key)", key)
+            continue
+        dest = (private_dir / key[len(PRIVATE_PREFIX) :]).resolve()
+        if not dest.is_relative_to(private_dir) or dest == private_dir:
+            raise BackupError(f"refusing private file key outside private/: {key}")
+        if dest.is_file() and _local_matches(dest, obj):
+            unchanged += 1
+            continue
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        part = dest.with_name(dest.name + ".part")
+        target.get(key, part)
+        part.replace(dest)
+        downloaded += 1
+    log.info("private files: %d downloaded, %d unchanged -> %s", downloaded, unchanged, private_dir)
+    return downloaded, unchanged
+
+
 def run_restore(
     target: BackupTarget,
     into: Path,
     db: str | None = None,
     config: str | None = None,
     assets: bool = True,
+    private_files: bool = True,
     skip_db: bool = False,
     skip_config: bool = False,
     force: bool = False,
@@ -839,6 +963,8 @@ def run_restore(
         restore_config(target, config, into, suffix)
     if assets:
         restore_assets(target, into)
+    if private_files:
+        restore_private_files(target, into)
 
 
 __all__ = [

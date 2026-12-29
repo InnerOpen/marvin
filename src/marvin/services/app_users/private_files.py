@@ -7,12 +7,14 @@ and is only read by the signed-in owner's download route. Names on disk are rand
 On the workspace's own cloud storage (S3 or R2) a private prefix would still be a public bucket, protected by nothing but a secret key.
 Until a private-bucket mode exists, files stay on the server's own disk.
 
-KNOWN LIMITS (not yet solved, by design of this first version):
-- Marvin's own backups do NOT include this folder (the backup engine's allowlist is the database, assets through their provider, and a
-  small config archive; people's files can be gigabytes, so they do not belong in it). Back up ``DATA_DIR/app_private`` yourself, or keep it
-  on a volume that is. After a restore without it every file row exists and every download is a 404. A real backup path (a private bucket
-  mode or a mirror, never the public asset bucket) is the next piece of work.
-- The folder must be on the persistent volume.
+BACKUPS: the backup job (`marvin.scripts.backup`, `backup_engine.engine.backup_private_files`) mirrors this folder to each backup target under
+``private/<workspace>/<file>``, never to the public asset bucket, and removes the copy of a file whose row is gone. Restore brings it back
+(``restore --into DIR``). ``BACKUP_PRIVATE_FILES=false`` on the job turns it off.
+
+KNOWN LIMITS:
+- The folder must be on the persistent volume, and the backup job must mount it (it reads it like it reads the config and local assets).
+- A private bucket mode (these files on a workspace's own cloud storage instead of the server's disk) does not exist: on S3 or R2 a private
+  prefix would still be a public bucket protected by nothing but a secret key, so files stay on the server's own disk.
 """
 
 from __future__ import annotations

@@ -356,6 +356,11 @@ def overview(session: Session, group) -> dict:
         .one()
     )
     ai_rows = usage.by_person(session, workspace_id)
+    from marvin.core.config import get_app_settings
+    from marvin.services import backup_runner
+
+    backed_up = bool(backup_runner.parse_targets(get_app_settings().BACKUP_TARGETS))  # a backup target exists: the job mirrors app_private to it
+
     return {
         "signin_enabled": bool(settings and settings.signin_enabled),
         "platform_enabled": site_users().enabled,
@@ -392,10 +397,14 @@ def overview(session: Session, group) -> dict:
             "files": int(file_count),
             "file_bytes": int(file_bytes),
             "files_location": str(private_files._base() / str(workspace_id)),
-            "in_marvin_backups": {"accountsAndRecords": True, "privateFiles": False},
+            "in_marvin_backups": {"accountsAndRecords": True, "privateFiles": backed_up},
             "note": (
                 "Accounts and records are in the database, so Marvin's database backups include them. Private files are on this server's disk "
-                "and are NOT in Marvin's backups: back up that folder yourself."
+                + (
+                    "and are copied to the backup target with them (never to public storage), unless the backup job has BACKUP_PRIVATE_FILES off."
+                    if backed_up
+                    else "and are NOT in Marvin's backups, because no backup target is set up: back up that folder yourself."
+                )
             ),
         },
         "record_types": record_types_summary(session, workspace_id),
