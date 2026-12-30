@@ -188,6 +188,11 @@ const ADD_CHANNEL = `${navHref("settings.integrations")}?category=notify`;
   <script is:inline type="application/json" id="wn-data" set:html={JSON.stringify(data ?? null).replace(/</g, "\\u003c")} />
 </AppLayout>
 
+<style>
+  /* The page's intro has no title beside it, so the shared header rule that sizes a page's lede does not reach it. */
+  .toolbar p { font-size: 14px; }
+</style>
+
 <script>
   import { bindTestButtons, el, missingMessage, routeRow } from "@/lib/alertRoutes";
   import { targetKey } from "@/lib/alerts";

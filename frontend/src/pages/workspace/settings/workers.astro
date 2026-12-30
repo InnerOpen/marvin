@@ -491,7 +491,7 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
   .card h3 { margin: 0 0 10px; font-size: 1rem; font-weight: 600; }
   .step { margin: 12px 0 0; font-size: 13px; font-weight: 600; }
   .how { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
-  .how summary { cursor: pointer; font-weight: 600; }
+  .how summary { cursor: pointer; font-weight: 600; font-size: 14px; }
   .cmd { position: relative; margin: 6px 0 4px; }
   .cmd pre { margin: 0; padding: 12px 76px 12px 12px; background: var(--panel-2, var(--panel)); border: 1px solid var(--line); border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; }
   .cmd code { padding: 0; background: none; }
@@ -504,6 +504,7 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
   .setup p { margin: 0 0 10px; font-size: 13px; }
   .setup ul { margin: 0 0 10px; padding-left: 20px; font-size: 13px; }
   .setup .muted { margin-left: 10px; }
+  .alert { font-size: 14px; }
   .alert.warn { border: 1px solid var(--warn, #d97706); background: color-mix(in srgb, var(--warn, #d97706) 10%, transparent); }
   .alert.error { border: 1px solid var(--color-error, #dc2626); }
   .workers { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -544,7 +545,7 @@ const entryHref = (id: string) => `/workspace/entries/${id}?return=${encodeURICo
   .dot.off { background: var(--muted); opacity: 0.55; }
   /* 13px like the rest of the site's secondary text (the Packages page, the pills), not the page's body size. */
   .muted { color: var(--muted); font-size: 13px; }
-  .empty { color: var(--muted); margin: 0; }
+  .empty { color: var(--muted); margin: 0; font-size: 13px; }
   .counts { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
   .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); background: var(--panel-2, var(--panel)); }
   .s-done { color: var(--good, #16a34a); }
