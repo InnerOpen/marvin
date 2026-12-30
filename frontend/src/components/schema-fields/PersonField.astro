@@ -1,0 +1,71 @@
+---
+import "@/styles/fields.css";
+/**
+ * PersonField Component
+ * One member of the workspace, picked from a list of their names. What is saved is the member's user id; "nobody" saves as not set. A person who is
+ * already in the entry and has left the workspace stays in the list as "A former member", so saving the entry does not wipe them.
+ */
+import { getAuthToken } from "@/lib/api/client";
+import { listPeople, type PersonOption } from "@/lib/api/people";
+import { choices } from "@/lib/person";
+
+export interface Props {
+  field: {
+    key: string;
+    label: string;
+    type: "person";
+    required?: boolean;
+    defaultValue?: string;
+    helpText?: string;
+    readOnly?: boolean;
+  };
+  value?: string | null;
+  error?: string;
+  /** The control's name and id when it is not an entry's own field, and just the control without its label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
+}
+
+const { field, value, error, name, id, bare = false } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
+const current = value === undefined || value === null || value === "" ? (field.defaultValue ?? "") : value;
+
+// The list is the workspace's members; when it cannot be read the form still opens, with only the person already chosen.
+let people: PersonOption[] = [];
+try {
+  people = await listPeople(getAuthToken(Astro.cookies), Astro.locals);
+} catch {
+  people = [];
+}
+const { options, selected } = choices(people, current);
+---
+
+<div class="field-group schema-field person-field">
+  {!bare && (
+    <label for={inputId}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </label>
+  )}
+
+  {field.readOnly && <input type="hidden" name={inputName} value={selected} />}
+  <select
+    id={inputId}
+    name={field.readOnly ? undefined : inputName}
+    class:list={["field-input", { error }]}
+    required={field.required}
+    disabled={field.readOnly}
+  >
+    <option value="" selected={selected === ""}>{field.required ? "Choose a person…" : "Nobody"}</option>
+    {options.map((option) => <option value={option.value} selected={option.value === selected}>{option.label}</option>)}
+  </select>
+
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
+</div>
+
+<style>
+  .person-field select { max-width: 24rem; }
+</style>

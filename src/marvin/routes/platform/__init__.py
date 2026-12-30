@@ -10,6 +10,7 @@ All routes are mounted under /api/platform/ prefix:
 - /api/platform/assets - File assets
 - /api/platform/workspace - Workspace export/import
 - /api/platform/workspaces/{id}/members - Workspace member management
+- /api/platform/people - The workspace's members by name, for the person picker
 - /api/platform/scheduled-tasks - Scheduled task automation
 - /api/platform/site/rebuild - Request a site rebuild / read its status
 - /api/platform/media-embeds - Media-embed providers and link resolution (editor previews)
@@ -31,6 +32,7 @@ from . import (
     events_controller,
     media_embeds_controller,
     # END: PLATFORM_ROUTE_IMPORTS
+    people_controller,
     resources_controller,
     scheduled_tasks_controller,
     site_controller,
@@ -61,5 +63,6 @@ router.include_router(stats_controller.router, tags=["Platform: Stats"])
 router.include_router(email_controller.router, tags=["Platform: Email"])
 router.include_router(site_controller.router, tags=["Platform: Site"])
 router.include_router(media_embeds_controller.router, tags=["Platform: Media Embeds"])
+router.include_router(people_controller.router, tags=["Platform: People"])
 
 # END: PLATFORM_ROUTE_INCLUDES

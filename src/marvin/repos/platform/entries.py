@@ -121,6 +121,11 @@ class EntriesRepository(SuggestionWritebackMixin, GroupRepositoryGeneric[EntryRe
         # Fields that take turns (`exclusive_with`): this write may not fill the second of a pair (`before`: the entry as stored).
         if conflict := exclusive_conflict(schema_def, data_json, before):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=conflict)
+        # A `person` field names a member of this workspace; only a person newly chosen is checked (services/entries/person_fields.py).
+        from marvin.services.entries.person_fields import not_a_member  # here: importing it at the top is a cycle through the services package
+
+        if problem := not_a_member(self.session, self.group_id, schema_def, data_json, before):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Content validation failed: {problem}")
 
     def _refuse_system_name(self, entry_type_id, slug) -> None:
         """409 when a new Playbook would take the name of an installed system Playbook (it would shadow it): copy it instead."""

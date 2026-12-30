@@ -31,6 +31,7 @@ from marvin.schemas.platform.entry_type_schema import (
     MarkdownFieldSchema,
     MoneyFieldSchema,
     NumberFieldSchema,
+    PersonFieldSchema,
     RatingFieldSchema,
     ResourceFieldSchema,
     ResourceListFieldSchema,
@@ -196,6 +197,8 @@ class ContentValidator(BaseService):
             self._validate_rating_field(field_schema, value)
         elif isinstance(field_schema, LocationFieldSchema):
             self._validate_location_field(field_schema, value)
+        elif isinstance(field_schema, PersonFieldSchema):
+            self._validate_person_field(field_schema, value)
         elif isinstance(field_schema, MoneyFieldSchema):
             self._validate_money_field(field_schema, value)
         elif isinstance(field_schema, ColorListFieldSchema):
@@ -462,6 +465,13 @@ class ContentValidator(BaseService):
         from marvin.services.places import place_problem
 
         if problem := place_problem(value):
+            raise ContentValidationError(field_schema.key, problem)
+
+    def _validate_person_field(self, field_schema: PersonFieldSchema, value: Any) -> None:
+        """Person field: a member's user id (a UUID as text). That the member belongs to the workspace is checked where the entry is saved."""
+        from marvin.services.people import person_problem
+
+        if problem := person_problem(value):
             raise ContentValidationError(field_schema.key, problem)
 
     def _validate_duration_field(self, field_schema: DurationFieldSchema, value: Any) -> None:
