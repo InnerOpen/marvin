@@ -109,3 +109,15 @@ def test_an_entry_type_with_an_emoji_field_saves_and_checks_entries_through_the_
     bad = client.post(f"{P}/entries", json={"entry_type_id": type_id, "title": "Word", "data_json": {"mark": "thread"}})
     assert bad.status_code in (400, 422), bad.text
     assert "Not an emoji" in bad.text
+
+
+def test_every_emoji_the_picker_offers_is_accepted_by_the_field():
+    """The picker's list (frontend/src/lib/emojiData.json, built by scripts/generate_emoji_data.py) must never offer one the server refuses."""
+    import json
+    from pathlib import Path
+
+    data = json.loads((Path(__file__).resolve().parent.parent / "frontend" / "src" / "lib" / "emojiData.json").read_text(encoding="utf-8"))
+    offered = [glyph for group in data["groups"] for glyph, _label in group["emoji"]]
+    assert len(offered) > 1500
+    refused = [glyph.encode("unicode_escape").decode() for glyph in offered if not is_one_emoji(glyph)]
+    assert refused == []
