@@ -1,0 +1,300 @@
+---
+import "@/styles/fields.css";
+/**
+ * ColorListField Component
+ * A palette: a list of colors as chips (a swatch and its #rrggbb). Pick a color or type one, then press Enter, a comma or Add; × removes one.
+ * What is saved is the list as JSON text in a hidden box; no colors saves as not set.
+ */
+import { colorOf } from "@/lib/colorField";
+
+export interface Props {
+  field: {
+    key: string;
+    label: string;
+    type: "color-list";
+    required?: boolean;
+    defaultValue?: string[];
+    helpText?: string;
+    readOnly?: boolean;
+    max?: number;
+    unique?: boolean;
+  };
+  value?: string[];
+  error?: string;
+  /** The control's name and id when it is not an entry's own field, and just the control without its label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
+}
+
+const { field, value, error, name, id, bare = false } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
+const items = (Array.isArray(value) && value.length ? value : (field.defaultValue ?? [])).filter((item) => typeof item === "string" && item !== "");
+const unique = field.unique !== false;
+---
+
+<div class="field-group schema-field color-list-field" data-color-list data-max={field.max ?? ""} data-unique={unique ? "true" : "false"}>
+  {!bare && (
+    <label for={`${inputId}-add`}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </label>
+  )}
+
+  <ul class="cl-chips" data-color-list-chips>
+    {items.map((item) => (
+      <li class="cl-chip" data-item={item}>
+        <span class="cl-dot" style={colorOf(item) === item.toLowerCase() ? `background:${item}` : undefined}></span>
+        <span class="cl-hex">{item}</span>
+        {!field.readOnly && <button type="button" class="cl-remove" aria-label={`Remove ${item}`}>×</button>}
+      </li>
+    ))}
+  </ul>
+
+  {!field.readOnly && (
+    <div class="cl-add-row">
+      <input type="color" class="cl-picker" value="#1f6feb" aria-label={`${field.label}: pick a color`} data-color-list-picker />
+      <input
+        type="text"
+        id={`${inputId}-add`}
+        class="field-input cl-add"
+        placeholder="#1f6feb"
+        maxlength="7"
+        spellcheck="false"
+        autocomplete="off"
+        autocapitalize="off"
+        enterkeyhint="done"
+        data-color-list-add
+      />
+      <button type="button" class="button secondary cl-add-button" data-color-list-add-button>Add</button>
+    </div>
+  )}
+  <input type="hidden" id={inputId} name={inputName} value={JSON.stringify(items)} data-color-list-value />
+  <p class="cl-note" data-color-list-note hidden></p>
+
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
+</div>
+
+<script>
+  import { colorOf } from "@/lib/colorField";
+  import { addColor, removeItem } from "@/lib/colorList";
+
+  // One set of listeners for every palette on the page.
+  const parts = (el: Element | null) => {
+    const root = el?.closest<HTMLElement>("[data-color-list]");
+    return root
+      ? {
+          root,
+          chips: root.querySelector<HTMLElement>("[data-color-list-chips]")!,
+          add: root.querySelector<HTMLInputElement>("[data-color-list-add]"),
+          picker: root.querySelector<HTMLInputElement>("[data-color-list-picker]"),
+          hidden: root.querySelector<HTMLInputElement>("[data-color-list-value]")!,
+          note: root.querySelector<HTMLElement>("[data-color-list-note]")!,
+        }
+      : null;
+  };
+  type Parts = NonNullable<ReturnType<typeof parts>>;
+
+  const itemsOf = (p: Parts): string[] => [...p.chips.querySelectorAll<HTMLElement>(".cl-chip")].map((c) => c.dataset.item ?? "");
+  const limitsOf = (p: Parts) => ({ max: p.root.dataset.max ? Number(p.root.dataset.max) : null, unique: p.root.dataset.unique !== "false" });
+
+  const draw = (p: Parts, items: string[]) => {
+    p.chips.replaceChildren(
+      ...items.map((item) => {
+        const li = document.createElement("li");
+        li.className = "cl-chip";
+        li.dataset.item = item;
+        const dot = document.createElement("span");
+        dot.className = "cl-dot";
+        if (colorOf(item) === item.toLowerCase()) dot.style.background = item;
+        const hex = document.createElement("span");
+        hex.className = "cl-hex";
+        hex.textContent = item;
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "cl-remove";
+        remove.setAttribute("aria-label", `Remove ${item}`);
+        remove.textContent = "×";
+        li.append(dot, hex, remove);
+        return li;
+      }),
+    );
+    p.hidden.value = JSON.stringify(items);
+  };
+
+  const say = (p: Parts, text: string) => {
+    p.note.textContent = text;
+    p.note.hidden = text === "";
+  };
+
+  // The text box says what is wrong with what is typed, so a save is stopped with the browser's own message beside it.
+  const check = (p: Parts) => {
+    if (!p.add) return;
+    const typed = p.add.value.trim();
+    p.add.setCustomValidity(typed === "" || colorOf(typed) !== null ? "" : "Not a color. Use #rrggbb, for example #1f6feb.");
+  };
+
+  const commit = (p: Parts) => {
+    if (!p.add) return;
+    const typed = p.add.value;
+    if (typed.trim() === "") return;
+    const result = addColor(itemsOf(p), typed, limitsOf(p));
+    say(p, result.problem ?? "");
+    draw(p, result.items);
+    if (!result.problem) p.add.value = "";
+    check(p);
+  };
+
+  document.addEventListener("keydown", (event) => {
+    const t = event.target as HTMLElement;
+    if (!t.matches?.("[data-color-list-add]")) return;
+    const p = parts(t);
+    if (!p || !p.add) return;
+    if (event.key === "Enter" || event.key === ",") {
+      event.preventDefault(); // Enter must not save the entry
+      commit(p);
+    } else if (event.key === "Backspace" && p.add.value === "") {
+      draw(p, removeItem(itemsOf(p), itemsOf(p).length - 1));
+      say(p, "");
+    }
+  });
+
+  document.addEventListener("input", (event) => {
+    const t = event.target as HTMLElement;
+    const p = parts(t);
+    if (!p || !p.add) return;
+    if (t.matches("[data-color-list-picker]")) {
+      // The picked color goes into the box, ready to Add.
+      p.add.value = (t as HTMLInputElement).value;
+      check(p);
+    } else if (t.matches("[data-color-list-add]")) {
+      const color = colorOf(p.add.value);
+      if (color && p.picker) p.picker.value = color;
+      check(p);
+    }
+  });
+
+  document.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement;
+    const remove = target.closest<HTMLElement>(".cl-remove");
+    if (remove) {
+      const p = parts(remove);
+      if (!p) return;
+      const index = [...p.chips.children].indexOf(remove.closest(".cl-chip") as Element);
+      draw(p, removeItem(itemsOf(p), index));
+      say(p, "");
+      return;
+    }
+    const add = target.closest<HTMLElement>("[data-color-list-add-button]");
+    if (add) {
+      const p = parts(add);
+      if (p) commit(p);
+    }
+  });
+
+  // Saving with a color typed in the box and not yet added keeps it (a box that holds something that is not a color stops the save instead).
+  document.addEventListener(
+    "submit",
+    (event) => {
+      (event.target as HTMLElement).querySelectorAll("[data-color-list]").forEach((root) => {
+        const p = parts(root);
+        if (p) commit(p);
+      });
+    },
+    true,
+  );
+</script>
+
+<style is:global>
+  .color-list-field .cl-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+    list-style: none;
+    margin: 0 0 0.5rem;
+    padding: 0;
+  }
+
+  .color-list-field .cl-chips:empty {
+    display: none;
+  }
+
+  .color-list-field .cl-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.125rem 0.25rem 0.125rem 0.375rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel-2);
+    font-size: 0.8125rem;
+  }
+
+  .color-list-field .cl-dot {
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    border: 1px solid var(--line);
+    flex: none;
+  }
+
+  .color-list-field .cl-hex {
+    font-family: var(--font-mono, ui-monospace, monospace);
+  }
+
+  .color-list-field .cl-remove {
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .color-list-field .cl-remove:hover {
+    color: var(--ink);
+    background: var(--line);
+  }
+
+  .color-list-field .cl-add-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    max-width: 22rem;
+  }
+
+  .color-list-field .cl-picker {
+    flex: none;
+    width: 2.5rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .color-list-field .cl-add {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: var(--font-mono, ui-monospace, monospace);
+  }
+
+  .color-list-field .cl-add-button {
+    flex: none;
+    min-height: 0;
+    padding: 6px 12px;
+  }
+
+  .color-list-field .cl-note {
+    margin: 0.375rem 0 0;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+</style>

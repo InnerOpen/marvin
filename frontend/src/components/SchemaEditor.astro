@@ -47,6 +47,7 @@ const fieldTypes = [
   { value: "url", label: "Link", description: "A web address (https://…) or a path on the site (/about)" },
   { value: "email", label: "Email", description: "An email address" },
   { value: "text-list", label: "List of text", description: "Several short texts: tags, keywords, ingredients" },
+  { value: "color-list", label: "Palette", description: "Several colors, such as a brand's palette" },
   { value: "duration", label: "Duration", description: "A length of time (1:30, 1h 5m); saved as seconds" },
   { value: "rating", label: "Rating", description: "Stars, 1 to 5 by default" },
   { value: "money", label: "Money", description: "An amount in one currency (dollars, euros, yen…)" },
@@ -651,6 +652,13 @@ try {
         formGroup('', ['Longest ', labelHint('(seconds)')], inputEl('field-max', field.max ?? '', 'Optional', { type: 'number', min: 0, step: 'any' })),
       );
     }
+    if (field.type === 'color-list') {
+      body.append(
+        formGroup('', 'Fewest colors', inputEl('field-min', field.min ?? '', 'Optional', { type: 'number', min: 0, step: 1 })),
+        formGroup('', 'Most colors', inputEl('field-max', field.max ?? '', 'Optional', { type: 'number', min: 1, step: 1 })),
+        checkboxGroup('', checkbox('field-repeats', field.unique === false), 'Allow the same color twice'),
+      );
+    }
     if (field.type === 'text-list') {
       body.append(
         formGroup('', 'Fewest items', inputEl('field-min', field.min ?? '', 'Optional', { type: 'number', min: 0, step: 1 })),
@@ -897,6 +905,19 @@ try {
       const stars = parseInt(fieldEl.querySelector('.field-stars')?.value ?? '', 10);
       if (Number.isFinite(stars) && stars !== 5) field.max = stars;
       else delete field.max;
+    }
+
+    if (field.type === 'color-list') {
+      // Each limit is written when the box has a whole number and dropped when it is emptied; repeats are off unless asked for.
+      for (const [key, selector] of [['min', '.field-min'], ['max', '.field-max']]) {
+        const input = fieldEl.querySelector(selector);
+        if (!input) continue;
+        const value = parseInt(input.value, 10);
+        if (Number.isFinite(value)) field[key] = value;
+        else delete field[key];
+      }
+      if (fieldEl.querySelector('.field-repeats')?.checked) field.unique = false;
+      else delete field.unique;
     }
 
     if (field.type === 'text-list') {

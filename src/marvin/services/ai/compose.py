@@ -96,6 +96,17 @@ def entry_type_to_output_schema(schema_def: EntryTypeSchemaDefinition, type_name
             places = currency_decimals(f.currency)
             frag = {"type": "number"}
             desc = f"{desc} — an amount in {f.currency}, " + ("a whole number" if places == 0 else f"at most {places} decimals")
+        elif f.type == "color-list":
+            # The plain array only, as for a list of text; the rules are said in words.
+            frag = {"type": "array", "items": {"type": "string"}}
+            limits = ["each color as #rrggbb (six hex digits, for example #1f6feb)"]
+            if f.max is not None:
+                limits.append(f"at most {f.max} colors")
+            if f.min is not None:
+                limits.append(f"at least {f.min}")
+            if f.unique:
+                limits.append("no repeats")
+            desc = f"{desc} — a palette, a list of colors: {', '.join(limits)}"
         elif f.type == "rating":
             frag = {"type": "integer"}
             desc = f"{desc} — a whole number of stars from 1 to {f.max}"

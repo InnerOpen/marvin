@@ -17,6 +17,7 @@ from marvin.schemas.platform.entry_type_schema import (
     AssetListFieldSchema,
     BooleanFieldSchema,
     ColorFieldSchema,
+    ColorListFieldSchema,
     DateFieldSchema,
     DateTimeFieldSchema,
     DurationFieldSchema,
@@ -194,6 +195,8 @@ class ContentValidator(BaseService):
             self._validate_rating_field(field_schema, value)
         elif isinstance(field_schema, MoneyFieldSchema):
             self._validate_money_field(field_schema, value)
+        elif isinstance(field_schema, ColorListFieldSchema):
+            self._validate_color_list_field(field_schema, value)
         elif isinstance(field_schema, JsonFieldSchema):
             self._validate_json_field(field_schema, value)
         elif isinstance(field_schema, EmbedFieldSchema):
@@ -429,6 +432,27 @@ class ContentValidator(BaseService):
             raise ContentValidationError(key, f"Needs at least {field_schema.min} item{'' if field_schema.min == 1 else 's'}")
         if field_schema.max is not None and len(value) > field_schema.max:
             raise ContentValidationError(key, f"Takes at most {field_schema.max} item{'' if field_schema.max == 1 else 's'}")
+
+    def _validate_color_list_field(self, field_schema: ColorListFieldSchema, value: Any) -> None:
+        """Color list field: a list of `#rrggbb` colors within the field's count limits, with no repeats unless allowed."""
+        key = field_schema.key
+        if not isinstance(value, list):
+            raise ContentValidationError(key, f"Expected a list of colors, got {type(value).__name__}")
+        seen: set[str] = set()
+        for item in value:
+            if not isinstance(item, str):
+                raise ContentValidationError(key, f"Each color must be text like #1f6feb, got {type(item).__name__}")
+            if not re.match(COLOR_PATTERN, item):
+                raise ContentValidationError(key, f"'{item[:20]}' is not a color. Use #rrggbb: a # and six hex digits, for example #1f6feb.")
+            if field_schema.unique:
+                folded = item.lower()
+                if folded in seen:
+                    raise ContentValidationError(key, f"{item} is in the palette twice")
+                seen.add(folded)
+        if field_schema.min is not None and len(value) < field_schema.min:
+            raise ContentValidationError(key, f"Needs at least {field_schema.min} color{'' if field_schema.min == 1 else 's'}")
+        if field_schema.max is not None and len(value) > field_schema.max:
+            raise ContentValidationError(key, f"Takes at most {field_schema.max} color{'' if field_schema.max == 1 else 's'}")
 
     def _validate_duration_field(self, field_schema: DurationFieldSchema, value: Any) -> None:
         """Duration field: a number of seconds, 0 or more, within the field's shortest and longest."""

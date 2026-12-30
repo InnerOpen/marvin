@@ -178,8 +178,9 @@ class DateTimeFieldSchema(BaseFieldSchema):
     type: Literal["datetime"]
 
 
-COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
-"""A color value: `#rrggbb`, six hex digits, upper or lower case."""
+COLOR_PATTERN = r"^#[0-9a-fA-F]{6}\Z"
+"""A color value: `#rrggbb`, six hex digits, upper or lower case, and nothing after them (the pattern ends with an end-of-text anchor,
+not `$`, which also matches before a trailing newline)."""
 
 
 class ColorFieldSchema(BaseFieldSchema):
@@ -271,6 +272,30 @@ class TextListFieldSchema(BaseFieldSchema):
             return value
         if not isinstance(value, list) or not all(isinstance(item, str) and item.strip() for item in value):
             raise ValueError("A text list's default must be a list of non-empty texts")
+        return value
+
+
+class ColorListFieldSchema(BaseFieldSchema):
+    """A palette: a list of colors, each `#rrggbb`. The value is a list of strings; no list (null) means not set."""
+
+    type: Literal["color-list"]
+    min: int | None = Field(default=None, ge=0, description="The fewest colors a palette may hold")
+    max: int | None = Field(default=None, ge=1, description="The most colors a palette may hold")
+    unique: bool = Field(default=True, description="Refuse the same color twice (capitals do not make a color different)")
+
+    @model_validator(mode="after")
+    def _the_ends_make_sense(self):
+        if self.min is not None and self.max is not None and self.max < self.min:
+            raise ValueError("a palette's most colors must not be fewer than its fewest")
+        return self
+
+    @field_validator("default_value")
+    @classmethod
+    def _default_is_a_list_of_colors(cls, value: Any) -> Any:
+        if value is None:
+            return value
+        if not isinstance(value, list) or not all(isinstance(item, str) and re.match(COLOR_PATTERN, item) for item in value):
+            raise ValueError("A palette's default must be a list of colors, each #rrggbb")
         return value
 
 
@@ -435,6 +460,7 @@ FieldSchema = Annotated[
     | UrlFieldSchema
     | EmailFieldSchema
     | TextListFieldSchema
+    | ColorListFieldSchema
     | DurationFieldSchema
     | RatingFieldSchema
     | MoneyFieldSchema
