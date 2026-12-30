@@ -185,6 +185,23 @@ class ColorFieldSchema(BaseFieldSchema):
         return value
 
 
+class EmojiFieldSchema(BaseFieldSchema):
+    """Emoji field. The value is one emoji such as 🧵 (empty = not set), picked from a grid or pasted from the keyboard's own picker."""
+
+    type: Literal["emoji"]
+
+    @field_validator("default_value")
+    @classmethod
+    def _default_is_an_emoji(cls, value: Any) -> Any:
+        from marvin.services.emoji_text import is_one_emoji
+
+        if value is None or value == "":
+            return value
+        if not isinstance(value, str) or not is_one_emoji(value):
+            raise ValueError("An emoji's default must be one emoji, for example 🧵")
+        return value
+
+
 class JsonFieldSchema(BaseFieldSchema):
     """Free-form JSON object field.
 
@@ -273,6 +290,7 @@ FieldSchema = Annotated[
     | DateFieldSchema
     | DateTimeFieldSchema
     | ColorFieldSchema
+    | EmojiFieldSchema
     | JsonFieldSchema
     | EmbedFieldSchema
     | AssetFieldSchema
