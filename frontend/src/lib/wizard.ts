@@ -831,7 +831,7 @@ export function assetSpec(step: Step, ctx: Ctx): Record<string, string | string[
 }
 
 /** The field types a wizard page draws itself; anything else is edited in the entry's own editor. */
-export const SIMPLE_FIELD_TYPES = ["text", "textarea", "markdown", "number", "boolean", "select", "date", "datetime"];
+export const SIMPLE_FIELD_TYPES = ["text", "textarea", "markdown", "number", "boolean", "select", "date", "datetime", "color"];
 
 /** Whether a field already holds something an upload would replace (text, an asset id or a list). */
 export function hasValue(value: unknown): boolean {

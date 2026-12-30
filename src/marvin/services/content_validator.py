@@ -12,9 +12,11 @@ from datetime import datetime
 from typing import Any
 
 from marvin.schemas.platform.entry_type_schema import (
+    COLOR_PATTERN,
     AssetFieldSchema,
     AssetListFieldSchema,
     BooleanFieldSchema,
+    ColorFieldSchema,
     DateFieldSchema,
     DateTimeFieldSchema,
     EmbedFieldSchema,
@@ -169,6 +171,8 @@ class ContentValidator(BaseService):
             self._validate_date_field(field_schema, value)
         elif isinstance(field_schema, DateTimeFieldSchema):
             self._validate_datetime_field(field_schema, value)
+        elif isinstance(field_schema, ColorFieldSchema):
+            self._validate_color_field(field_schema, value)
         elif isinstance(field_schema, JsonFieldSchema):
             self._validate_json_field(field_schema, value)
         elif isinstance(field_schema, EmbedFieldSchema):
@@ -339,6 +343,15 @@ class ContentValidator(BaseService):
             field_schema.key,
             f"Expected datetime string or datetime, got {type(value).__name__}",
         )
+
+    def _validate_color_field(self, field_schema: ColorFieldSchema, value: Any) -> None:
+        """Color field: `#rrggbb` (upper or lower case); empty text means not set."""
+        if not isinstance(value, str):
+            raise ContentValidationError(field_schema.key, f"Expected a color as #rrggbb, got {type(value).__name__}")
+        if not value.strip():
+            return
+        if not re.match(COLOR_PATTERN, value):
+            raise ContentValidationError(field_schema.key, "Not a color. Use #rrggbb: a # and six hex digits, for example #1f6feb.")
 
     def _validate_json_field(self, field_schema: JsonFieldSchema, value: Any) -> None:
         """Validate JSON field.

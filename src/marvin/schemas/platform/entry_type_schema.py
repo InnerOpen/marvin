@@ -9,6 +9,7 @@ different field types, following Marvin's existing pattern from scheduled tasks
 (schedule_type: Literal["cron", "interval", "once"]).
 """
 
+import re
 from typing import Annotated, Any, Literal
 
 from pydantic import ConfigDict, Field, StringConstraints, field_validator, model_validator
@@ -164,6 +165,26 @@ class DateTimeFieldSchema(BaseFieldSchema):
     type: Literal["datetime"]
 
 
+COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
+"""A color value: `#rrggbb`, six hex digits, upper or lower case."""
+
+
+class ColorFieldSchema(BaseFieldSchema):
+    """Color picker field. The value is a color as `#rrggbb` (empty = not set), the same text a stylesheet or a
+    site's code can use as it is."""
+
+    type: Literal["color"]
+
+    @field_validator("default_value")
+    @classmethod
+    def _default_is_a_color(cls, value: Any) -> Any:
+        if value is None or value == "":
+            return value
+        if not isinstance(value, str) or not re.match(COLOR_PATTERN, value):
+            raise ValueError("A color's default must be #rrggbb (six hex digits), for example #1f6feb")
+        return value
+
+
 class JsonFieldSchema(BaseFieldSchema):
     """Free-form JSON object field.
 
@@ -251,6 +272,7 @@ FieldSchema = Annotated[
     | SelectFieldSchema
     | DateFieldSchema
     | DateTimeFieldSchema
+    | ColorFieldSchema
     | JsonFieldSchema
     | EmbedFieldSchema
     | AssetFieldSchema

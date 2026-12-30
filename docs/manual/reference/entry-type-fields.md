@@ -46,6 +46,7 @@ This page follows `src/marvin/schemas/platform/entry_type_schema.py` and `src/ma
 | `select` | one of `options`, or a list of them | `options` (at least one string), `multiple` (default `false`) |
 | `date` | ISO 8601 date string (`YYYY-MM-DD`) | none |
 | `datetime` | ISO 8601 date-time string | none |
+| `color` | a color as `#rrggbb` (a `#` and six hex digits, either case; an empty value means not set) | none (`defaultValue`, if given, must be a color) |
 | `json` | any JSON value, unchecked | none; use sparingly |
 | `embed` | a supported media link (YouTube, Vimeo, Spotify, SoundCloud and so on) | `providers` (allowed provider keys; empty means any) |
 | `asset` | one asset id | `role` (the attachment role; default the field's key), `preview` (`text`: the file is text, shown read-only under the field with line numbers) |
@@ -83,6 +84,7 @@ at line 17. It is read-only: to change the file, download it, edit it and upload
 - A value with the wrong type is refused (a number field takes integers and floats, a select field with `multiple` takes a list of strings, an `asset-list` takes a list of id strings).
 - `min` and `max` on text fields are lengths; on number fields they are values; `pattern` must match.
 - A select value must be one of `options`.
+- A color value must be `#rrggbb` (a `#` and six hex digits, either case) or empty: `Field 'key': Not a color. Use #rrggbb…`. The form always saves lower case; the API stores what it is sent.
 - A key that is not in the schema is stored and not checked.
 - A write that leaves both fields of an `exclusive_with` pair filled is refused with 422, naming both fields, unless both were
   already filled before it (an entry saved before the rule still saves as it is). Empty means `null`, an empty or blank text, or
