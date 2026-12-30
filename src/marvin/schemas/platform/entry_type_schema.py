@@ -261,6 +261,29 @@ class TextListFieldSchema(BaseFieldSchema):
         return value
 
 
+class DurationFieldSchema(BaseFieldSchema):
+    """A length of time. The value is a number of seconds (90 for a minute and a half, 1.5 for a second and a half); null = not set."""
+
+    type: Literal["duration"]
+    min: float | None = Field(default=None, ge=0, description="The shortest it may be, in seconds")
+    max: float | None = Field(default=None, gt=0, description="The longest it may be, in seconds")
+
+    @model_validator(mode="after")
+    def _the_ends_make_sense(self):
+        if self.min is not None and self.max is not None and self.max < self.min:
+            raise ValueError("a duration's longest must not be shorter than its shortest")
+        return self
+
+    @field_validator("default_value")
+    @classmethod
+    def _default_is_a_number_of_seconds(cls, value: Any) -> Any:
+        if value is None:
+            return value
+        if isinstance(value, bool) or not isinstance(value, int | float) or value < 0 or value != value or value in (float("inf"), float("-inf")):
+            raise ValueError("A duration's default must be a number of seconds, 0 or more")
+        return value
+
+
 class JsonFieldSchema(BaseFieldSchema):
     """Free-form JSON object field.
 
@@ -353,6 +376,7 @@ FieldSchema = Annotated[
     | UrlFieldSchema
     | EmailFieldSchema
     | TextListFieldSchema
+    | DurationFieldSchema
     | JsonFieldSchema
     | EmbedFieldSchema
     | AssetFieldSchema

@@ -19,6 +19,7 @@ from marvin.schemas.platform.entry_type_schema import (
     ColorFieldSchema,
     DateFieldSchema,
     DateTimeFieldSchema,
+    DurationFieldSchema,
     EmailFieldSchema,
     EmbedFieldSchema,
     EmojiFieldSchema,
@@ -185,6 +186,8 @@ class ContentValidator(BaseService):
             self._validate_email_field(field_schema, value)
         elif isinstance(field_schema, TextListFieldSchema):
             self._validate_text_list_field(field_schema, value)
+        elif isinstance(field_schema, DurationFieldSchema):
+            self._validate_duration_field(field_schema, value)
         elif isinstance(field_schema, JsonFieldSchema):
             self._validate_json_field(field_schema, value)
         elif isinstance(field_schema, EmbedFieldSchema):
@@ -420,6 +423,20 @@ class ContentValidator(BaseService):
             raise ContentValidationError(key, f"Needs at least {field_schema.min} item{'' if field_schema.min == 1 else 's'}")
         if field_schema.max is not None and len(value) > field_schema.max:
             raise ContentValidationError(key, f"Takes at most {field_schema.max} item{'' if field_schema.max == 1 else 's'}")
+
+    def _validate_duration_field(self, field_schema: DurationFieldSchema, value: Any) -> None:
+        """Duration field: a number of seconds, 0 or more, within the field's shortest and longest."""
+        key = field_schema.key
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            raise ContentValidationError(key, f"Expected a number of seconds, got {type(value).__name__}")
+        if value != value or value in (float("inf"), float("-inf")):
+            raise ContentValidationError(key, "Expected a number of seconds, not infinity or not-a-number")
+        if value < 0:
+            raise ContentValidationError(key, "A length of time cannot be negative")
+        if field_schema.min is not None and value < field_schema.min:
+            raise ContentValidationError(key, f"At least {field_schema.min:g} seconds")
+        if field_schema.max is not None and value > field_schema.max:
+            raise ContentValidationError(key, f"At most {field_schema.max:g} seconds")
 
     def _validate_json_field(self, field_schema: JsonFieldSchema, value: Any) -> None:
         """Validate JSON field.

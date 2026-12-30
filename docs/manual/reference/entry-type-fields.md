@@ -51,6 +51,7 @@ This page follows `src/marvin/schemas/platform/entry_type_schema.py` and `src/ma
 | `url` | a link: a web address starting with `http://` or `https://` (with a host name), or a path on the site starting with one `/`; no spaces, at most 2,048 characters; an empty value means not set | none (`defaultValue`, if given, must be a link) |
 | `email` | an email address such as `name@example.com` (syntax only; nothing is looked up); an empty value means not set | none (`defaultValue`, if given, must be an address) |
 | `text-list` | a list of short texts (tags, keywords, ingredients), each one line, none empty or padded with spaces; no list means not set | `min`, `max` (the fewest and most items), `maxLength` (longest item in characters; default 100, at most 1000), `unique` (default `true`: the same item twice is refused, capitals do not make it different) |
+| `duration` | a length of time as a number of seconds (`90` is a minute and a half, `3723.5` is 1:02:03.5), 0 or more; `null` means not set | `min`, `max` (shortest and longest, in seconds). The form takes `1:30`, `1:02:03.5`, `90s`, `1h 5m 3s` and posts the seconds |
 | `json` | any JSON value, unchecked | none; use sparingly |
 | `embed` | a supported media link (YouTube, Vimeo, Spotify, SoundCloud and so on) | `providers` (allowed provider keys; empty means any) |
 | `asset` | one asset id | `role` (the attachment role; default the field's key), `preview` (`text`: the file is text, shown read-only under the field with line numbers) |
@@ -93,6 +94,7 @@ at line 17. It is read-only: to change the file, download it, edit it and upload
 - A `url` value must be an `http(s)://` address with a host, or a path starting with one `/` (not `//host`); `javascript:`, `data:` and any other scheme are refused: `Field 'key': Not a link: …`.
 - An `email` value must be a valid address: `Field 'key': Not an email address: …`.
 - A `text-list` value must be a list of strings within `min`, `max` and `maxLength`, with no repeats while `unique` is on: `Field 'key': 'Navy' is in the list twice`, `Takes at most 3 items`. The form saves the list as chips (Enter or a comma adds one; an item may hold a comma when it is added by hand or sent through the API).
+- A `duration` value must be a number (not text such as `"1:30"`, not a boolean, not infinity), 0 or more, within `min` and `max`: `Field 'key': Expected a number of seconds…`, `At most 600 seconds`.
 - A key that is not in the schema is stored and not checked.
 - A write that leaves both fields of an `exclusive_with` pair filled is refused with 422, naming both fields, unless both were
   already filled before it (an entry saved before the rule still saves as it is). Empty means `null`, an empty or blank text, or

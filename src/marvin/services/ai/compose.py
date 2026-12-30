@@ -26,6 +26,7 @@ _TYPE_MAP: dict[str, dict] = {
     "emoji": {"type": "string"},
     "url": {"type": "string"},
     "email": {"type": "string"},
+    "duration": {"type": "number"},
     "embed": {"type": "string"},
 }
 
@@ -40,7 +41,15 @@ _URL_GUIDANCE = (
     "copied exactly from the brief and never invented, or empty"
 )
 _EMAIL_GUIDANCE = "an email address such as name@example.com, copied exactly from the brief and never invented, or empty"
-_GUIDANCE = {"embed": _EMBED_GUIDANCE, "color": _COLOR_GUIDANCE, "emoji": _EMOJI_GUIDANCE, "url": _URL_GUIDANCE, "email": _EMAIL_GUIDANCE}
+_DURATION_GUIDANCE = "a length of time as a number of seconds (90 for a minute and a half), or empty"
+_GUIDANCE = {
+    "embed": _EMBED_GUIDANCE,
+    "color": _COLOR_GUIDANCE,
+    "emoji": _EMOJI_GUIDANCE,
+    "url": _URL_GUIDANCE,
+    "email": _EMAIL_GUIDANCE,
+    "duration": _DURATION_GUIDANCE,
+}
 
 # Field types the model should not author in v1 (freeform / not content).
 _SKIP_TYPES = {"json"}
