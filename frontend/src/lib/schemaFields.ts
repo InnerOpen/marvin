@@ -20,6 +20,15 @@ export function coerceDataJsonValue(fieldType: string | undefined, value: string
   if (fieldType === "boolean") return value === "true";
   // The asset-list / resource-list pickers post their ids joined by commas; the schema says the value is a list.
   if (fieldType === "asset-list" || fieldType === "resource-list") return value.split(",").map((s) => s.trim()).filter(Boolean);
+  // A location posts its place as JSON text ({"lat", "lng", "name"}); no coordinates saves as not set.
+  if (fieldType === "location") {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
   // A text list or a palette posts its items as JSON text (an item may hold a comma); no items saves as not set.
   if (fieldType === "text-list" || fieldType === "color-list") {
     try {

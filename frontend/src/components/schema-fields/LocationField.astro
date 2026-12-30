@@ -1,0 +1,224 @@
+---
+import "@/styles/fields.css";
+/**
+ * LocationField Component
+ * A place as map coordinates: a latitude and a longitude in degrees, and an optional name. They are typed, pasted as one pair ("40.7128, -74.006"),
+ * or taken from the device when the person presses "Use my location". Nothing is looked up. The three visible boxes have no name; a hidden box
+ * holds the place as JSON, and empty boxes save as not set.
+ */
+import { placeFrom } from "@/lib/place";
+
+export interface Props {
+  field: {
+    key: string;
+    label: string;
+    type: "location";
+    required?: boolean;
+    defaultValue?: { lat: number; lng: number; name?: string };
+    helpText?: string;
+    readOnly?: boolean;
+  };
+  value?: { lat?: number; lng?: number; name?: string } | null;
+  error?: string;
+  /** The control's name and id when it is not an entry's own field, and just the control without its label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
+}
+
+const { field, value, error, name, id, bare = false } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
+const given = value && typeof value === "object" && typeof value.lat === "number" ? value : (field.defaultValue ?? null);
+const lat = given && typeof given.lat === "number" ? String(given.lat) : "";
+const lng = given && typeof given.lng === "number" ? String(given.lng) : "";
+const place = given ? (given.name ?? "") : "";
+const made = placeFrom({ lat, lng, name: place }).place;
+---
+
+<div class="field-group schema-field location-field" data-location>
+  {!bare && (
+    <label for={`${inputId}-lat`}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </label>
+  )}
+
+  <div class="loc-row">
+    <div class="loc-part">
+      <label class="loc-sub" for={`${inputId}-lat`}>Latitude</label>
+      <input type="number" id={`${inputId}-lat`} class:list={["field-input", { error }]} value={lat} min="-90" max="90" step="any" placeholder="40.7128" readonly={field.readOnly} data-loc-lat />
+    </div>
+    <div class="loc-part">
+      <label class="loc-sub" for={`${inputId}-lng`}>Longitude</label>
+      <input type="number" id={`${inputId}-lng`} class="field-input" value={lng} min="-180" max="180" step="any" placeholder="-74.006" readonly={field.readOnly} data-loc-lng />
+    </div>
+  </div>
+  <div class="loc-part loc-name">
+    <label class="loc-sub" for={`${inputId}-name`}>Place name <span class="loc-optional">(optional)</span></label>
+    <input type="text" id={`${inputId}-name`} class="field-input" value={place} maxlength="200" placeholder="Studio" readonly={field.readOnly} data-loc-name />
+  </div>
+
+  {!field.readOnly && (
+    <div class="loc-actions">
+      <button type="button" class="button secondary loc-here" data-loc-here hidden>Use my location</button>
+      <a href="#" class="loc-clear" data-loc-clear hidden={!made}>Clear</a>
+    </div>
+  )}
+  <input type="hidden" id={inputId} name={inputName} value={made ? JSON.stringify(made) : ""} data-loc-value />
+  <p class="loc-note" data-loc-note hidden></p>
+
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
+</div>
+
+<script>
+  import { pairOf, placeFrom, roundDegrees } from "@/lib/place";
+
+  // One set of listeners for every location on the page.
+  const parts = (el: Element | null) => {
+    const root = el?.closest<HTMLElement>("[data-location]");
+    return root
+      ? {
+          root,
+          lat: root.querySelector<HTMLInputElement>("[data-loc-lat]")!,
+          lng: root.querySelector<HTMLInputElement>("[data-loc-lng]")!,
+          name: root.querySelector<HTMLInputElement>("[data-loc-name]")!,
+          hidden: root.querySelector<HTMLInputElement>("[data-loc-value]")!,
+          note: root.querySelector<HTMLElement>("[data-loc-note]")!,
+          clear: root.querySelector<HTMLElement>("[data-loc-clear]"),
+        }
+      : null;
+  };
+  type Parts = NonNullable<ReturnType<typeof parts>>;
+
+  const say = (p: Parts, text: string) => {
+    p.note.textContent = text;
+    p.note.hidden = text === "";
+  };
+
+  // The three boxes are one value: the hidden box holds the place (or nothing), and a box that cannot make one stops the save with the browser's message.
+  const sync = (p: Parts) => {
+    const made = placeFrom({ lat: p.lat.value, lng: p.lng.value, name: p.name.value });
+    p.hidden.value = made.place ? JSON.stringify(made.place) : "";
+    // A number out of range is the number box's own to report (min and max); only what the boxes say together is ours.
+    const together = made.problem && !p.lat.validity.rangeOverflow && !p.lat.validity.rangeUnderflow && !p.lng.validity.rangeOverflow && !p.lng.validity.rangeUnderflow;
+    p.lat.setCustomValidity(together ? made.problem! : "");
+    if (p.clear) p.clear.hidden = p.lat.value === "" && p.lng.value === "" && p.name.value === "";
+  };
+
+  document.addEventListener("input", (event) => {
+    const t = event.target as HTMLElement;
+    if (!t.matches?.("[data-loc-lat], [data-loc-lng], [data-loc-name]")) return;
+    const p = parts(t);
+    if (p) sync(p);
+  });
+
+  // A pair pasted into the latitude box ("40.7128, -74.006", as a map copies a point) fills both.
+  document.addEventListener("paste", (event) => {
+    const t = event.target as HTMLElement;
+    if (!t.matches?.("[data-loc-lat]")) return;
+    const pair = pairOf(event.clipboardData?.getData("text") ?? "");
+    const p = parts(t);
+    if (!pair || !p) return;
+    event.preventDefault();
+    p.lat.value = pair.lat;
+    p.lng.value = pair.lng;
+    sync(p);
+    say(p, "");
+  });
+
+  document.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement;
+    const clear = target.closest<HTMLElement>("[data-loc-clear]");
+    if (clear) {
+      event.preventDefault();
+      const p = parts(clear);
+      if (!p) return;
+      p.lat.value = p.lng.value = p.name.value = "";
+      sync(p);
+      say(p, "");
+      p.lat.focus();
+      return;
+    }
+    const here = target.closest<HTMLButtonElement>("[data-loc-here]");
+    if (!here) return;
+    const p = parts(here);
+    if (!p) return;
+    say(p, "Finding your location…");
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        p.lat.value = String(roundDegrees(position.coords.latitude));
+        p.lng.value = String(roundDegrees(position.coords.longitude));
+        sync(p);
+        say(p, `Your location, to about ${Math.max(1, Math.round(position.coords.accuracy))} meters.`);
+      },
+      (failure) => say(p, failure.code === failure.PERMISSION_DENIED ? "Your browser did not allow it. Type the coordinates instead." : "Your location could not be found. Type the coordinates instead."),
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+    );
+  });
+
+  // The button only shows where the browser can do it.
+  const reveal = () => {
+    if (!("geolocation" in navigator)) return;
+    document.querySelectorAll<HTMLElement>("[data-loc-here]").forEach((button) => (button.hidden = false));
+  };
+  reveal();
+  document.addEventListener("astro:page-load", reveal);
+</script>
+
+<style is:global>
+  .location-field .loc-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    max-width: 32rem;
+  }
+
+  .location-field .loc-part {
+    flex: 1 1 10rem;
+    min-width: 0;
+  }
+
+  .location-field .loc-name {
+    max-width: 32rem;
+    margin-top: 0.5rem;
+  }
+
+  /* The entry form styles every label under it by an id selector (`#schema-fields-container label`: bold, 14px), which no class can outweigh;
+     these are the quiet labels of the parts of one field, so they say so with !important. */
+  .location-field label.loc-sub {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 0.8125rem !important;
+    font-weight: 400 !important;
+    color: var(--muted) !important;
+  }
+
+  .location-field label.loc-sub .loc-optional {
+    font-size: 0.75rem;
+  }
+
+  .location-field .loc-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+  }
+
+  .location-field .loc-here {
+    min-height: 0;
+    padding: 6px 12px;
+  }
+
+  .location-field .loc-clear {
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+
+  .location-field .loc-note {
+    margin: 0.375rem 0 0;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+</style>
