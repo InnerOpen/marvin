@@ -200,9 +200,24 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
             if field in data:
                 data[column] = data.pop(field)
 
-    def _validate_schema_json(self, schema_json: dict | None) -> None:
+    def _validate_schema_json(self, schema_json: dict | None, *, refuse: bool = False, stored: dict | None = None) -> None:
+        """Check the field settings. A request (`refuse`: the API and the builder) with settings the server cannot read is refused, naming the
+        field and the setting, instead of saving an entry type whose entries then all fail to save. Only problems the stored settings did not already
+        have are refused, so a type that is already broken can still be renamed or saved from the builder untouched. Dict callers (seeding,
+        blueprints, imports) are only warned, as before: a package from a newer server may name a field type this one does not know, and installing
+        it should not fail."""
         if schema_json is None:
             return
+        if refuse:
+            from marvin.services.entry_type_schema_check import MAX_SHOWN, schema_problems
+
+            problems = schema_problems(schema_json, limit=None)
+            if problems and stored is not None:
+                already = set(schema_problems(stored, limit=None))
+                problems = [line for line in problems if line not in already]
+            if problems:
+                shown = problems[:MAX_SHOWN] + ([f"and {len(problems) - MAX_SHOWN} more"] if len(problems) > MAX_SHOWN else [])
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid field settings: {'; '.join(shown)}")
         try:
             EntryTypeSchemaDefinition.model_validate(schema_json)
         except ValidationError as e:
@@ -318,7 +333,8 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
     def create(self, data: Any) -> EntryTypeRead:
         from slugify import slugify
 
-        data_dict = data if isinstance(data, dict) else data.model_dump()
+        is_dict_caller = isinstance(data, dict)
+        data_dict = data if is_dict_caller else data.model_dump()
 
         if self.group_id:
             data_dict["group_id"] = self.group_id
@@ -337,7 +353,7 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
 
         # Validate JSON fields if provided
         if "schema_json" in data_dict:
-            self._validate_schema_json(data_dict["schema_json"])
+            self._validate_schema_json(data_dict["schema_json"], refuse=not is_dict_caller)
         if "rendering_json" in data_dict:
             self._validate_rendering_json(data_dict["rendering_json"])
         if "capabilities_json" in data_dict:
@@ -370,7 +386,8 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
                 detail="System entry types cannot be modified.",
             )
 
-        data_dict = new_data if isinstance(new_data, dict) else new_data.model_dump(exclude_unset=True)
+        is_dict_caller = isinstance(new_data, dict)
+        data_dict = new_data if is_dict_caller else new_data.model_dump(exclude_unset=True)
 
         # Don't auto-regenerate slug on update - slugs should remain stable once created
         # to avoid breaking references in entries and external integrations
@@ -380,7 +397,7 @@ class EntryTypesRepository(GroupRepositoryGeneric[EntryTypeRead, EntryTypes]):
 
         # Validate JSON fields if provided
         if "schema_json" in data_dict:
-            self._validate_schema_json(data_dict["schema_json"])
+            self._validate_schema_json(data_dict["schema_json"], refuse=not is_dict_caller, stored=entry_type.content_schema)
         if "rendering_json" in data_dict:
             self._validate_rendering_json(data_dict["rendering_json"])
         if "capabilities_json" in data_dict:
