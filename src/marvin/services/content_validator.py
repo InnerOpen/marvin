@@ -19,6 +19,7 @@ from marvin.schemas.platform.entry_type_schema import (
     ColorFieldSchema,
     DateFieldSchema,
     DateTimeFieldSchema,
+    EmailFieldSchema,
     EmbedFieldSchema,
     EmojiFieldSchema,
     EntryTypeSchemaDefinition,
@@ -31,6 +32,7 @@ from marvin.schemas.platform.entry_type_schema import (
     SelectFieldSchema,
     TextareaFieldSchema,
     TextFieldSchema,
+    UrlFieldSchema,
 )
 from marvin.services import BaseService
 
@@ -176,6 +178,10 @@ class ContentValidator(BaseService):
             self._validate_color_field(field_schema, value)
         elif isinstance(field_schema, EmojiFieldSchema):
             self._validate_emoji_field(field_schema, value)
+        elif isinstance(field_schema, UrlFieldSchema):
+            self._validate_url_field(field_schema, value)
+        elif isinstance(field_schema, EmailFieldSchema):
+            self._validate_email_field(field_schema, value)
         elif isinstance(field_schema, JsonFieldSchema):
             self._validate_json_field(field_schema, value)
         elif isinstance(field_schema, EmbedFieldSchema):
@@ -366,6 +372,28 @@ class ContentValidator(BaseService):
             return
         if not is_one_emoji(value):
             raise ContentValidationError(field_schema.key, "Not an emoji. Use exactly one, with nothing else (no letters or spaces), for example 🧵.")
+
+    def _validate_url_field(self, field_schema: UrlFieldSchema, value: Any) -> None:
+        """Link field: a web address (http or https) or a path on the site; empty text means not set."""
+        from marvin.services.link_text import link_problem
+
+        if not isinstance(value, str):
+            raise ContentValidationError(field_schema.key, f"Expected a link, got {type(value).__name__}")
+        if not value.strip():
+            return
+        if problem := link_problem(value):
+            raise ContentValidationError(field_schema.key, f"Not a link: {problem}. Use https://… or a path such as /about.")
+
+    def _validate_email_field(self, field_schema: EmailFieldSchema, value: Any) -> None:
+        """Email field: an address such as name@example.com (syntax only); empty text means not set."""
+        from marvin.services.link_text import email_problem
+
+        if not isinstance(value, str):
+            raise ContentValidationError(field_schema.key, f"Expected an email address, got {type(value).__name__}")
+        if not value.strip():
+            return
+        if problem := email_problem(value):
+            raise ContentValidationError(field_schema.key, f"Not an email address: {problem}. Use name@example.com.")
 
     def _validate_json_field(self, field_schema: JsonFieldSchema, value: Any) -> None:
         """Validate JSON field.
