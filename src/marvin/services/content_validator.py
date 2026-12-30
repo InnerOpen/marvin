@@ -27,6 +27,7 @@ from marvin.schemas.platform.entry_type_schema import (
     EntryTypeSchemaDefinition,
     FieldSchema,
     JsonFieldSchema,
+    LocationFieldSchema,
     MarkdownFieldSchema,
     MoneyFieldSchema,
     NumberFieldSchema,
@@ -193,6 +194,8 @@ class ContentValidator(BaseService):
             self._validate_duration_field(field_schema, value)
         elif isinstance(field_schema, RatingFieldSchema):
             self._validate_rating_field(field_schema, value)
+        elif isinstance(field_schema, LocationFieldSchema):
+            self._validate_location_field(field_schema, value)
         elif isinstance(field_schema, MoneyFieldSchema):
             self._validate_money_field(field_schema, value)
         elif isinstance(field_schema, ColorListFieldSchema):
@@ -453,6 +456,13 @@ class ContentValidator(BaseService):
             raise ContentValidationError(key, f"Needs at least {field_schema.min} color{'' if field_schema.min == 1 else 's'}")
         if field_schema.max is not None and len(value) > field_schema.max:
             raise ContentValidationError(key, f"Takes at most {field_schema.max} color{'' if field_schema.max == 1 else 's'}")
+
+    def _validate_location_field(self, field_schema: LocationFieldSchema, value: Any) -> None:
+        """Location field: a place, `{"lat", "lng"}` in degrees and at most a one-line `name`."""
+        from marvin.services.places import place_problem
+
+        if problem := place_problem(value):
+            raise ContentValidationError(field_schema.key, problem)
 
     def _validate_duration_field(self, field_schema: DurationFieldSchema, value: Any) -> None:
         """Duration field: a number of seconds, 0 or more, within the field's shortest and longest."""

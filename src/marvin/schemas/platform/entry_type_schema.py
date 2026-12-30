@@ -299,6 +299,25 @@ class ColorListFieldSchema(BaseFieldSchema):
         return value
 
 
+class LocationFieldSchema(BaseFieldSchema):
+    """A place as map coordinates: `{"lat": 40.7128, "lng": -74.006}`, with an optional one-line `name` for it. Latitude is -90 to 90 and
+    longitude -180 to 180, in degrees. Nothing here looks a place up: the coordinates are typed, or taken from the device when the person asks
+    ("Use my location"); null = not set."""
+
+    type: Literal["location"]
+
+    @field_validator("default_value")
+    @classmethod
+    def _default_is_a_place(cls, value: Any) -> Any:
+        if value is None:
+            return value
+        from marvin.services.places import place_problem
+
+        if problem := place_problem(value):
+            raise ValueError(f"A location's default is not a place: {problem}")
+        return value
+
+
 class DurationFieldSchema(BaseFieldSchema):
     """A length of time. The value is a number of seconds (90 for a minute and a half, 1.5 for a second and a half); null = not set."""
 
@@ -463,6 +482,7 @@ FieldSchema = Annotated[
     | ColorListFieldSchema
     | DurationFieldSchema
     | RatingFieldSchema
+    | LocationFieldSchema
     | MoneyFieldSchema
     | JsonFieldSchema
     | EmbedFieldSchema
