@@ -318,6 +318,25 @@ class LocationFieldSchema(BaseFieldSchema):
         return value
 
 
+class PersonFieldSchema(BaseFieldSchema):
+    """A person: one member of this workspace, picked from a list of the workspace's members. The value is the member's user id (a UUID as text);
+    null = nobody. The server checks that a person who is newly chosen is a member; one who has since left the workspace stays in the entry until
+    someone changes it. Offering the list takes `GET /api/platform/people` (names only)."""
+
+    type: Literal["person"]
+
+    @field_validator("default_value")
+    @classmethod
+    def _default_is_a_user_id(cls, value: Any) -> Any:
+        if value is None:
+            return value
+        from marvin.services.people import person_problem
+
+        if problem := person_problem(value):
+            raise ValueError(f"A person field's default: {problem}")
+        return value
+
+
 class DurationFieldSchema(BaseFieldSchema):
     """A length of time. The value is a number of seconds (90 for a minute and a half, 1.5 for a second and a half); null = not set."""
 
@@ -483,6 +502,7 @@ FieldSchema = Annotated[
     | DurationFieldSchema
     | RatingFieldSchema
     | LocationFieldSchema
+    | PersonFieldSchema
     | MoneyFieldSchema
     | JsonFieldSchema
     | EmbedFieldSchema

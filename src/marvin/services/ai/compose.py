@@ -52,8 +52,9 @@ _GUIDANCE = {
 }
 
 # Field types the model should not author in v1 (freeform / not content).
-# `location` too: a model does not know where a place is and would make coordinates up, as it would a media link (see _EMBED_GUIDANCE).
-_SKIP_TYPES = {"json", "location"}
+# `location` too: a model does not know where a place is and would make coordinates up, as it would a media link (see _EMBED_GUIDANCE); and `person`:
+# it does not know the workspace's members' ids and would invent one.
+_SKIP_TYPES = {"json", "location", "person"}
 
 
 def entry_type_to_output_schema(schema_def: EntryTypeSchemaDefinition, type_name: str) -> dict:
