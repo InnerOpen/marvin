@@ -51,4 +51,6 @@ test("the field keeps its text box as the value: the swatch has no name, so an e
   assert.match(field, /name=\{inputName\}/);
   assert.match(field, /pattern="#\[0-9a-fA-F\]\{6\}"/);
   assert.match(field, /data-color-clear/);
+  assert.match(field, />Clear<\/button>/); // the link says Clear (not a spelling of color), and each one is named for its field
+  assert.match(field, /aria-label=\{`Clear \$\{field\.label\}`\}/);
 });

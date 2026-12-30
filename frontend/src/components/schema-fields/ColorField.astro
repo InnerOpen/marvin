@@ -4,7 +4,7 @@ import "@/styles/fields.css";
  * ColorField Component
  * A color as `#rrggbb`: a swatch that opens the browser's color picker, and a box holding the text that is saved. The box is the
  * value, not the swatch: a browser color input cannot be empty (it would save black) and would overwrite a value it does not
- * understand. "No color" empties the box, and an empty box saves as not set.
+ * understand. "Clear" empties the box, and an empty box saves as not set.
  */
 export interface Props {
   field: {
@@ -65,7 +65,7 @@ const valid = /^#[0-9a-fA-F]{6}$/.test(text);
       class:list={["field-input", "color-text", { error }]}
       data-color-text
     />
-    {!field.readOnly && <button type="button" class="color-clear" data-color-clear hidden={text === ""}>No color</button>}
+    {!field.readOnly && <button type="button" class="color-clear" data-color-clear aria-label={`Clear ${field.label}`} hidden={text === ""}>Clear</button>}
   </div>
 
   {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
