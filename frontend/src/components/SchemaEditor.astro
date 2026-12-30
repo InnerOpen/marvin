@@ -13,6 +13,7 @@ import { ACCEPT_PRESETS as acceptPresets } from "@/lib/assetAccept";
 import { getAuthToken } from "@/lib/api/client";
 import { listEntryTypes } from "@/lib/api/entryTypes";
 import { getEmbedProviders } from "@/lib/api/mediaEmbeds";
+import { CURRENCIES } from "@/lib/money";
 
 export interface Props {
   schema?: {
@@ -26,6 +27,8 @@ export interface Props {
 }
 
 const { schema } = Astro.props;
+// The currencies the Money type offers, as [code, name] pairs for the script below.
+const currencies = CURRENCIES.map((currency) => [currency.code, currency.name]);
 const initialSchema = schema && typeof schema === "object" && "fields" in schema ? schema : { fields: [] };
 
 // Available field types
@@ -46,6 +49,7 @@ const fieldTypes = [
   { value: "text-list", label: "List of text", description: "Several short texts: tags, keywords, ingredients" },
   { value: "duration", label: "Duration", description: "A length of time (1:30, 1h 5m); saved as seconds" },
   { value: "rating", label: "Rating", description: "Stars, 1 to 5 by default" },
+  { value: "money", label: "Money", description: "An amount in one currency (dollars, euros, yen…)" },
   { value: "json", label: "JSON", description: "Free-form JSON data" },
   { value: "embed", label: "Media embed", description: "A video, audio or podcast link shown as a player" },
   // The linked types: the entry form offers a picker over the workspace's assets or resources, and saving attaches
@@ -373,7 +377,7 @@ try {
   }
 </style>
 
-<script define:vars={{ initialSchema, fieldTypes, embedProviders, refTypes, acceptPresets }}>
+<script define:vars={{ initialSchema, fieldTypes, embedProviders, refTypes, acceptPresets, currencies }}>
   // Schema state
   let schema = JSON.parse(JSON.stringify(initialSchema));
 
@@ -594,6 +598,26 @@ try {
       );
     }
     if (field.type === 'number') {
+      body.append(
+        formGroup('', ['Unit ', labelHint('(shown after the number, e.g. mm, kg, %; the value stays a plain number)')], inputEl('field-unit', field.unit ?? '', 'Optional', { maxLength: 20 })),
+      );
+    }
+    if (field.type === 'money') {
+      const current = String(field.currency || 'USD').trim().toUpperCase();
+      // A currency saved some other way that this list does not hold stays in the list, so opening the field does not change it.
+      const known = currencies.some(([code]) => code === current);
+      const choices = known ? currencies : [[current, current], ...currencies];
+      body.append(
+        formGroup(
+          '',
+          ['Currency ', labelHint('(every amount in this field is in it)')],
+          el('select', { className: 'field-currency' }, ...choices.map(([code, name]) => new Option(code + ' \u2014 ' + name, code, code === current, code === current))),
+        ),
+        formGroup('', 'Least', inputEl('field-min', field.min ?? '', 'Optional', { type: 'number', step: 'any' })),
+        formGroup('', 'Most', inputEl('field-max', field.max ?? '', 'Optional', { type: 'number', step: 'any' })),
+      );
+    }
+    if (field.type === 'number') {
       const slider = field.slider === true ? 'on' : field.slider === false ? 'off' : '';
       body.append(
         formGroup('', 'Min Value', inputEl('field-min', field.min ?? '', 'Optional', { type: 'number', step: 'any' })),
@@ -724,6 +748,10 @@ try {
       input.addEventListener('input', () => updateField(index, div));
     });
 
+    // Any other control in the editor (the stars, a unit, a currency, an item limit, a checkbox) is read the same way. One listener for the whole
+    // editor, so a control that is added to the builder is saved without being added to the list above (updateField only reads the boxes).
+    div.addEventListener('input', () => updateField(index, div));
+
     // Type-specific settings (options, min/max, providers, auto-embed) depend on the type: redraw on change.
     div.querySelector('.field-type').addEventListener('change', () => render());
 
@@ -838,7 +866,7 @@ try {
       delete field.role;
     }
 
-    if (field.type === 'number' || field.type === 'duration') {
+    if (field.type === 'number' || field.type === 'duration' || field.type === 'money') {
       // Each setting is written when the box has a number and dropped when it is emptied (a limit can be taken away again).
       for (const [key, selector] of [['min', '.field-min'], ['max', '.field-max'], ['step', '.field-step']]) {
         const input = fieldEl.querySelector(selector);
@@ -853,6 +881,16 @@ try {
         else if (sliderChoice.value === 'off') field.slider = false;
         else delete field.slider;
       }
+    }
+
+    if (field.type === 'number') {
+      const unit = (fieldEl.querySelector('.field-unit')?.value ?? '').trim();
+      if (unit) field.unit = unit;
+      else delete field.unit;
+    }
+
+    if (field.type === 'money') {
+      field.currency = fieldEl.querySelector('.field-currency')?.value || 'USD';
     }
 
     if (field.type === 'rating') {

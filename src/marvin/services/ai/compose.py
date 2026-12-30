@@ -87,6 +87,15 @@ def entry_type_to_output_schema(schema_def: EntryTypeSchemaDefinition, type_name
             if f.unique:
                 limits.append("no repeats")
             desc = f"{desc} — a list of short texts: {', '.join(limits)}"
+        elif f.type == "number" and getattr(f, "unit", None):
+            frag = {"type": "number"}
+            desc = f"{desc} — a number in {f.unit}"
+        elif f.type == "money":
+            from marvin.services.currencies import currency_decimals
+
+            places = currency_decimals(f.currency)
+            frag = {"type": "number"}
+            desc = f"{desc} — an amount in {f.currency}, " + ("a whole number" if places == 0 else f"at most {places} decimals")
         elif f.type == "rating":
             frag = {"type": "integer"}
             desc = f"{desc} — a whole number of stars from 1 to {f.max}"

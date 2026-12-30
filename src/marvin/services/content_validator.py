@@ -27,6 +27,7 @@ from marvin.schemas.platform.entry_type_schema import (
     FieldSchema,
     JsonFieldSchema,
     MarkdownFieldSchema,
+    MoneyFieldSchema,
     NumberFieldSchema,
     RatingFieldSchema,
     ResourceFieldSchema,
@@ -191,6 +192,8 @@ class ContentValidator(BaseService):
             self._validate_duration_field(field_schema, value)
         elif isinstance(field_schema, RatingFieldSchema):
             self._validate_rating_field(field_schema, value)
+        elif isinstance(field_schema, MoneyFieldSchema):
+            self._validate_money_field(field_schema, value)
         elif isinstance(field_schema, JsonFieldSchema):
             self._validate_json_field(field_schema, value)
         elif isinstance(field_schema, EmbedFieldSchema):
@@ -440,6 +443,18 @@ class ContentValidator(BaseService):
             raise ContentValidationError(key, f"At least {field_schema.min:g} seconds")
         if field_schema.max is not None and value > field_schema.max:
             raise ContentValidationError(key, f"At most {field_schema.max:g} seconds")
+
+    def _validate_money_field(self, field_schema: MoneyFieldSchema, value: Any) -> None:
+        """Money field: a plain number in the field's currency, with no more decimals than that currency has, inside the limits."""
+        from marvin.services.currencies import amount_problem
+
+        key = field_schema.key
+        if problem := amount_problem(value, field_schema.currency):
+            raise ContentValidationError(key, problem)
+        if field_schema.min is not None and value < field_schema.min:
+            raise ContentValidationError(key, f"Amount {value} {field_schema.currency} is less than the minimum {field_schema.min}")
+        if field_schema.max is not None and value > field_schema.max:
+            raise ContentValidationError(key, f"Amount {value} {field_schema.currency} exceeds the maximum {field_schema.max}")
 
     def _validate_rating_field(self, field_schema: RatingFieldSchema, value: Any) -> None:
         """Rating field: a whole number from 1 to the field's number of stars."""

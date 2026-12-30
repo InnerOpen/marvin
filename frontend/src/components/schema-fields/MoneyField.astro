@@ -1,0 +1,76 @@
+---
+import "@/styles/fields.css";
+/**
+ * MoneyField Component
+ * An amount in the field's one currency: a number box with the currency's symbol before it and its code after it. The box takes as many
+ * decimals as the currency has (cents for dollars, none for yen); an empty box saves as not set.
+ */
+import { currencyCode, moneyDigits, moneyPlaceholder, moneyStep, shownSymbol } from "@/lib/money";
+
+export interface Props {
+  field: {
+    key: string;
+    label: string;
+    type: "money";
+    required?: boolean;
+    defaultValue?: number;
+    helpText?: string;
+    readOnly?: boolean;
+    currency?: string;
+    min?: number;
+    max?: number;
+  };
+  value?: number | string | null;
+  error?: string;
+  /** The control's name and id when it is not an entry's own field (a row of a guided step's list), and just the control without its label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
+}
+
+const { field, value, error, name, id, bare = false } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
+const code = currencyCode(field.currency);
+const digits = moneyDigits(field.currency);
+const symbol = shownSymbol(field.currency);
+const shown = value === undefined || value === null || value === "" ? field.defaultValue : value;
+---
+
+<div class="field-group schema-field money-field">
+  {!bare && (
+    <label for={inputId}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </label>
+  )}
+
+  <div class="money-box">
+    {symbol && <span class="money-symbol" aria-hidden="true">{symbol}</span>}
+    <input
+      type="number"
+      inputmode="decimal"
+      id={inputId}
+      name={inputName}
+      value={shown}
+      placeholder={moneyPlaceholder(digits)}
+      required={field.required}
+      readonly={field.readOnly}
+      min={field.min}
+      max={field.max}
+      step={moneyStep(digits)}
+      class:list={["field-input", "money-input", { error }]}
+      aria-describedby={`${inputId}-currency`}
+    />
+    <span class="money-code" id={`${inputId}-currency`}>{code}</span>
+  </div>
+
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
+</div>
+
+<style>
+  .money-box { display: flex; align-items: center; gap: 0.5rem; max-width: 16rem; }
+  .money-input { flex: 1 1 auto; min-width: 0; }
+  .money-symbol, .money-code { flex: none; color: var(--muted); }
+</style>

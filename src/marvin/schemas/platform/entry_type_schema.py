@@ -119,6 +119,11 @@ class NumberFieldSchema(BaseFieldSchema):
     min: float | None = None
     max: float | None = None
     step: float | None = Field(default=None, description="Increment step for number input")
+    unit: str | None = Field(
+        default=None,
+        max_length=20,
+        description="A unit shown after the number (mm, kg, %, dB). Display only: the value is still a plain number, in that unit.",
+    )
     slider: bool | None = Field(
         default=None,
         description="A drag slider beside the number box (a level from 0 to 1, a length of time). By default (left out) any field with both "
@@ -131,6 +136,14 @@ class NumberFieldSchema(BaseFieldSchema):
         description="Also draw a meter bar above the box for a measured value (a level in dB): how far it is from `min` to `max`. "
         "Needs `min` and `max`.",
     )
+
+    @field_validator("unit", mode="before")
+    @classmethod
+    def _a_unit_is_tidy_text(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            value = value.strip()
+            return value or None
+        return value
 
     @model_validator(mode="after")
     def _a_slider_or_meter_needs_its_ends(self):
@@ -284,6 +297,38 @@ class DurationFieldSchema(BaseFieldSchema):
         return value
 
 
+class MoneyFieldSchema(BaseFieldSchema):
+    """An amount of money in one currency, fixed by the field (`currency`, an ISO 4217 code such as USD). The value is a plain number in that
+    currency's main unit (12.5 is twelve dollars fifty), with no more decimals than the currency has; null = not set. It sorts and filters
+    as a number."""
+
+    type: Literal["money"]
+    currency: str = Field(default="USD", description="The currency, as its ISO 4217 code: USD, EUR, JPY, ...")
+    min: float | None = Field(default=None, description="The least it may be, in the field's currency")
+    max: float | None = Field(default=None, description="The most it may be, in the field's currency")
+
+    @field_validator("currency", mode="before")
+    @classmethod
+    def _a_known_currency(cls, value: Any) -> Any:
+        from marvin.services.currencies import currency_decimals
+
+        code = value.strip().upper() if isinstance(value, str) else value
+        if not isinstance(code, str) or currency_decimals(code) is None:
+            raise ValueError(f"{value!r} is not a currency code this server knows (use an ISO 4217 code such as USD, EUR or JPY)")
+        return code
+
+    @model_validator(mode="after")
+    def _the_limits_and_default_make_sense(self):
+        from marvin.services.currencies import amount_problem
+
+        if self.min is not None and self.max is not None and self.max < self.min:
+            raise ValueError("a money field's most must not be less than its least")
+        for limit in (self.min, self.max, self.default_value):
+            if limit is not None and (problem := amount_problem(limit, self.currency)):
+                raise ValueError(problem)
+        return self
+
+
 class RatingFieldSchema(BaseFieldSchema):
     """A rating from 1 to `max` stars (5 by default). The value is a whole number; null = not rated."""
 
@@ -392,6 +437,7 @@ FieldSchema = Annotated[
     | TextListFieldSchema
     | DurationFieldSchema
     | RatingFieldSchema
+    | MoneyFieldSchema
     | JsonFieldSchema
     | EmbedFieldSchema
     | AssetFieldSchema

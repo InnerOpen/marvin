@@ -41,7 +41,7 @@ This page follows `src/marvin/schemas/platform/entry_type_schema.py` and `src/ma
 | `text` | single-line string | `min`, `max` (length), `pattern` (regex) |
 | `textarea` | multi-line string | `min`, `max` (length), `rows` |
 | `markdown` | string | `autoEmbed` (default `true`: a supported media link alone on its own line becomes a player; `false` keeps links plain) |
-| `number` | integer or float | `min`, `max`, `step` |
+| `number` | integer or float | `min`, `max`, `step`, `unit` (a label shown after the box, such as `mm` or `kg`; the value stays a plain number) |
 | `boolean` | true or false | none |
 | `select` | one of `options`, or a list of them | `options` (at least one string), `multiple` (default `false`) |
 | `date` | ISO 8601 date string (`YYYY-MM-DD`) | none |
@@ -53,6 +53,7 @@ This page follows `src/marvin/schemas/platform/entry_type_schema.py` and `src/ma
 | `text-list` | a list of short texts (tags, keywords, ingredients), each one line, none empty or padded with spaces; no list means not set | `min`, `max` (the fewest and most items), `maxLength` (longest item in characters; default 100, at most 1000), `unique` (default `true`: the same item twice is refused, capitals do not make it different) |
 | `duration` | a length of time as a number of seconds (`90` is a minute and a half, `3723.5` is 1:02:03.5), 0 or more; `null` means not set | `min`, `max` (shortest and longest, in seconds). The form takes `1:30`, `1:02:03.5`, `90s`, `1h 5m 3s` and posts the seconds |
 | `rating` | a whole number of stars from 1 to `max`; `null` means not rated | `max` (the number of stars, 2 to 10; default 5). The form shows clickable stars and "Clear" |
+| `money` | a plain number in the field's currency (`12.5` is twelve dollars fifty); `null` means not set | `currency` (an ISO 4217 code such as `USD`, `EUR` or `JPY`; default `USD`), `min`, `max`. The form shows the symbol and the code beside the box and takes the currency's decimals; it sorts and filters as a number |
 | `json` | any JSON value, unchecked | none; use sparingly |
 | `embed` | a supported media link (YouTube, Vimeo, Spotify, SoundCloud and so on) | `providers` (allowed provider keys; empty means any) |
 | `asset` | one asset id | `role` (the attachment role; default the field's key), `preview` (`text`: the file is text, shown read-only under the field with line numbers) |
@@ -97,6 +98,7 @@ at line 17. It is read-only: to change the file, download it, edit it and upload
 - A `text-list` value must be a list of strings within `min`, `max` and `maxLength`, with no repeats while `unique` is on: `Field 'key': 'Navy' is in the list twice`, `Takes at most 3 items`. The form saves the list as chips (Enter or a comma adds one; an item may hold a comma when it is added by hand or sent through the API).
 - A `duration` value must be a number (not text such as `"1:30"`, not a boolean, not infinity), 0 or more, within `min` and `max`: `Field 'key': Expected a number of seconds…`, `At most 600 seconds`.
 - A `rating` value must be a whole number (not `3.5`, not `"3"`, not a boolean) from 1 to `max`: `Field 'key': A rating is from 1 to 5, not 6`.
+- A `money` value must be a plain number (not `"12.50"`, not a boolean) with no more decimals than its currency has (2 for dollars and euros, none for yen, 3 for Kuwaiti dinars), inside `min` and `max`: `Field 'key': An amount in USD has at most 2 decimals, not 12.345`. A trailing zero is not a decimal: `1500.0` is fine for yen. The currency is fixed by the field, so an entry cannot name another one.
 - A key that is not in the schema is stored and not checked.
 - A write that leaves both fields of an `exclusive_with` pair filled is refused with 422, naming both fields, unless both were
   already filled before it (an entry saved before the rule still saves as it is). Empty means `null`, an empty or blank text, or
