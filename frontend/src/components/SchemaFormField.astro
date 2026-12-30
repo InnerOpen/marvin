@@ -18,6 +18,7 @@ import RatingField from "./schema-fields/RatingField.astro";
 import MoneyField from "./schema-fields/MoneyField.astro";
 import LocationField from "./schema-fields/LocationField.astro";
 import PersonField from "./schema-fields/PersonField.astro";
+import TableField from "./schema-fields/TableField.astro";
 import MarkdownField from "./schema-fields/MarkdownField.astro";
 import NumberField from "./schema-fields/NumberField.astro";
 import RefField from "./schema-fields/RefField.astro";
@@ -91,6 +92,8 @@ const own = { name, id, bare }; // passed on to the types that can be drawn in a
         return <LocationField field={field as any} value={value} error={error} {...own} />;
       case 'person':
         return <PersonField field={field as any} value={value} error={error} {...own} />;
+      case 'table':
+        return <TableField field={field as any} value={value} error={error} {...own} />;
 
       case 'duration':
         return <DurationField field={field as any} value={value} error={error} {...own} />;

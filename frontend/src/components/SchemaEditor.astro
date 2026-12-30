@@ -51,6 +51,7 @@ const fieldTypes = [
   { value: "duration", label: "Duration", description: "A length of time (1:30, 1h 5m); saved as seconds" },
   { value: "rating", label: "Rating", description: "Stars, 1 to 5 by default" },
   { value: "location", label: "Location (map coordinates)", description: "A latitude and longitude, from typing or the device; no map" },
+  { value: "table", label: "Table", description: "Rows of simple cells: a log, a size chart, a list of parts" },
   { value: "person", label: "Person", description: "One member of the workspace, picked from their names" },
   { value: "money", label: "Money", description: "An amount in one currency (dollars, euros, yen…)" },
   { value: "json", label: "JSON", description: "Free-form JSON data" },
@@ -380,6 +381,44 @@ try {
   }
 </style>
 
+<style is:global>
+  .schema-editor .table-columns { display: grid; gap: 0.5rem; margin-bottom: 0.5rem; }
+  .schema-editor .table-column {
+    display: grid;
+    grid-template-columns: minmax(7rem, 1.2fr) minmax(5rem, 1fr) minmax(5.5rem, 0.8fr) auto auto;
+    gap: 0.375rem;
+    align-items: center;
+    padding: 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--panel-2);
+  }
+  .schema-editor .table-column input[type='text'],
+  .schema-editor .table-column select { width: 100%; min-width: 0; font-size: 0.8125rem; padding: 0.3rem 0.5rem; }
+  .schema-editor .table-column .col-label { grid-area: 1 / 1; }
+  .schema-editor .table-column .col-key { grid-area: 1 / 2; }
+  .schema-editor .table-column .col-type { grid-area: 1 / 3; }
+  .schema-editor .table-column .col-required-label { grid-area: 1 / 4; }
+  .schema-editor .table-column .col-buttons { grid-area: 1 / 5; }
+  .schema-editor .table-column .col-options,
+  .schema-editor .table-column .col-currency { display: none; grid-area: 2 / 1 / 3 / 6; }
+  .schema-editor .table-column[data-kind='select'] .col-options,
+  .schema-editor .table-column[data-kind='money'] .col-currency { display: block; }
+  .schema-editor .table-column .col-required-label { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.8125rem; font-weight: 400; white-space: nowrap; }
+  .schema-editor .table-column .col-buttons { display: inline-flex; gap: 0.125rem; justify-self: end; }
+  .schema-editor .table-column .col-buttons button { width: 1.75rem; height: 1.75rem; padding: 0; border: none; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+  .schema-editor .table-column .col-buttons button:hover { color: var(--ink); background: var(--line); }
+  .schema-editor .table-columns-note { margin: 0 0 0.5rem; font-size: 0.8125rem; color: var(--muted); }
+  .schema-editor .col-add { margin-top: 0; }
+  @media (max-width: 640px) {
+    .schema-editor .table-column { grid-template-columns: 1fr 1fr; }
+    .schema-editor .table-column > * { grid-area: auto; }
+    .schema-editor .table-column .col-options,
+    .schema-editor .table-column .col-currency { grid-column: 1 / 3; }
+    .schema-editor .table-column .col-buttons { justify-self: start; }
+  }
+</style>
+
 <script define:vars={{ initialSchema, fieldTypes, embedProviders, refTypes, acceptPresets, currencies }}>
   // Schema state
   let schema = JSON.parse(JSON.stringify(initialSchema));
@@ -461,6 +500,116 @@ try {
   }
 
   // Create field editor element
+  // A field's key made from its label: lower case, no accents, words joined by underscores.
+  function keyFromLabel(text) {
+    // An inline script cannot import lib/slug.ts; the same accent folding as its foldAccents.
+    return text
+      .normalize('NFKD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .trim()
+      .replace(/[^\w\s-]/g, '')
+      .replace(/[\s-]+/g, '_')
+      .replace(/^_+|_+$/g, '');
+  }
+
+  // One column of a table: its label, key, kind, the options of a choice or the currency of money, whether every row must fill it, and buttons to
+  // move or remove it. The settings the builder has no box for (a number's limits) stay on the column object and are carried over when it is read.
+  const COLUMN_KINDS = [['text', 'Text'], ['number', 'Number'], ['money', 'Money'], ['boolean', 'Yes / no'], ['select', 'Choice'], ['date', 'Date'], ['color', 'Color'], ['url', 'Link']];
+  function columnRow(column) {
+    const kind = COLUMN_KINDS.some(([value]) => value === column.type) ? column.type : 'text';
+    const current = String(column.currency || 'USD').trim().toUpperCase();
+    const choices = currencies.some(([code]) => code === current) ? currencies : [[current, current], ...currencies];
+    const row = el(
+      'div',
+      { className: 'table-column' },
+      el('input', { type: 'text', className: 'col-label', placeholder: 'Label', defaultValue: column.label ?? '', ariaLabel: 'Column label' }),
+      el('input', { type: 'text', className: 'col-key', placeholder: 'key', defaultValue: column.key ?? '', ariaLabel: 'Column key' }),
+      el(
+        'select',
+        { className: 'col-type', ariaLabel: 'Column kind' },
+        ...COLUMN_KINDS.map(([value, label]) => new Option(label, value, value === kind, value === kind)),
+      ),
+      el('input', { type: 'text', className: 'col-options', placeholder: 'Options, comma-separated', defaultValue: (column.options || []).join(', '), ariaLabel: 'Choices' }),
+      el(
+        'select',
+        { className: 'col-currency', ariaLabel: 'Currency' },
+        ...choices.map(([code, name]) => new Option(code + ' \u2014 ' + name, code, code === current, code === current)),
+      ),
+      el('label', { className: 'col-required-label' }, el('input', { type: 'checkbox', className: 'col-required', defaultChecked: !!column.required }), ' Required'),
+      el(
+        'span',
+        { className: 'col-buttons' },
+        el('button', { type: 'button', className: 'col-up', title: 'Move left', ariaLabel: 'Move column left' }, '\u2191'),
+        el('button', { type: 'button', className: 'col-down', title: 'Move right', ariaLabel: 'Move column right' }, '\u2193'),
+        el('button', { type: 'button', className: 'col-remove', title: 'Remove column', ariaLabel: 'Remove column' }, '\u00d7'),
+      ),
+    );
+    row.dataset.kind = kind;
+    row.dataset.keyEdited = column.key ? '1' : '';
+    row.dataset.original = JSON.stringify(column);
+    return row;
+  }
+
+  // The columns as the boxes hold them, each carrying the settings of its original that the builder has no box for (while its kind is unchanged).
+  function readColumns(fieldEl) {
+    return [...fieldEl.querySelectorAll('.table-column')].map((row) => {
+      let original = {};
+      try {
+        original = JSON.parse(row.dataset.original || '{}');
+      } catch (_) {
+        original = {};
+      }
+      const type = row.querySelector('.col-type').value;
+      const column = { key: row.querySelector('.col-key').value.trim(), label: row.querySelector('.col-label').value.trim(), type };
+      if (original.type === type) {
+        for (const kept of ['min', 'max', 'step', 'helpText', 'placeholder', 'aiHint']) if (original[kept] !== undefined) column[kept] = original[kept];
+      }
+      if (row.querySelector('.col-required').checked) column.required = true;
+      if (type === 'select') column.options = row.querySelector('.col-options').value.split(',').map((option) => option.trim()).filter(Boolean);
+      if (type === 'money') column.currency = row.querySelector('.col-currency').value || 'USD';
+      return column;
+    });
+  }
+
+  // The buttons and boxes of the columns: a click adds, moves or removes one (a change the single input listener does not see, so the field is read
+  // again), and a label fills in the key until the key has been typed in.
+  function wireColumns(div, index) {
+    if (!div.querySelector('.table-columns')) return;
+    const note = div.querySelector('.table-columns-note');
+    const showNote = () => {
+      note.hidden = div.querySelectorAll('.table-column').length > 0;
+    };
+    showNote();
+    div.addEventListener('click', (event) => {
+      const button = event.target.closest('.col-add, .col-up, .col-down, .col-remove');
+      if (!button || !div.contains(button)) return;
+      const list = div.querySelector('.table-columns');
+      const row = button.closest('.table-column');
+      if (button.classList.contains('col-add')) {
+        list.append(columnRow({}));
+      } else if (button.classList.contains('col-remove')) {
+        row.remove();
+      } else if (button.classList.contains('col-up') && row.previousElementSibling) {
+        list.insertBefore(row, row.previousElementSibling);
+      } else if (button.classList.contains('col-down') && row.nextElementSibling) {
+        list.insertBefore(row.nextElementSibling, row);
+      }
+      showNote();
+      updateField(index, div);
+    });
+    div.addEventListener('input', (event) => {
+      const row = event.target.closest && event.target.closest('.table-column');
+      if (!row) return;
+      if (event.target.classList.contains('col-key')) row.dataset.keyEdited = '1';
+      if (event.target.classList.contains('col-label') && !row.dataset.keyEdited) row.querySelector('.col-key').value = keyFromLabel(event.target.value);
+    });
+    div.addEventListener('change', (event) => {
+      const row = event.target.closest && event.target.closest('.table-column');
+      if (row && event.target.classList.contains('col-type')) row.dataset.kind = event.target.value;
+    });
+  }
+
   function createFieldEditor(field, index) {
     const div = document.createElement('div');
     div.className = 'field-editor';
@@ -654,6 +803,21 @@ try {
         formGroup('', ['Longest ', labelHint('(seconds)')], inputEl('field-max', field.max ?? '', 'Optional', { type: 'number', min: 0, step: 'any' })),
       );
     }
+    if (field.type === 'table') {
+      const list = el('div', { className: 'table-columns' });
+      (Array.isArray(field.columns) ? field.columns : []).forEach((column) => list.append(columnRow(column)));
+      body.append(
+        formGroup(
+          'full-width',
+          ['Columns ', labelHint('(left to right; each is a simple kind of field)')],
+          list,
+          el('p', { className: 'table-columns-note' }, 'Add at least one column.'),
+          el('button', { type: 'button', className: 'button secondary col-add' }, 'Add column'),
+        ),
+        formGroup('', 'Fewest rows', inputEl('field-minrows', field.minRows ?? '', 'Optional', { type: 'number', min: 0, max: 1000, step: 1 })),
+        formGroup('', ['Most rows ', labelHint('(200 when left empty; at most 1000)')], inputEl('field-maxrows', field.maxRows ?? '', '200', { type: 'number', min: 1, max: 1000, step: 1 })),
+      );
+    }
     if (field.type === 'color-list') {
       body.append(
         formGroup('', 'Fewest colors', inputEl('field-min', field.min ?? '', 'Optional', { type: 'number', min: 0, step: 1 })),
@@ -733,16 +897,7 @@ try {
     // Auto-generate key from label (like slug)
     labelInput.addEventListener('input', () => {
       if (!keyManuallyEdited) {
-        // An inline script cannot import lib/slug.ts; the same accent folding as its foldAccents.
-        const generatedKey = labelInput.value
-          .normalize('NFKD')
-          .replace(/\p{M}/gu, '')
-          .toLowerCase()
-          .trim()
-          .replace(/[^\w\s-]/g, '')
-          .replace(/[\s-]+/g, '_')
-          .replace(/^_+|_+$/g, '');
-        keyInput.value = generatedKey;
+        keyInput.value = keyFromLabel(labelInput.value);
       }
       updateField(index, div);
     });
@@ -764,6 +919,7 @@ try {
 
     // Type-specific settings (options, min/max, providers, auto-embed) depend on the type: redraw on change.
     div.querySelector('.field-type').addEventListener('change', () => render());
+    wireColumns(div, index);
 
     return div;
   }
@@ -901,6 +1057,15 @@ try {
 
     if (field.type === 'money') {
       field.currency = fieldEl.querySelector('.field-currency')?.value || 'USD';
+    }
+
+    if (field.type === 'table') {
+      field.columns = readColumns(fieldEl);
+      for (const [key, selector] of [['minRows', '.field-minrows'], ['maxRows', '.field-maxrows']]) {
+        const value = parseInt(fieldEl.querySelector(selector)?.value ?? '', 10);
+        if (Number.isFinite(value)) field[key] = value;
+        else delete field[key];
+      }
     }
 
     if (field.type === 'rating') {

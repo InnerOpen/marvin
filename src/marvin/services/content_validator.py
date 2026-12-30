@@ -36,6 +36,7 @@ from marvin.schemas.platform.entry_type_schema import (
     ResourceFieldSchema,
     ResourceListFieldSchema,
     SelectFieldSchema,
+    TableFieldSchema,
     TextareaFieldSchema,
     TextFieldSchema,
     TextListFieldSchema,
@@ -195,6 +196,8 @@ class ContentValidator(BaseService):
             self._validate_duration_field(field_schema, value)
         elif isinstance(field_schema, RatingFieldSchema):
             self._validate_rating_field(field_schema, value)
+        elif isinstance(field_schema, TableFieldSchema):
+            self._validate_table_field(field_schema, value)
         elif isinstance(field_schema, LocationFieldSchema):
             self._validate_location_field(field_schema, value)
         elif isinstance(field_schema, PersonFieldSchema):
@@ -473,6 +476,34 @@ class ContentValidator(BaseService):
 
         if problem := person_problem(value):
             raise ContentValidationError(field_schema.key, problem)
+
+    def _validate_table_field(self, field_schema: TableFieldSchema, value: Any) -> None:
+        """Table field: a list of rows within the field's row limits; each row an object whose cells each pass their column's own check.
+
+        A key in a row that is not a column is left alone (a column removed later leaves its cells in every saved row, and refusing them would lock
+        those entries). An empty cell (missing or null) is fine unless its column is required.
+        """
+        key = field_schema.key
+        if not isinstance(value, list):
+            raise ContentValidationError(key, f"Expected a list of rows, got {type(value).__name__}")
+        if len(value) > field_schema.max_rows:
+            raise ContentValidationError(key, f"Takes at most {field_schema.max_rows} row{'' if field_schema.max_rows == 1 else 's'}")
+        needed = max(field_schema.min_rows or 0, 1 if field_schema.required else 0)
+        if len(value) < needed:
+            raise ContentValidationError(key, f"Needs at least {needed} row{'' if needed == 1 else 's'}")
+        for number, row in enumerate(value, start=1):
+            if not isinstance(row, dict):
+                raise ContentValidationError(key, f"Row {number} must be an object with a cell for each column, got {type(row).__name__}")
+            for column in field_schema.columns:
+                cell = row.get(column.key)
+                if cell is None:
+                    if column.required:
+                        raise ContentValidationError(key, f"Row {number}, '{column.label}': this cell is required")
+                    continue
+                try:
+                    self.validate_field(column, cell)
+                except ContentValidationError as problem:
+                    raise ContentValidationError(key, f"Row {number}, '{column.label}': {problem.message}") from problem
 
     def _validate_duration_field(self, field_schema: DurationFieldSchema, value: Any) -> None:
         """Duration field: a number of seconds, 0 or more, within the field's shortest and longest."""
