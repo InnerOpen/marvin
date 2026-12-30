@@ -1,0 +1,445 @@
+---
+import "@/styles/fields.css";
+/**
+ * TableField Component
+ * Rows of cells, one cell for each of the field's columns (text, number, money, yes/no, choice, date, color, link). Add row adds one; each row has
+ * up, down and remove buttons; Enter in a cell moves to the same cell in the next row (and adds a row at the end). What is saved is the list of rows
+ * as JSON text in a hidden box; a row with nothing in it is not saved, and no rows saves as not set. The cells have no name of their own.
+ * A cell in a row that is no longer a column (the column was removed) is kept as it is.
+ */
+import { currencyCode, moneyDigits, moneyStep } from "@/lib/money";
+import { COLUMN_TYPES, DEFAULT_MAX_ROWS, type Column } from "@/lib/tableField";
+
+export interface Props {
+  field: {
+    key: string;
+    label: string;
+    type: "table";
+    required?: boolean;
+    helpText?: string;
+    readOnly?: boolean;
+    columns?: Column[];
+    maxRows?: number;
+  };
+  value?: Array<Record<string, unknown>> | null;
+  error?: string;
+  /** The control's name and id when it is not an entry's own field, and just the control without its label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
+}
+
+const { field, value, error, name, id, bare = false } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
+const known = new Set<string>(COLUMN_TYPES.map((type) => type.value));
+// A column of a kind this form does not know is left out of the grid (the rows keep its cells).
+const columns: Column[] = (Array.isArray(field.columns) ? field.columns : [])
+  .filter((column) => column && typeof column.key === "string" && known.has(column.type))
+  .map((column) => ({
+    ...column,
+    ...(column.type === "money" ? { currency: currencyCode(column.currency), step: Number(moneyStep(moneyDigits(column.currency))) } : {}),
+  }));
+const rows = (Array.isArray(value) ? value : []).filter((row) => row && typeof row === "object" && !Array.isArray(row));
+const maxRows = typeof field.maxRows === "number" && field.maxRows > 0 ? field.maxRows : DEFAULT_MAX_ROWS;
+---
+
+<div
+  class="field-group schema-field table-field"
+  data-table
+  data-columns={JSON.stringify(columns)}
+  data-rows={JSON.stringify(rows)}
+  data-max={maxRows}
+  data-readonly={field.readOnly ? "true" : "false"}
+>
+  {!bare && (
+    <label for={`${inputId}-add`}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </label>
+  )}
+
+  <div class="tf-scroll">
+    <table class="tf-grid">
+      <thead>
+        <tr>
+          {columns.map((column) => (
+            <th scope="col">{column.label}{column.required && <span class="required">*</span>}{column.type === "money" && <span class="tf-unit"> ({column.currency})</span>}</th>
+          ))}
+          <th class="tf-actions-head"><span class="tf-sr">Row actions</span></th>
+        </tr>
+      </thead>
+      <tbody data-table-rows></tbody>
+    </table>
+  </div>
+
+  <div class="tf-foot">
+    {!field.readOnly && <button type="button" class="button secondary tf-add" id={`${inputId}-add`} data-table-add>Add row</button>}
+    <span class="tf-count" data-table-count></span>
+  </div>
+  <input type="hidden" id={inputId} name={inputName} value={rows.length ? JSON.stringify(rows) : ""} data-table-value />
+
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
+</div>
+
+<script>
+  import { canAdd, cellText, moveRow, removeRow, rowFrom, rowsFrom, type Column, type Row } from "@/lib/tableField";
+
+  type Raws = Record<string, string | boolean>;
+
+  interface Grid {
+    root: HTMLElement;
+    columns: Column[];
+    max: number;
+    readOnly: boolean;
+    body: HTMLElement;
+    hidden: HTMLInputElement;
+    count: HTMLElement;
+    add: HTMLButtonElement | null;
+  }
+
+  const gridOf = (el: Element | null): Grid | null => {
+    const root = el?.closest<HTMLElement>("[data-table]");
+    if (!root) return null;
+    return {
+      root,
+      columns: JSON.parse(root.dataset.columns || "[]") as Column[],
+      max: Number(root.dataset.max) || 200,
+      readOnly: root.dataset.readonly === "true",
+      body: root.querySelector<HTMLElement>("[data-table-rows]")!,
+      hidden: root.querySelector<HTMLInputElement>("[data-table-value]")!,
+      count: root.querySelector<HTMLElement>("[data-table-count]")!,
+      add: root.querySelector<HTMLButtonElement>("[data-table-add]"),
+    };
+  };
+
+  const trs = (g: Grid) => [...g.body.querySelectorAll<HTMLTableRowElement>("tr")];
+  const controlOf = (tr: Element, key: string) => tr.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-key="${key}"]`);
+
+  const makeControl = (column: Column, value: unknown, readOnly: boolean, label: string): HTMLInputElement | HTMLSelectElement => {
+    let control: HTMLInputElement | HTMLSelectElement;
+    if (column.type === "select") {
+      const select = document.createElement("select");
+      select.append(new Option("", ""));
+      for (const option of column.options ?? []) select.append(new Option(option, option));
+      // A value that is no longer among the options stays selectable, so opening and saving the row does not wipe it.
+      const shown = cellText(value);
+      if (shown !== "" && !(column.options ?? []).includes(shown)) select.append(new Option(shown, shown));
+      select.value = shown;
+      control = select;
+      select.disabled = readOnly;
+    } else {
+      const input = document.createElement("input");
+      if (column.type === "boolean") {
+        input.type = "checkbox";
+        input.checked = value === true;
+        input.disabled = readOnly;
+      } else if (column.type === "number" || column.type === "money") {
+        input.type = "number";
+        input.step = column.step ? String(column.step) : "any";
+        if (typeof column.min === "number") input.min = String(column.min);
+        if (typeof column.max === "number") input.max = String(column.max);
+        input.value = cellText(value);
+        input.readOnly = readOnly;
+      } else if (column.type === "date") {
+        input.type = "date";
+        input.value = cellText(value);
+        input.readOnly = readOnly;
+      } else {
+        input.type = "text";
+        if (column.type === "color") {
+          input.maxLength = 7;
+          input.placeholder = "#rrggbb";
+          input.pattern = "#[0-9a-fA-F]{6}";
+          input.title = "A color as #rrggbb";
+        }
+        if (column.type === "url") input.inputMode = "url";
+        input.value = cellText(value);
+        input.readOnly = readOnly;
+      }
+      control = input;
+    }
+    control.className = `tf-cell tf-${column.type}`;
+    control.dataset.key = column.key;
+    control.setAttribute("aria-label", label);
+    return control;
+  };
+
+  const button = (text: string, label: string, cls: string): HTMLButtonElement => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `tf-btn ${cls}`;
+    b.textContent = text;
+    b.setAttribute("aria-label", label);
+    return b;
+  };
+
+  const numberRows = (g: Grid) =>
+    trs(g).forEach((tr, i) => {
+      tr.querySelectorAll<HTMLElement>(".tf-cell").forEach((control) => {
+        const column = g.columns.find((c) => c.key === control.dataset.key);
+        if (column) control.setAttribute("aria-label", `${column.label}, row ${i + 1}`);
+      });
+      tr.querySelector(".tf-up")?.setAttribute("aria-label", `Move row ${i + 1} up`);
+      tr.querySelector(".tf-down")?.setAttribute("aria-label", `Move row ${i + 1} down`);
+      tr.querySelector(".tf-remove")?.setAttribute("aria-label", `Remove row ${i + 1}`);
+    });
+
+  const appendRow = (g: Grid, row: Row): HTMLTableRowElement => {
+    const tr = document.createElement("tr");
+    tr.className = "tf-row";
+    // Cells of a column that has since been removed are not shown, and are saved again as they were.
+    const extra: Row = {};
+    for (const [key, cell] of Object.entries(row)) if (!g.columns.some((c) => c.key === key)) extra[key] = cell;
+    tr.dataset.extra = JSON.stringify(extra);
+    for (const column of g.columns) {
+      const td = document.createElement("td");
+      td.append(makeControl(column, row[column.key], g.readOnly, column.label));
+      tr.append(td);
+    }
+    const actions = document.createElement("td");
+    actions.className = "tf-actions";
+    if (!g.readOnly) actions.append(button("↑", "Move up", "tf-up"), button("↓", "Move down", "tf-down"), button("×", "Remove row", "tf-remove"));
+    tr.append(actions);
+    g.body.append(tr);
+    return tr;
+  };
+
+  const raws = (g: Grid, tr: Element): Raws => {
+    const out: Raws = {};
+    for (const column of g.columns) {
+      const control = controlOf(tr, column.key);
+      if (!control) continue;
+      out[column.key] = column.type === "boolean" ? (control as HTMLInputElement).checked : control.value;
+    }
+    return out;
+  };
+
+  const extraOf = (tr: Element): Row => {
+    try {
+      return JSON.parse((tr as HTMLElement).dataset.extra || "{}") as Row;
+    } catch {
+      return {};
+    }
+  };
+
+  const rowsOf = (g: Grid): Row[] =>
+    trs(g)
+      .map((tr) => {
+        const row = rowFrom(g.columns, raws(g, tr));
+        const extra = extraOf(tr);
+        if (row === null) return Object.keys(extra).length ? extra : null;
+        return { ...extra, ...row };
+      })
+      .filter((row): row is Row => row !== null);
+
+  // The rows are one value in the hidden box. A row with something in it needs its required cells (the browser says which); an empty row is not saved
+  // and asks for nothing.
+  const sync = (g: Grid) => {
+    g.hidden.value = rowsOf(g).length ? JSON.stringify(rowsOf(g)) : "";
+    for (const tr of trs(g)) {
+      const filled = rowFrom(g.columns, raws(g, tr)) !== null;
+      for (const column of g.columns) {
+        const control = controlOf(tr, column.key);
+        if (!control || column.type === "boolean") continue;
+        control.setCustomValidity(column.required && filled && control.value.trim() === "" ? "This cell is required." : "");
+      }
+    }
+    const n = trs(g).length;
+    g.count.textContent = n === 0 ? "" : n === 1 ? "1 row" : `${n} rows`;
+    if (g.add) {
+      g.add.disabled = !canAdd(n, g.max);
+      g.add.title = canAdd(n, g.max) ? "" : `At most ${g.max} row${g.max === 1 ? "" : "s"}`;
+    }
+  };
+
+  const focusCell = (tr: Element | null | undefined, key?: string) => {
+    const control = tr ? (key ? controlOf(tr, key) : tr.querySelector<HTMLElement>(".tf-cell")) : null;
+    control?.focus();
+  };
+
+  const wire = (root: HTMLElement) => {
+    if (root.dataset.wired) return;
+    root.dataset.wired = "1";
+    const g = gridOf(root);
+    if (!g) return;
+    for (const row of JSON.parse(root.dataset.rows || "[]") as Row[]) appendRow(g, row);
+    numberRows(g);
+    sync(g);
+  };
+
+  const wireAll = () => document.querySelectorAll<HTMLElement>("[data-table]").forEach(wire);
+  wireAll();
+  document.addEventListener("astro:page-load", wireAll);
+
+  const changed = (event: Event) => {
+    const g = gridOf(event.target as Element);
+    if (g && (event.target as HTMLElement).matches(".tf-cell")) sync(g);
+  };
+  document.addEventListener("input", changed);
+  document.addEventListener("change", changed);
+
+  document.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement;
+    const g = gridOf(target);
+    if (!g) return;
+    if (target.closest("[data-table-add]")) {
+      if (!canAdd(trs(g).length, g.max)) return;
+      const tr = appendRow(g, {});
+      numberRows(g);
+      sync(g);
+      focusCell(tr);
+      return;
+    }
+    const tr = target.closest("tr.tf-row") as HTMLTableRowElement | null;
+    const action = target.closest<HTMLElement>(".tf-up, .tf-down, .tf-remove");
+    if (!tr || !action) return;
+    const list = trs(g);
+    const index = list.indexOf(tr);
+    if (action.matches(".tf-remove")) {
+      g.body.replaceChildren(...removeRow(list, index));
+      focusCell(g.body.children[Math.min(index, g.body.children.length - 1)] as Element | undefined);
+    } else {
+      const moved = moveRow(list, index, action.matches(".tf-up") ? -1 : 1);
+      g.body.replaceChildren(...moved);
+      (moved[moved.indexOf(tr)].querySelector(action.matches(".tf-up") ? ".tf-up" : ".tf-down") as HTMLElement | null)?.focus();
+    }
+    numberRows(g);
+    sync(g);
+  });
+
+  // Enter in a cell must not save the entry: it goes to the same cell in the next row, and at the last row starts a new one.
+  document.addEventListener("keydown", (event) => {
+    const t = event.target as HTMLElement;
+    if (event.key !== "Enter" || !t.matches?.(".tf-cell") || t.tagName === "SELECT") return;
+    const g = gridOf(t);
+    if (!g) return;
+    event.preventDefault();
+    const tr = t.closest("tr")!;
+    const next = tr.nextElementSibling;
+    if (next) {
+      focusCell(next, (t as HTMLElement).dataset.key);
+    } else if (!g.readOnly && canAdd(trs(g).length, g.max)) {
+      const added = appendRow(g, {});
+      numberRows(g);
+      sync(g);
+      focusCell(added, (t as HTMLElement).dataset.key);
+    }
+  });
+</script>
+
+<style is:global>
+  .table-field .tf-scroll {
+    overflow-x: auto;
+    max-width: 100%;
+  }
+
+  .table-field .tf-grid {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 0.875rem;
+  }
+
+  .table-field .tf-grid th {
+    padding: 0.25rem 0.5rem;
+    text-align: left;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .table-field .tf-unit {
+    font-weight: 400;
+  }
+
+  .table-field .tf-grid td {
+    padding: 0.1875rem 0.25rem;
+    vertical-align: middle;
+  }
+
+  .table-field .tf-cell {
+    width: 100%;
+    min-width: 6rem;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 0.875rem;
+  }
+
+  .table-field .tf-text,
+  .table-field .tf-url {
+    min-width: 9rem;
+  }
+
+  .table-field .tf-date {
+    min-width: 8.5rem;
+  }
+
+  .table-field .tf-number,
+  .table-field .tf-money {
+    min-width: 5rem;
+  }
+
+  .table-field input.tf-boolean {
+    width: auto;
+    min-width: 0;
+    margin: 0 0.5rem;
+  }
+
+  /* The row's buttons stay in view while a wide table scrolls under them. */
+  .table-field .tf-actions,
+  .table-field .tf-actions-head {
+    position: sticky;
+    right: 0;
+    background: var(--panel, var(--bg));
+    white-space: nowrap;
+  }
+
+  .table-field .tf-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .table-field .tf-btn {
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .table-field .tf-btn:hover {
+    color: var(--ink);
+    background: var(--line);
+  }
+
+  .table-field .tf-foot {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+  }
+
+  .table-field .tf-add {
+    min-height: 0;
+    padding: 6px 12px;
+  }
+
+  .table-field .tf-count {
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+</style>

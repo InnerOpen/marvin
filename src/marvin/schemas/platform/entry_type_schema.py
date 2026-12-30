@@ -482,6 +482,62 @@ class ResourceListFieldSchema(BaseFieldSchema):
     model_config = ConfigDict(extra="allow")
 
 
+# What a table's columns may be: the simple kinds a cell can hold, with each kind's own settings (a currency, the options of a choice, a
+# number's limits). No lists, people, pictures or tables inside a table.
+TableColumnSchema = Annotated[
+    TextFieldSchema
+    | NumberFieldSchema
+    | MoneyFieldSchema
+    | BooleanFieldSchema
+    | SelectFieldSchema
+    | DateFieldSchema
+    | ColorFieldSchema
+    | UrlFieldSchema,
+    Field(discriminator="type"),
+]
+
+MAX_TABLE_COLUMNS = 20
+MAX_TABLE_ROWS = 1000
+
+
+class TableFieldSchema(BaseFieldSchema):
+    """A table: an ordered list of rows, each row an object with one cell for each of the `columns` (`{"date": "2026-12-30", "note": "cut for a vest",
+    "mm": -450}`). A column is a field of a simple kind (text, number, money, boolean, select, date, color, link) with that kind's settings; an empty
+    cell is left out of the row. The value is the list of rows; no rows (null) means not set. At most `max_rows` rows (200 unless set)."""
+
+    type: Literal["table"]
+    columns: list[TableColumnSchema] = Field(..., min_length=1, max_length=MAX_TABLE_COLUMNS, description="The table's columns, left to right")
+    min_rows: int | None = Field(default=None, ge=0, le=MAX_TABLE_ROWS, description="The fewest rows a table may hold")
+    max_rows: int = Field(default=200, ge=1, le=MAX_TABLE_ROWS, description="The most rows a table may hold")
+
+    @model_validator(mode="after")
+    def _the_columns_and_rows_make_sense(self):
+        seen: set[str] = set()
+        for column in self.columns:
+            if column.key in seen:
+                raise ValueError(f"two columns are called '{column.key}'")
+            seen.add(column.key)
+            if column.read_only:
+                raise ValueError(f"the column '{column.key}' cannot be read-only: a table has no cell the editor cannot change")
+            if column.default_value is not None:
+                raise ValueError(f"the column '{column.key}' cannot have a default: a new row starts empty")
+            if getattr(column, "multiple", False):
+                raise ValueError(f"the column '{column.key}' takes one choice: a cell holds one value")
+        if self.min_rows is not None and self.min_rows > self.max_rows:
+            raise ValueError("a table's fewest rows must not be more than its most")
+        return self
+
+    @field_validator("default_value")
+    @classmethod
+    def _no_default_table(cls, value: Any) -> Any:
+        if value is not None:
+            raise ValueError("A table has no default: it starts with no rows")
+        return value
+
+    def column(self, key: str) -> "TableColumnSchema | None":
+        return next((column for column in self.columns if column.key == key), None)
+
+
 # Discriminated union of all field types. Asset/resource relationship fields are first-class
 # here (they also render via the entry editor's sidebar pickers).
 FieldSchema = Annotated[
@@ -501,6 +557,7 @@ FieldSchema = Annotated[
     | ColorListFieldSchema
     | DurationFieldSchema
     | RatingFieldSchema
+    | TableFieldSchema
     | LocationFieldSchema
     | PersonFieldSchema
     | MoneyFieldSchema
