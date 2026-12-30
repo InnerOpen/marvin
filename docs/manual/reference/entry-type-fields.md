@@ -89,6 +89,7 @@ at line 17. It is read-only: to change the file, download it, edit it and upload
 
 ## What is checked
 
+- **When an entry type is saved** (from the builder or the API), its field settings are read as a whole, and a setting the server cannot read is refused with the field and the setting named, and nothing is saved: `Invalid field settings: Field 'price': currency: 'ZZZ' is not a currency code this server knows`, `Field 'x': 'swatch' is not a field type this server knows`, `Field '2nd_fabric': key: a key starts with a letter or an underscore…`. In the builder the message appears above the form with everything you typed still in place. Only problems the saved settings did not already have are refused, so a type that is already broken can still be renamed. Packages, imports and seeding are not refused (a package from a newer server may name a field type this one does not know).
 - A required field that is missing or `null` is refused: `Field 'key': Required field is missing or null`.
 - A `null` value on an optional field is accepted without further checks.
 - A value with the wrong type is refused (a number field takes integers and floats, a select field with `multiple` takes a list of strings, an `asset-list` takes a list of id strings).

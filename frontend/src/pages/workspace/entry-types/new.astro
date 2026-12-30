@@ -24,6 +24,7 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
 
   <section class="form-section">
     <form method="POST" action="/api/entry-types/create" class="form">
+      <div class="alert alert-error" role="alert" data-save-error hidden></div>
       <div class="form-group">
         <label for="name">Name *</label>
         <input
@@ -233,6 +234,7 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
   import { parseJsonObject } from '@/lib/jsonField';
   import { renderingFromBoxes } from '@/lib/entryTypeForm';
   import { openWithRendered } from '@/lib/entryTypeSections';
+  import { saveInPlace } from '@/lib/saveForm';
 
   function syncRenderingJson() {
     const name = (document.getElementById('renderer_name') as HTMLInputElement).value.trim();
@@ -276,6 +278,13 @@ const adminOnly = !!authToken && !(await canManageCurrentWorkspace(authToken, As
       event.preventDefault(); // stay on the form with what was typed
       alert(error instanceof Error ? error.message : String(error));
     }
+  });
+  // The save goes in the background, so a refusal (a field the server cannot read, say) is shown here with everything still typed.
+  document.querySelector('form[action="/api/entry-types/create"]')?.addEventListener('submit', (event) => {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    const form = event.target as HTMLFormElement;
+    void saveInPlace(form, form.querySelector<HTMLElement>('[data-save-error]')!);
   });
 
   syncCapabilitiesJson();
