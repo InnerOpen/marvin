@@ -1,0 +1,121 @@
+---
+import "@/styles/fields.css";
+/**
+ * DurationField Component
+ * A length of time typed the way people write it (1:30, 1:02:03.5, 90s, 1h 5m) and saved as a number of seconds. The visible box is only
+ * for typing; a hidden box holds the number that is posted, and an empty box saves as not set.
+ */
+import { formatDuration } from "@/lib/duration";
+
+export interface Props {
+  field: {
+    key: string;
+    label: string;
+    type: "duration";
+    required?: boolean;
+    defaultValue?: number;
+    placeholder?: string;
+    helpText?: string;
+    readOnly?: boolean;
+    min?: number;
+    max?: number;
+  };
+  value?: number | string | null;
+  error?: string;
+  /** The control's name and id when it is not an entry's own field (a row of a guided step's list), and just the control without its label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
+}
+
+const { field, value, error, name, id, bare = false } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
+const given = value === undefined || value === null || value === "" ? field.defaultValue : Number(value);
+const seconds = typeof given === "number" && Number.isFinite(given) && given >= 0 ? given : null;
+---
+
+<div class="field-group schema-field duration-field" data-duration-field data-min={field.min ?? ""} data-max={field.max ?? ""}>
+  {!bare && (
+    <label for={`${inputId}-text`}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </label>
+  )}
+
+  <input
+    type="text"
+    id={`${inputId}-text`}
+    class:list={["field-input", "duration-text", { error }]}
+    value={seconds === null ? "" : formatDuration(seconds)}
+    placeholder={field.placeholder || "m:ss, h:mm:ss or 90s"}
+    readonly={field.readOnly}
+    autocomplete="off"
+    spellcheck="false"
+    inputmode="text"
+    data-duration-text
+  />
+  <input type="hidden" id={inputId} name={inputName} value={seconds === null ? "" : String(seconds)} data-duration-value />
+
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
+</div>
+
+<script>
+  import { DURATION_HINT, formatDuration, parseDuration } from "@/lib/duration";
+
+  const parts = (el: Element | null) => {
+    const root = el?.closest<HTMLElement>("[data-duration-field]");
+    return root
+      ? { root, text: root.querySelector<HTMLInputElement>("[data-duration-text]")!, value: root.querySelector<HTMLInputElement>("[data-duration-value]")! }
+      : null;
+  };
+
+  // The number to post follows what is typed; text that is not a length of time stops the save with what to write instead.
+  const follow = (p: NonNullable<ReturnType<typeof parts>>) => {
+    const typed = p.text.value.trim();
+    if (typed === "") {
+      p.value.value = "";
+      p.text.setCustomValidity("");
+      return;
+    }
+    const seconds = parseDuration(typed);
+    if (seconds === null) {
+      p.value.value = "";
+      p.text.setCustomValidity(DURATION_HINT);
+      return;
+    }
+    const min = p.root.dataset.min ? Number(p.root.dataset.min) : null;
+    const max = p.root.dataset.max ? Number(p.root.dataset.max) : null;
+    if (min !== null && seconds < min) {
+      p.value.value = "";
+      p.text.setCustomValidity(`At least ${formatDuration(min)}`);
+      return;
+    }
+    if (max !== null && seconds > max) {
+      p.value.value = "";
+      p.text.setCustomValidity(`At most ${formatDuration(max)}`);
+      return;
+    }
+    p.value.value = String(seconds);
+    p.text.setCustomValidity("");
+  };
+
+  document.addEventListener("input", (event) => {
+    const t = event.target as HTMLElement;
+    if (!t.matches?.("[data-duration-text]")) return;
+    const p = parts(t);
+    if (p) follow(p);
+  });
+
+  // Leaving the box writes a good time the standard way (90 becomes 1:30), in place, so nothing on the page moves.
+  document.addEventListener("focusout", (event) => {
+    const t = event.target as HTMLElement;
+    if (!t.matches?.("[data-duration-text]")) return;
+    const p = parts(t);
+    if (!p || p.text.readOnly) return;
+    const seconds = parseDuration(p.text.value);
+    if (seconds !== null && p.value.value !== "") p.text.value = formatDuration(seconds);
+    follow(p);
+  });
+</script>

@@ -44,6 +44,7 @@ const fieldTypes = [
   { value: "url", label: "Link", description: "A web address (https://…) or a path on the site (/about)" },
   { value: "email", label: "Email", description: "An email address" },
   { value: "text-list", label: "List of text", description: "Several short texts: tags, keywords, ingredients" },
+  { value: "duration", label: "Duration", description: "A length of time (1:30, 1h 5m); saved as seconds" },
   { value: "json", label: "JSON", description: "Free-form JSON data" },
   { value: "embed", label: "Media embed", description: "A video, audio or podcast link shown as a player" },
   // The linked types: the entry form offers a picker over the workspace's assets or resources, and saving attaches
@@ -614,6 +615,12 @@ try {
         ),
       );
     }
+    if (field.type === 'duration') {
+      body.append(
+        formGroup('', ['Shortest ', labelHint('(seconds)')], inputEl('field-min', field.min ?? '', 'Optional', { type: 'number', min: 0, step: 'any' })),
+        formGroup('', ['Longest ', labelHint('(seconds)')], inputEl('field-max', field.max ?? '', 'Optional', { type: 'number', min: 0, step: 'any' })),
+      );
+    }
     if (field.type === 'text-list') {
       body.append(
         formGroup('', 'Fewest items', inputEl('field-min', field.min ?? '', 'Optional', { type: 'number', min: 0, step: 1 })),
@@ -825,7 +832,7 @@ try {
       delete field.role;
     }
 
-    if (field.type === 'number') {
+    if (field.type === 'number' || field.type === 'duration') {
       // Each setting is written when the box has a number and dropped when it is emptied (a limit can be taken away again).
       for (const [key, selector] of [['min', '.field-min'], ['max', '.field-max'], ['step', '.field-step']]) {
         const input = fieldEl.querySelector(selector);
