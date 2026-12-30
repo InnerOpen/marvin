@@ -1,0 +1,174 @@
+---
+import "@/styles/fields.css";
+/**
+ * RatingField Component
+ * A rating from 1 to the field's number of stars (5 by default): click a star to rate, click the same star or "Clear" to take the rating
+ * off. A hidden box holds the whole number that is posted; no rating saves as not set.
+ */
+export interface Props {
+  field: {
+    key: string;
+    label: string;
+    type: "rating";
+    required?: boolean;
+    defaultValue?: number;
+    helpText?: string;
+    readOnly?: boolean;
+    max?: number;
+  };
+  value?: number | string | null;
+  error?: string;
+  /** The control's name and id when it is not an entry's own field (a row of a guided step's list), and just the control without its label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
+}
+
+const { field, value, error, name, id, bare = false } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
+const stars = Math.min(10, Math.max(2, Math.trunc(field.max ?? 5)));
+const given = value === undefined || value === null || value === "" ? field.defaultValue : Number(value);
+const rating = typeof given === "number" && Number.isInteger(given) && given >= 1 && given <= stars ? given : 0;
+---
+
+<div class="field-group schema-field rating-field" data-rating-field data-stars={stars}>
+  {!bare && (
+    <span class="rating-label" id={`${inputId}-label`}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </span>
+  )}
+
+  <div class="rating-row">
+    <div class="rating-stars" role="radiogroup" aria-labelledby={bare ? undefined : `${inputId}-label`} aria-label={bare ? field.label : undefined}>
+      {Array.from({ length: stars }, (_, i) => i + 1).map((n) => (
+        <button
+          type="button"
+          class:list={["rating-star", { on: n <= rating }]}
+          role="radio"
+          aria-checked={n === rating ? "true" : "false"}
+          aria-label={`${n} of ${stars}`}
+          data-rating={n}
+          disabled={field.readOnly}
+        >
+          {n <= rating ? "★" : "☆"}
+        </button>
+      ))}
+    </div>
+    {!field.readOnly && <button type="button" class="rating-clear" data-rating-clear hidden={rating === 0}>Clear</button>}
+  </div>
+  <input type="hidden" id={inputId} name={inputName} value={rating === 0 ? "" : String(rating)} data-rating-value />
+
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
+</div>
+
+<script>
+  const parts = (el: Element | null) => {
+    const root = el?.closest<HTMLElement>("[data-rating-field]");
+    return root
+      ? {
+          root,
+          stars: [...root.querySelectorAll<HTMLButtonElement>(".rating-star")],
+          clear: root.querySelector<HTMLElement>("[data-rating-clear]"),
+          value: root.querySelector<HTMLInputElement>("[data-rating-value]")!,
+        }
+      : null;
+  };
+
+  const set = (p: NonNullable<ReturnType<typeof parts>>, rating: number) => {
+    p.value.value = rating === 0 ? "" : String(rating);
+    p.stars.forEach((star, i) => {
+      const on = i < rating;
+      star.classList.toggle("on", on);
+      star.textContent = on ? "★" : "☆";
+      star.setAttribute("aria-checked", String(i + 1 === rating));
+    });
+    if (p.clear) p.clear.hidden = rating === 0;
+  };
+
+  document.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement;
+    const star = target.closest<HTMLButtonElement>(".rating-star");
+    const clear = target.closest<HTMLElement>("[data-rating-clear]");
+    if (!star && !clear) return;
+    const p = parts(star ?? clear);
+    if (!p) return;
+    event.preventDefault();
+    if (clear) return set(p, 0);
+    const n = Number(star!.dataset.rating);
+    set(p, p.value.value === String(n) ? 0 : n); // the same star again takes it off
+  });
+
+  // Arrow keys move the rating, as they would on a radio group.
+  document.addEventListener("keydown", (event) => {
+    const star = (event.target as HTMLElement).closest<HTMLButtonElement>(".rating-star");
+    if (!star || !["ArrowRight", "ArrowUp", "ArrowLeft", "ArrowDown"].includes(event.key)) return;
+    const p = parts(star);
+    if (!p) return;
+    event.preventDefault();
+    const n = Number(star.dataset.rating);
+    const next = event.key === "ArrowRight" || event.key === "ArrowUp" ? Math.min(p.stars.length, n + 1) : Math.max(1, n - 1);
+    set(p, next);
+    p.stars[next - 1].focus();
+  });
+</script>
+
+<style is:global>
+  .rating-field .rating-label {
+    font-weight: 500;
+  }
+
+  .rating-field .rating-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .rating-field .rating-stars {
+    display: inline-flex;
+    gap: 0.125rem;
+  }
+
+  .rating-field .rating-star {
+    padding: 0 0.125rem;
+    border: none;
+    background: none;
+    font-size: 1.5rem;
+    line-height: 1.2;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .rating-field .rating-star.on {
+    color: var(--accent);
+  }
+
+  .rating-field .rating-star:hover:not(:disabled) {
+    color: var(--accent);
+  }
+
+  .rating-field .rating-star:disabled {
+    cursor: default;
+  }
+
+  .rating-field .rating-star:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .rating-field .rating-clear {
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-size: 0.8125rem;
+    cursor: pointer;
+    padding: 0.25rem 0.375rem;
+  }
+
+  .rating-field .rating-clear[hidden] {
+    display: none;
+  }
+</style>

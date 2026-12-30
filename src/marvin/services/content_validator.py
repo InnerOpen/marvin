@@ -28,6 +28,7 @@ from marvin.schemas.platform.entry_type_schema import (
     JsonFieldSchema,
     MarkdownFieldSchema,
     NumberFieldSchema,
+    RatingFieldSchema,
     ResourceFieldSchema,
     ResourceListFieldSchema,
     SelectFieldSchema,
@@ -188,6 +189,8 @@ class ContentValidator(BaseService):
             self._validate_text_list_field(field_schema, value)
         elif isinstance(field_schema, DurationFieldSchema):
             self._validate_duration_field(field_schema, value)
+        elif isinstance(field_schema, RatingFieldSchema):
+            self._validate_rating_field(field_schema, value)
         elif isinstance(field_schema, JsonFieldSchema):
             self._validate_json_field(field_schema, value)
         elif isinstance(field_schema, EmbedFieldSchema):
@@ -437,6 +440,14 @@ class ContentValidator(BaseService):
             raise ContentValidationError(key, f"At least {field_schema.min:g} seconds")
         if field_schema.max is not None and value > field_schema.max:
             raise ContentValidationError(key, f"At most {field_schema.max:g} seconds")
+
+    def _validate_rating_field(self, field_schema: RatingFieldSchema, value: Any) -> None:
+        """Rating field: a whole number from 1 to the field's number of stars."""
+        key = field_schema.key
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ContentValidationError(key, f"Expected a whole number from 1 to {field_schema.max}, got {type(value).__name__}")
+        if not 1 <= value <= field_schema.max:
+            raise ContentValidationError(key, f"A rating is from 1 to {field_schema.max}, not {value}")
 
     def _validate_json_field(self, field_schema: JsonFieldSchema, value: Any) -> None:
         """Validate JSON field.
