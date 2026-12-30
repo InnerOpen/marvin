@@ -284,6 +284,20 @@ class DurationFieldSchema(BaseFieldSchema):
         return value
 
 
+class RatingFieldSchema(BaseFieldSchema):
+    """A rating from 1 to `max` stars (5 by default). The value is a whole number; null = not rated."""
+
+    type: Literal["rating"]
+    max: int = Field(default=5, ge=2, le=10, description="How many stars: a rating runs from 1 to this")
+
+    @model_validator(mode="after")
+    def _the_default_is_a_rating(self):
+        value = self.default_value
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= self.max):
+            raise ValueError(f"A rating's default must be a whole number from 1 to {self.max}")
+        return self
+
+
 class JsonFieldSchema(BaseFieldSchema):
     """Free-form JSON object field.
 
@@ -377,6 +391,7 @@ FieldSchema = Annotated[
     | EmailFieldSchema
     | TextListFieldSchema
     | DurationFieldSchema
+    | RatingFieldSchema
     | JsonFieldSchema
     | EmbedFieldSchema
     | AssetFieldSchema

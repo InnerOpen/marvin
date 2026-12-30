@@ -45,6 +45,7 @@ const fieldTypes = [
   { value: "email", label: "Email", description: "An email address" },
   { value: "text-list", label: "List of text", description: "Several short texts: tags, keywords, ingredients" },
   { value: "duration", label: "Duration", description: "A length of time (1:30, 1h 5m); saved as seconds" },
+  { value: "rating", label: "Rating", description: "Stars, 1 to 5 by default" },
   { value: "json", label: "JSON", description: "Free-form JSON data" },
   { value: "embed", label: "Media embed", description: "A video, audio or podcast link shown as a player" },
   // The linked types: the entry form offers a picker over the workspace's assets or resources, and saving attaches
@@ -615,6 +616,11 @@ try {
         ),
       );
     }
+    if (field.type === 'rating') {
+      body.append(
+        formGroup('', ['Stars ', labelHint('(2 to 10; 5 when left empty)')], inputEl('field-stars', field.max ?? '', '5', { type: 'number', min: 2, max: 10, step: 1 })),
+      );
+    }
     if (field.type === 'duration') {
       body.append(
         formGroup('', ['Shortest ', labelHint('(seconds)')], inputEl('field-min', field.min ?? '', 'Optional', { type: 'number', min: 0, step: 'any' })),
@@ -847,6 +853,12 @@ try {
         else if (sliderChoice.value === 'off') field.slider = false;
         else delete field.slider;
       }
+    }
+
+    if (field.type === 'rating') {
+      const stars = parseInt(fieldEl.querySelector('.field-stars')?.value ?? '', 10);
+      if (Number.isFinite(stars) && stars !== 5) field.max = stars;
+      else delete field.max;
     }
 
     if (field.type === 'text-list') {

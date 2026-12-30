@@ -87,6 +87,9 @@ def entry_type_to_output_schema(schema_def: EntryTypeSchemaDefinition, type_name
             if f.unique:
                 limits.append("no repeats")
             desc = f"{desc} — a list of short texts: {', '.join(limits)}"
+        elif f.type == "rating":
+            frag = {"type": "integer"}
+            desc = f"{desc} — a whole number of stars from 1 to {f.max}"
         elif f.type == "select":
             opts = list(getattr(f, "options", []) or [])
             if getattr(f, "multiple", False):
