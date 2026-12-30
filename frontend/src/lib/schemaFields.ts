@@ -20,6 +20,16 @@ export function coerceDataJsonValue(fieldType: string | undefined, value: string
   if (fieldType === "boolean") return value === "true";
   // The asset-list / resource-list pickers post their ids joined by commas; the schema says the value is a list.
   if (fieldType === "asset-list" || fieldType === "resource-list") return value.split(",").map((s) => s.trim()).filter(Boolean);
+  // A text list posts its items as JSON text (an item may hold a comma); no items saves as not set.
+  if (fieldType === "text-list") {
+    try {
+      const parsed = JSON.parse(value);
+      const items = Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string" && item.trim() !== "") : [];
+      return items.length ? items : null;
+    } catch {
+      return null;
+    }
+  }
   if (value === "") return null;
   if (fieldType === "number") {
     const parsed = Number(value);

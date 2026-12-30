@@ -11,6 +11,7 @@ import LinkedItemsField from "./schema-fields/LinkedItemsField.astro";
 import type { CueSpec } from "@/lib/cueFields";
 import ColorField from "./schema-fields/ColorField.astro";
 import EmojiField from "./schema-fields/EmojiField.astro";
+import TextListField from "./schema-fields/TextListField.astro";
 import MarkdownField from "./schema-fields/MarkdownField.astro";
 import NumberField from "./schema-fields/NumberField.astro";
 import RefField from "./schema-fields/RefField.astro";
@@ -75,6 +76,9 @@ const own = { name, id, bare }; // passed on to the types that can be drawn in a
 
       case 'emoji':
         return <EmojiField field={field as any} value={value} error={error} {...own} />;
+
+      case 'text-list':
+        return <TextListField field={field as any} value={value} error={error} {...own} />;
 
       case 'asset':
       case 'asset-list':

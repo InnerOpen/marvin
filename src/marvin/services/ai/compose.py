@@ -67,7 +67,18 @@ def entry_type_to_output_schema(schema_def: EntryTypeSchemaDefinition, type_name
         if getattr(f, "ai_hint", None):
             desc = f"{desc} (AI guidance: {f.ai_hint})"
 
-        if f.type == "select":
+        if f.type == "text-list":
+            # Only the plain array shape goes to the model (providers differ on which limits they accept); the limits are said in words.
+            frag = {"type": "array", "items": {"type": "string"}}
+            limits = [f"each item one short line of at most {f.max_length} characters"]
+            if f.max is not None:
+                limits.append(f"at most {f.max} items")
+            if f.min is not None:
+                limits.append(f"at least {f.min}")
+            if f.unique:
+                limits.append("no repeats")
+            desc = f"{desc} — a list of short texts: {', '.join(limits)}"
+        elif f.type == "select":
             opts = list(getattr(f, "options", []) or [])
             if getattr(f, "multiple", False):
                 frag: dict = {"type": "array", "items": {"type": "string", "enum": opts}}

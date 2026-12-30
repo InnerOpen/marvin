@@ -1,0 +1,261 @@
+---
+import "@/styles/fields.css";
+/**
+ * TextListField Component
+ * A list of short texts (tags, keywords, ingredients) as chips: type one and press Enter or a comma to add it, click × to remove it.
+ * What is saved is the list as JSON text in a hidden box (an item may hold a comma); no items saves as not set.
+ */
+export interface Props {
+  field: {
+    key: string;
+    label: string;
+    type: "text-list";
+    required?: boolean;
+    defaultValue?: string[];
+    placeholder?: string;
+    helpText?: string;
+    readOnly?: boolean;
+    max?: number;
+    maxLength?: number;
+    unique?: boolean;
+  };
+  value?: string[];
+  error?: string;
+  /** The control's name and id when it is not an entry's own field, and just the control without its label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
+}
+
+const { field, value, error, name, id, bare = false } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
+const items = (Array.isArray(value) && value.length ? value : (field.defaultValue ?? [])).filter((item) => typeof item === "string" && item !== "");
+const maxLength = field.maxLength ?? 100;
+const unique = field.unique !== false;
+---
+
+<div
+  class="field-group schema-field text-list-field"
+  data-text-list
+  data-max={field.max ?? ""}
+  data-unique={unique ? "true" : "false"}
+>
+  {!bare && (
+    <label for={`${inputId}-add`}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </label>
+  )}
+
+  <div class="tl-box">
+    <ul class="tl-chips" data-text-list-chips>
+      {items.map((item) => (
+        <li class="tl-chip" data-item={item}>
+          <span>{item}</span>
+          {!field.readOnly && <button type="button" class="tl-remove" aria-label={`Remove ${item}`}>×</button>}
+        </li>
+      ))}
+    </ul>
+    {!field.readOnly && (
+      <input
+        type="text"
+        id={`${inputId}-add`}
+        class="tl-add"
+        placeholder={field.placeholder || "Type, then press Enter"}
+        maxlength={maxLength}
+        enterkeyhint="done"
+        autocomplete="off"
+        data-text-list-add
+      />
+    )}
+  </div>
+  <input type="hidden" id={inputId} name={inputName} value={JSON.stringify(items)} data-text-list-value />
+  <p class="tl-note" data-text-list-note hidden></p>
+
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
+</div>
+
+<script>
+  import { addItem, removeItem } from "@/lib/textList";
+
+  // One set of listeners for every text list on the page.
+  const parts = (el: Element | null) => {
+    const root = el?.closest<HTMLElement>("[data-text-list]");
+    return root
+      ? {
+          root,
+          chips: root.querySelector<HTMLElement>("[data-text-list-chips]")!,
+          add: root.querySelector<HTMLInputElement>("[data-text-list-add]"),
+          hidden: root.querySelector<HTMLInputElement>("[data-text-list-value]")!,
+          note: root.querySelector<HTMLElement>("[data-text-list-note]")!,
+        }
+      : null;
+  };
+  type Parts = NonNullable<ReturnType<typeof parts>>;
+
+  const itemsOf = (p: Parts): string[] => [...p.chips.querySelectorAll<HTMLElement>(".tl-chip")].map((c) => c.dataset.item ?? "");
+
+  const draw = (p: Parts, items: string[]) => {
+    p.chips.replaceChildren(
+      ...items.map((item) => {
+        const li = document.createElement("li");
+        li.className = "tl-chip";
+        li.dataset.item = item;
+        const text = document.createElement("span");
+        text.textContent = item;
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "tl-remove";
+        remove.setAttribute("aria-label", `Remove ${item}`);
+        remove.textContent = "×";
+        li.append(text, remove);
+        return li;
+      }),
+    );
+    p.hidden.value = JSON.stringify(items);
+  };
+
+  const say = (p: Parts, text: string) => {
+    p.note.textContent = text;
+    p.note.hidden = text === "";
+  };
+
+  const commit = (p: Parts) => {
+    if (!p.add) return;
+    const typed = p.add.value;
+    if (typed.trim() === "") return;
+    const max = p.root.dataset.max ? Number(p.root.dataset.max) : null;
+    const result = addItem(itemsOf(p), typed, { max, unique: p.root.dataset.unique !== "false" });
+    if (result.problem) say(p, result.problem);
+    else say(p, "");
+    draw(p, result.items);
+    p.add.value = result.problem ? typed.trim() : "";
+  };
+
+  document.addEventListener("keydown", (event) => {
+    const t = event.target as HTMLElement;
+    if (!t.matches?.("[data-text-list-add]")) return;
+    const p = parts(t);
+    if (!p || !p.add) return;
+    if (event.key === "Enter" || event.key === ",") {
+      event.preventDefault(); // Enter must not save the entry
+      commit(p);
+    } else if (event.key === "Backspace" && p.add.value === "") {
+      draw(p, removeItem(itemsOf(p), itemsOf(p).length - 1));
+      say(p, "");
+    }
+  });
+
+  // A pasted list ("a, b, c") becomes several items.
+  document.addEventListener("paste", (event) => {
+    const t = event.target as HTMLElement;
+    if (!t.matches?.("[data-text-list-add]")) return;
+    const text = event.clipboardData?.getData("text") ?? "";
+    if (!/[,\n]/.test(text)) return;
+    const p = parts(t);
+    if (!p) return;
+    event.preventDefault();
+    const max = p.root.dataset.max ? Number(p.root.dataset.max) : null;
+    let items = itemsOf(p);
+    for (const piece of text.split(/[,\n]/)) items = addItem(items, piece, { max, unique: p.root.dataset.unique !== "false" }).items;
+    draw(p, items);
+    say(p, "");
+  });
+
+  document.addEventListener("click", (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>(".tl-remove");
+    if (!button) return;
+    const p = parts(button);
+    if (!p) return;
+    const chip = button.closest(".tl-chip");
+    const index = [...p.chips.children].indexOf(chip as Element);
+    draw(p, removeItem(itemsOf(p), index));
+    say(p, "");
+  });
+
+  // Saving with a half-typed item in the box keeps it. (Leaving the box does not add it: the chip would move the Save button between the
+  // press and the release of a click on it, and the click would be lost.)
+  document.addEventListener(
+    "submit",
+    (event) => {
+      (event.target as HTMLElement).querySelectorAll("[data-text-list]").forEach((root) => {
+        const p = parts(root);
+        if (p) commit(p);
+      });
+    },
+    true,
+  );
+</script>
+
+<style is:global>
+  .text-list-field .tl-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+  }
+
+  .text-list-field .tl-box:focus-within {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-primary-alpha);
+  }
+
+  .text-list-field .tl-chips {
+    display: contents;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .text-list-field .tl-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.25rem 0.125rem 0.625rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel-2);
+    font-size: 0.8125rem;
+  }
+
+  .text-list-field .tl-remove {
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .text-list-field .tl-remove:hover {
+    color: var(--ink);
+    background: var(--line);
+  }
+
+  .text-list-field .tl-add {
+    flex: 1;
+    min-width: 8rem;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--ink);
+    font-size: 0.875rem;
+    padding: 0.25rem;
+  }
+
+  .text-list-field .tl-note {
+    margin: 0;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+</style>
