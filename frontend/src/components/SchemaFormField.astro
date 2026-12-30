@@ -14,6 +14,7 @@ import EmojiField from "./schema-fields/EmojiField.astro";
 import TextListField from "./schema-fields/TextListField.astro";
 import DurationField from "./schema-fields/DurationField.astro";
 import RatingField from "./schema-fields/RatingField.astro";
+import MoneyField from "./schema-fields/MoneyField.astro";
 import MarkdownField from "./schema-fields/MarkdownField.astro";
 import NumberField from "./schema-fields/NumberField.astro";
 import RefField from "./schema-fields/RefField.astro";
@@ -81,6 +82,8 @@ const own = { name, id, bare }; // passed on to the types that can be drawn in a
 
       case 'rating':
         return <RatingField field={field as any} value={value} error={error} {...own} />;
+      case 'money':
+        return <MoneyField field={field as any} value={value} error={error} {...own} />;
 
       case 'duration':
         return <DurationField field={field as any} value={value} error={error} {...own} />;

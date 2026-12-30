@@ -17,6 +17,8 @@ export interface Props {
     min?: number;
     max?: number;
     step?: number;
+    /** A unit drawn after the box (mm, kg, %): display only, the value is the plain number. */
+    unit?: string;
     /** A drag slider beside the box: by default any field with both min and max has one; false opts out, true asks for one on a read-only field.
      *  The box and its up and down arrows stay, and empty still means not set. */
     slider?: boolean | null;
@@ -87,22 +89,26 @@ const thumb = slider ? sliderState(shown === undefined || shown === null ? "" : 
         class:list={["field-input", "slider-number", { error }]}
         data-slider-number
       />
+      {field.unit && <span class="unit-label">{field.unit}</span>}
       <button type="button" class="slider-clear" data-slider-clear aria-label="Clear: not set" title="Clear: not set" hidden={!thumb!.set || field.readOnly}>×</button>
     </div>
   ) : (
-    <input
-      type="number"
-      id={inputId}
-      name={inputName}
-      value={shown}
-      placeholder={field.placeholder}
-      required={field.required}
-      readonly={field.readOnly}
-      min={field.min}
-      max={field.max}
-      step={numberStep(field.step)}
-      class:list={['field-input', { error }]}
-    />
+    <div class:list={["number-line", { "has-unit": field.unit }]}>
+      <input
+        type="number"
+        id={inputId}
+        name={inputName}
+        value={shown}
+        placeholder={field.placeholder}
+        required={field.required}
+        readonly={field.readOnly}
+        min={field.min}
+        max={field.max}
+        step={numberStep(field.step)}
+        class:list={['field-input', { error }]}
+      />
+      {field.unit && <span class="unit-label">{field.unit}</span>}
+    </div>
   )}
 
   {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
@@ -159,6 +165,14 @@ const thumb = slider ? sliderState(shown === undefined || shown === null ? "" : 
   wireAll();
   document.addEventListener("astro:page-load", wireAll);
 </script>
+
+<style>
+  /* The box and its unit sit on one line; a number without a unit keeps its plain box (the wrapper takes no part in the layout). */
+  .number-line { display: contents; }
+  .number-line.has-unit { display: flex; align-items: center; gap: 0.5rem; max-width: 24rem; }
+  .number-line.has-unit .field-input { flex: 1 1 auto; min-width: 0; }
+  .unit-label { flex: none; color: var(--muted); }
+</style>
 
 <style>
   /* The slider and the box are one control: on a wide screen they stay together, the box right beside the slider, not at the far edge of the form. */

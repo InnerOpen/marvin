@@ -31,7 +31,7 @@ export function coerceDataJsonValue(fieldType: string | undefined, value: string
     }
   }
   if (value === "") return null;
-  if (fieldType === "number" || fieldType === "duration" || fieldType === "rating") {
+  if (fieldType === "number" || fieldType === "duration" || fieldType === "rating" || fieldType === "money") {
     const parsed = Number(value);
     return Number.isNaN(parsed) ? null : parsed;
   }
