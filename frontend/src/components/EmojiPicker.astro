@@ -1,10 +1,15 @@
 ---
+/**
+ * EmojiPicker: a box, a button that shows the pick, and a panel with the whole emoji set (about 1,900, in the keyboard's order and
+ * groups) with a search box and a tab for each group. The set is `lib/emojiData.json`, made by `scripts/generate_emoji_data.py`
+ * from Unicode's list, and is fetched the first time a panel opens, so a page with a picker does not carry it until it is used.
+ */
 interface Props {
   inputId: string;
   value?: string;
   /** The form field's name (a collection's icon by default). */
   name?: string;
-  /** Let the box be typed or pasted into (the keyboard's own emoji picker), not only filled from the grid. */
+  /** Let the box be typed or pasted into (the keyboard's own emoji picker), not only filled from the panel. */
   editable?: boolean;
   maxlength?: number;
   /** Greys the button and box: the value is shown and still posted (a read-only field filled in by a job). */
@@ -12,266 +17,6 @@ interface Props {
 }
 
 const { inputId, value = "", name = "icon", editable = false, maxlength = 4, disabled = false } = Astro.props;
-
-// Common emoji categories
-const emojiGroups = [
-  {
-    name: "Symbols",
-    emojis: [
-      "⭐",
-      "✨",
-      "💫",
-      "🎯",
-      "🎨",
-      "🎭",
-      "🎪",
-      "🎬",
-      "🎤",
-      "🎧",
-      "🎵",
-      "🎸",
-      "🎹",
-      "🎺",
-      "🎻",
-      "🎲",
-      "🎮",
-      "🎰",
-      "🎳",
-      "⚡",
-      "🔥",
-      "💎",
-      "👑",
-      "🏆",
-      "🥇",
-      "🎖️",
-      "🏅",
-    ],
-  },
-  {
-    name: "Objects",
-    emojis: [
-      "📌",
-      "📍",
-      "📎",
-      "✏️",
-      "✒️",
-      "🖊️",
-      "🖍️",
-      "📝",
-      "📄",
-      "📃",
-      "📋",
-      "📁",
-      "📂",
-      "📚",
-      "📖",
-      "📰",
-      "🗂️",
-      "📊",
-      "📈",
-      "📉",
-      "🔖",
-      "🏷️",
-      "💼",
-      "📦",
-      "📮",
-      "🗳️",
-      "🔔",
-    ],
-  },
-  {
-    name: "Nature",
-    emojis: [
-      "🌟",
-      "🌙",
-      "☀️",
-      "⛅",
-      "🌈",
-      "🌸",
-      "🌺",
-      "🌻",
-      "🌷",
-      "🌹",
-      "🌴",
-      "🌳",
-      "🌲",
-      "🍀",
-      "🌿",
-      "☘️",
-      "🍃",
-      "🌾",
-      "🌵",
-      "🏔️",
-      "⛰️",
-      "🌋",
-      "🗻",
-      "🏕️",
-      "🏖️",
-      "🏜️",
-      "🏝️",
-    ],
-  },
-  {
-    name: "Food",
-    emojis: [
-      "🍎",
-      "🍊",
-      "🍋",
-      "🍌",
-      "🍉",
-      "🍇",
-      "🍓",
-      "🍈",
-      "🍒",
-      "🍑",
-      "🥭",
-      "🍍",
-      "🥥",
-      "🥝",
-      "🍅",
-      "🥑",
-      "🍆",
-      "🌶️",
-      "🥒",
-      "🥬",
-      "🥦",
-      "🧄",
-      "🧅",
-      "🌽",
-      "🥕",
-      "🥔",
-      "🍠",
-    ],
-  },
-  {
-    name: "Activities",
-    emojis: [
-      "⚽",
-      "🏀",
-      "🏈",
-      "⚾",
-      "🥎",
-      "🎾",
-      "🏐",
-      "🏉",
-      "🥏",
-      "🎱",
-      "🏓",
-      "🏸",
-      "🥅",
-      "⛳",
-      "🏹",
-      "🎣",
-      "🥊",
-      "🥋",
-      "⛷️",
-      "🏂",
-      "🏋️",
-      "🤺",
-      "🤸",
-      "⛹️",
-      "🤾",
-      "🏌️",
-      "🏇",
-    ],
-  },
-  {
-    name: "Travel",
-    emojis: [
-      "🚗",
-      "🚕",
-      "🚙",
-      "🚌",
-      "🚎",
-      "🏎️",
-      "🚓",
-      "🚑",
-      "🚒",
-      "🚐",
-      "🛻",
-      "🚚",
-      "🚛",
-      "🚜",
-      "🏍️",
-      "🛵",
-      "🚲",
-      "🛴",
-      "✈️",
-      "🚁",
-      "🚂",
-      "🚊",
-      "🚝",
-      "🚄",
-      "🚅",
-      "🚆",
-      "🚇",
-    ],
-  },
-  {
-    name: "Faces",
-    emojis: [
-      "😀",
-      "😃",
-      "😄",
-      "😁",
-      "😆",
-      "😅",
-      "🤣",
-      "😂",
-      "🙂",
-      "🙃",
-      "😉",
-      "😊",
-      "😇",
-      "🥰",
-      "😍",
-      "🤩",
-      "😘",
-      "😗",
-      "😚",
-      "😙",
-      "🥲",
-      "😋",
-      "😛",
-      "😜",
-      "🤪",
-      "😝",
-      "🤑",
-    ],
-  },
-  {
-    name: "Hearts",
-    emojis: [
-      "❤️",
-      "🧡",
-      "💛",
-      "💚",
-      "💙",
-      "💜",
-      "🖤",
-      "🤍",
-      "🤎",
-      "💔",
-      "❤️‍🔥",
-      "❤️‍🩹",
-      "💕",
-      "💞",
-      "💓",
-      "💗",
-      "💖",
-      "💘",
-      "💝",
-      "💟",
-      "☮️",
-      "✝️",
-      "☪️",
-      "🕉️",
-      "☸️",
-      "✡️",
-      "🔯",
-    ],
-  },
-];
 ---
 
 <div class="emoji-picker-container">
@@ -286,7 +31,7 @@ const emojiGroups = [
     class="emoji-input"
     autocomplete="off"
   />
-  <button type="button" class="emoji-trigger" data-emoji-trigger={inputId} disabled={disabled}>
+  <button type="button" class="emoji-trigger" data-emoji-trigger={inputId} disabled={disabled} aria-label="Choose an emoji">
     {value || '😀'}
   </button>
   <button type="button" class="emoji-clear" data-emoji-clear={inputId} hidden={!value || disabled}>Remove</button>
@@ -294,97 +39,208 @@ const emojiGroups = [
   <div class="emoji-picker" data-emoji-picker={inputId} hidden>
     <div class="emoji-picker-header">
       <span>Pick an emoji</span>
-      <button type="button" class="emoji-close" data-emoji-close={inputId}>×</button>
+      <button type="button" class="emoji-close" data-emoji-close={inputId} aria-label="Close">×</button>
     </div>
-    <div class="emoji-picker-content">
-      {emojiGroups.map(group => (
-        <div class="emoji-group">
-          <div class="emoji-group-name">{group.name}</div>
-          <div class="emoji-grid">
-            {group.emojis.map(emoji => (
-              <button
-                type="button"
-                class="emoji-option"
-                data-emoji={emoji}
-                data-target={inputId}
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
+    <div class="emoji-search-row">
+      <input type="search" class="emoji-search" data-emoji-search={inputId} placeholder="Search emoji (heart, cat, flag…)" aria-label="Search emoji" autocomplete="off" />
     </div>
+    <div class="emoji-tabs" data-emoji-tabs={inputId} role="tablist" aria-label="Emoji groups"></div>
+    <div class="emoji-picker-content" data-emoji-content={inputId}>
+      <p class="emoji-note">Loading…</p>
+    </div>
+    {editable && <p class="emoji-note emoji-paste-hint">Not here? Paste any emoji from your keyboard's own picker.</p>}
   </div>
 </div>
 
 <script>
+  type EmojiSet = { groups: { name: string; emoji: [string, string][] }[] };
+
+  // One fetch for every picker on the page, and none until a panel is opened.
+  let emojiSet: Promise<EmojiSet> | null = null;
+  const loadEmojiSet = () => (emojiSet ??= import("@/lib/emojiData.json").then((m) => m.default as unknown as EmojiSet));
+
+  const MAX_RESULTS = 200;
+
   function initEmojiPicker(triggerId: string) {
     const trigger = document.querySelector(`[data-emoji-trigger="${triggerId}"]`) as HTMLButtonElement;
     const picker = document.querySelector(`[data-emoji-picker="${triggerId}"]`) as HTMLElement;
     const close = document.querySelector(`[data-emoji-close="${triggerId}"]`) as HTMLButtonElement;
     const input = document.getElementById(triggerId) as HTMLInputElement;
-
     const clear = document.querySelector(`[data-emoji-clear="${triggerId}"]`) as HTMLButtonElement;
+    const search = document.querySelector(`[data-emoji-search="${triggerId}"]`) as HTMLInputElement;
+    const tabs = document.querySelector(`[data-emoji-tabs="${triggerId}"]`) as HTMLElement;
+    const content = document.querySelector(`[data-emoji-content="${triggerId}"]`) as HTMLElement;
 
-    if (!trigger || !picker || !close || !input || !clear) return;
+    if (!trigger || !picker || !close || !input || !clear || !search || !tabs || !content) return;
 
-    // Remove the icon: an empty value saves as no icon
-    clear.addEventListener('click', (e) => {
+    let set: EmojiSet | null = null;
+    let active = 0;
+
+    const option = (glyph: string, label: string) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "emoji-option";
+      b.dataset.emoji = glyph;
+      b.title = label;
+      b.setAttribute("aria-label", label);
+      b.textContent = glyph;
+      return b;
+    };
+
+    const note = (text: string) => {
+      const p = document.createElement("p");
+      p.className = "emoji-note";
+      p.textContent = text;
+      return p;
+    };
+
+    const showGroup = (index: number) => {
+      if (!set) return;
+      active = index;
+      tabs.querySelectorAll(".emoji-tab").forEach((t, i) => t.setAttribute("aria-selected", String(i === index)));
+      const group = set.groups[index];
+      const grid = document.createElement("div");
+      grid.className = "emoji-grid";
+      grid.append(...group.emoji.map(([glyph, label]) => option(glyph, label)));
+      const title = document.createElement("div");
+      title.className = "emoji-group-name";
+      title.textContent = group.name;
+      content.replaceChildren(title, grid);
+      content.scrollTop = 0;
+    };
+
+    const showResults = (query: string) => {
+      if (!set) return;
+      const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+      const found: [string, string][] = [];
+      for (const group of set.groups) {
+        for (const [glyph, label] of group.emoji) {
+          const lower = label.toLowerCase();
+          if (words.every((w) => lower.includes(w))) found.push([glyph, label]);
+          if (found.length >= MAX_RESULTS) break;
+        }
+        if (found.length >= MAX_RESULTS) break;
+      }
+      if (found.length === 0) {
+        content.replaceChildren(note("No emoji match that."));
+        return;
+      }
+      const grid = document.createElement("div");
+      grid.className = "emoji-grid";
+      grid.append(...found.map(([glyph, label]) => option(glyph, label)));
+      content.replaceChildren(grid);
+      content.scrollTop = 0;
+    };
+
+    const ready = async () => {
+      if (set) return;
+      try {
+        set = await loadEmojiSet();
+      } catch {
+        content.replaceChildren(note("The emoji could not be loaded. Paste one instead."));
+        return;
+      }
+      tabs.replaceChildren(
+        ...set.groups.map((group, i) => {
+          const t = document.createElement("button");
+          t.type = "button";
+          t.className = "emoji-tab";
+          t.setAttribute("role", "tab");
+          t.title = group.name;
+          t.setAttribute("aria-label", group.name);
+          t.dataset.group = String(i);
+          t.textContent = group.emoji[0][0];
+          return t;
+        }),
+      );
+      showGroup(0);
+    };
+
+    const open = () => {
+      picker.removeAttribute("hidden");
+      void ready().then(() => search.focus({ preventScroll: true }));
+    };
+    const shut = () => picker.setAttribute("hidden", "");
+
+    // Remove the pick: an empty value saves as none
+    clear.addEventListener("click", (e) => {
       e.preventDefault();
-      input.value = '';
-      trigger.textContent = '😀';
+      input.value = "";
+      trigger.textContent = "😀";
       clear.hidden = true;
-      picker.setAttribute('hidden', '');
+      shut();
     });
 
     // A typed or pasted emoji shows on the button and the Remove link follows the box
-    input.addEventListener('input', () => {
-      trigger.textContent = input.value || '😀';
-      clear.hidden = input.value === '';
+    input.addEventListener("input", () => {
+      trigger.textContent = input.value || "😀";
+      clear.hidden = input.value === "";
     });
 
-    // Open picker
-    trigger.addEventListener('click', (e) => {
+    trigger.addEventListener("click", (e) => {
       e.preventDefault();
-      picker.toggleAttribute('hidden');
+      if (picker.hasAttribute("hidden")) open();
+      else shut();
     });
 
-    // Close picker
-    close.addEventListener('click', (e) => {
+    close.addEventListener("click", (e) => {
       e.preventDefault();
-      picker.setAttribute('hidden', '');
+      shut();
     });
 
-    // Select emoji
-    picker.querySelectorAll('.emoji-option').forEach(button => {
-      button.addEventListener('click', (e) => {
-        e.preventDefault();
-        const btn = e.target as HTMLButtonElement;
-        const emoji = btn.dataset.emoji!;
-        input.value = emoji;
-        trigger.textContent = emoji;
-        clear.hidden = false;
-        picker.setAttribute('hidden', '');
-      });
+    tabs.addEventListener("click", (e) => {
+      const tab = (e.target as HTMLElement).closest<HTMLElement>(".emoji-tab");
+      if (!tab) return;
+      e.preventDefault();
+      search.value = "";
+      showGroup(Number(tab.dataset.group));
+    });
+
+    search.addEventListener("input", () => {
+      const q = search.value.trim();
+      if (q) showResults(q);
+      else showGroup(active);
+    });
+    // Enter in the search box must not submit the entry's form
+    search.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") e.preventDefault();
+    });
+
+    // Select an emoji
+    content.addEventListener("click", (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLElement>(".emoji-option");
+      if (!btn) return;
+      e.preventDefault();
+      const emoji = btn.dataset.emoji!;
+      input.value = emoji;
+      trigger.textContent = emoji;
+      clear.hidden = false;
+      shut();
+    });
+
+    // Escape closes the panel
+    picker.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        shut();
+        trigger.focus();
+      }
     });
 
     // Close on outside click
-    document.addEventListener('click', (e) => {
-      if (!trigger.contains(e.target as Node) && !picker.contains(e.target as Node)) {
-        picker.setAttribute('hidden', '');
-      }
+    document.addEventListener("click", (e) => {
+      if (!trigger.contains(e.target as Node) && !picker.contains(e.target as Node)) shut();
     });
   }
 
   // Initialize all emoji pickers on the page
-  document.querySelectorAll('[data-emoji-trigger]').forEach((trigger) => {
-    const inputId = trigger.getAttribute('data-emoji-trigger');
+  document.querySelectorAll("[data-emoji-trigger]").forEach((trigger) => {
+    const inputId = trigger.getAttribute("data-emoji-trigger");
     if (inputId) initEmojiPicker(inputId);
   });
 </script>
 
-<style>
+<style is:global>
   .emoji-picker-container {
     position: relative;
     display: flex;
@@ -427,6 +283,11 @@ const emojiGroups = [
     border-color: var(--accent);
   }
 
+  .emoji-trigger:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
   .emoji-clear {
     padding: 0 0.75rem;
     border: 1px solid var(--line);
@@ -450,8 +311,9 @@ const emojiGroups = [
     position: absolute;
     top: calc(100% + 0.5rem);
     left: 0;
-    width: 320px;
-    max-height: 400px;
+    width: 360px;
+    max-width: calc(100vw - 2rem);
+    max-height: 440px;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 8px;
@@ -467,6 +329,7 @@ const emojiGroups = [
   }
 
   .emoji-picker-header {
+    flex: none;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -493,35 +356,89 @@ const emojiGroups = [
     color: var(--ink);
   }
 
+  .emoji-search-row {
+    flex: none;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .emoji-search {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.4rem 0.6rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 0.875rem;
+  }
+
+  .emoji-search:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  .emoji-tabs {
+    flex: none;
+    display: flex;
+    gap: 2px;
+    padding: 0.25rem 0.5rem;
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+  }
+
+  .emoji-tab {
+    flex: none;
+    padding: 0.25rem 0.4rem;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    font-size: 1.1rem;
+    cursor: pointer;
+    opacity: 0.55;
+  }
+
+  .emoji-tab:hover,
+  .emoji-tab[aria-selected="true"] {
+    opacity: 1;
+    background: var(--panel-2);
+  }
+
   .emoji-picker-content {
+    flex: 1 1 auto;
+    min-height: 120px;
     overflow-y: auto;
     padding: 0.5rem;
-  }
-
-  .emoji-group {
-    margin-bottom: 1rem;
-  }
-
-  .emoji-group:last-child {
-    margin-bottom: 0;
   }
 
   .emoji-group-name {
     font-size: 0.75rem;
     font-weight: 600;
     color: var(--muted);
-    padding: 0.5rem 0.5rem 0.25rem;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .emoji-note {
+    margin: 0;
+    padding: 0.5rem;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+
+  .emoji-paste-hint {
+    flex: none;
+    border-top: 1px solid var(--line);
   }
 
   .emoji-grid {
     display: grid;
-    grid-template-columns: repeat(9, 1fr);
+    grid-template-columns: repeat(auto-fill, minmax(2.25rem, 1fr));
     gap: 2px;
   }
 
   .emoji-option {
     width: 100%;
-    aspect-ratio: 1;
+    height: 2.25rem;
     padding: 0.25rem;
     border: none;
     background: transparent;
