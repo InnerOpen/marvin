@@ -43,6 +43,7 @@ const fieldTypes = [
   { value: "emoji", label: "Emoji", description: "One emoji, picked from a grid or pasted" },
   { value: "url", label: "Link", description: "A web address (https://…) or a path on the site (/about)" },
   { value: "email", label: "Email", description: "An email address" },
+  { value: "text-list", label: "List of text", description: "Several short texts: tags, keywords, ingredients" },
   { value: "json", label: "JSON", description: "Free-form JSON data" },
   { value: "embed", label: "Media embed", description: "A video, audio or podcast link shown as a player" },
   // The linked types: the entry form offers a picker over the workspace's assets or resources, and saving attaches
@@ -613,6 +614,14 @@ try {
         ),
       );
     }
+    if (field.type === 'text-list') {
+      body.append(
+        formGroup('', 'Fewest items', inputEl('field-min', field.min ?? '', 'Optional', { type: 'number', min: 0, step: 1 })),
+        formGroup('', 'Most items', inputEl('field-max', field.max ?? '', 'Optional', { type: 'number', min: 1, step: 1 })),
+        formGroup('', ['Longest item ', labelHint('(characters; 100 when left empty)')], inputEl('field-maxlen', field.maxLength ?? '', '100', { type: 'number', min: 1, max: 1000, step: 1 })),
+        checkboxGroup('', checkbox('field-repeats', field.unique === false), 'Allow the same item twice'),
+      );
+    }
     body.append(
       formGroup(
         'full-width',
@@ -831,6 +840,19 @@ try {
         else if (sliderChoice.value === 'off') field.slider = false;
         else delete field.slider;
       }
+    }
+
+    if (field.type === 'text-list') {
+      // Each limit is written when the box has a whole number and dropped when it is emptied; repeats are off unless asked for.
+      for (const [key, selector] of [['min', '.field-min'], ['max', '.field-max'], ['maxLength', '.field-maxlen']]) {
+        const input = fieldEl.querySelector(selector);
+        if (!input) continue;
+        const value = parseInt(input.value, 10);
+        if (Number.isFinite(value)) field[key] = value;
+        else delete field[key];
+      }
+      if (fieldEl.querySelector('.field-repeats')?.checked) field.unique = false;
+      else delete field.unique;
     }
 
     // Update the card header title live

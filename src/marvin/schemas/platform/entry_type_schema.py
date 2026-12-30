@@ -236,6 +236,31 @@ class EmailFieldSchema(BaseFieldSchema):
         return value
 
 
+class TextListFieldSchema(BaseFieldSchema):
+    """A list of short texts: tags, keywords, ingredients. The value is a list of strings; no list (null) means not set."""
+
+    type: Literal["text-list"]
+    min: int | None = Field(default=None, ge=0, description="The fewest items a list may hold")
+    max: int | None = Field(default=None, ge=1, description="The most items a list may hold")
+    max_length: int = Field(default=100, ge=1, le=1000, description="The longest an item may be, in characters")
+    unique: bool = Field(default=True, description="Refuse the same item twice (capitals do not make an item different)")
+
+    @model_validator(mode="after")
+    def _the_ends_make_sense(self):
+        if self.min is not None and self.max is not None and self.max < self.min:
+            raise ValueError("a list's most items must not be fewer than its fewest")
+        return self
+
+    @field_validator("default_value")
+    @classmethod
+    def _default_is_a_list_of_texts(cls, value: Any) -> Any:
+        if value is None:
+            return value
+        if not isinstance(value, list) or not all(isinstance(item, str) and item.strip() for item in value):
+            raise ValueError("A text list's default must be a list of non-empty texts")
+        return value
+
+
 class JsonFieldSchema(BaseFieldSchema):
     """Free-form JSON object field.
 
@@ -327,6 +352,7 @@ FieldSchema = Annotated[
     | EmojiFieldSchema
     | UrlFieldSchema
     | EmailFieldSchema
+    | TextListFieldSchema
     | JsonFieldSchema
     | EmbedFieldSchema
     | AssetFieldSchema

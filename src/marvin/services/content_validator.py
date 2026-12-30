@@ -32,6 +32,7 @@ from marvin.schemas.platform.entry_type_schema import (
     SelectFieldSchema,
     TextareaFieldSchema,
     TextFieldSchema,
+    TextListFieldSchema,
     UrlFieldSchema,
 )
 from marvin.services import BaseService
@@ -182,6 +183,8 @@ class ContentValidator(BaseService):
             self._validate_url_field(field_schema, value)
         elif isinstance(field_schema, EmailFieldSchema):
             self._validate_email_field(field_schema, value)
+        elif isinstance(field_schema, TextListFieldSchema):
+            self._validate_text_list_field(field_schema, value)
         elif isinstance(field_schema, JsonFieldSchema):
             self._validate_json_field(field_schema, value)
         elif isinstance(field_schema, EmbedFieldSchema):
@@ -394,6 +397,29 @@ class ContentValidator(BaseService):
             return
         if problem := email_problem(value):
             raise ContentValidationError(field_schema.key, f"Not an email address: {problem}. Use name@example.com.")
+
+    def _validate_text_list_field(self, field_schema: TextListFieldSchema, value: Any) -> None:
+        """Text list field: a list of short, non-empty texts within the field's count and length limits, with no repeats unless allowed."""
+        key = field_schema.key
+        if not isinstance(value, list):
+            raise ContentValidationError(key, f"Expected a list of texts, got {type(value).__name__}")
+        seen: set[str] = set()
+        for item in value:
+            if not isinstance(item, str):
+                raise ContentValidationError(key, f"Each item must be text, got {type(item).__name__}")
+            if not item.strip() or item != item.strip() or "\n" in item or "\r" in item:
+                raise ContentValidationError(key, "Each item must be one line of text with nothing empty and no space around it")
+            if len(item) > field_schema.max_length:
+                raise ContentValidationError(key, f"An item is longer than {field_schema.max_length} characters: {item[:20]}…")
+            if field_schema.unique:
+                folded = item.casefold()
+                if folded in seen:
+                    raise ContentValidationError(key, f"'{item}' is in the list twice")
+                seen.add(folded)
+        if field_schema.min is not None and len(value) < field_schema.min:
+            raise ContentValidationError(key, f"Needs at least {field_schema.min} item{'' if field_schema.min == 1 else 's'}")
+        if field_schema.max is not None and len(value) > field_schema.max:
+            raise ContentValidationError(key, f"Takes at most {field_schema.max} item{'' if field_schema.max == 1 else 's'}")
 
     def _validate_json_field(self, field_schema: JsonFieldSchema, value: Any) -> None:
         """Validate JSON field.
