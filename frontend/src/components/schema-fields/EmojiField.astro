@@ -1,0 +1,44 @@
+---
+import "@/styles/fields.css";
+import EmojiPicker from "@/components/EmojiPicker.astro";
+/**
+ * EmojiField Component
+ * One emoji, picked from the grid or pasted from the keyboard's own picker, and saved as that character. An empty box saves as not set.
+ */
+export interface Props {
+  field: {
+    key: string;
+    label: string;
+    type: "emoji";
+    required?: boolean;
+    defaultValue?: string;
+    helpText?: string;
+    readOnly?: boolean;
+  };
+  value?: string;
+  error?: string;
+  /** The control's name and id when it is not an entry's own field (a row of a guided step's list), and just the control without its label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
+}
+
+const { field, value, error, name, id, bare = false } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
+const text = typeof value === "string" && value !== "" ? value : (field.defaultValue ?? "");
+---
+
+<div class="field-group schema-field emoji-field">
+  {!bare && (
+    <label for={inputId}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </label>
+  )}
+
+  <EmojiPicker inputId={inputId} name={inputName} value={text} editable maxlength={24} disabled={field.readOnly} />
+
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
+</div>

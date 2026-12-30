@@ -20,6 +20,7 @@ from marvin.schemas.platform.entry_type_schema import (
     DateFieldSchema,
     DateTimeFieldSchema,
     EmbedFieldSchema,
+    EmojiFieldSchema,
     EntryTypeSchemaDefinition,
     FieldSchema,
     JsonFieldSchema,
@@ -173,6 +174,8 @@ class ContentValidator(BaseService):
             self._validate_datetime_field(field_schema, value)
         elif isinstance(field_schema, ColorFieldSchema):
             self._validate_color_field(field_schema, value)
+        elif isinstance(field_schema, EmojiFieldSchema):
+            self._validate_emoji_field(field_schema, value)
         elif isinstance(field_schema, JsonFieldSchema):
             self._validate_json_field(field_schema, value)
         elif isinstance(field_schema, EmbedFieldSchema):
@@ -352,6 +355,17 @@ class ContentValidator(BaseService):
             return
         if not re.match(COLOR_PATTERN, value):
             raise ContentValidationError(field_schema.key, "Not a color. Use #rrggbb: a # and six hex digits, for example #1f6feb.")
+
+    def _validate_emoji_field(self, field_schema: EmojiFieldSchema, value: Any) -> None:
+        """Emoji field: exactly one emoji and nothing else; empty text means not set."""
+        from marvin.services.emoji_text import is_one_emoji
+
+        if not isinstance(value, str):
+            raise ContentValidationError(field_schema.key, f"Expected one emoji, got {type(value).__name__}")
+        if not value.strip():
+            return
+        if not is_one_emoji(value):
+            raise ContentValidationError(field_schema.key, "Not an emoji. Use exactly one, with nothing else (no letters or spaces), for example 🧵.")
 
     def _validate_json_field(self, field_schema: JsonFieldSchema, value: Any) -> None:
         """Validate JSON field.

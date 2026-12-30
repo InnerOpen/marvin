@@ -83,7 +83,7 @@ export function opsFor(dim: string, field?: FieldDef): string[] {
 
 /** A field kind the builder can compare, from an entry type field's `type`; null for ones it can't (json, assets…). */
 export function fieldKind(type: string | undefined): string | null {
-  if (type === "text" || type === "textarea" || type === "markdown" || type === "color") return "text";
+  if (type === "text" || type === "textarea" || type === "markdown" || type === "color" || type === "emoji") return "text";
   if (type === "number") return "number";
   if (type === "boolean") return "boolean";
   if (type === "select") return "select";

@@ -2,9 +2,16 @@
 interface Props {
   inputId: string;
   value?: string;
+  /** The form field's name (a collection's icon by default). */
+  name?: string;
+  /** Let the box be typed or pasted into (the keyboard's own emoji picker), not only filled from the grid. */
+  editable?: boolean;
+  maxlength?: number;
+  /** Greys the button and box: the value is shown and still posted (a read-only field filled in by a job). */
+  disabled?: boolean;
 }
 
-const { inputId, value = "" } = Astro.props;
+const { inputId, value = "", name = "icon", editable = false, maxlength = 4, disabled = false } = Astro.props;
 
 // Common emoji categories
 const emojiGroups = [
@@ -271,17 +278,18 @@ const emojiGroups = [
   <input
     type="text"
     id={inputId}
-    name="icon"
+    name={name}
     value={value}
-    maxlength="4"
-    placeholder="Click to pick emoji..."
-    readonly
+    maxlength={maxlength}
+    placeholder={editable ? "Pick or paste an emoji" : "Click to pick emoji..."}
+    readonly={!editable || disabled}
     class="emoji-input"
+    autocomplete="off"
   />
-  <button type="button" class="emoji-trigger" data-emoji-trigger={inputId}>
+  <button type="button" class="emoji-trigger" data-emoji-trigger={inputId} disabled={disabled}>
     {value || '😀'}
   </button>
-  <button type="button" class="emoji-clear" data-emoji-clear={inputId} hidden={!value}>Remove</button>
+  <button type="button" class="emoji-clear" data-emoji-clear={inputId} hidden={!value || disabled}>Remove</button>
 
   <div class="emoji-picker" data-emoji-picker={inputId} hidden>
     <div class="emoji-picker-header">
@@ -328,6 +336,12 @@ const emojiGroups = [
       trigger.textContent = '😀';
       clear.hidden = true;
       picker.setAttribute('hidden', '');
+    });
+
+    // A typed or pasted emoji shows on the button and the Remove link follows the box
+    input.addEventListener('input', () => {
+      trigger.textContent = input.value || '😀';
+      clear.hidden = input.value === '';
     });
 
     // Open picker
