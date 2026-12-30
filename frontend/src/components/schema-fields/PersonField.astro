@@ -2,12 +2,14 @@
 import "@/styles/fields.css";
 /**
  * PersonField Component
- * One member of the workspace, picked from a list of their names. What is saved is the member's user id; "nobody" saves as not set. A person who is
- * already in the entry and has left the workspace stays in the list as "A former member", so saving the entry does not wipe them.
+ * One member of the workspace, picked the way a mention is in a chat: type "@" or part of a name and the members who match are offered; arrow
+ * keys and Enter, or a click, choose one, who then shows as a chip (@Ada Lovelace ×) and × takes them out again. What is saved is the member's
+ * user id in a hidden box; nobody saves as not set. A person already in the entry who is no longer a member shows as "A former member" and stays
+ * until someone changes it, so saving the entry does not wipe them.
  */
 import { getAuthToken } from "@/lib/api/client";
 import { listPeople, type PersonOption } from "@/lib/api/people";
-import { choices } from "@/lib/person";
+import { findPerson } from "@/lib/person";
 
 export interface Props {
   field: {
@@ -39,33 +41,282 @@ try {
 } catch {
   people = [];
 }
-const { options, selected } = choices(people, current);
+const chosen = findPerson(people, current);
 ---
 
-<div class="field-group schema-field person-field">
+<div class="field-group schema-field person-field" data-person data-people={JSON.stringify(people)} data-required={field.required ? "true" : "false"}>
   {!bare && (
-    <label for={inputId}>
+    <label for={`${inputId}-find`}>
       {field.label}
       {field.required && <span class="required">*</span>}
     </label>
   )}
 
-  {field.readOnly && <input type="hidden" name={inputName} value={selected} />}
-  <select
-    id={inputId}
-    name={field.readOnly ? undefined : inputName}
-    class:list={["field-input", { error }]}
-    required={field.required}
-    disabled={field.readOnly}
-  >
-    <option value="" selected={selected === ""}>{field.required ? "Choose a person…" : "Nobody"}</option>
-    {options.map((option) => <option value={option.value} selected={option.value === selected}>{option.label}</option>)}
-  </select>
+  <div class="pf-box">
+    <span class="pf-chip" data-person-chip hidden={!chosen}>
+      <span class="pf-at" aria-hidden="true">@</span><span data-person-name>{chosen?.name}</span>
+      {!field.readOnly && <button type="button" class="pf-remove" data-person-remove aria-label={`Remove ${chosen?.name ?? "person"}`}>×</button>}
+    </span>
+    {!field.readOnly && (
+      <input
+        type="text"
+        id={`${inputId}-find`}
+        class:list={["field-input", "pf-find", { error }]}
+        role="combobox"
+        aria-expanded="false"
+        aria-controls={`${inputId}-list`}
+        aria-autocomplete="list"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Type @ or a name"
+        hidden={!!chosen}
+        data-person-find
+      />
+    )}
+  </div>
+  <ul class="pf-list" id={`${inputId}-list`} role="listbox" hidden data-person-list></ul>
+  <input type="hidden" id={inputId} name={inputName} value={chosen?.id ?? ""} data-person-value />
 
   {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
   {!bare && error && <p class="field-error">{error}</p>}
 </div>
 
-<style>
-  .person-field select { max-width: 24rem; }
+<script>
+  import { matchPeople, type PersonOption } from "@/lib/person";
+
+  // One set of listeners for every person field on the page.
+  const parts = (el: Element | null) => {
+    const root = el?.closest<HTMLElement>("[data-person]");
+    return root
+      ? {
+          root,
+          people: JSON.parse(root.dataset.people || "[]") as PersonOption[],
+          chip: root.querySelector<HTMLElement>("[data-person-chip]")!,
+          name: root.querySelector<HTMLElement>("[data-person-name]")!,
+          find: root.querySelector<HTMLInputElement>("[data-person-find]"),
+          list: root.querySelector<HTMLElement>("[data-person-list]")!,
+          hidden: root.querySelector<HTMLInputElement>("[data-person-value]")!,
+        }
+      : null;
+  };
+  type Parts = NonNullable<ReturnType<typeof parts>>;
+
+  let shown: PersonOption[] = [];
+  let active = -1;
+
+  const close = (p: Parts) => {
+    p.list.hidden = true;
+    p.find?.setAttribute("aria-expanded", "false");
+    p.find?.removeAttribute("aria-activedescendant");
+    shown = [];
+    active = -1;
+  };
+
+  const highlight = (p: Parts) => {
+    [...p.list.children].forEach((li, i) => {
+      li.setAttribute("aria-selected", i === active ? "true" : "false");
+      li.classList.toggle("is-active", i === active);
+    });
+    if (p.find && active >= 0) p.find.setAttribute("aria-activedescendant", `${p.list.id}-${active}`);
+    (p.list.children[active] as HTMLElement | undefined)?.scrollIntoView({ block: "nearest" });
+  };
+
+  const open = (p: Parts) => {
+    if (!p.find) return;
+    shown = matchPeople(p.people, p.find.value);
+    active = shown.length ? 0 : -1;
+    p.list.replaceChildren(
+      ...(shown.length
+        ? shown.map((person, i) => {
+            const li = document.createElement("li");
+            li.className = "pf-option";
+            li.id = `${p.list.id}-${i}`;
+            li.setAttribute("role", "option");
+            li.dataset.id = person.id;
+            li.textContent = person.name;
+            return li;
+          })
+        : [Object.assign(document.createElement("li"), { className: "pf-none", textContent: "No member by that name" })]),
+    );
+    p.list.hidden = false;
+    p.find.setAttribute("aria-expanded", "true");
+    highlight(p);
+  };
+
+  // A box with typing in it that never became a person would be saved as nobody; the browser's own message stops that instead (and asks for a
+  // person when one is required).
+  const check = (p: Parts) => {
+    if (!p.find) return;
+    const typed = p.find.value.trim();
+    const none = p.hidden.value === "";
+    p.find.setCustomValidity(none && typed !== "" ? "Choose someone from the list." : none && p.root.dataset.required === "true" ? "Choose a person." : "");
+  };
+
+  const choose = (p: Parts, person: PersonOption) => {
+    p.hidden.value = person.id;
+    p.name.textContent = person.name;
+    p.chip.hidden = false;
+    if (p.find) {
+      p.find.value = "";
+      p.find.hidden = true;
+    }
+    close(p);
+    check(p);
+    p.hidden.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+
+  document.addEventListener("input", (event) => {
+    const t = event.target as HTMLElement;
+    if (!t.matches?.("[data-person-find]")) return;
+    const p = parts(t);
+    if (!p || !p.find) return;
+    if (p.find.value.trim() === "") close(p);
+    else open(p);
+    check(p);
+  });
+
+  document.addEventListener("keydown", (event) => {
+    const t = event.target as HTMLElement;
+    if (!t.matches?.("[data-person-find]")) return;
+    const p = parts(t);
+    if (!p || !p.find) return;
+    const isOpen = !p.list.hidden;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!isOpen) {
+        open(p);
+        return;
+      }
+      if (shown.length) active = (active + (event.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length;
+      highlight(p);
+    } else if (event.key === "Enter") {
+      event.preventDefault(); // Enter must not save the entry
+      if (isOpen && active >= 0 && shown[active]) choose(p, shown[active]);
+    } else if (event.key === "Escape" && isOpen) {
+      event.preventDefault();
+      close(p);
+    }
+  });
+
+  // A press on an option chooses it before the box loses focus (a click would come after the list had already closed).
+  document.addEventListener("mousedown", (event) => {
+    const option = (event.target as HTMLElement).closest<HTMLElement>(".pf-option");
+    if (!option) return;
+    event.preventDefault();
+    const p = parts(option);
+    const person = p?.people.find((candidate) => candidate.id === option.dataset.id);
+    if (p && person) choose(p, person);
+  });
+
+  document.addEventListener("click", (event) => {
+    const remove = (event.target as HTMLElement).closest<HTMLElement>("[data-person-remove]");
+    if (!remove) return;
+    const p = parts(remove);
+    if (!p || !p.find) return;
+    p.hidden.value = "";
+    p.chip.hidden = true;
+    p.find.hidden = false;
+    p.find.focus();
+    check(p);
+    p.hidden.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  document.addEventListener("focusout", (event) => {
+    const t = event.target as HTMLElement;
+    if (!t.matches?.("[data-person-find]")) return;
+    const p = parts(t);
+    if (p) close(p);
+  });
+
+  // A required person must be chosen before the form is read: set the message now, for a box nobody has touched.
+  const prepare = () => document.querySelectorAll<HTMLElement>("[data-person]").forEach((root) => {
+    const p = parts(root);
+    if (p) check(p);
+  });
+  prepare();
+  document.addEventListener("astro:page-load", prepare);
+</script>
+
+<style is:global>
+  .person-field .pf-box {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    max-width: 24rem;
+  }
+
+  .person-field .pf-find {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .person-field .pf-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    padding: 0.25rem 0.25rem 0.25rem 0.625rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--panel-2);
+    font-size: 0.875rem;
+  }
+
+  .person-field .pf-chip[hidden] {
+    display: none;
+  }
+
+  .person-field .pf-at {
+    color: var(--muted);
+  }
+
+  .person-field .pf-remove {
+    width: 1.25rem;
+    height: 1.25rem;
+    margin-left: 0.25rem;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .person-field .pf-remove:hover {
+    color: var(--ink);
+    background: var(--line);
+  }
+
+  .person-field .pf-list {
+    max-width: 24rem;
+    max-height: 14rem;
+    margin: 0.25rem 0 0;
+    padding: 0.25rem;
+    overflow-y: auto;
+    list-style: none;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+  }
+
+  .person-field .pf-option,
+  .person-field .pf-none {
+    padding: 0.375rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.875rem;
+  }
+
+  .person-field .pf-option {
+    cursor: pointer;
+  }
+
+  .person-field .pf-option.is-active {
+    background: var(--color-primary-alpha);
+  }
+
+  .person-field .pf-none {
+    color: var(--muted);
+  }
 </style>
