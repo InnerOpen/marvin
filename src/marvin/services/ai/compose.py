@@ -24,6 +24,8 @@ _TYPE_MAP: dict[str, dict] = {
     "datetime": {"type": "string", "description": "ISO 8601 datetime"},
     "color": {"type": "string"},
     "emoji": {"type": "string"},
+    "url": {"type": "string"},
+    "email": {"type": "string"},
     "embed": {"type": "string"},
 }
 
@@ -33,7 +35,12 @@ _EMBED_GUIDANCE = "a media link (YouTube, Vimeo, Spotify, SoundCloud, Apple Musi
 # A color field takes exactly #rrggbb; anything else is refused when the entry is saved.
 _COLOR_GUIDANCE = "a color as #rrggbb (a # and six hex digits, for example #1f6feb), or empty"
 _EMOJI_GUIDANCE = "exactly one emoji (for example 🧵) and nothing else, or empty"
-_GUIDANCE = {"embed": _EMBED_GUIDANCE, "color": _COLOR_GUIDANCE, "emoji": _EMOJI_GUIDANCE}
+_URL_GUIDANCE = (
+    "a link: a full web address starting with https://, or a path on the site starting with /, "
+    "copied exactly from the brief and never invented, or empty"
+)
+_EMAIL_GUIDANCE = "an email address such as name@example.com, copied exactly from the brief and never invented, or empty"
+_GUIDANCE = {"embed": _EMBED_GUIDANCE, "color": _COLOR_GUIDANCE, "emoji": _EMOJI_GUIDANCE, "url": _URL_GUIDANCE, "email": _EMAIL_GUIDANCE}
 
 # Field types the model should not author in v1 (freeform / not content).
 _SKIP_TYPES = {"json"}

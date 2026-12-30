@@ -48,6 +48,8 @@ This page follows `src/marvin/schemas/platform/entry_type_schema.py` and `src/ma
 | `datetime` | ISO 8601 date-time string | none |
 | `color` | a color as `#rrggbb` (a `#` and six hex digits, either case; an empty value means not set) | none (`defaultValue`, if given, must be a color) |
 | `emoji` | one emoji such as 🧵 (a flag, a skin tone, a joined family or a keycap count as one; an empty value means not set) | none (`defaultValue`, if given, must be one emoji) |
+| `url` | a link: a web address starting with `http://` or `https://` (with a host name), or a path on the site starting with one `/`; no spaces, at most 2,048 characters; an empty value means not set | none (`defaultValue`, if given, must be a link) |
+| `email` | an email address such as `name@example.com` (syntax only; nothing is looked up); an empty value means not set | none (`defaultValue`, if given, must be an address) |
 | `json` | any JSON value, unchecked | none; use sparingly |
 | `embed` | a supported media link (YouTube, Vimeo, Spotify, SoundCloud and so on) | `providers` (allowed provider keys; empty means any) |
 | `asset` | one asset id | `role` (the attachment role; default the field's key), `preview` (`text`: the file is text, shown read-only under the field with line numbers) |
@@ -87,6 +89,8 @@ at line 17. It is read-only: to change the file, download it, edit it and upload
 - A select value must be one of `options`.
 - A color value must be `#rrggbb` (a `#` and six hex digits, either case) or empty: `Field 'key': Not a color. Use #rrggbb…`. The form always saves lower case; the API stores what it is sent.
 - An emoji value must be exactly one emoji and nothing else, or empty: `Field 'key': Not an emoji. Use exactly one…`. Letters, digits on their own, spaces and a second emoji are refused.
+- A `url` value must be an `http(s)://` address with a host, or a path starting with one `/` (not `//host`); `javascript:`, `data:` and any other scheme are refused: `Field 'key': Not a link: …`.
+- An `email` value must be a valid address: `Field 'key': Not an email address: …`.
 - A key that is not in the schema is stored and not checked.
 - A write that leaves both fields of an `exclusive_with` pair filled is refused with 422, naming both fields, unless both were
   already filled before it (an entry saved before the rule still saves as it is). Empty means `null`, an empty or blank text, or

@@ -66,6 +66,8 @@ const own = { name, id, bare }; // passed on to the types that can be drawn in a
 
       case 'date':
       case 'datetime':
+      case 'url':
+      case 'email':
         return <TextField field={field as any} value={value} error={error} {...own} />;
 
       case 'color':

@@ -202,6 +202,40 @@ class EmojiFieldSchema(BaseFieldSchema):
         return value
 
 
+class UrlFieldSchema(BaseFieldSchema):
+    """Link field. The value is a web address (`https://…`, or `http://…`) or a path on the site (`/about`); empty = not set."""
+
+    type: Literal["url"]
+
+    @field_validator("default_value")
+    @classmethod
+    def _default_is_a_link(cls, value: Any) -> Any:
+        from marvin.services.link_text import link_problem
+
+        if value is None or value == "":
+            return value
+        if not isinstance(value, str) or link_problem(value):
+            raise ValueError("A link's default must be a web address (https://…) or a path starting with /")
+        return value
+
+
+class EmailFieldSchema(BaseFieldSchema):
+    """Email address field. The value is an address such as name@example.com (empty = not set)."""
+
+    type: Literal["email"]
+
+    @field_validator("default_value")
+    @classmethod
+    def _default_is_an_email(cls, value: Any) -> Any:
+        from marvin.services.link_text import email_problem
+
+        if value is None or value == "":
+            return value
+        if not isinstance(value, str) or email_problem(value):
+            raise ValueError("An email field's default must be an address such as name@example.com")
+        return value
+
+
 class JsonFieldSchema(BaseFieldSchema):
     """Free-form JSON object field.
 
@@ -291,6 +325,8 @@ FieldSchema = Annotated[
     | DateTimeFieldSchema
     | ColorFieldSchema
     | EmojiFieldSchema
+    | UrlFieldSchema
+    | EmailFieldSchema
     | JsonFieldSchema
     | EmbedFieldSchema
     | AssetFieldSchema
