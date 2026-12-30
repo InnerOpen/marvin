@@ -1,0 +1,171 @@
+---
+import "@/styles/fields.css";
+/**
+ * ColorField Component
+ * A color as `#rrggbb`: a swatch that opens the browser's color picker, and a box holding the text that is saved. The box is the
+ * value, not the swatch: a browser color input cannot be empty (it would save black) and would overwrite a value it does not
+ * understand. "No color" empties the box, and an empty box saves as not set.
+ */
+export interface Props {
+  field: {
+    key: string;
+    label: string;
+    type: "color";
+    required?: boolean;
+    defaultValue?: string;
+    placeholder?: string;
+    helpText?: string;
+    readOnly?: boolean;
+  };
+  value?: string;
+  error?: string;
+  /** The control's name and id when it is not an entry's own field (a row of a guided step's list), and just the control without its label and help. */
+  name?: string;
+  id?: string;
+  bare?: boolean;
+}
+
+const { field, value, error, name, id, bare = false } = Astro.props;
+const inputId = id ?? `field-${field.key}`;
+const inputName = name ?? `dataJson.${field.key}`;
+const text = typeof value === "string" && value !== "" ? value : (field.defaultValue ?? "");
+const valid = /^#[0-9a-fA-F]{6}$/.test(text);
+---
+
+<div class="field-group schema-field color-field" data-color-field>
+  {!bare && (
+    <label for={inputId}>
+      {field.label}
+      {field.required && <span class="required">*</span>}
+    </label>
+  )}
+
+  <div class="color-row">
+    <input
+      type="color"
+      class:list={["color-swatch", { "is-empty": !valid }]}
+      value={valid ? text.toLowerCase() : "#000000"}
+      disabled={field.readOnly}
+      aria-label={`Pick a color for ${field.label}`}
+      data-color-swatch
+    />
+    <input
+      type="text"
+      id={inputId}
+      name={inputName}
+      value={text}
+      placeholder={field.placeholder || "#rrggbb"}
+      required={field.required}
+      readonly={field.readOnly}
+      maxlength="7"
+      pattern="#[0-9a-fA-F]{6}"
+      title="A color as #rrggbb: a # and six hex digits, for example #1f6feb"
+      autocomplete="off"
+      spellcheck="false"
+      class:list={["field-input", "color-text", { error }]}
+      data-color-text
+    />
+    {!field.readOnly && <button type="button" class="color-clear" data-color-clear hidden={text === ""}>No color</button>}
+  </div>
+
+  {!bare && field.helpText && <p class="field-help">{field.helpText}</p>}
+  {!bare && error && <p class="field-error">{error}</p>}
+</div>
+
+<style>
+  .color-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .color-swatch {
+    flex: none;
+    width: 2.5rem;
+    height: 2.25rem;
+    padding: 2px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+    cursor: pointer;
+  }
+
+  .color-swatch:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Nothing is set: the swatch is dimmed so it does not read as black. */
+  .color-swatch.is-empty {
+    opacity: 0.35;
+  }
+
+  .color-text {
+    width: 8rem;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+
+  .color-clear {
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font-size: 0.8125rem;
+    cursor: pointer;
+    padding: 0.25rem 0.375rem;
+  }
+
+  .color-clear[hidden] {
+    display: none;
+  }
+</style>
+
+<script>
+  import { colorOf, tidied } from "@/lib/colorField";
+
+  // One listener for every color field on the page, so rows a guided step adds later work too.
+  const parts = (el: Element | null) => {
+    const root = el?.closest<HTMLElement>("[data-color-field]");
+    return root
+      ? {
+          swatch: root.querySelector<HTMLInputElement>("[data-color-swatch]")!,
+          text: root.querySelector<HTMLInputElement>("[data-color-text]")!,
+          clear: root.querySelector<HTMLElement>("[data-color-clear]"),
+        }
+      : null;
+  };
+
+  // The swatch follows the box only while the box holds a color; empty or half-typed text leaves it dimmed and the saved text alone.
+  const show = (p: NonNullable<ReturnType<typeof parts>>) => {
+    const c = colorOf(p.text.value);
+    if (c && /^#[0-9a-fA-F]{6}$/.test(p.text.value)) p.swatch.value = c;
+    p.swatch.classList.toggle("is-empty", !/^#[0-9a-fA-F]{6}$/.test(p.text.value));
+    if (p.clear) p.clear.hidden = p.text.value === "";
+  };
+
+  document.addEventListener("input", (event) => {
+    const t = event.target as HTMLElement;
+    const p = parts(t);
+    if (!p) return;
+    if (t === p.swatch) p.text.value = p.swatch.value; // the picker always gives #rrggbb
+    show(p);
+  });
+
+  // Leaving the box tidies a pasted color (no #, capitals, #abc) to #rrggbb.
+  document.addEventListener("focusout", (event) => {
+    const t = event.target as HTMLElement;
+    const p = parts(t);
+    if (!p || t !== p.text || p.text.readOnly) return;
+    p.text.value = tidied(p.text.value);
+    show(p);
+  });
+
+  document.addEventListener("click", (event) => {
+    const t = event.target as HTMLElement;
+    if (!t.closest("[data-color-clear]")) return;
+    const p = parts(t);
+    if (!p) return;
+    p.text.value = "";
+    show(p);
+    p.text.dispatchEvent(new Event("input", { bubbles: true }));
+    p.text.focus();
+  });
+</script>

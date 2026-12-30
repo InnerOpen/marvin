@@ -22,11 +22,16 @@ _TYPE_MAP: dict[str, dict] = {
     "boolean": {"type": "boolean"},
     "date": {"type": "string", "description": "ISO 8601 date (YYYY-MM-DD)"},
     "datetime": {"type": "string", "description": "ISO 8601 datetime"},
+    "color": {"type": "string"},
     "embed": {"type": "string"},
 }
 
 # Never invent a media link: an embed field takes a link only when the brief supplies one.
 _EMBED_GUIDANCE = "a media link (YouTube, Vimeo, Spotify, SoundCloud, Apple Music/Podcasts, …) copied exactly from the brief, or empty"
+
+# A color field takes exactly #rrggbb; anything else is refused when the entry is saved.
+_COLOR_GUIDANCE = "a color as #rrggbb (a # and six hex digits, for example #1f6feb), or empty"
+_GUIDANCE = {"embed": _EMBED_GUIDANCE, "color": _COLOR_GUIDANCE}
 
 # Field types the model should not author in v1 (freeform / not content).
 _SKIP_TYPES = {"json"}
@@ -61,7 +66,7 @@ def entry_type_to_output_schema(schema_def: EntryTypeSchemaDefinition, type_name
                 frag = {"type": "string", "enum": opts}
         else:
             frag = dict(_TYPE_MAP.get(f.type, {"type": "string"}))
-        frag["description"] = f"{desc} — {_EMBED_GUIDANCE}" if f.type == "embed" else desc
+        frag["description"] = f"{desc} — {_GUIDANCE[f.type]}" if f.type in _GUIDANCE else desc
 
         props[f.key] = frag
         if f.required:
