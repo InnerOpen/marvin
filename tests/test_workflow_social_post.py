@@ -136,15 +136,18 @@ def test_other_gated_capabilities_stay_unroutable(nets):
         actions = (
             ProviderAction(key="generate", label="Generate", capability="image.generate", requires_approval=True),
             ProviderAction(key="edit", label="Edit", capability="image.edit", requires_approval=True),
+            ProviderAction(key="mystery", label="Mystery", capability="image.mystery", requires_approval=True),
         )
 
     provider = _Images()
-    assert "image.edit" not in capabilities_of(provider)
-    assert capability_action(provider, "image.edit", {}, approved=True) is None
-    # image.generate is approvable: routed only once the run is past an Approval step.
-    assert "image.generate" in capabilities_of(provider)
-    assert capability_action(provider, "image.generate", {}, approved=False) is None
-    assert capability_action(provider, "image.generate", {}, approved=True) == ("generate", {})
+    # A capability that is not approvable by design never routes, approved or not.
+    assert "image.mystery" not in capabilities_of(provider)
+    assert capability_action(provider, "image.mystery", {}, approved=True) is None
+    # image.generate and image.edit are approvable: routed only once the run is past an Approval step.
+    for capability, key in (("image.generate", "generate"), ("image.edit", "edit")):
+        assert capability in capabilities_of(provider)
+        assert capability_action(provider, capability, {}, approved=False) is None
+        assert capability_action(provider, capability, {}, approved=True) == (key, {})
 
 
 def test_an_action_declaring_social_post_is_gated_even_if_the_plugin_forgot_to_say_so(monkeypatch, ws):

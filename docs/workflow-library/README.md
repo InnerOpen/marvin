@@ -54,7 +54,7 @@ Provenance: a workflow saved from a recipe records `source_recipe` (its id) and 
 `role`, `style_prefix`, `style_note`, `suggestion_key`) work as a pair on the metadata key `suggestion_key`. The second is the
 model for a recipe on a *capability* that has an approval: its prerequisite is `{"capability": "image.generate"}` (any
 connection that can generate images; OpenAI Images' generate action asks for approval, so the recipe puts an Approval step
-before a `capability: "image.generate"` step — `alert_routing.APPROVABLE_CAPABILITIES`), it starts manually with one `entry`
+before a `capability: "image.generate"` (or `"image.edit"`) step — `alert_routing.APPROVABLE_CAPABILITIES`), it starts manually with one `entry`
 input (so the Run button, `run_workflow` and `marvin_run_workflow` all pass the entry), and its `when` groups use
 `{"not": {…, "op": "exists"}}` (there is no `missing` operator).
 
