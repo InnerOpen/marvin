@@ -25,6 +25,8 @@ SPEECH_SYNTHESIZE = "speech.synthesize"
 PAID_CAPABILITIES = frozenset(
     {
         IMAGE_GENERATE,
+        "image.edit",
+        "image.upscale",
         SPEECH_SYNTHESIZE,
         "speech.dialogue",
         "speech.transcribe",
@@ -34,12 +36,13 @@ PAID_CAPABILITIES = frozenset(
         "voice.clone",
     }
 )
-"""Capabilities that spend the connection's credits (a picture, a line of speech, a sound, a track, a transcript, a video, a cloned voice)."""
+"""Capabilities that spend the connection's credits (a picture made, edited or upscaled, a line of speech, a sound, a track, a
+transcript, a video, a cloned voice)."""
 APPROVABLE_CAPABILITIES = GATED_CAPABILITIES | PAID_CAPABILITIES
 """Capabilities a capability step may run on an approval-gated action once the run is past an Approval step. The
-public-facing ones above always need that approval; ``image.generate`` spends the connection's credits, and providers
-declare it ``requires_approval`` (OpenAI Images), so "any image provider" works once a person said yes. The speech and audio
-ones (ElevenLabs) are paid the same way."""
+public-facing ones above always need that approval; ``image.generate`` and ``image.edit`` spend the connection's credits, and
+providers declare them ``requires_approval`` (OpenAI Images), so "any image provider" works once a person said yes. The speech
+and audio ones (ElevenLabs) are paid the same way."""
 BODY_FIELDS = ("text", "body", "message", "content")
 """Input names, in preference order, that carry a message's text."""
 TITLE_FIELDS = ("title", "subject")
@@ -94,7 +97,7 @@ def message_actions(provider) -> list[MessageAction]:
 def capabilities_of(provider) -> set[str]:
     """The capabilities a provider offers to unattended callers (a workflow step): those its actions declare — an
     approval-gated action's only for a capability that is approvable by design (``social.post`` and the engagement ones,
-    ``image.generate``; usable after an Approval step) — and ``notify`` when it has a message action: what a recipe's
+    ``image.generate``, ``image.edit``; usable after an Approval step) — and ``notify`` when it has a message action: what a recipe's
     ``{"capability": …}`` prerequisite is matched against."""
     found = {
         a.capability

@@ -696,9 +696,10 @@ editor first (a paid edit). `source` on an action that doesn't work on pictures 
 
 **Any image generator.** A step can name the capability instead of one provider's action:
 `{"kind": "integration", "integration": "<slug>", "capability": "image.generate", "args": {"prompt": …, "count": 1}, "attach_as": "hero"}`
-runs the generate action of whichever image connection it names (OpenAI Images today). A connection whose generate action
-asks for approval (OpenAI Images does) runs it after a [Wait for approval](#wait-for-approval) step, as a named action does;
-the draft check says so when the approval step is missing. The Workflow Library's **Create an image for this
+runs the generate action of whichever image connection it names (OpenAI Images today). `"capability": "image.edit"` does the
+same for an edit, with the step's `source` and `references` as for a named action (`image.upscale` too, for a connection that
+offers it). A connection whose generate or edit action asks for approval (OpenAI Images does) runs it after a
+[Wait for approval](#wait-for-approval) step, as a named action does; the draft check says so when the approval step is missing. The Workflow Library's **Create an image for this
 entry** is this shape, and **Suggest an image for new entries** writes the prompt it reads.
 
 ### Wait
