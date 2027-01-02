@@ -25,8 +25,9 @@ from tests.test_app_users import mailbox, site  # noqa: F401 — fixtures
 settings = get_app_settings()
 
 
-async def _asgi(method: str, path: str, headers: dict | None = None, *, gate: asyncio.Event | None = None) -> dict:
-    """One request straight to the app. With a `gate`, the response body is not taken until it is set: a slow client."""
+async def _asgi(method: str, path: str, headers: dict | None = None, *, gate: asyncio.Event | None = None, arrived: list | None = None) -> dict:
+    """One request straight to the app. With a `gate`, the response body is not taken until it is set: a slow client. Each request that
+    reaches its body (its route has finished) adds itself to `arrived` first, so a test can wait for that instead of guessing a time."""
     scope = {
         "type": "http",
         "asgi": {"version": "3.0", "spec_version": "2.3"},
@@ -43,6 +44,7 @@ async def _asgi(method: str, path: str, headers: dict | None = None, *, gate: as
     }
     out = {"status": None, "body": b""}
     sent_request = False
+    reached_body = False
 
     async def receive():
         nonlocal sent_request
@@ -55,6 +57,10 @@ async def _asgi(method: str, path: str, headers: dict | None = None, *, gate: as
         if message["type"] == "http.response.start":
             out["status"] = message["status"]
         elif message["type"] == "http.response.body":
+            nonlocal reached_body
+            if arrived is not None and not reached_body:
+                reached_body = True
+                arrived.append(1)
             if gate is not None:
                 await gate.wait()
             out["body"] += message.get("body", b"")
@@ -77,15 +83,21 @@ def test_the_liveness_probe_runs_on_the_event_loop_not_in_a_worker_thread():
 
 def test_downloads_slower_than_the_pool_is_big_all_finish_and_no_connection_is_held_while_they_stream(db_session, vault, monkeypatch):
     fid = _file(vault, "alice", data=PDF)
-    monkeypatch.setattr(engine.pool, "_timeout", 2)  # a request that cannot get a connection fails in 2 s here, not 30
+    monkeypatch.setattr(engine.pool, "_timeout", 10)  # a request that cannot get a connection fails in 10 s here, not 30
     downloads = settings.DB_POOL_SIZE + settings.DB_MAX_OVERFLOW + 5  # more than the pool can ever hold at once
     path = f"/api/app-users/{vault.slug}/my/files/{fid}"
 
     async def scenario():
         gate = asyncio.Event()
+        arrived: list = []
         baseline = engine.pool.checkedout()
-        running = [asyncio.create_task(_asgi("GET", path, _download_headers(vault), gate=gate)) for _ in range(downloads)]
-        await asyncio.sleep(1.0)  # every one has read its row and is now waiting to hand its body to a slow client
+        running = [asyncio.create_task(_asgi("GET", path, _download_headers(vault), gate=gate, arrived=arrived)) for _ in range(downloads)]
+        # Wait until EVERY request has finished its route and is handing its body to a slow client: a request still running its route
+        # legitimately holds a connection, so sampling at a guessed time is flaky on a loaded machine.
+        waited = time.perf_counter()
+        while len(arrived) < downloads and time.perf_counter() - waited < 30:
+            await asyncio.sleep(0.05)
+        assert len(arrived) == downloads, f"only {len(arrived)} of {downloads} downloads reached their body"
         held = engine.pool.checkedout() - baseline
         started = time.perf_counter()
         probe = await _asgi("GET", "/healthz")
