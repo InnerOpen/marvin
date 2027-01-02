@@ -29,8 +29,11 @@ class HealthStatus(BaseModel):
 @router.get("/healthz", summary="Liveness probe", response_model=HealthStatus)
 @router.get("/livez", summary="Liveness probe (alias)", response_model=HealthStatus)
 @router.get("/health", summary="Liveness probe (alias)", response_model=HealthStatus)
-def liveness() -> HealthStatus:
-    """Return 200 while the process is up. No dependencies are touched."""
+async def liveness() -> HealthStatus:
+    """Return 200 while the process is up. No dependencies are touched.
+
+    `async def` on purpose: it runs on the event loop itself, so it never waits for a worker thread. A sync route would queue behind
+    requests that hold every thread while they wait for a database connection, and the probe would time out on a busy, healthy server."""
     return HealthStatus(status="ok")
 
 

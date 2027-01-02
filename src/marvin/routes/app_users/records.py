@@ -12,7 +12,7 @@ from pydantic import UUID4
 from sqlalchemy.orm import Session
 from starlette.datastructures import UploadFile as StarletteUploadFile
 
-from marvin.db.db_setup import generate_session
+from marvin.db.db_setup import generate_session, release_connection
 from marvin.db.models.app_users import AppFiles, AppRecords
 from marvin.db.models.groups import Groups
 from marvin.schemas.app_users import (
@@ -203,7 +203,9 @@ def download_my_file(
     path = private_files.path_of(row.workspace_id, row.id)
     if path is None:
         raise records._not_found("File")
-    return FileResponse(path, media_type=row.content_type, headers=files.download_headers(row))
+    media_type, headers = row.content_type, files.download_headers(row)
+    release_connection(session)  # the body streams after this returns: the connection must not wait for a slow reader
+    return FileResponse(path, media_type=media_type, headers=headers)
 
 
 @router.delete("/my/files/{file_id}", summary="Delete one of my files that no record uses")

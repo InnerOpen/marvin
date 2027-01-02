@@ -9,6 +9,7 @@ from jwt.exceptions import PyJWTError
 from pydantic import UUID4
 from sqlalchemy import exc as sa_exc
 from sqlalchemy.orm.session import Session
+from starlette.concurrency import run_in_threadpool
 
 from marvin.core import root_logger
 from marvin.core.config import get_app_settings
@@ -424,6 +425,14 @@ async def get_publishing_context(
     credentials: fastapi.security.HTTPAuthorizationCredentials = Depends(publishing_bearer_scheme),
     session: Session = Depends(generate_session),
 ) -> tuple:
+    """(api_client, group, permission_checker) of a publishing request; what it checks is in `_publishing_context`.
+
+    The lookups are synchronous database calls, so they run in a worker thread. Made here, on the event loop, a request waiting for a
+    free connection stops the whole server (the health probes too) until the pool times out."""
+    return await run_in_threadpool(_publishing_context, workspace_slug, credentials, session)
+
+
+def _publishing_context(workspace_slug: str, credentials: fastapi.security.HTTPAuthorizationCredentials, session: Session) -> tuple:
     """
     Validate API client token for publishing API and return context.
 

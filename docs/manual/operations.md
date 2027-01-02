@@ -216,7 +216,9 @@ A workspace owner can have the workspace's backup bundles encrypted to keys only
 | `DB_SQLITE_PATH` | `DATA_DIR/marvin.db` | the SQLite file |
 | `DB_SQLITE_WAL_MODE` / `DB_SQLITE_BUSY_TIMEOUT_MS` / `DB_SQLITE_WRITE_WARN_SECONDS` | `true` / `30000` / `5` | SQLite write-ahead logging, lock wait, and the slow-write-transaction warning |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_SERVER`, `POSTGRES_PORT`, `POSTGRES_DB` | empty | or `POSTGRES_URL_OVERRIDE` for a full URL |
-| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | `5` / `10` | SQLAlchemy pool |
+| `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | `10` / `20` | SQLAlchemy pool. One process holds at most their sum: keep that times the processes (API pods, the scheduler, a rolling update's extra pod) under the database's `max_connections` |
+| `DB_POOL_TIMEOUT` | `30` | Seconds a request waits for a free connection |
+| `DB_IDLE_IN_TRANSACTION_TIMEOUT_SECONDS` | `600` | PostgreSQL only: the server ends a connection idle inside an open transaction this long (0 is off). Lower it (60) only when no workflow step holds its session while it waits on a provider |
 | `AUTO_MIGRATE` | `true` | run Alembic at startup |
 | `API_DOCS` | `true` | Swagger and ReDoc; `/openapi.json` stays public either way |
 | `LOG_LEVEL` | `info` | |

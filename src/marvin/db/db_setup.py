@@ -110,6 +110,7 @@ def sql_global_init(db_url: str) -> tuple[sessionmaker[Session], sa.engine.Engin
             connect_args={"check_same_thread": False},
             pool_size=settings.DB_POOL_SIZE,
             max_overflow=settings.DB_MAX_OVERFLOW,
+            pool_timeout=settings.DB_POOL_TIMEOUT,
         )
         _configure_sqlite(engine)
         length_check.install()  # SQLite ignores String(N); Postgres does not, so the suite must not either
@@ -118,14 +119,21 @@ def sql_global_init(db_url: str) -> tuple[sessionmaker[Session], sa.engine.Engin
             Path(engine.url.database).parent.mkdir(parents=True, exist_ok=True)
             engine.connect().close()
     else:
+        connect_args = {}
+        if db_url.startswith("postgresql") and settings.DB_IDLE_IN_TRANSACTION_TIMEOUT_SECONDS > 0:
+            # Per connection, so it needs no change to the database role: a session left idle inside a transaction is ended by the
+            # server, and the pool gets its connection back, whatever kept it (a slow download, a hung provider call).
+            connect_args["options"] = f"-c idle_in_transaction_session_timeout={int(settings.DB_IDLE_IN_TRANSACTION_TIMEOUT_SECONDS) * 1000}"
         engine = sa.create_engine(
             db_url,
             echo=False,
             hide_parameters=True,  # an error's text is logged: keep the row's values out of it
             pool_pre_ping=True,
             future=True,
+            connect_args=connect_args,
             pool_size=settings.DB_POOL_SIZE,
             max_overflow=settings.DB_MAX_OVERFLOW,
+            pool_timeout=settings.DB_POOL_TIMEOUT,
         )
 
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine, future=True)
@@ -151,6 +159,17 @@ def session_context() -> Session:
         yield sess
     finally:
         sess.close()
+
+
+def release_connection(session: Session) -> None:
+    """Hand the session's connection back to the pool now, ahead of the end of the request.
+
+    FastAPI closes a `generate_session` session only after the response has been *sent*. A route that returns a file, or a stream, has
+    the row it needed by then, but the session still holds a connection, idle inside its transaction, for as long as a slow client takes
+    to read the body; enough of those and every other request waits for a connection. A route that serves bytes, or waits on a slow
+    call (storage, a provider), reads what it needs into plain values, calls this, and only then returns or waits. The session stays
+    usable: the next query starts a new transaction on a new connection."""
+    session.close()
 
 
 def generate_session() -> Generator[Session, None, None]:

@@ -735,11 +735,20 @@ class AppSettings(BaseSettings):
     DB_SQLITE_WRITE_WARN_SECONDS: float = 5.0
     """Warn when a SQLite write transaction stays open this long (it blocks every other writer); 0 turns it off."""
 
-    DB_POOL_SIZE: int = 5
-    """SQLAlchemy connection pool size (number of persistent connections)."""
+    DB_POOL_SIZE: int = 10
+    """SQLAlchemy connection pool size (number of persistent connections). The most one process holds is this plus `DB_MAX_OVERFLOW`:
+    keep that times the number of processes (API pods, the scheduler, a rolling update's extra pod) under the database's `max_connections`."""
 
-    DB_MAX_OVERFLOW: int = 10
+    DB_MAX_OVERFLOW: int = 20
     """Maximum number of connections above pool_size allowed before blocking."""
+
+    DB_POOL_TIMEOUT: int = 30
+    """Seconds a request waits for a free connection before it fails with a pool timeout."""
+
+    DB_IDLE_IN_TRANSACTION_TIMEOUT_SECONDS: int = 600
+    """PostgreSQL only: the server ends a connection that sits idle inside an open transaction this long, so a session that was
+    held across a slow call can never starve the pool for good. 0 turns it off. Generous on purpose: a workflow step holds its
+    session while it waits on an image or AI provider (an image edit can take minutes). Tighten it (60) once nothing does that."""
 
     DB_PROVIDER: AbstractDBProvider | None = None
     """The database provider instance, configured by `app_settings_constructor`."""

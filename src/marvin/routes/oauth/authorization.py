@@ -17,6 +17,7 @@ from urllib.parse import unquote
 
 from fastapi import APIRouter, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
 
 from marvin.core.root_logger import get_logger
 from marvin.db.db_setup import session_context
@@ -93,11 +94,15 @@ async def register(request: Request) -> Response:
         return _error(svc.OAuthError("invalid_client_metadata", "the body must be JSON"))
     if not isinstance(body, dict):
         return _error(svc.OAuthError("invalid_client_metadata", "the body must be a JSON object"))
-    with session_context() as session:
-        try:
-            out = svc.register_client(session, body, ip=ip, extra_redirect_uris=policy.extra_redirect_uris)
-        except svc.OAuthError as e:
-            return _error(e)
+
+    def register_it() -> dict:
+        with session_context() as session:
+            return svc.register_client(session, body, ip=ip, extra_redirect_uris=policy.extra_redirect_uris)
+
+    try:
+        out = await run_in_threadpool(register_it)  # database calls: in a worker thread, never on the event loop
+    except svc.OAuthError as e:
+        return _error(e)
     return JSONResponse(out, status_code=201, headers=NO_STORE)
 
 
@@ -152,25 +157,29 @@ async def token(request: Request) -> Response:
     except limits.RateLimited as e:
         return _limited(e)
     form = await _form(request)
-    with session_context() as session:
-        try:
-            client = svc.authenticate_client(session, basic=_basic(request), form=form)
+    basic = _basic(request)
+
+    def exchange() -> dict:
+        with session_context() as session:
+            client = svc.authenticate_client(session, basic=basic, form=form)
             grant_type = form.get("grant_type")
             if grant_type == "authorization_code":
-                out = svc.exchange_code(session, client, form, policy=policy, issuer=issuer_url)
-            elif grant_type == "refresh_token":
-                out = svc.refresh(
+                return svc.exchange_code(session, client, form, policy=policy, issuer=issuer_url)
+            if grant_type == "refresh_token":
+                return svc.refresh(
                     session,
                     client,
                     form,
                     policy=policy,
                     on_reuse=lambda grant: limits.announce("mcp_token_reuse_detected", session, grant, reason="reuse_detected"),
                 )
-            else:
-                raise svc.OAuthError("unsupported_grant_type", "grant_type must be authorization_code or refresh_token")
-        except svc.OAuthError as e:
-            limits.hit("token_failure", ip)
-            return _error(e, {"WWW-Authenticate": 'Basic realm="marvin"'} if e.status == 401 else None)
+            raise svc.OAuthError("unsupported_grant_type", "grant_type must be authorization_code or refresh_token")
+
+    try:
+        out = await run_in_threadpool(exchange)  # database calls: in a worker thread, never on the event loop
+    except svc.OAuthError as e:
+        limits.hit("token_failure", ip)
+        return _error(e, {"WWW-Authenticate": 'Basic realm="marvin"'} if e.status == 401 else None)
     return JSONResponse(out, headers=NO_STORE)
 
 
@@ -178,12 +187,20 @@ async def token(request: Request) -> Response:
 async def revoke(request: Request) -> Response:
     _on(request)
     form = await _form(request)
-    with session_context() as session:
-        try:
-            client = svc.authenticate_client(session, basic=_basic(request), form=form)
-        except svc.OAuthError as e:
-            return _error(e, {"WWW-Authenticate": 'Basic realm="marvin"'})
-        grant = svc.revoke_token(session, client, form.get("token") or "")
-        if grant is not None:
-            limits.announce("mcp_connection_revoked", session, grant, reason="client")
+    basic = _basic(request)
+
+    def revoke_it() -> svc.OAuthError | None:
+        with session_context() as session:
+            try:
+                client = svc.authenticate_client(session, basic=basic, form=form)
+            except svc.OAuthError as e:
+                return e
+            grant = svc.revoke_token(session, client, form.get("token") or "")
+            if grant is not None:
+                limits.announce("mcp_connection_revoked", session, grant, reason="client")
+        return None
+
+    refused = await run_in_threadpool(revoke_it)  # database calls: in a worker thread, never on the event loop
+    if refused is not None:
+        return _error(refused, {"WWW-Authenticate": 'Basic realm="marvin"'})
     return Response(status_code=200, headers=NO_STORE)
