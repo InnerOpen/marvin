@@ -6,6 +6,7 @@ where every file goes. Keys are workspace secrets, referenced by slug. See servi
 
 from fastapi import APIRouter, HTTPException, status
 
+from marvin.db.db_setup import release_connection
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.routes._base import MarvinCrudRoute
 from marvin.routes._base.base_controllers import BaseUserController
@@ -278,6 +279,7 @@ class StorageSettingsController(BaseUserController):
             raise
         self.logger.info(f"Workspace storage: {self._name()} downloaded own backup {key}")
 
+        release_connection(self.session)  # the file streams after this returns
         return FileResponse(path, media_type="application/zip", filename=path.name.split("-", 1)[1], background=BackgroundTask(cleanup))
 
     @router.put("/mode", response_model=WorkspaceStorageRead, summary="Choose Where the Workspace's Uploads Go")

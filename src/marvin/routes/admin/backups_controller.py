@@ -8,6 +8,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, Response, Uploa
 from fastapi.responses import FileResponse
 from pydantic import UUID4
 
+from marvin.db.db_setup import release_connection
 from marvin.repos.seed.workspace_exporter import WorkspaceExporter
 from marvin.repos.seed.workspace_seed_loader import WorkspaceSeedLoader
 from marvin.routes._base import BaseAdminController, controller
@@ -132,6 +133,7 @@ class AdminBackupsController(BaseAdminController):
         if not zip_path.exists():
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Backup not found")
 
+        release_connection(self.session)  # the file streams after this returns
         return FileResponse(
             path=str(zip_path),
             media_type="application/octet-stream" if filename.endswith(".age") else "application/zip",

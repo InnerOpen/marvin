@@ -7,6 +7,7 @@ import httpx
 from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile, status
 from pydantic import UUID4
 
+from marvin.db.db_setup import release_connection
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.routes._base import BaseUserController, controller
 from marvin.routes._base.checks import has_workspace_role, require_can_edit_entry, require_workspace_editor, require_workspace_role
@@ -435,15 +436,19 @@ class AssetsController(BaseUserController):
             file_path = storage_provider.path_for(asset.storage_key)
             # Inline, under the name it was uploaded with (keys carry no filename).
             disposition = content_disposition(asset.original_filename)
+            media_type = asset.mime_type or "application/octet-stream"
+            release_connection(self.session)  # the file streams after this returns
             return FileResponse(
                 path=str(file_path),
-                media_type=asset.mime_type or "application/octet-stream",
+                media_type=media_type,
                 headers={"Content-Disposition": disposition} if disposition else None,
             )
 
         # For remote providers, redirect to the file's URL (the workspace's public domain when it has
         # one); the object carries its Content-Disposition from the upload.
-        return RedirectResponse(url=public_url_for(asset.storage_provider, asset.storage_key, self.group_id, provider=storage_provider))
+        url = public_url_for(asset.storage_provider, asset.storage_key, self.group_id, provider=storage_provider)
+        release_connection(self.session)
+        return RedirectResponse(url=url)
 
     @router.get("/{item_id}/content", summary="Serve Asset Bytes (never redirects)")
     def serve_asset_content(self, item_id: UUID4):
@@ -460,7 +465,8 @@ class AssetsController(BaseUserController):
         served = self.serve_asset_file(item_id)
         if not isinstance(served, RedirectResponse):
             return served
-        asset = self.repos.assets.get_one(item_id)
+        mime_type = self.repos.assets.get_one(item_id).mime_type
+        release_connection(self.session)  # the fetch below can take as long as its timeout: no connection is held for it
         try:
             got = httpx.get(served.headers["location"], timeout=30, follow_redirects=True)
         except httpx.HTTPError as e:
@@ -469,4 +475,4 @@ class AssetsController(BaseUserController):
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Storage answered {got.status_code} for the file.")
         if len(got.content) > MAX_CONTENT_BYTES:
             raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="That file is too large to read through the API.")
-        return Response(content=got.content, media_type=asset.mime_type or got.headers.get("content-type") or "application/octet-stream")
+        return Response(content=got.content, media_type=mime_type or got.headers.get("content-type") or "application/octet-stream")

@@ -5,6 +5,7 @@ import ipaddress
 from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPBearer
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from marvin.core.acting import current_app_account
 from marvin.core.dependencies.dependencies import get_publishing_context, publishing_bearer_scheme
@@ -31,6 +32,23 @@ def is_hosted(request: Request) -> bool:
     return request.url.path.startswith(HOSTED_PATH)
 
 
+def _hosted_group(session: Session, workspace_slug: str) -> tuple:
+    """(workspace, its site settings), or (None, None). Database calls: run in a worker thread, never on the event loop."""
+    group = find_group_by_slug(session, workspace_slug)
+    return group, (service.get_settings(session, group.id) if group else None)
+
+
+def _signed_in(session: Session, group_id, app_session: str | None) -> service.Principal:
+    """The signed-in person, or a 401. Database calls: run in a worker thread, never on the event loop."""
+    settings = service.get_settings(session, group_id)
+    if not service.signin_on(settings):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not signed in.")  # turning sign-in off ends every sign-in
+    principal = service.resolve_session(session, group_id, app_session)
+    if principal is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not signed in.")
+    return principal
+
+
 async def app_context(
     request: Request,
     workspace_slug: str,
@@ -42,8 +60,7 @@ async def app_context(
     On the hosted routes there is no client: (None, workspace, None), and a workspace that does not exist or has sign-in off both answer
     the same 404, so the pages say nothing about which workspaces exist."""
     if is_hosted(request):
-        group = find_group_by_slug(session, workspace_slug)
-        settings = service.get_settings(session, group.id) if group else None
+        group, settings = await run_in_threadpool(_hosted_group, session, workspace_slug)
         if group is None or not service.signin_on(settings) or not site_users().hosted_pages:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Sign-in is not available here.")
         return None, group, None
@@ -62,15 +79,11 @@ async def app_principal(
 ) -> service.Principal:
     """The signed-in person for this workspace's site. The session travels in its own header, never `Authorization`."""
     _client, group, _perms = context
-    settings = service.get_settings(session, group.id)
-    if not service.signin_on(settings):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not signed in.")  # turning sign-in off ends every sign-in
-    principal = service.resolve_session(session, group.id, app_session)
-    if principal is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not signed in.")
+    principal = await run_in_threadpool(_signed_in, session, group.id, app_session)  # the lookups are database calls: not on the event loop
     if principal.kind == "account":
         # Everything this request sets off (events, workflow runs, AI runs) is for this person. An async dependency runs in the request's own
-        # context, and the route handler (run in a thread) is handed a copy of it. A member on the site already has a Marvin user id.
+        # context (so this stays async, with only the lookups in a thread), and the route handler (run in a thread) is handed a copy of it.
+        # A member on the site already has a Marvin user id.
         current_app_account.set(principal.id)
     return principal
 
