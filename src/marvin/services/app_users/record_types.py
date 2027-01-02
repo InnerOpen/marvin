@@ -162,10 +162,12 @@ def create(session, group_id, blueprint, slug: str, name: str, package: str | No
 
 
 def update(session, group_id, blueprint, row: AppRecordTypes, package: str | None = None) -> BlueprintApplyResult:
-    """Update an installed record type from a newer package: **add fields, and add file types**. Existing fields, the route, the limits and
-    the visibility stay as they are; a request to widen visibility is refused and said so, because it would expose records people already
-    saved. A type that already takes files can be taught more kinds of file (never fewer, and never a bigger size or a first file field),
-    so a package can learn a new picture format without everyone's records being rebuilt."""
+    """Update an installed record type from a newer package: **add fields, add file support, and add file types**. Existing fields, the route,
+    the limits and the visibility stay as they are; a request to widen visibility is refused and said so, because it would expose records
+    people already saved. A type installed without files is given them when the package asks (its ``ownership.files``, and the per-person
+    storage cap if it names one): nothing a person saved is touched, and every file stays private to its owner. A type that already takes
+    files can be taught more kinds of file, never fewer, and never a bigger size or a smaller cap, so a package can learn a new picture
+    format without everyone's records being rebuilt."""
     result = BlueprintApplyResult(slug=blueprint.slug, kind="record_type", created=False, name=row.name)
     if row.source_package != package:
         result.leave("exists", "a record type with this slug is here and this package did not install it; left as it is")
@@ -181,16 +183,21 @@ def update(session, group_id, blueprint, row: AppRecordTypes, package: str | Non
     shown = display is not None and display != (row.ownership_json or {}).get("display")
     if shown:  # presentation only, so a newer package may change it; nothing a person saved is touched
         row.ownership_json = {**(row.ownership_json or {}), "display": display}
+    opened = _first_files(row, blueprint)
+    if opened:  # file support turned on: additive, so no record, field or limit a person has is changed
+        row.ownership_json = _with_files(row.ownership_json, blueprint, opened)
     taught = _new_file_types(row, blueprint)
     if taught:  # only ever more kinds of file: what is already taken, and how big, stay as they were
         stored_files = (row.ownership_json or {})["files"]
         row.ownership_json = {**(row.ownership_json or {}), "files": {**stored_files, "types": [*stored_files["types"], *taught]}}
     if not new_fields:
-        if shown or taught:
+        if shown or taught or opened:
             session.flush()
             result.updated = True
             result.detail = " and ".join(
-                ([f"now takes {', '.join(taught)} files"] if taught else []) + (["updated how it is shown"] if shown else [])
+                ([_opened_detail(opened)] if opened else [])
+                + ([f"now takes {', '.join(taught)} files"] if taught else [])
+                + (["updated how it is shown"] if shown else [])
             )
             return result
         result.leave("current", "already up to date")
@@ -203,10 +210,35 @@ def update(session, group_id, blueprint, row: AppRecordTypes, package: str | Non
     result.updated = True
     result.detail = (
         f"added {', '.join(f['key'] for f in new_fields)}"
+        + (f" and {_opened_detail(opened)}" if opened else "")
         + (f" and now takes {', '.join(taught)} files" if taught else "")
         + (" and updated how it is shown" if shown else "")
     )
     return result
+
+
+def _first_files(row: AppRecordTypes, blueprint) -> dict | None:
+    """The ``ownership.files`` block the package asks for, when this installed type takes no files yet; None when it already does or the
+    package does not ask. (The package's payload was checked on the way in: types, and a size within the ceiling.)"""
+    if (row.ownership_json or {}).get("files"):
+        return None
+    return (blueprint.payload.get("ownership") or {}).get("files") or None
+
+
+def _with_files(ownership: dict | None, blueprint, files: dict) -> dict:
+    """The stored ownership with file support added: the package's files block, and its per-person storage cap when it names one and the
+    type has none (a limit is only ever added here, never changed)."""
+    out = {**(ownership or {}), "files": {**files, "types": list(dict.fromkeys(files["types"]))}}
+    cap = ((blueprint.payload.get("ownership") or {}).get("limits") or {}).get("maxStorageMbPerAccount")
+    limits = out.get("limits") or {}
+    if cap is not None and "maxStorageMbPerAccount" not in limits:
+        out["limits"] = {**limits, "maxStorageMbPerAccount": cap}
+    return out
+
+
+def _opened_detail(files: dict) -> str:
+    size = files.get("maxSizeMb", DEFAULT_MAX_FILE_MB)
+    return f"now takes files ({', '.join(files['types'])}, up to {size} MB each; every file private to its owner)"
 
 
 def _new_file_types(row: AppRecordTypes, blueprint) -> list[str]:

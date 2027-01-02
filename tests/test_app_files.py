@@ -20,7 +20,7 @@ from marvin.db.models.app_users import AppAccounts, AppFiles, AppRecordTypes
 from marvin.db.models.users.roles import WorkspaceRole
 from marvin.services.app_users import private_files
 from marvin.services.blueprints import packages
-from tests.test_app_records import MARKER, _install, _manifest, _record_cleanup, _with  # noqa: F401
+from tests.test_app_records import MARKER, PROJECT, _install, _manifest, _record_cleanup, _save, _with, studio  # noqa: F401
 from tests.test_app_users import _admin, _call, _close, _make_account, _sign_in, _site, _user, mailbox, other, site  # noqa: F401
 
 PDF = b"%PDF-1.4 " + MARKER.encode() + b" " + os.urandom(64)
@@ -180,6 +180,93 @@ def test_a_newer_package_teaches_the_type_more_kinds_of_file_and_nothing_else(db
     assert _upload(vault, "alice", data=b"avif", name="a.avif", ctype="image/avif").status_code == 201
     assert _upload(vault, "alice", ctype="application/octet-stream").status_code == 201  # what it took before, it still takes
     assert _upload(vault, "alice", ctype="text/html").status_code == 415
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + MARKER.encode() + os.urandom(32)
+
+
+def _project_taking_files(**ownership):
+    """The plain project type of the records tests, a newer version of it with an images field and file support."""
+    import copy
+
+    newer = copy.deepcopy(PROJECT)
+    newer["payload"]["schema_json"]["fields"].append({"key": "images", "label": "Images", "type": "asset-list"})
+    newer["payload"]["ownership"]["files"] = {"types": ["image/png", "application/pdf"], "maxSizeMb": 1}
+    newer["payload"]["ownership"]["limits"] = {"maxRecordsPerAccount": 999, "maxStorageMbPerAccount": 2}
+    newer["payload"]["ownership"].update(ownership)
+    return newer
+
+
+def test_an_update_gives_a_type_installed_without_files_its_first_files_and_keeps_what_people_saved(db_session, studio):
+    rid = _save(studio, "alice")  # saved before the type could take a file
+    mine = studio.people["alice"]
+    before = _call(studio, "GET", f"/my/records/{rid}", session_token=mine).json()
+    assert _upload(studio, "alice", data=PNG, name="a.png", ctype="image/png").status_code == 409  # "does not take files"
+
+    result = packages.update(db_session, studio.gid, packages.parse_manifest(_manifest(_project_taking_files(), version="2")))
+    db_session.commit()
+    db_session.expire_all()
+    assert "now takes files (image/png, application/pdf, up to 1 MB each; every file private to its owner)" in str(result)
+
+    row = db_session.query(AppRecordTypes).filter_by(group_id=studio.gid, slug="project").one()
+    assert row.ownership_json["files"] == {"types": ["image/png", "application/pdf"], "maxSizeMb": 1}
+    assert row.ownership_json["limits"] == {
+        "maxRecordsPerAccount": 3,
+        "maxRecordBytes": 2000,
+        "maxStorageMbPerAccount": 2,
+    }  # the cap added, none changed
+    assert row.ownership_json["visibility"] == "private" and row.route == "projects"
+    assert [f["key"] for f in row.schema_json["fields"]] == ["name", "notes", "pieces", "images"]
+    assert _call(studio, "GET", f"/my/records/{rid}", session_token=mine).json() == before  # the old record, as it was
+
+    fid = _file(studio, "alice", data=PNG, name="a.png", ctype="image/png")  # now it takes one, for the OLD record too
+    patched = _call(studio, "PATCH", f"/my/records/{rid}", session_token=mine, json={"data": {"images": [fid]}})
+    assert patched.status_code == 200, patched.text
+    db_session.expire_all()
+    assert str(db_session.get(AppFiles, fid).record_id) == rid
+    assert _download(studio, "alice", fid).content == PNG
+
+
+def test_a_file_on_a_type_that_was_given_files_is_served_to_its_owner_only(db_session, studio):
+    packages.update(db_session, studio.gid, packages.parse_manifest(_manifest(_project_taking_files(), version="2")))
+    db_session.commit()
+    rid = _save(studio, "alice")
+    fid = _file(studio, "alice", data=PNG, name="a.png", ctype="image/png")
+    assert _call(studio, "PATCH", f"/my/records/{rid}", session_token=studio.people["alice"], json={"data": {"images": [fid]}}).status_code == 200
+
+    assert _download(studio, "alice", fid).status_code == 200
+    assert _download(studio, "bob", fid).status_code == 404  # not "forbidden": a stranger learns nothing about it
+    assert _call(studio, "GET", "/my/files", session_token=studio.people["bob"]).json()["items"] == []
+    assert [f["id"] for f in _call(studio, "GET", "/my/files", session_token=studio.people["alice"]).json()["items"]] == [fid]
+    bob_record = _save(studio, "bob")
+    taken = _call(studio, "PATCH", f"/my/records/{bob_record}", session_token=studio.people["bob"], json={"data": {"images": [fid]}})
+    assert taken.status_code >= 400 and _download(studio, "bob", fid).status_code == 404  # nor can he name it in his own record
+    assert "/assets/" not in _download(studio, "alice", fid).headers.get("location", "")  # never a public address
+
+
+def test_a_preview_says_an_update_would_turn_files_on_and_changes_nothing(db_session, studio):
+    outcome = packages.update(db_session, studio.gid, packages.parse_manifest(_manifest(_project_taking_files(), version="2")), preview_only=True)
+    assert "now takes files" in str(outcome)
+    db_session.expire_all()
+    row = db_session.query(AppRecordTypes).filter_by(group_id=studio.gid, slug="project").one()
+    assert "files" not in row.ownership_json and "images" not in [f["key"] for f in row.schema_json["fields"]]
+
+
+def test_a_type_that_was_given_files_is_never_taken_back_or_made_smaller_by_a_later_package(db_session, studio):
+    import copy
+
+    packages.update(db_session, studio.gid, packages.parse_manifest(_manifest(_project_taking_files(), version="2")))
+    db_session.commit()
+    smaller = copy.deepcopy(_project_taking_files())
+    smaller["payload"]["ownership"]["files"] = {"types": ["application/pdf"], "maxSizeMb": 1}
+    smaller["payload"]["ownership"]["limits"] = {"maxStorageMbPerAccount": 1}
+    packages.update(db_session, studio.gid, packages.parse_manifest(_manifest(smaller, version="3")))
+    db_session.commit()
+    db_session.expire_all()
+    stored = db_session.query(AppRecordTypes).filter_by(group_id=studio.gid, slug="project").one().ownership_json
+    assert stored["files"] == {"types": ["image/png", "application/pdf"], "maxSizeMb": 1}
+    assert stored["limits"]["maxStorageMbPerAccount"] == 2
+    assert _upload(studio, "alice", data=PNG, name="a.png", ctype="image/png").status_code == 201
 
 
 def test_an_update_never_takes_a_type_away(db_session, vault):
