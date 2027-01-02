@@ -573,6 +573,25 @@ def reset_password(session: Session, group, token: str, password: str) -> None:
 # --- my own details ------------------------------------------------------------------------------------------------------
 
 
+def principal_without_session(session: Session, workspace_id, *, account_id=None, user_id=None) -> Principal | None:
+    """The person a workflow run acts for, as a Principal with no sign-in behind it (``session_id`` None): what the record and file services
+    take, so a run is held to exactly the owner scoping the website is. The same people a sign-in would hold: an account of this workspace
+    that is still active, or a Marvin user who is still a member of it. None for anyone else."""
+    now = _now()
+    if account_id is not None:
+        account = session.get(AppAccounts, account_id)
+        if account is None or str(account.workspace_id) != str(workspace_id) or account.status != ACCOUNT_STATUS_ACTIVE:
+            return None
+        return Principal("account", None, account.workspace_id, account.id, account.email, account.full_name, None, now)
+    if user_id is not None:
+        user = session.get(Users, user_id)
+        role = user.get_workspace_role(workspace_id) if user is not None else None
+        if role is None:
+            return None
+        return Principal("user", None, workspace_id, user.id, user.email or "", user.full_name, getattr(role, "value", None), now)
+    return None
+
+
 def _own_account(session: Session, principal: Principal) -> AppAccounts:
     """The signed-in person's site account. A team member signed in with their own login has none: their name and password are their Marvin
     profile's, changed in Marvin."""

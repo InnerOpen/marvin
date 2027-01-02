@@ -153,6 +153,7 @@ A **webhook** or **integration** step can carry an `idempotency_key`, a template
 | `alert` (Send an alert) | `title`, `level` (`info`, the default, `warning` or `error`), `message` (optional), `details` (optional: text, or a template to a list or an object — a line per item), `link` (optional: a page in the admin or a web address; default the workflow's runs), `idempotency_key` + `idempotency_window_hours` (send once) | Alerts the workspace's owners and admins. The level sets the bell's colour — a warning or an error stays until dismissed and shows under **Failures only** — and puts "Warning:" or "Error:" ahead of the title in an email or a chat. The bell shows the title and message, with the details under **More ▾**; Settings → Automation → Notifications sends it where **Sent by a workflow** alerts go (email, push, Slack or another connected channel), details included. All its text takes templates and `{{SLUG}}` Variables. **Send once**: the same key from this workflow within the window (default 24 hours, at most 720) sends nothing. It records a `workflow_alert` event (the Events log keeps its details in full); a dry run shows the alert and where it would go, and sends nothing. |
 | `metric` (Record a metric) | `op` (`record`, the default, `add` or `read`), `metric`, `value`, `variant`, `subject`, `unit`, `window` (`day`/`week`/`month` or `2026-10-18` / `2026-W42` / `2026-10`), `at`; for a read `window_from`, `window_to`, `limit` | Records a number as an observation for a metric, variant and window — or adds to a count, or reads observations back. Recording again replaces the number; adding raises it, once for each event; a dry run writes nothing. Observations, not conclusions — see [Record a metric](#record-a-metric). |
 | `snapshot` (Save or restore a version) | `op` (`capture`, the default, or `restore`), `label`, `snapshot` (an id), `parts`, `entity_id`/`entity_slug` | Keeps a version of an entry and puts it back — see [Save and restore a version](#save-and-restore-a-version). |
+| `record` (Read or change a person's record) | `op` (`read`, `update` or `attach_file`), `record`, `type`; for update `data`; for attach_file `field`, `source` or `image_b64` + `content_type`, `name` | Reads, changes or attaches a private file to a site person's own record, for the person whose action started the run, and nobody else. Needs an ADMIN author — see [A person's own records](#a-persons-own-records). |
 | `delete_entries` (Delete entries in bulk) | `query` (an entry query), `mode` (`preview`, the default, `trash` or `permanent`), `confirm_total`, `description` | Counts what the query selects by type (preview), then moves it to the Trash or deletes it for good in one job, with one `entries_bulk_deleted`. A delete needs `confirm_total`, the preview step's total; deleting for good needs an ADMIN author and an approval for admins before it. See [Trash: Bulk delete](trash.md). |
 | `create_entries_from_template` (Create entries from a template) | `entry_type`, `template` (one of the type's templates), `assets` (ids or slugs, or a template naming a list), `mode` (`preview`, the default, or `create`), `replace`, `confirm_total` | One entry per picture: the preview answers each row (title from the picture's name, the values set); create makes them as Inbox drafts with the picture set and attached, and fills an entry a picture already has instead. `confirm_total` is the preview step's `todo`. AUTHOR (EDITOR when it fills). One `entry_template_applied`. See [Entry templates](entry-templates.md). |
 | `apply_template` (Apply a template) | `entry_type`, `template`, `entries` (ids or slugs, or a template), `mode` (`preview` or `apply`), `replace`, `confirm_total` | Fills existing entries: empty values only unless `replace`; tags and collections added, status kept; approved, published and archived entries left alone. EDITOR author. One `entry_template_applied`. |
@@ -284,6 +285,81 @@ When a connection's action [hands work off](automation-results.md#recorded) (sta
 - `message` and `finished_at` (ISO 8601 or epoch seconds; default: now) are kept on the result. Reporting a failure again after someone dismissed it brings it back as needing a look.
 
 Output: `result_id`, `status` (Marvin's), `matched` (`remote_id`, `entry` or `none`) and `created`. A dry run says what it would do (`would`: `settle` or `record`) and writes nothing. It needs the workflow author to be at least an AUTHOR, like an entry step. The workflow editor has a form for it.
+
+### A person's own records {#a-persons-own-records}
+
+The records people keep on a [site](../site-users.md) are private to them. A **Read or change a person's record** step
+(`kind: "record"`) lets a workflow work on them, but only for **the person whose action started the run**:
+
+- a site account: the person the run's event names (`event.app_account_id`), which is on everything their action sets off;
+- a workspace member signed in to the site: the owner named by an `app_record_saved`, `app_record_deleted` or `app_file_uploaded`
+  event about their own record or file.
+
+Any other run (manual, scheduled, an incoming webhook, an entry event, a form) has no person, and the step refuses it
+before it reads anything. So does a run for an account that has since been disabled or deleted, or for someone who is no
+longer a member. No step field names the person. A draft with a record step on any other trigger is refused, and the
+editor warns about it.
+
+```json
+{"kind": "record", "op": "read", "id": "request"}
+{"kind": "record", "op": "update", "data": {"status": "in progress", "notes": "${steps.brief.output.text}"}}
+{"kind": "record", "op": "attach_file", "source": "${steps.edit.output.images.0.asset.id}", "field": "picture"}
+```
+
+- `record`: the record's id (a template is fine). Left out, it is the record the event is about (`app_record_saved`). On
+  `app_record_deleted` and `app_file_uploaded`, name one. `type`: a record type's slug; a record of another type is not found.
+- **`read`** gives `record_id`, `type`, `data` (the fields), `created_at` and `updated_at`: `${steps.request.output.data.notes}`.
+- **`update`** merges `data` over the record's fields: a key you give replaces that field, the others stay. The result is
+  checked exactly as the website checks a change: the type's fields and their kinds (an unknown key is refused), the record's
+  size and the person's space, and file fields only take the person's own files. A refused change leaves the record as it
+  was. A value that comes out empty is left out, so it never clears a field. Output: `record_id`, `data`, `changed` (the
+  keys that changed; none, and nothing is written).
+- **`attach_file`** keeps a copy of a picture as one of the person's **private files** and names it in `field`, one of the
+  type's `asset` or `asset-list` fields. An `asset` field takes it in place of the file it had (that one is deleted, as on the
+  website). An `asset-list` field adds it. The picture is `source`: an asset the run made, such as an `image.edit` result
+  (an id, a slug or a template). Or it is `image_b64` (base64, or a `data:` address) from an earlier step, with `content_type`.
+  `name` is the file's name (default: the asset's). The same rules as an upload apply: the type must take files of that
+  kind (`ownership.files`), within its size, the person's file space and the 500-file limit. A type that takes no files is
+  refused. The step never turns files on. The bytes are copied to the server's private folder (`DATA_DIR/app_private`),
+  never to the public asset storage, and only the person can download them (`GET /my/files/{id}`). **The original asset
+  stays where it is, public as before: the step does not delete, move or hide it.** The same bytes attached to the same
+  field again are kept once (`created: false`). Output: `file_id`, `name`, `size_bytes`, `content_type`, `record_id`, `field`.
+
+Another person's record (another account, another workspace, a made-up id, or a template that comes out as one of those)
+is "Record not found", the website's own answer, for every op. The file and the record change are saved together: if
+anything fails after the bytes are written, neither is kept and the bytes are removed. Nothing the step does makes a record
+or a file public, and it sends no `app_record_saved`, so it never starts a workflow again.
+
+The person stays the same through a [Wait for approval](#wait-for-approval) step, whoever decides: a run can wait for an
+approval and then change the record. A dry run finds the record, checks the change or the file (kind, size, space) and
+writes nothing. A dry-run read lists the field names only, not their values. The workflow's author must be an ADMIN or
+OWNER.
+
+**What is kept with the run.** Like every step's output, what a `read` or an `update` returns (the record's fields) is kept
+in the run's history, where the workspace's members who can see workflow runs can read it. Read only what the workflow
+needs.
+
+**Example: a request that waits for an approval, edits a picture and keeps it privately on the request.** A person saves a
+`techpack-request` record. The workflow starts on `app_record_saved` for that person, writes the image prompt, waits for an
+Approval card, edits the picture, and keeps the result on their request:
+
+```json
+{"trigger": {"type": "event", "event": "app_record_saved"},
+ "conditions": [{"field": "event.record_type", "op": "eq", "value": "techpack-request"}],
+ "actions": [
+   {"kind": "record", "op": "read", "id": "request"},
+   {"kind": "operation", "op": "custom", "id": "brief", "see": [], "prompt": "Write an image prompt for: ${steps.request.output.data.notes}",
+    "output_schema": {"type": "object", "properties": {"prompt": {"type": "string"}}, "required": ["prompt"]}},
+   {"kind": "approval", "id": "ok", "message": "Make this picture? ${steps.brief.output.prompt}"},
+   {"kind": "integration", "id": "edit", "capability": "image.edit", "source": "techpack-base",
+    "args": {"prompt": "${steps.brief.output.prompt}"}, "when": {"field": "steps.ok.output.decision", "op": "eq", "value": "approved"}},
+   {"kind": "record", "op": "attach_file", "source": "${steps.edit.output.images.0.asset.id}", "field": "picture",
+    "when": {"field": "steps.ok.output.decision", "op": "eq", "value": "approved"}}
+ ]}
+```
+
+`techpack-base` stands for a picture of the workspace's to start from. The edited picture is kept as an asset, as every
+`image.edit` result is; the person's request gets its private copy, and their site shows it from their own records.
 
 ### Run inputs
 

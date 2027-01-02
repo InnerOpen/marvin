@@ -775,6 +775,48 @@ class SnapshotAction(_StepBase):
         return self
 
 
+class RecordAction(_StepBase):
+    """A site person's own record, for the person who started the run. That person is a site account, or a member on an
+    app_record_saved / app_record_deleted / app_file_uploaded event; a run with no person is refused. `op` read | update | attach_file.
+    `record`: the record's id (default: the record the event is about); `type`: its record type's slug, checked. update: `data`, field
+    keys and values merged over the record's, validated against its type. attach_file: `source` (an asset) or `image_b64` with
+    `content_type`, copied into the person's PRIVATE files (only they can download it) and named in `field` (an asset or asset-list field);
+    `name` is the file's name. Nothing is ever made public."""
+
+    kind: Literal["record"]
+    op: Literal["read", "update", "attach_file"]
+    record: str | None = None  # the record's id (may be a template); default the event's record (app_record_saved)
+    type: str | None = None  # the record type's slug: a record of another type is not found
+    data: dict[str, Any] | None = None  # update: field keys and values (templates allowed), merged over the record's own
+    field: str | None = None  # attach_file: the asset / asset-list field that takes the file
+    source: str | None = None  # attach_file: the asset to copy (an id, slug or template, e.g. ${steps.edit.output.images.0.asset.id})
+    image_b64: str | None = None  # attach_file: base64 bytes from an earlier step (or a data: URI), instead of source
+    content_type: str | None = None  # attach_file with image_b64: the bytes' type, e.g. image/png
+    name: str | None = Field(default=None, max_length=255)  # attach_file: the file's name (default the asset's)
+    id: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _needs_op(cls, value):
+        if isinstance(value, dict) and value.get("op") in (None, ""):
+            raise ValueError("a record step needs op: read, update or attach_file")
+        return value
+
+    @model_validator(mode="after")
+    def _shape(self):
+        for op, keys in (("update", ("data",)), ("attach_file", ("field", "source", "image_b64", "content_type", "name"))):
+            if self.op != op and (extra := [k for k in keys if getattr(self, k) is not None]):
+                raise ValueError(f"{', '.join(extra)} {'goes' if len(extra) == 1 else 'go'} with op {op} only")
+        if self.op == "update" and not self.data:
+            raise ValueError("update needs `data`: the record type's field keys and their new values")
+        if self.op == "attach_file":
+            if not (self.field or "").strip():
+                raise ValueError("attach_file needs `field`: the record type's asset or asset-list field that takes the file")
+            if bool(self.source) == bool(self.image_b64):
+                raise ValueError("attach_file needs `source` (an asset) or `image_b64` (with content_type), one of the two")
+        return self
+
+
 class DeleteEntriesAction(_StepBase):
     """Deletes many entries at once. `query` is an entry query, as a collect step's (templates allowed; it must narrow by
     type, fields, entries, a collection, tags, text or where). `mode` preview (the default) counts them by
@@ -1116,6 +1158,7 @@ ACTION_MODELS: dict[str, type[_DefnBase]] = {
     "alert": AlertAction,
     "metric": MetricAction,
     "snapshot": SnapshotAction,
+    "record": RecordAction,
     "delete_entries": DeleteEntriesAction,
     "create_entries_from_template": CreateEntriesFromTemplateAction,
     "apply_template": ApplyTemplateAction,
@@ -1144,6 +1187,7 @@ Action = Annotated[
     | AlertAction
     | MetricAction
     | SnapshotAction
+    | RecordAction
     | DeleteEntriesAction
     | CreateEntriesFromTemplateAction
     | ApplyTemplateAction

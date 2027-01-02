@@ -42,6 +42,7 @@ __all__ = [
     "TEMPLATE_CREATE_MIN_ROLE",
     "TEMPLATE_FILL_MIN_ROLE",
     "AUTOMATION_RESULT_MIN_ROLE",
+    "RECORD_MIN_ROLE",
     "resolve_authorizer_role",
     "require_role",
 ]
@@ -64,6 +65,7 @@ TEMPLATE_FILL_MIN_ROLE = ROLE_EDITOR  # fill existing entries with a template: a
 AUTOMATION_RESULT_MIN_ROLE = ROLE_AUTHOR  # settle a hand-off's result — an operational record, written as the entry's own metadata used to be
 ALERT_MIN_ROLE = ROLE_AUTHOR  # alert the workspace's own owners and admins, where its Notifications settings say
 EMAIL_MIN_ROLE = ROLE_ADMIN  # write to a member in the workspace's name, through its SMTP profile
+RECORD_MIN_ROLE = ROLE_ADMIN  # read or change a site person's own private records and files (for the person who started the run)
 
 
 def resolve_authorizer_role(session, group_id, author_id) -> int:

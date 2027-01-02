@@ -35,6 +35,7 @@
     "alert": "Send an alert",
     "metric": "Record a metric",
     "snapshot": "Save or restore a version",
+    "record": "Read or change a person's record",
     "delete_entries": "Delete entries in bulk",
     "create_entries_from_template": "Create entries from a template",
     "apply_template": "Apply a template",

@@ -54,15 +54,20 @@ def storage_cap(rtype: AppRecordTypes) -> int:
     return min(asked, site_users().max_storage_mb) * 1024 * 1024
 
 
-def upload(session: Session, principal: Principal, rtype: AppRecordTypes, file: UploadFile, declared_length: int | None) -> AppFiles:
+def clean_content_type(value: str | None) -> str:
+    return (value or "application/octet-stream").split(";")[0].strip().lower()
+
+
+def check_accepts(rtype: AppRecordTypes, content_type: str) -> None:
+    """This kind of record takes files, and files of this type (already cleaned with ``clean_content_type``)."""
     if not (rtype.ownership_json or {}).get("files"):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This kind of record does not take files.")
-    content_type = (file.content_type or "application/octet-stream").split(";")[0].strip().lower()
     if len(content_type) > 127 or not allowed(rtype, content_type):
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=f"Files of type {content_type} are not accepted here.")
-    limit = max_bytes(rtype)
-    if declared_length is not None and declared_length > limit + 64 * 1024:  # the multipart framing is a little over the file itself
-        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=f"A file can be at most {limit // (1024 * 1024)} MB.")
+
+
+def room_for(session: Session, principal: Principal, rtype: AppRecordTypes) -> int:
+    """How many bytes this person may still store, once the file count and file space allow another file at all."""
     if _owned(session, principal).count() >= MAX_FILES_PER_ACCOUNT:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"You can keep at most {MAX_FILES_PER_ACCOUNT} files; delete some first.")
     used = int(
@@ -73,9 +78,30 @@ def upload(session: Session, principal: Principal, rtype: AppRecordTypes, file: 
     room = storage_cap(rtype) - used
     if room <= 0:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="You have used all of your file space.")
+    return room
+
+
+def upload(session: Session, principal: Principal, rtype: AppRecordTypes, file: UploadFile, declared_length: int | None) -> AppFiles:
+    content_type = clean_content_type(file.content_type)
+    check_accepts(rtype, content_type)
+    limit = max_bytes(rtype)
+    if declared_length is not None and declared_length > limit + 64 * 1024:  # the multipart framing is a little over the file itself
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail=f"A file can be at most {limit // (1024 * 1024)} MB.")
+    row = store(session, principal, rtype, iter(lambda: file.file.read(private_files.CHUNK), b""), name=file.filename, content_type=content_type)
+    session.commit()
+    return row
+
+
+def store(session: Session, principal: Principal, rtype: AppRecordTypes, chunks, *, name: str | None, content_type: str | None) -> AppFiles:
+    """Keep bytes as one of this person's private files, with every check an upload has (the type takes files of this kind, its size, the
+    person's file count and file space). The row is added, not committed: it is the caller's transaction, and if that rolls back the bytes
+    are removed with it. An upload and a workflow's record step both come through here."""
+    content_type = clean_content_type(content_type)
+    check_accepts(rtype, content_type)
+    room = room_for(session, principal, rtype)
     file_id = uuid.uuid4()
     try:
-        size, digest = private_files.write(principal.workspace_id, file_id, iter(lambda: file.file.read(private_files.CHUNK), b""), min(limit, room))
+        size, digest = private_files.write(principal.workspace_id, file_id, chunks, min(max_bytes(rtype), room))
     except private_files.TooLarge:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="That file is too large, or would use more than your file space."
@@ -85,8 +111,9 @@ def upload(session: Session, principal: Principal, rtype: AppRecordTypes, file: 
     if size == 0:
         private_files.remove_bytes(principal.workspace_id, file_id)
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="That file is empty.")
+    private_files.remove_on_rollback(session, principal.workspace_id, file_id)
     owner = {"owner_account_id": principal.id} if principal.kind == "account" else {"owner_user_id": principal.id}
-    name = (file.filename or "file").replace("\\", "/").rsplit("/", 1)[-1][:255] or "file"
+    name = (name or "file").replace("\\", "/").rsplit("/", 1)[-1][:255] or "file"
     row = AppFiles(
         session=session,
         workspace_id=principal.workspace_id,
@@ -98,7 +125,7 @@ def upload(session: Session, principal: Principal, rtype: AppRecordTypes, file: 
     )
     row.id = file_id  # the bytes are already on disk under this id (the model's own init does not take one)
     session.add(row)
-    session.commit()
+    session.flush()
     return row
 
 

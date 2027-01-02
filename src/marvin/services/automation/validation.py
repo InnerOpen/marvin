@@ -173,6 +173,30 @@ def entry_link_issues(definition: dict | None) -> list[dict]:
     return issues
 
 
+def record_person_issues(definition: dict | None) -> list[dict]:
+    """A record step acts for the site person whose action started the run (actions/record.py), which only a run started by a site
+    person's record or file event has; and it acts on the event's record by default only when the event is about a saved record.
+    ERROR-level with their path (an agent's draft stops on them; the editor warns)."""
+    from .actions.record import MEMBER_PERSON_EVENTS
+
+    trig = (definition or {}).get("trigger") or {}
+    event = trig.get("event") if trig.get("type", "event") == "event" and isinstance(trig.get("event"), str) else None
+    issues: list[dict] = []
+    for _list_key, where, _i, path, step in iter_steps(definition):
+        if step.get("kind") != "record":
+            continue
+        if event not in MEMBER_PERSON_EVENTS:
+            message = (
+                "A record step acts only for the site person whose action started the run, and this trigger has none: trigger the "
+                f"workflow on {', '.join(MEMBER_PERSON_EVENTS)} (a manual, scheduled, webhook or entry run would be refused)."
+            )
+            issues.append({"level": "error", "where": where, "path": f"{path}.kind", "message": message})
+        elif event != "app_record_saved" and not step.get("record"):
+            message = f"On {event} the run has no saved record to act on: name one with `record` (an id or a template)."
+            issues.append({"level": "error", "where": where, "path": f"{path}.record", "message": message})
+    return issues
+
+
 def condition_field_catalog() -> dict[str, list[dict]]:
     """Suggested condition fields per trigger type — advertised by /api/automations/options."""
     return {ttype: cfg["fields"] for ttype, cfg in _TRIGGER_CONTEXT.items()}
@@ -296,7 +320,8 @@ def validate_definition(definition: dict | None, max_steps: int | None = None) -
     # What would certainly go wrong at run time (a query shape nothing reads, an entry op on an asset target) —
     # advisory here, where hand-written JSON is kept lenient; an agent's draft gets the same as errors.
     issues.extend(
-        {**issue, "level": "warning"} for issue in query_issues(definition) + item_target_issues(definition) + entry_link_issues(definition)
+        {**issue, "level": "warning"}
+        for issue in query_issues(definition) + item_target_issues(definition) + entry_link_issues(definition) + record_person_issues(definition)
     )
     issues.extend(unattended_trash_issues(definition))
     issues.extend(unasked_delete_issues(definition))

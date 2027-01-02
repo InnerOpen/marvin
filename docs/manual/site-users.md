@@ -43,6 +43,20 @@ Admins and Owners see accounts, not contents.
 - **A monthly cap per person.** Set it on the Site users page (empty means no cap). A run for a person who has reached it is refused before it starts, alongside the workspace's own monthly limit, and one `app_usage_cap_reached` event is sent that month.
 - Deleting an account takes the attribution off its runs, so a deleted person's past spend drops out of these numbers.
 
+## What a workflow can do with a person's records
+
+A workflow can work on a person's own records and files with a [Read or change a person's record](whats-new/workflows.md#a-persons-own-records)
+step (`kind: "record"`). The step only ever acts **for the person whose action started the run**. For a site account, that is the account
+the run's event names. For a member on the site, it is the owner named by `app_record_saved`, `app_record_deleted` or `app_file_uploaded`.
+It can read one of that person's records, change its fields (checked as the website checks them), or keep a picture the workflow made as one
+of their private files on a record. Another person's record is "not found", as on the website. A run with no person is refused, and so is
+one for an account that is disabled or deleted. The person stays the same when the run waits for an approval.
+
+Everything stays owner-only. An attached picture is a copy in `DATA_DIR/app_private` that only the person can download
+(`GET /my/files/{id}`). The asset the workflow made stays in the workspace's assets, public as before. Nothing makes a record or a file
+public. The workflow's author must be an Admin or Owner. What a read or an update returns is kept with the run's history, like any step's
+output, so the workspace's members who can see workflow runs can see those fields.
+
 ## Where things are kept, and the backups
 
 Accounts and records are in Marvin's database, so database backups include them. **People's files are on the server's own disk** in `DATA_DIR/app_private`, never under the public `/assets` root.

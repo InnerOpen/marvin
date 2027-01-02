@@ -39,6 +39,7 @@ SWEEP_GRACE_SECONDS = 3600  # bytes younger than this are never swept: their row
 
 logger = logging.getLogger(__name__)
 _PENDING = "app_private_pending"
+_WRITTEN = "app_private_written"  # bytes written in this transaction, removed if it rolls back
 
 
 def _later(session: Session, action) -> None:
@@ -47,10 +48,17 @@ def _later(session: Session, action) -> None:
     session.info.setdefault(_PENDING, []).append(action)
 
 
+def remove_on_rollback(session: Session, workspace_id, file_id) -> None:
+    """Bytes just written for a row this session has not committed yet: if the transaction rolls back, they go too, so a failure after the
+    write leaves no bytes without a row. Once it commits they are the row's."""
+    session.info.setdefault(_WRITTEN, []).append((workspace_id, file_id))
+
+
 @event.listens_for(Session, "after_commit")
 def _run_after_commit(session: Session) -> None:
     if session.in_nested_transaction():
         return  # releasing a savepoint is not the outer commit
+    session.info.pop(_WRITTEN, None)  # committed: the bytes now have their rows
     for action in session.info.pop(_PENDING, []):
         try:
             action()
@@ -63,6 +71,11 @@ def _forget_on_rollback(session: Session) -> None:
     if session.in_nested_transaction():
         return  # a rolled-back savepoint says nothing about the outer transaction
     session.info.pop(_PENDING, None)
+    for workspace_id, file_id in session.info.pop(_WRITTEN, []):
+        try:
+            remove_bytes(workspace_id, file_id)
+        except OSError:
+            logger.exception("could not remove a private file after a rollback")
 
 
 class TooLarge(Exception):
