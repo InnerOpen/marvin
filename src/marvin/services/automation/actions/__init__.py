@@ -24,6 +24,7 @@ from . import (  # noqa: E402,F401
     operation,
     parallel,
     picture_presets,
+    record,
     repeat,
     request,
     schema_check,

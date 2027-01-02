@@ -70,7 +70,7 @@ SECTION_GUIDE: dict[str, str] = {
         "the email step in full (who it may write to, sending once, links by role, what a dry run shows) and the alert step "
         "· when a step writes to a member, or alerts the owners and admins"
     ),
-    "records": "metric, snapshot, schema_check, automation_result, delete_entries, entry template steps · counts, versions, JSON, bulk work",
+    "records": "metric, snapshot, schema_check, automation_result, delete_entries, record, entry template steps · counts, versions, JSON, bulk work",
     "agent": "the agent step in full: its fields, what the agent may do, Playbooks, output and guards · when a job goes to an agent",
     "social": "social.post and the engagement capabilities (comments, reply, like, hide, delete, repost, message) · when posting or answering",
     "templates": (
@@ -83,7 +83,7 @@ SECTION_GUIDE: dict[str, str] = {
     "examples": "the Library recipes this workspace can run; recipe=<id> shows one in full · first, to start from one instead of writing",
     "editor": "the workflow editor's own labels for each part · when telling a person what to click",
 }
-INDEX_BUDGET = 4_750  # characters: the index is read on every request; a new step kind costs ~40 here, a section ~130 (was 4_700; +1 step)
+INDEX_BUDGET = 4_850  # characters: the index is read on every request; a new step kind costs ~40 here, a section ~130 (was 4_750; +1 step)
 SECTION_BUDGET = 17_100  # characters: the `actions` section lists every step kind, so each new kind costs ~120 here (was 16_950; +1 step)
 
 # Workspace lists are capped, like workspace_overview's structure: the guide must stay one tool result.
@@ -462,6 +462,7 @@ OWN_SECTION_KINDS = {
     "alert": "email",
     "metric": "records",
     "snapshot": "records",
+    "record": "records",
     "delete_entries": "records",
     "create_entries_from_template": "records",
     "apply_template": "records",
@@ -636,6 +637,12 @@ DELETE_ENTRIES_NOTE = (
     'Preview first (mode preview → total, text "144 scenes and 600 beats", by_type), then an approval, then mode trash (restorable; slugs '
     "freed for new entries) or permanent (author ADMIN+; approvers admin) with confirm_total ${steps.<preview>.output.total}. Output: deleted, "
     "text, by_type, seconds. Trash never re-touches trashed entries; permanent takes them only when the query's statuses name trashed."
+)
+RECORD_NOTE = (
+    "Trigger on app_record_saved (or app_record_deleted / app_file_uploaded, naming `record`); the person is the event's, never a step "
+    "field, and survives an approval. The author must be ADMIN/OWNER. read → ${steps.<id>.output.data.<field>}; update → changed; "
+    "attach_file → file_id (source: an asset an earlier step of this run made; copied, not moved). Another person's record is not "
+    "found; nothing is ever public."
 )
 SNAPSHOT_NOTE = (
     "snapshot capture keeps the entry's content, status, collections, asset refs → "
@@ -846,6 +853,7 @@ def authoring_guide(session, group_id, section: str | None = None, recipe: str |
             "apply_picture_preset": {**_step_doc("apply_picture_preset"), "note": PRESET_NOTE},
             "schema_check": {**_step_doc("schema_check"), "note": SCHEMA_CHECK_NOTE},
             "automation_result": {**_step_doc("automation_result"), "note": AUTOMATION_RESULT_NOTE},
+            "record": {**_step_doc("record"), "note": RECORD_NOTE},
         }
     if "agent" in want:
         out["agent"] = {"step": _step_doc("agent"), "note": AGENT_NOTE}
@@ -1504,9 +1512,10 @@ def draft_issues(session, group_id, definition: dict) -> list[dict]:
     """Everything that stops an agent's draft: the REST write path's structural gate first (exactly the
     function `POST /api/automations` calls) with the query shapes and item-target steps a run can't read
     (advisory on the REST path), then unknown keys and unknown references. Empty: draftable."""
-    from .validation import entry_link_issues, item_target_issues, query_issues, structural_issues, unknown_key_issues
+    from .validation import entry_link_issues, item_target_issues, query_issues, record_person_issues, structural_issues, unknown_key_issues
 
     issues = structural_issues(definition) + query_issues(definition) + item_target_issues(definition) + entry_link_issues(definition)
+    issues += record_person_issues(definition)
     issues += _trash_sweep_issues(definition)
     if issues:
         return issues

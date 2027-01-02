@@ -8,7 +8,7 @@ Admins use ``inventory`` and ``delete_account_data`` only: counts and dates, and
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, NamedTuple
 
 from fastapi import HTTPException, status
 from sqlalchemy import func
@@ -118,22 +118,42 @@ def get_record(session: Session, principal: Principal, record_id, rtype: AppReco
     return row
 
 
-def update_record(session: Session, principal: Principal, record_id, data: Any, rtype: AppRecordTypes | None = None) -> AppRecords:
-    """Change the fields given; the rest stay. The result is checked as a whole."""
-    row = get_record(session, principal, record_id, rtype)
+class RecordChange(NamedTuple):
+    """A change to one record that has passed every check, ready for ``apply_change``."""
+
+    data: dict
+    size: int
+    keep: set[str]  # the file ids the record names afterwards
+    named: list[AppFiles]  # their rows, to attach
+
+
+def check_change(session: Session, principal: Principal, row: AppRecords, data: Any) -> RecordChange:
+    """The fields given merged over the record's own (a key given as None is removed), checked as a whole: the type's fields, its size, the
+    person's room, and the files it names (their own, free or already this record's). Changes nothing, so a dry run can ask it too."""
     if not isinstance(data, dict):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="data must be an object.")
     merged = {**(row.data_json or {}), **data}
     merged = {k: v for k, v in merged.items() if v is not None}
     record_type = session.get(AppRecordTypes, row.record_type_id)
     merged = files.canonicalize(record_type, merged)
-    old_size = row.size_bytes
-    row.size_bytes = _check_data(record_type, merged)
-    _check_room(session, principal, row.size_bytes - old_size)
+    size = _check_data(record_type, merged)
+    _check_room(session, principal, size - (row.size_bytes or 0))
     keep = files.file_ids(record_type, merged)
-    files.attach(files.check_usable(session, principal, keep, record_type, record_id=row.id), row)
-    files.release(session, row, keep)  # a file this record no longer names goes, bytes and all
-    row.data_json = merged
+    return RecordChange(merged, size, keep, files.check_usable(session, principal, keep, record_type, record_id=row.id))
+
+
+def apply_change(session: Session, row: AppRecords, change: RecordChange) -> None:
+    """Write a checked change into the record; the caller commits."""
+    files.attach(change.named, row)
+    files.release(session, row, change.keep)  # a file this record no longer names goes, bytes and all
+    row.size_bytes = change.size
+    row.data_json = change.data
+
+
+def update_record(session: Session, principal: Principal, record_id, data: Any, rtype: AppRecordTypes | None = None) -> AppRecords:
+    """Change the fields given; the rest stay. The result is checked as a whole before anything is written."""
+    row = get_record(session, principal, record_id, rtype)
+    apply_change(session, row, check_change(session, principal, row, data))
     session.commit()
     return row
 

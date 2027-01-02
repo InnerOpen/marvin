@@ -32,7 +32,7 @@ def _webhook_name(session, webhook_id) -> str | None:
 def step_target(action: dict) -> str | None:
     """What a step acts on, as its definition says it: the op, event, job or integration call."""
     kind = action.get("kind")
-    if kind in ("operation", "entry"):
+    if kind in ("operation", "entry", "record"):
         return action.get("op")
     if kind == "emit_event":
         return action.get("event")

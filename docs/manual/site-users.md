@@ -32,7 +32,7 @@ Admins and Owners see accounts, not contents.
 
 - **Overview:** the switch, the numbers (accounts, signed up this week, locked now, disabled, invitations waiting, signed in now), last sign-up and last sign-in, and a table of everything the installed packages let people keep: how many records, how many people, how much space, how many files.
 - **People:** each account with when it signed up, when it last signed in, its status (active, disabled, locked until…), how many sign-ins are open and what it has saved. Actions: disable or enable, sign out everywhere, unlock, make a team member, delete the account and everything it owns. Invitations waiting can be resent or withdrawn.
-- **What's saved:** per kind of record, the count, the space, and, only where the package names a **display name** field (`ownership.adminLabel`), that name for each record. Nothing else inside a record and none of the files can be opened. A person can see exactly what admins can see (`GET /my/privacy`).
+- **What's saved:** per kind of record, the count, the space, and, only where the package names a **display name** field (`ownership.adminLabel`), that name for each record. Nothing else inside a record and none of the files can be opened on these screens. (A workflow an Admin or Owner writes can read a person's record when that person saves it: see [What a workflow can do with a person's records](#what-a-workflow-can-do-with-a-persons-records).) A person can see exactly what admins can see (`GET /my/privacy`).
 - **Locking:** five wrong passwords lock an email on that site for 15 minutes, ten for an hour (the security settings in Admin). This never counts against the Marvin admin sign-in. Unlock ends it now.
 
 ## Events, who acted, and what a person costs
@@ -42,6 +42,24 @@ Admins and Owners see accounts, not contents.
 - **What a person costs.** The People screen shows each person's AI runs and estimated cost this month; **Download** gives the same as a spreadsheet, and `GET /api/groups/app-users/usage?month=2026-12` returns it. The cost counts the AI and the integration calls (an image or speech service) done for that person, completed runs only.
 - **A monthly cap per person.** Set it on the Site users page (empty means no cap). A run for a person who has reached it is refused before it starts, alongside the workspace's own monthly limit, and one `app_usage_cap_reached` event is sent that month.
 - Deleting an account takes the attribution off its runs, so a deleted person's past spend drops out of these numbers.
+
+## What a workflow can do with a person's records {#what-a-workflow-can-do-with-a-persons-records}
+
+A workflow can work on a person's own records and files with a [Read or change a person's record](whats-new/workflows.md#a-persons-own-records)
+step (`kind: "record"`). The step only ever acts **for the person whose action started the run**, on a run started by their own
+`app_record_saved`, `app_record_deleted` or `app_file_uploaded`: the site account the event names, or the member whose record or file it is.
+It can read one of that person's records, change its fields (checked as the website checks them), or keep a picture the workflow made as one
+of their private files on a record. Another person's record is "not found", as on the website. A run with no person is refused, and so is
+one for an account that is disabled or deleted. The person stays the same when the run waits for an approval.
+
+Everything stays owner-only. An attached picture is a copy in `DATA_DIR/app_private` that only the person can download
+(`GET /my/files/{id}`). The asset the workflow made stays in the workspace's assets, public as before. Nothing makes a record or a file
+public. The picture copied must be one an earlier step of the same run made. The workflow's author must be an Admin or Owner.
+
+What a read or an update returns is kept in the run's details, like any step's output; only Admins and Owners can open them. A later step
+can pass it on: an approval's message (seen by the Editors who decide), an AI prompt, an email, a webhook or an integration. **Deleting an
+account or "Delete my account and everything I own" does not remove the copies that workflow step outputs, parked runs and AI run logs
+already hold.** An admin's dry run against a logged event previews as that event's person, with field names and refusals only, never values.
 
 ## Where things are kept, and the backups
 
