@@ -183,7 +183,9 @@ def my_privacy(principal: service.Principal = Depends(app_principal), session: S
                 workspace_admins_can_see=shows,
                 note="Administrators see how many you have, how much space they use and when they changed"
                 + (", and each one's display name." if shows else ".")
-                + " They cannot open what is inside them or your files.",
+                + " They cannot open them on their screens, and they cannot read your files. A workflow an Administrator or Owner has written"
+                " can read and change a record's fields, and add files to one, when you save or delete a record or upload a file;"
+                " what it reads is kept in that workflow's run history.",
                 count=mine,
             )
         )

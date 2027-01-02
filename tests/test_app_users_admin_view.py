@@ -267,7 +267,9 @@ def test_one_workspaces_admin_cannot_look_at_anothers_person(db_session, named, 
 def test_a_person_can_see_what_the_administrators_can_see(db_session, named):
     line = _call(named, "GET", "/my/privacy", session_token=named.people["alice"]).json()[0]
     assert line["type"] == "project" and line["workspaceAdminsCanSee"] == ["display name"]
-    assert "cannot open what is inside" in line["note"]
+    assert "They cannot open them on their screens, and they cannot read your files." in line["note"]
+    assert "A workflow an Administrator or Owner has written can read and change a record's fields" in line["note"]  # the record step
+    assert "kept in that workflow's run history" in line["note"]
 
 
 def _accounts(db, site, mailbox, *emails, names=None):
