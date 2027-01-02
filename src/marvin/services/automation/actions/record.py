@@ -4,10 +4,11 @@ Three ops: `read` (the record's fields), `update` (fields merged over the record
 (a workflow-made asset, or image bytes an earlier step returned, kept as a PRIVATE file on the record, served only to its owner through
 `GET /my/files/{id}`). The asset is copied; the original stays where and as it is.
 
-Who it acts for comes from the run's event, never from the step: the site account the event names (`$event.app_account_id`, which a
-person's action stamps on everything it sets off and a resumed run reads back), or, for a workspace member using the site, the member
-whose own record or file the event is about (`app_record_saved`, `app_record_deleted`, `app_file_uploaded`, where the event's user is
-the owner). Any other run has no person and is refused before anything is read. The record and file services are the website's own,
+Who it acts for comes from the run's event, never from the step, and only from a site person's own record or file event
+(`app_record_saved`, `app_record_deleted`, `app_file_uploaded`): the site account the event names (`$event.app_account_id`, stamped by
+the person's own request and read back by a resumed run), or, for a workspace member using the site, the event's user, who is the
+owner there. Any other run (another event, even one a person's action set off; a manual, scheduled or webhook run) has no person and
+is refused before anything is read. The record and file services are the website's own,
 called with that person as the principal, so the owner scoping, validation and limits are the same: another person's record is
 "not found", exactly as the website answers.
 
@@ -26,8 +27,9 @@ from .base import AutomationActionError, acting_role, register_action
 from .entry import _STEP_REF, _resolved_map
 
 RECORD_OPS = ("read", "update", "attach_file")
-# Events about a member's own site data: their user_id is the owner (services/app_users/events.py), not whoever edited something.
-MEMBER_PERSON_EVENTS = ("app_record_saved", "app_record_deleted", "app_file_uploaded")
+# The events that name a person's own site data: the account they carry, or their user_id, is the owner (services/app_users/events.py).
+# Only these give a run a person; an entry event's user_id is whoever edited something.
+PERSON_EVENTS = ("app_record_saved", "app_record_deleted", "app_file_uploaded")
 NO_PERSON = (
     "a record step acts only for the site person whose action started the run, and this run has none (a manual, scheduled, webhook or "
     "entry run): nothing was read or written"
@@ -55,17 +57,20 @@ def _uuid(value) -> uuid.UUID | None:
 
 
 def acting_person(session, group_id, context: dict):
-    """The Principal of the person the run is for, or AutomationActionError. Read from the run's event: an account it names, or the member
-    whose own data a site event is about. The ambient person (core/acting.py) must agree with the event when one is set."""
+    """The Principal of the person the run is for, or AutomationActionError. Read from the run's event, a site person's record or file
+    event: the account it names, or else the member whose own data it is about. The ambient person (core/acting.py) must agree with the
+    event when one is set."""
     from marvin.core.acting import current_app_account
     from marvin.services.app_users.service import principal_without_session
 
     event = context.get("event") or {}
+    if event.get("event_type") not in PERSON_EVENTS:
+        raise AutomationActionError(NO_PERSON)
     account_id = _uuid(event.get("app_account_id"))
     ambient = current_app_account.get()
     if ambient is not None and ambient != account_id:
         raise AutomationActionError("a record step found two different people for this run; nothing was read or written")
-    user_id = _uuid(event.get("user_id")) if account_id is None and event.get("event_type") in MEMBER_PERSON_EVENTS else None
+    user_id = _uuid(event.get("user_id")) if account_id is None else None
     if account_id is None and user_id is None:
         raise AutomationActionError(NO_PERSON)
     principal = principal_without_session(session, group_id, account_id=account_id, user_id=user_id)

@@ -270,6 +270,24 @@ def test_a_run_with_no_person_is_refused_before_anything_is_read(db_session, sho
         "a manual run": {"event": {}, "previous": {}, "depth": 0},
         "an event nobody caused": _ctx(shop, record=rid),
         "an entry event by a member": _ctx(shop, user=member, record=rid, event_type="entry_published", entity_type="entry"),
+        "an entry event Alice's action set off": _ctx(
+            shop, account=shop.accounts["alice"], record=rid, event_type="entry_published", entity_type="entry"
+        ),
+        "a payload that names a person": {
+            "event": event_context(
+                "incoming_webhook",
+                {
+                    "app_account_id": str(shop.accounts["alice"]),
+                    "user_id": str(member),
+                    "event_type": "app_record_saved",
+                    "entity_type": "app_record",
+                    "entity_id": rid,
+                    "actor_kind": "account",
+                },
+            ),
+            "previous": {},
+            "depth": 0,
+        },
         "a site event whose user is an admin": _ctx(
             shop, user=member, record=rid, event_type="app_account_status_changed", entity_type="app_account"
         ),
@@ -567,6 +585,24 @@ def test_after_an_approval_the_run_is_still_for_the_person_who_saved(db_session,
     assert db_session.get(AppFiles, uuid.UUID(fid)).owner_account_id == shop.accounts["alice"]
     assert _download(shop, "alice", fid).content == PNG and _download(shop, "bob", fid).status_code == 404
     assert _record(db_session, bobs).data_json == {"name": "Shirt", "notes": "Bob's"}
+
+
+def test_a_refused_change_in_a_live_run_is_recorded_as_a_failure_and_changes_nothing(db_session, shop, monkeypatch):
+    from marvin.services.event_bus_service.event_bus_service import EventBusService
+
+    monkeypatch.setattr(EventBusService, "dispatch", lambda self, *a, **kw: None)
+    workflow = _workflow(db_session, shop, [{"kind": "record", "op": "update", "data": {"colour": "red"}}])
+    rid = _save(shop, "alice", notes="as it was")
+    before = _record(db_session, rid)
+    data, size = dict(before.data_json), before.size_bytes
+    ctx = event_context("app_record_saved", {"record_id": rid}, entity_id=rid, entity_type="app_record", app_account_id=shop.accounts["alice"])
+    with acting_for(shop.accounts["alice"]):
+        run_automations_for_event(db_session, shop.gid, ctx, recorder=ExecutionRecorder(db_session, shop.gid))
+    db_session.expire_all()
+    (run,) = _runs(db_session, shop, workflow)
+    assert run.status == "failed" and "Not a field of this record: colour" in (run.actions[0].error or "")
+    row = _record(db_session, rid)
+    assert (row.data_json, row.size_bytes) == (data, size)
 
 
 def test_the_websites_own_save_starts_a_run_for_that_person(db_session, shop):

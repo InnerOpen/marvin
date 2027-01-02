@@ -289,14 +289,14 @@ Output: `result_id`, `status` (Marvin's), `matched` (`remote_id`, `entry` or `no
 ### A person's own records {#a-persons-own-records}
 
 The records people keep on a [site](../site-users.md) are private to them. A **Read or change a person's record** step
-(`kind: "record"`) lets a workflow work on them, but only for **the person whose action started the run**:
+(`kind: "record"`) lets a workflow work on them, but only for **the person whose action started the run**. Only a run
+started by `app_record_saved`, `app_record_deleted` or `app_file_uploaded` has one:
 
-- a site account: the person the run's event names (`event.app_account_id`), which is on everything their action sets off;
-- a workspace member signed in to the site: the owner named by an `app_record_saved`, `app_record_deleted` or `app_file_uploaded`
-  event about their own record or file.
+- a site account: the account the event names (`event.app_account_id`);
+- a workspace member signed in to the site: the member whose own record or file the event is about.
 
-Any other run (manual, scheduled, an incoming webhook, an entry event, a form) has no person, and the step refuses it
-before it reads anything. So does a run for an account that has since been disabled or deleted, or for someone who is no
+Any other run (manual, scheduled, an incoming webhook, an entry event, a form, or another event even when a person's action
+set it off) has no person, and the step refuses it before it reads anything. So does a run for an account that has since been disabled or deleted, or for someone who is no
 longer a member. No step field names the person. A draft with a record step on any other trigger is refused, and the
 editor warns about it.
 
