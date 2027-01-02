@@ -641,7 +641,8 @@ DELETE_ENTRIES_NOTE = (
 RECORD_NOTE = (
     "Trigger on app_record_saved (or app_record_deleted / app_file_uploaded, naming `record`); the person is the event's, never a step "
     "field, and survives an approval. The author must be ADMIN/OWNER. read → ${steps.<id>.output.data.<field>}; update → changed; "
-    "attach_file → file_id (the asset is copied, not moved). Another person's record is not found; nothing is ever public."
+    "attach_file → file_id (source: an asset an earlier step of this run made; copied, not moved). Another person's record is not "
+    "found; nothing is ever public."
 )
 SNAPSHOT_NOTE = (
     "snapshot capture keeps the entry's content, status, collections, asset refs → "

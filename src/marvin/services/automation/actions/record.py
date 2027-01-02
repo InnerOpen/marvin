@@ -22,9 +22,13 @@ import mimetypes
 import uuid
 from contextlib import contextmanager
 
+from marvin.core.root_logger import get_logger
+
 from ..matcher import interpolate
 from .base import AutomationActionError, acting_role, register_action
 from .entry import _STEP_REF, _resolved_map
+
+logger = get_logger(__name__)
 
 RECORD_OPS = ("read", "update", "attach_file")
 # The events that name a person's own site data: the account they carry, or their user_id, is the owner (services/app_users/events.py).
@@ -45,6 +49,13 @@ def _refusal(op: str):
         yield
     except HTTPException as e:
         raise AutomationActionError(f"record {op}: {e.detail}") from None
+
+
+def _unexpected(op: str) -> AutomationActionError:
+    """Anything but the website's own refusals (worded for people) stays in the server log: a step's error reaches the Event Log,
+    webhooks and integrations. Call it inside the `except` block, so the log has the traceback."""
+    logger.exception("record %s failed unexpectedly", op)
+    return AutomationActionError(f"record {op}: failed unexpectedly; see the server log")
 
 
 def _uuid(value) -> uuid.UUID | None:
@@ -138,15 +149,20 @@ def _read(row, rtype, dry_run: bool) -> dict:
     return {**out, "data": dict(row.data_json or {})}
 
 
+def _empty(value) -> bool:
+    return value is None or (isinstance(value, str | list | dict) and not value)
+
+
 def _update(session, principal, row, action: dict, context: dict, dry_run: bool) -> dict:
     """Merge `data` over the record's fields (a key given replaces that field; the others stay), checked as the website checks a change.
-    A value that resolved to nothing is dropped, never taken as "remove this field". A merge that changes nothing writes nothing."""
+    A value that resolved to nothing (None, "", an empty list or object) is dropped, never taken as "remove this field": the step can't
+    clear a field, or delete a person's files through one. A merge that changes nothing writes nothing."""
     from marvin.services.app_users import records
 
     patch = _resolved_map(action, "data", context, dry_run)
     if not isinstance(patch, dict) or not patch:
         raise AutomationActionError("record update needs `data`: the record type's field keys and their new values")
-    patch = {k: v for k, v in patch.items() if v is not None and v != ""}
+    patch = {k: v for k, v in patch.items() if not _empty(v)}
     if not patch:
         raise AutomationActionError("record update: every value in `data` resolved to empty; nothing was changed")
     if dry_run:
@@ -164,9 +180,12 @@ def _update(session, principal, row, action: dict, context: dict, dry_run: bool)
             return {"record_id": str(row.id), "data": change.data, "changed": []}
         records.apply_change(session, row, change)
         session.commit()
-    except Exception:
+    except AutomationActionError:
         session.rollback()  # a refused change leaves the record (and the run's session) as it was
         raise
+    except Exception as e:
+        session.rollback()
+        raise _unexpected("update") from e
     return {"record_id": str(row.id), "data": dict(row.data_json or {}), "changed": changed}
 
 
@@ -231,7 +250,7 @@ def _attach_file(session, group_id, principal, row, rtype, action: dict, context
         raise
     except Exception as e:
         session.rollback()
-        raise AutomationActionError(f"record attach_file failed: {e}") from e
+        raise _unexpected("attach_file") from e
     return _file_output(made, row, key, created=True)
 
 
@@ -247,6 +266,44 @@ def _file_output(file_row, row, key: str, *, created: bool) -> dict:
     }
 
 
+def _made_in_this_run(session, group_id, raw, context: dict):
+    """The asset `source` names, only when an earlier step of this run made it: a library asset whose id is in a step's output and whose
+    lineage (media.run_lineage, kept on every asset a step makes) carries this run's correlation id. The id alone is not enough, since a
+    read step's output holds whatever the person typed. Anything else (an Ask or Playbook file, any other upload, an asset another run
+    made, whatever a record's field or the event names) is "not found", without saying why: a person who fills a field the author
+    templated into `source` can't copy an internal file into their own files."""
+    from marvin.services.assets.scope import LIBRARY
+    from marvin.services.event_bus_service.correlation import current_correlation_id
+
+    from .media import resolve_source
+
+    not_found = AutomationActionError("record attach_file: Asset not found.")
+    try:
+        asset = resolve_source(session, group_id, raw, context)
+    except AutomationActionError:
+        raise not_found from None
+    run = (context.get("event") or {}).get("correlation_id") or current_correlation_id.get()
+    made_by = (asset.metadata_json or {}).get("correlation_id") if isinstance(asset.metadata_json, dict) else None
+    if getattr(asset, "scope", LIBRARY) != LIBRARY or not run or made_by != run or str(asset.id).lower() not in _ids_in(context.get("steps") or {}):
+        raise not_found
+    return asset
+
+
+def _ids_in(value) -> set[str]:
+    """Every string (and UUID) anywhere in the run's step outputs, lower-cased: what "an earlier step made it" is checked against."""
+    found: set[str] = set()
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, dict):
+            stack.extend(item.values())
+        elif isinstance(item, list | tuple):
+            stack.extend(item)
+        elif isinstance(item, str | uuid.UUID):
+            found.add(str(item).lower())
+    return found
+
+
 def _source(session, group_id, rtype, action: dict, context: dict, dry_run: bool):
     """(name, content_type, size, load) for the bytes to keep, or None in a dry run whose bytes an earlier step would make. `load` reads
     them only once every check has passed, so a file that is too large is never read into memory."""
@@ -259,10 +316,10 @@ def _source(session, group_id, rtype, action: dict, context: dict, dry_run: bool
         resolved = interpolate(raw, context)
         if dry_run and resolved in (None, "") and isinstance(raw, str) and _STEP_REF.search(raw):
             return None
-        from .media import _read_bytes, resolve_source
-
-        asset = resolve_source(session, group_id, raw, context)
+        asset = _made_in_this_run(session, group_id, raw, context)
         content_type = files.clean_content_type(asset.mime_type)
+        from .media import _read_bytes
+
         return name or asset.filename or asset.name, content_type, int(asset.file_size or 0), lambda: _read_bytes(session, group_id, asset)
     raw = action.get("image_b64")
     encoded = interpolate(raw, context) if raw not in (None, "") else None

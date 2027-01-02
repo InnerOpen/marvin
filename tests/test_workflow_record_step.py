@@ -11,11 +11,13 @@ only by its owner), held to the type's file rules, and never half-written; a dry
 import base64
 import hashlib
 import io
+import logging
 import os
 import uuid
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from marvin.app import app
 from marvin.core.acting import acting_for
@@ -70,6 +72,7 @@ NOTE = {
     },
 }
 PNG = _png((40, 30))
+RUN = "run-1"  # the test runs' correlation id: what a step-made asset's lineage carries
 
 
 def _people(db, site, mailbox, names=("alice", "bob")):
@@ -128,6 +131,7 @@ def _ctx(site=None, *, account=None, user=None, record=None, event_type="app_rec
         entity_type=entity_type if record else None,
         user_id=user,
         app_account_id=account,
+        correlation_id=RUN,
     )
     return {"event": event, "previous": {}, "steps": {}, "depth": 0}
 
@@ -147,8 +151,8 @@ def _record(db, rid) -> AppRecords:
     return db.get(AppRecords, uuid.UUID(str(rid)))
 
 
-def _asset(db, site, name="edited", data=PNG, mime="image/png"):
-    """A workflow-made asset: its bytes in the workspace's public storage."""
+def _asset(db, site, name="edited", data=PNG, mime="image/png", made_in=RUN):
+    """A workflow-made asset (its lineage names the run, `made_in`; None: a plain upload): its bytes in the workspace's public storage."""
     from marvin.db.models.platform.assets import Assets
 
     slug = f"{name}-{uuid.uuid4().hex[:6]}"
@@ -158,10 +162,20 @@ def _asset(db, site, name="edited", data=PNG, mime="image/png"):
         session=db, group_id=site.gid, slug=slug, name=name, original_filename=f"{name}.png", filename=f"{name}.png", extension="png",
         file_size=len(data), mime_type=mime, asset_type="image" if mime.startswith("image/") else "document",
         checksum=hashlib.sha256(data).hexdigest(), storage_provider="local", storage_key=key, uploaded_by=site.uid,
+        metadata_json={"correlation_id": made_in} if made_in else None,
     )  # fmt: skip
     db.add(row)
     db.commit()
     return row
+
+
+def _made(ctx: dict, *assets) -> dict:
+    """The run's context after an earlier step (`edit`) made these assets, as an image step's output names them."""
+    images = [{"asset": {"id": str(a.id), "slug": a.slug}} for a in assets]
+    return {**ctx, "steps": {**ctx.get("steps", {}), "edit": {"output": {"images": images}}}}
+
+
+EDITED = "${steps.edit.output.images.0.asset.id}"
 
 
 def _private_bytes(site) -> list:
@@ -192,6 +206,25 @@ def test_a_value_that_resolves_to_nothing_never_removes_a_field(db_session, shop
     rid = _save(shop, "alice", notes="Keep me", pieces=3)
     out = _step(db_session, shop, {"op": "update", "data": {"notes": "${event.nothing_here}", "pieces": 4}}, _alice(shop, rid))
     assert out["changed"] == ["pieces"] and _record(db_session, rid).data_json["notes"] == "Keep me"
+
+
+def test_an_empty_list_never_clears_a_file_field_or_deletes_files(db_session, shop):
+    rid = _save(shop, "alice")
+    first, second = _upload(shop, "alice"), _upload(shop, "alice", data=_png((7, 7)))
+    _step(
+        db_session,
+        shop,
+        {"op": "update", "data": {"pictures": [first, second], "picture": _upload(shop, "alice", data=_png((6, 6)))}},
+        _alice(shop, rid),
+    )
+    before = dict(_record(db_session, rid).data_json)
+    ctx = {**_alice(shop, rid), "steps": {"x": {"output": {"none": [], "nothing": {}}}}}
+    for patch in ({"pictures": []}, {"pictures": "${steps.x.output.none}"}, {"picture": "${steps.x.output.nothing}"}):
+        with pytest.raises(AutomationActionError, match="resolved to empty"):
+            _step(db_session, shop, {"op": "update", "data": patch}, ctx)
+    assert _record(db_session, rid).data_json == before
+    for fid in (first, second, before["picture"]):
+        assert str(db_session.get(AppFiles, uuid.UUID(fid)).record_id) == rid and private_files.path_of(shop.gid, fid) is not None
 
 
 def test_another_record_of_the_same_person_by_id_and_a_type_check(db_session, shop):
@@ -375,7 +408,7 @@ def test_an_attached_asset_is_a_private_copy_only_its_owner_can_download(db_sess
     rid = _save(shop, "alice")
     asset = _asset(db_session, shop)
     snapshot = (asset.storage_key, asset.checksum, asset.file_size, asset.public_url, asset.trashed_at)
-    out = _step(db_session, shop, {"op": "attach_file", "source": asset.slug, "field": "picture"}, _alice(shop, rid))
+    out = _step(db_session, shop, {"op": "attach_file", "source": EDITED, "field": "picture"}, _made(_alice(shop, rid), asset))
 
     assert out == {
         "file_id": out["file_id"], "name": "edited.png", "size_bytes": len(PNG), "content_type": "image/png", "record_id": rid,
@@ -407,20 +440,21 @@ def test_an_attached_asset_is_a_private_copy_only_its_owner_can_download(db_sess
 
 def test_a_list_field_adds_the_file_and_the_same_bytes_twice_are_kept_once(db_session, shop):
     rid = _save(shop, "alice")
-    step = {"op": "attach_file", "source": _asset(db_session, shop).id.hex, "field": "pictures"}
-    first = _step(db_session, shop, step, _alice(shop, rid))
-    again = _step(db_session, shop, step, _alice(shop, rid))  # the same event handled twice
+    made, second = _asset(db_session, shop), _asset(db_session, shop, "second", _png((10, 10)))
+    ctx = _made(_alice(shop, rid), made, second)
+    step = {"op": "attach_file", "source": made.id.hex, "field": "pictures"}  # any spelling of the made asset's id or slug
+    first = _step(db_session, shop, step, ctx)
+    again = _step(db_session, shop, step, ctx)  # the same event handled twice
     assert again["file_id"] == first["file_id"] and again["created"] is False
-    other = _step(db_session, shop, {**step, "source": _asset(db_session, shop, "second", _png((10, 10))).slug}, _alice(shop, rid))
+    other = _step(db_session, shop, {**step, "source": second.slug}, ctx)
     assert _record(db_session, rid).data_json["pictures"] == [first["file_id"], other["file_id"]]
 
 
 def test_a_single_file_field_takes_the_new_file_in_place_of_the_old(db_session, shop):
     rid = _save(shop, "alice")
-    old = _step(db_session, shop, {"op": "attach_file", "source": _asset(db_session, shop).slug, "field": "picture"}, _alice(shop, rid))
-    new = _step(
-        db_session, shop, {"op": "attach_file", "source": _asset(db_session, shop, "b", _png((9, 9))).slug, "field": "picture"}, _alice(shop, rid)
-    )
+    first, second = _asset(db_session, shop), _asset(db_session, shop, "b", _png((9, 9)))
+    old = _step(db_session, shop, {"op": "attach_file", "source": EDITED, "field": "picture"}, _made(_alice(shop, rid), first))
+    new = _step(db_session, shop, {"op": "attach_file", "source": EDITED, "field": "picture"}, _made(_alice(shop, rid), second))
     assert _record(db_session, rid).data_json["picture"] == new["file_id"]
     assert db_session.get(AppFiles, uuid.UUID(old["file_id"])) is None and private_files.path_of(shop.gid, old["file_id"]) is None
 
@@ -442,9 +476,10 @@ def test_image_bytes_from_an_earlier_step(db_session, shop):
 def test_attach_file_is_held_to_the_types_file_rules(db_session, shop, monkeypatch):
     rid, note = _save(shop, "alice"), _save(shop, "alice", route="notes")
     b64 = {"content_type": "image/png", "field": "picture"}
+    pdf = _asset(db_session, shop, "doc", b"%PDF-1.4 x", "application/pdf")
     refusals = {
         "a type the record does not take": (
-            {"field": "picture", "source": _asset(db_session, shop, "doc", b"%PDF-1.4 x", "application/pdf").slug},
+            {"field": "picture", "source": pdf.slug},
             rid,
             "not accepted here",
         ),
@@ -454,7 +489,7 @@ def test_attach_file_is_held_to_the_types_file_rules(db_session, shop, monkeypat
     }
     for why, (step, record, said) in refusals.items():
         with pytest.raises(AutomationActionError, match=said):
-            _step(db_session, shop, {"op": "attach_file", "record": record, **step}, _alice(shop, rid))
+            _step(db_session, shop, {"op": "attach_file", "record": record, **step}, _made(_alice(shop, rid), pdf))
         assert db_session.query(AppFiles).filter_by(workspace_id=shop.gid).count() == 0 and _private_bytes(shop) == [], why
     assert "picture" not in _record(db_session, rid).data_json
 
@@ -474,7 +509,7 @@ def test_attach_file_respects_the_persons_file_space_and_file_count(db_session, 
     assert set(_private_bytes(shop)) == before and db_session.query(AppFiles).filter_by(workspace_id=shop.gid).count() == 2
 
 
-def test_a_failure_after_the_bytes_are_written_leaves_no_file_and_no_bytes(db_session, shop, monkeypatch):
+def test_a_failure_after_the_bytes_are_written_leaves_no_file_and_no_bytes(db_session, shop, monkeypatch, caplog):
     rid = _save(shop, "alice", notes="y" * 1950)  # the file's id would take the record past its 2000 bytes
     step = {"op": "attach_file", "image_b64": base64.b64encode(PNG).decode(), "content_type": "image/png", "field": "picture"}
     with pytest.raises(AutomationActionError, match="at most 2000 bytes"):
@@ -488,9 +523,44 @@ def test_a_failure_after_the_bytes_are_written_leaves_no_file_and_no_bytes(db_se
         raise RuntimeError("disk on fire")
 
     monkeypatch.setattr(records, "apply_change", broken)
-    with pytest.raises(AutomationActionError, match="disk on fire"):
+    with caplog.at_level(logging.ERROR, logger="marvin.services.automation.actions.record"), pytest.raises(AutomationActionError) as failed:
         _step(db_session, shop, step, _alice(shop, small))
+    assert str(failed.value) == "record attach_file: failed unexpectedly; see the server log"  # the detail stays in the log
+    assert "disk on fire" not in str(failed.value) and "disk on fire" in caplog.text
     assert db_session.query(AppFiles).filter_by(workspace_id=shop.gid).count() == 0 and _private_bytes(shop) == []
+
+
+def test_source_must_be_an_asset_an_earlier_step_of_this_run_made(db_session, shop):
+    """A site person can fill a field the author templated into `source`: only a library asset this run made is copied, whatever
+    else the field names (an Ask file, a draft Playbook's file, any other upload), and the refusal says nothing about why."""
+    ask, playbook, library = _asset(db_session, shop, "ask"), _asset(db_session, shop, "playbook"), _asset(db_session, shop, "upload", made_in=None)
+    earlier = _asset(db_session, shop, "another-run", made_in="run-0")  # this workflow made it, in another person's run
+    ask.scope, playbook.scope = "ask", "playbook"
+    db_session.commit()
+    rid = _save(shop, "alice", notes=library.slug)
+    from_field = {"op": "attach_file", "source": "${steps.request.output.data.notes}", "field": "picture"}
+    cases = {
+        "an Ask file, even one a step named": ({"source": EDITED}, _made(_alice(shop, rid), ask)),
+        "a draft Playbook's file, even one a step named": ({"source": EDITED}, _made(_alice(shop, rid), playbook)),
+        "a library upload named by the record's own field": (
+            {},
+            {**_alice(shop, rid), "steps": {"request": {"output": {"data": {"notes": library.slug}}}}},
+        ),
+        "a library upload by slug, no step made it": ({"source": library.slug}, _alice(shop, rid)),
+        "an asset that does not exist": ({"source": str(uuid.uuid4())}, _alice(shop, rid)),
+        "a plain upload whose id a step names": ({"source": EDITED}, _made(_alice(shop, rid), library)),
+        "another run's asset whose id the person typed (a read step echoes it)": (
+            {"source": "${steps.request.output.data.notes}"},
+            {**_alice(shop, rid), "steps": {"request": {"output": {"data": {"notes": str(earlier.id)}}}}},
+        ),
+    }
+    for why, (naming, ctx) in cases.items():
+        with pytest.raises(AutomationActionError) as refused:
+            _step(db_session, shop, {**from_field, **naming}, ctx)
+        assert str(refused.value) == "record attach_file: Asset not found.", why
+    assert db_session.query(AppFiles).filter_by(workspace_id=shop.gid).count() == 0 and _private_bytes(shop) == []
+    made = _step(db_session, shop, {**from_field, "source": EDITED}, _made(_alice(shop, rid), _asset(db_session, shop, "this-run")))
+    assert made["created"] is True  # a library asset a step of this run made
 
 
 # --- a dry run changes nothing --------------------------------------------------------------------------------------------------
@@ -508,7 +578,7 @@ def test_a_dry_run_resolves_and_checks_but_writes_nothing(db_session, shop):
     assert update["would_merge"] == {"notes": "changed"}
     with pytest.raises(AutomationActionError, match="Not a field"):
         _step(db_session, shop, {"op": "update", "data": {"colour": "red"}}, _alice(shop, rid), dry_run=True)
-    attach = _step(db_session, shop, {"op": "attach_file", "source": asset.slug, "field": "picture"}, _alice(shop, rid), dry_run=True)
+    attach = _step(db_session, shop, {"op": "attach_file", "source": EDITED, "field": "picture"}, _made(_alice(shop, rid), asset), dry_run=True)
     assert (attach["dry_run"], attach["size_bytes"], attach["content_type"]) == (True, len(PNG), "image/png")
     later = _step(
         db_session, shop, {"op": "attach_file", "source": "${steps.edit.output.asset.id}", "field": "picture"}, _alice(shop, rid), dry_run=True
@@ -556,9 +626,10 @@ def test_after_an_approval_the_run_is_still_for_the_person_who_saved(db_session,
         db_session,
         shop,
         [
+            {"kind": "media", "id": "made", "op": "resize", "source": asset.slug, "width": 20},  # a picture this run makes
             {"kind": "approval", "id": "ok", "message": "Send the techpack picture?"},
             {"kind": "record", "op": "update", "data": {"notes": "Approved by the studio"}, "when": APPROVED},
-            {"kind": "record", "op": "attach_file", "source": asset.slug, "field": "picture", "when": APPROVED},
+            {"kind": "record", "op": "attach_file", "source": "${steps.made.output.asset.id}", "field": "picture", "when": APPROVED},
         ],
     )
     mine, bobs = _save(shop, "alice"), _save(shop, "bob", notes="Bob's")
@@ -582,8 +653,12 @@ def test_after_an_approval_the_run_is_still_for_the_person_who_saved(db_session,
     row = _record(db_session, mine)
     assert row.data_json["notes"] == "Approved by the studio"
     fid = row.data_json["picture"]
-    assert db_session.get(AppFiles, uuid.UUID(fid)).owner_account_id == shop.accounts["alice"]
-    assert _download(shop, "alice", fid).content == PNG and _download(shop, "bob", fid).status_code == 404
+    kept = db_session.get(AppFiles, uuid.UUID(fid))
+    made = db_session.get(type(asset), uuid.UUID(parked.actions[0].output_snapshot["asset"]["id"]))
+    assert made.id != asset.id and kept.owner_account_id == shop.accounts["alice"] and kept.size_bytes == made.file_size
+    got = _download(shop, "alice", fid)
+    assert got.status_code == 200 and Image.open(io.BytesIO(got.content)).size[0] == 20  # the picture the run made, not the original
+    assert _download(shop, "bob", fid).status_code == 404
     assert _record(db_session, bobs).data_json == {"name": "Shirt", "notes": "Bob's"}
 
 

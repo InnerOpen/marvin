@@ -54,8 +54,12 @@ one for an account that is disabled or deleted. The person stays the same when t
 
 Everything stays owner-only. An attached picture is a copy in `DATA_DIR/app_private` that only the person can download
 (`GET /my/files/{id}`). The asset the workflow made stays in the workspace's assets, public as before. Nothing makes a record or a file
-public. The workflow's author must be an Admin or Owner. What a read or an update returns is kept with the run's history, like any step's
-output, so the workspace's members who can see workflow runs can see those fields.
+public. The picture copied must be one an earlier step of the same run made. The workflow's author must be an Admin or Owner.
+
+What a read or an update returns is kept in the run's details, like any step's output; only Admins and Owners can open them. A later step
+can pass it on: an approval's message (seen by the Editors who decide), an AI prompt, an email, a webhook or an integration. **Deleting an
+account or "Delete my account and everything I own" does not remove the copies that workflow step outputs, parked runs and AI run logs
+already hold.** An admin's dry run against a logged event previews as that event's person, with field names and refusals only, never values.
 
 ## Where things are kept, and the backups
 

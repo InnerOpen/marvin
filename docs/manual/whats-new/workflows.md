@@ -296,8 +296,8 @@ started by `app_record_saved`, `app_record_deleted` or `app_file_uploaded` has o
 - a workspace member signed in to the site: the member whose own record or file the event is about.
 
 Any other run (manual, scheduled, an incoming webhook, an entry event, a form, or another event even when a person's action
-set it off) has no person, and the step refuses it before it reads anything. So does a run for an account that has since been disabled or deleted, or for someone who is no
-longer a member. No step field names the person. A draft with a record step on any other trigger is refused, and the
+set it off) has no person, and the step refuses it before it reads anything. So does a run for an account that has since
+been disabled or deleted, or for someone who is no longer a member. No step field names the person. A draft with a record step on any other trigger is refused, and the
 editor warns about it.
 
 ```json
@@ -312,12 +312,14 @@ editor warns about it.
 - **`update`** merges `data` over the record's fields: a key you give replaces that field, the others stay. The result is
   checked exactly as the website checks a change: the type's fields and their kinds (an unknown key is refused), the record's
   size and the person's space, and file fields only take the person's own files. A refused change leaves the record as it
-  was. A value that comes out empty is left out, so it never clears a field. Output: `record_id`, `data`, `changed` (the
+  was. A value that comes out empty (nothing, `""`, an empty list or object) is left out, so the step never clears a field
+  or deletes a person's files. Output: `record_id`, `data`, `changed` (the
   keys that changed; none, and nothing is written).
 - **`attach_file`** keeps a copy of a picture as one of the person's **private files** and names it in `field`, one of the
   type's `asset` or `asset-list` fields. An `asset` field takes it in place of the file it had (that one is deleted, as on the
-  website). An `asset-list` field adds it. The picture is `source`: an asset the run made, such as an `image.edit` result
-  (an id, a slug or a template). Or it is `image_b64` (base64, or a `data:` address) from an earlier step, with `content_type`.
+  website). An `asset-list` field adds it. The picture is `source`: an asset an earlier step of this run made, such as an
+  `image.edit` result (an id, a slug or a template, e.g. `${steps.edit.output.images.0.asset.id}`). Any other asset (an
+  upload, an Ask or Playbook file, one another run made, or one a record's field names) is "Asset not found". Or it is `image_b64` (base64, or a `data:` address) from an earlier step, with `content_type`.
   `name` is the file's name (default: the asset's). The same rules as an upload apply: the type must take files of that
   kind (`ownership.files`), within its size, the person's file space and the 500-file limit. A type that takes no files is
   refused. The step never turns files on. The bytes are copied to the server's private folder (`DATA_DIR/app_private`),
@@ -332,12 +334,16 @@ or a file public, and it sends no `app_record_saved`, so it never starts a workf
 
 The person stays the same through a [Wait for approval](#wait-for-approval) step, whoever decides: a run can wait for an
 approval and then change the record. A dry run finds the record, checks the change or the file (kind, size, space) and
-writes nothing. A dry-run read lists the field names only, not their values. The workflow's author must be an ADMIN or
-OWNER.
+writes nothing. A dry-run read lists the field names only, not their values. An admin's dry run against a logged event
+(`event_id`) previews as that event's person: field names and refusals, never values. The workflow's author must be an
+ADMIN or OWNER.
 
-**What is kept with the run.** Like every step's output, what a `read` or an `update` returns (the record's fields) is kept
-in the run's history, where the workspace's members who can see workflow runs can read it. Read only what the workflow
-needs.
+**Where a person's data can end up.** Like every step's output, what a `read` or an `update` returns (the record's
+fields) is kept in the run's details, which only Admins and Owners can open. Once the author puts it in a later step, it
+goes wherever that step sends it: an approval's message or details (seen by the Editors who decide), an AI prompt, an
+email, a webhook or an integration. **Deleting a person's account or data ("Delete my account and everything I own",
+`DELETE /me`) does not remove the copies that workflow step outputs, parked runs and AI run logs already hold.** Read only
+what the workflow needs, and pass on only what it must.
 
 **Example: a request that waits for an approval, edits a picture and keeps it privately on the request.** A person saves a
 `techpack-request` record. The workflow starts on `app_record_saved` for that person, writes the image prompt, waits for an
